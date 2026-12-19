@@ -308,18 +308,20 @@ an event in your calendar at once.
   ended. The form has a hidden field that only scripts fill. An unknown page, a turned-off page and a page of a refused
   domain all answer the same 404.
 - **Admin**: a domain's page in the admin UI has a *Booking pages* switch (on by default) for accounts whose primary
-  address is there. `jmap.ini [booking] enabled` turns the feature off for the server; `public_url` sets the origin of
+  address is there, and a *Video calls* switch ([below](#video-calls-in-bookings-and-meetings)). `jmap.ini [booking] enabled` turns the feature off for the server; `public_url` sets the origin of
   the links in invitations when visitors reach the server under a name that is not one of its own (default
   `[main] public_url`, else the request's own). A visitor on one of the server's own names (a static site's host
   too) gets links on that name.
 - **JMAP**: `https://harakamail.com/jmap/booking`: `BookingPage/get`, `/set` and `/changes`, and `Booking/get` for the
-  upcoming bookings. The session capability's `url` is where pages are served, and its `videoProvider` is the loaded
-  video call provider (`VideoProvider.id`), or null. Pages are kept with the account; the server-wide index of
+  upcoming bookings. The session capability's `url` is where pages are served, its `videoProvider` is the loaded
+  video call provider (`VideoProvider.id`), or null, and its `videoCalls` says whether new meetings of this user get a
+  call (a provider is loaded and the domain's *Video calls* switch is on). Pages are kept with the account; the server-wide index of
   addresses lives in the key-value service.
 - **MCP**: `booking_page_list`, `booking_page_create`, `booking_page_update` and `booking_list`.
-- **Video calls**: a page may ask for a video call per booking; [the next section](#video-calls-in-bookings) covers it.
+- **Video calls**: a page may ask for a video call per booking; [the next section](#video-calls-in-bookings-and-meetings)
+  covers it, and the calls of ordinary events.
 
-## Video calls in bookings
+## Video calls in bookings and meetings
 
 A booking page has a *Video call* switch. With a video call provider loaded, each booking gets a call: the invitation
 and the visitor's `.ics` carry the link to join it, and the owner joins as host from Settings → Booking pages.
@@ -346,7 +348,38 @@ and the visitor's `.ics` carry the link to join it, and the owner joins as host 
 - **The provider's contract**: `meeting(booking)` makes a room and returns the two paths above (core refuses any other
   path, so a provider cannot send a visitor to another origin); `join(booking, role)` returns its URL for someone core
   has already authorised, and never sees a session. No personal data beyond the event's: the visitor's name and
-  address stay with the engine.
+  address stay with the engine. An event's meeting is the same call with the reserved page address `ev` and no page: a
+  provider that serves bookings serves meetings unchanged.
+
+### Meetings: video calls on ordinary events
+
+With a provider loaded and the domain's switch on, the webmail's event editor has an *Add video call* checkbox. It is
+ticked for a new event with an invitee besides you, unticked without one, and follows the invitees until you tick or
+untick it yourself. It is not offered for repeating or all-day events, for events someone else organizes, or when no
+provider is loaded or the domain's switch is off.
+
+- **The switch**: a domain's page in the admin UI has *Video calls on new meetings* (on by default). It decides
+  whether new events of accounts whose primary address is there get a call; events that have one keep it. The
+  directory stores it as `DomainInfo.videoCalls` (SQL directory schema v6, `domains.video_calls`; null: on), the admin
+  API as `videoCalls` on the domain.
+- **One shared guest link, one host link**: all invitees get the same guest link,
+  `/book/ev/j/<token>`; you, the owner of the calendar the event is in, host through `/book/ev/h/<token>`. Your
+  stored event carries the host link (`virtualLocations.video`, and `Video call: <link>` in the description, as for a
+  booking); everything the server sends to invitees (the invitation, an update, a cancellation) carries the guest
+  link and never the host's, the same swap bookings get. The links follow the origin rules of booking links.
+- **Windows and routes**: the guest link answers 302 to the provider's room from 15 minutes before the event's current
+  start to an hour after its current end, so moving the event moves the window and keeps the link. The host link
+  answers as a booking's does: sign-in redirect when signed out, 403 for another user, 302 for you at any time. The
+  token names your account and the event's UID and is signed with the server's booking key, so it opens that event
+  only. Deleting the event, unticking the video call, making the event repeat or cancelling it makes both links the
+  same 404 as an unknown link; ticking it again makes a new link.
+- **JMAP**: `CalendarEvent/set` takes `harakamail.com:video` (`true` adds the call, `false` drops it; never stored),
+  and `CalendarEvent/get` returns `true` for an event that has one. A new event without the property gets a call
+  when it has an invitee besides its organizer and the user's domain allows it; asking for one that is not available,
+  or on a repeating event or one someone else organizes, fails with `invalidProperties`. A provider that cannot make
+  a room never fails the event: it is saved without a call and the log says why. CalDAV writes get no call.
+- **The webmail** shows *Join video call* in the event's editor and popover, and on an invitation a message carries.
+- **MCP**: `calendar_create_event` takes `video`.
 
 ## Serve a website from Haraka
 

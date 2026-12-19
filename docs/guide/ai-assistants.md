@@ -44,7 +44,7 @@ want to allow, and press **Allow**.
 | Read and search your mail (`mail:read`)                 | search, read a message or a conversation, list folders, list masked addresses                                 |
 | Write drafts, move, flag and delete mail (`mail:write`) | save drafts, move/archive, mark read or flagged, move to Trash; make and change masked addresses              |
 | Send mail as you (`mail:send`)                          | send a draft or a new message                                                                                 |
-| Calendars (`calendar:read`, `calendar:write`)           | list events, free/busy, create, change and delete events; list, make and change booking pages, list bookings  |
+| Calendars (`calendar:read`, `calendar:write`)           | list events, free/busy, create (also with a video call), change and delete events; list, make and change booking pages, list bookings  |
 | Contacts (`contacts:read`, `contacts:write`)            | search, create and change contacts                                                                            |
 | Mail filters (`filters:write`)                          | read and replace your Sieve filters; filters that forward, auto-reply, notify or reject also need `mail:send` |
 

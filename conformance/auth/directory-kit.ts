@@ -5,6 +5,9 @@ import {
   migrate,
   SCHEMA_V1,
   SCHEMA_V2,
+  SCHEMA_V3,
+  SCHEMA_V4,
+  SCHEMA_V5,
   SCHEMA_VERSION,
   type SqlDb,
   SqlDirectory,
@@ -78,6 +81,30 @@ export function directoryKit(name: string, target: KitTarget): void {
         assert.deepEqual(await d.domain('book.example'), { name: 'book.example', tenant: null, kind: 'local' })
         await put('relay.example', 'relay', false)
         assert.equal((await d.domain('relay.example'))?.bookingPages, undefined)
+      } finally {
+        await fresh.close()
+      }
+    })
+
+    test('domains: video calls are stored per local domain (absent, refused, allowed)', async () => {
+      const fresh = await target.open()
+      try {
+        const d = new SqlDirectory({ db: fresh, ...fastHash })
+        const put = (name: string, kind: 'local' | 'relay', videoCalls?: boolean) =>
+          d.admin.upsertDomain({
+            name: name as DomainName,
+            tenant: null,
+            kind,
+            ...(videoCalls === undefined ? {} : { videoCalls }),
+          })
+        await put('meet.example', 'local', false)
+        assert.equal((await d.domain('meet.example'))?.videoCalls, false)
+        await put('meet.example', 'local', true)
+        assert.equal((await d.domain('meet.example'))?.videoCalls, true)
+        await put('meet.example', 'local')
+        assert.deepEqual(await d.domain('meet.example'), { name: 'meet.example', tenant: null, kind: 'local' })
+        await put('relay.example', 'relay', false)
+        assert.equal((await d.domain('relay.example'))?.videoCalls, undefined)
       } finally {
         await fresh.close()
       }
@@ -602,4 +629,29 @@ export async function v2UpgradeChecks(db: SqlDb): Promise<void> {
   assert.deepEqual(await dir.domain('old.example'), { name: 'old.example', tenant: null, kind: 'local' })
   await dir.admin.upsertDomain({ name: 'old.example' as DomainName, tenant: null, kind: 'local', separators: '+' })
   assert.equal((await dir.domain('old.example'))?.separators, '+')
+}
+
+/**
+ * A v5 directory (before the per-domain video call switch) on an empty `db` upgrades in place: each domain keeps its
+ * row and its booking page switch, and reads as allowing video calls until the switch is set.
+ */
+export async function v5UpgradeChecks(db: SqlDb): Promise<void> {
+  await db.run('CREATE TABLE schema_version (version INTEGER NOT NULL)')
+  for (const s of [...SCHEMA_V1, ...SCHEMA_V2, ...SCHEMA_V3, ...SCHEMA_V4, ...SCHEMA_V5]) await db.run(s)
+  await db.run('INSERT INTO schema_version (version) VALUES (5)')
+  await db.run(
+    "INSERT INTO domains (name, tenant, kind, booking_pages, created_at) VALUES ('old.example', NULL, 'local', 0, 1), ('plain.example', NULL, 'local', NULL, 1)",
+  )
+  assert.deepEqual(await migrate(db), { from: 5, to: SCHEMA_VERSION })
+  assert.ok(SCHEMA_VERSION > 5)
+  const dir = new SqlDirectory({ db, ...fastHash })
+  assert.deepEqual(await dir.domain('old.example'), {
+    name: 'old.example',
+    tenant: null,
+    kind: 'local',
+    bookingPages: false,
+  })
+  assert.deepEqual(await dir.domain('plain.example'), { name: 'plain.example', tenant: null, kind: 'local' })
+  await dir.admin.upsertDomain({ name: 'old.example' as DomainName, tenant: null, kind: 'local', videoCalls: false })
+  assert.equal((await dir.domain('old.example'))?.videoCalls, false)
 }

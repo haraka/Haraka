@@ -9,6 +9,8 @@ export interface MethodContext {
   readonly limits: CoreLimits
   readonly log: Logger
   readonly signal: Cancellable
+  /** The origin links to this server start with: the request's own host, else the configured public URL. */
+  readonly base: string
   /** Creation id → server id, shared by every call of the request (RFC 8620 §3.3). */
   readonly createdIds: Map<string, string>
   /** `#creationId` → the id it was created as; any other id (and an unknown creation id) unchanged. */
@@ -41,6 +43,8 @@ export interface DispatchOptions {
   readonly principal: JmapPrincipal
   readonly log: Logger
   readonly signal: Cancellable
+  /** Where a link to this server starts (`MethodContext.base`); default none. */
+  readonly base?: string
   /** Read after the calls ran, so a request that changed the user's accounts reports the new state. */
   readonly sessionState: () => string | Promise<string>
 }
@@ -213,6 +217,7 @@ export async function dispatch(request: JmapRequest, opts: DispatchOptions): Pro
       limits: opts.limits,
       log: opts.log,
       signal: opts.signal,
+      base: opts.base ?? '',
       createdIds,
       resolveId: (id) => (id.startsWith('#') ? (createdIds.get(id.slice(1)) ?? id) : id),
       spend,

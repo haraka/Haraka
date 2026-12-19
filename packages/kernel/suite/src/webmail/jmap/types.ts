@@ -45,6 +45,8 @@ export interface BookingCapability {
   readonly url: string
   /** `VideoProvider.id`; null when a page's bookings get no video call. */
   readonly videoProvider: string | null
+  /** A new meeting may get a video call: a provider is loaded and the user's domain allows it. */
+  readonly videoCalls?: boolean
 }
 
 export interface Account {

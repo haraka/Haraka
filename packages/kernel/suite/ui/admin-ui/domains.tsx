@@ -203,6 +203,9 @@ export function DomainDetail({
       {domain.data?.kind === 'local' ? (
         <BookingPagesCard domain={domain.data} manage={manage} onSaved={domain.reload} />
       ) : null}
+      {domain.data?.kind === 'local' ? (
+        <VideoCallsCard domain={domain.data} manage={manage} onSaved={domain.reload} />
+      ) : null}
       <DkimCard domain={name} manage={manage} onChange={records.reload} />
       <PublishCard domain={name} onPublished={showReport} />
       <Card title="DNS records">
@@ -367,6 +370,51 @@ function BookingPagesCard({
             onChange={(e) => setAllowed(e.currentTarget.checked)}
           />{' '}
           Accounts here may publish booking pages
+        </label>
+        {manage ? (
+          <button class="primary" type="submit" disabled={action.busy}>
+            Save
+          </button>
+        ) : null}
+      </form>
+    </Card>
+  )
+}
+
+/** Whether new meetings of accounts whose primary address is here get a video call by default (`DomainInfo.videoCalls`). */
+function VideoCallsCard({
+  domain,
+  manage,
+  onSaved,
+}: {
+  domain: Domain
+  manage: boolean
+  onSaved: () => void
+}): JSX.Element {
+  const { session, notify } = useApp()
+  const action = useAction()
+  const [allowed, setAllowed] = useState(domain.videoCalls !== false)
+  const save = (e: Event) => {
+    e.preventDefault()
+    void action.run(async () => {
+      await session.directory.putDomain({ ...domain, videoCalls: allowed ? undefined : false })
+      notify(`Saved the video call setting of ${domain.name}`)
+      onSaved()
+    })
+  }
+  return (
+    <Card title="Video calls">
+      <ErrorText error={action.error} />
+      <form class="form" onSubmit={save}>
+        <label class="check">
+          <input
+            type="checkbox"
+            name="videoCalls"
+            checked={allowed}
+            disabled={!manage}
+            onChange={(e) => setAllowed(e.currentTarget.checked)}
+          />{' '}
+          Video calls on new meetings
         </label>
         {manage ? (
           <button class="primary" type="submit" disabled={action.busy}>

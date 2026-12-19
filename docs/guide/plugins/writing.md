@@ -197,7 +197,7 @@ contract is in `haraka/core`:
 ```ts
 export interface VideoBooking {
   readonly id: string        // the booking's stable id: its token's random part
-  readonly slug: string      // the page's address: the join paths are /book/<slug>/…
+  readonly slug: string      // the page's address, or `ev` for an event's meeting: the join paths are /book/<slug>/…
   readonly token: string     // the visitor's signed token
   readonly title: string
   readonly start: number     // epoch ms
@@ -220,7 +220,8 @@ export const videoProviderRef = createServiceRef<VideoProvider>("video.provider"
 `meeting` returns the two paths of the booking — core serves both, checks the token and the time window, and only
 then calls `join`, so the provider never sees a session and its room URL stays out of the invitation. Throw
 `new VideoProviderError("unavailable", "…")` when there is no room just now: the booking goes on without a call.
-Return the paths as above; any other path is refused, because the invitation carries it.
+Return the paths as above; any other path is refused, because the invitation carries it. A calendar event's video call
+is asked for the same way, with the page address `ev` and the event's title, times and zone.
 
 A provider that needs no room service (Jitsi's rooms are named, not made) is a few lines:
 

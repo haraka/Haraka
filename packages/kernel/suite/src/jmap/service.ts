@@ -39,6 +39,7 @@ import { createJmapServer, type JmapServer, PATHS } from './server.ts'
 import { imageProxyRef } from '../webmail/image-proxy.ts'
 import { trustedAuthserv } from '../auth-results.ts'
 import { BookingEngine, bookingEngineRef } from '../booking/engine.ts'
+import { EventMeetings, eventMeetingsRef } from '../booking/meetings.ts'
 import { readPage } from '../booking/pages.ts'
 import { SlugRegistry } from '../booking/registry.ts'
 import { VideoPages } from '../booking/video-pages.ts'
@@ -148,22 +149,37 @@ export function jmapServiceFactory(options: JmapServiceOptions = {}): ServiceFac
       const page = await readPage(storeService, ref.account as never, ref.page, signal)
       return page?.slug === slug
     })
-    /** The domain of the user's primary address allows booking pages (`DomainInfo.bookingPages`, default on). */
-    const allowed = async (p: JmapPrincipal, signal?: Cancellable) => {
+    /** The user's primary address's domain: its switches for booking pages and video calls default to on. */
+    const domainOf = (p: JmapPrincipal, signal?: Cancellable) => {
       const address = p.emails[0] ?? p.username
-      const d = await ctx.services
-        .find(directoryServiceRef)
-        ?.domain(address.slice(address.lastIndexOf('@') + 1), signal)
-      return d?.bookingPages !== false
+      return ctx.services.find(directoryServiceRef)?.domain(address.slice(address.lastIndexOf('@') + 1), signal)
     }
+    const allowed = async (p: JmapPrincipal, signal?: Cancellable) =>
+      (await domainOf(p, signal))?.bookingPages !== false
     const videoPages = new VideoPages(kv)
     const video = () => ctx.services.find(videoProviderRef)
+    const linkKey = ctx.root ? persistentImageKey(path.join(ctx.root, 'data', 'booking.key')) : randomBytes(32)
+    const groupwareService = ctx.services.find(groupwareServiceRef)
+    const meetings =
+      cfg.booking.enabled && groupwareService && cfg.calendars.enabled
+        ? new EventMeetings({
+            groupware: groupwareService,
+            key: linkKey,
+            video,
+            allowed: async (p, signal) => (await domainOf(p, signal))?.videoCalls !== false,
+            owner: async (account, signal) =>
+              ctx.services.find(directoryServiceRef)?.principalByAccount?.(account, signal),
+            now,
+            log,
+          })
+        : undefined
     const booking = cfg.booking.enabled
       ? {
           registry,
           allowed,
           videoPages,
           video,
+          ...(meetings ? { meetings } : {}),
           ...(cfg.booking.public_url ? { url: `${cfg.booking.public_url.replace(/\/$/, '')}/book/` } : {}),
         }
       : undefined
@@ -274,7 +290,6 @@ export function jmapServiceFactory(options: JmapServiceOptions = {}): ServiceFac
         event: ((applied.object.parsed as ParsedCalendar | undefined)?.events[0] ?? {}) as Record<string, unknown>,
       })
     }
-    const groupwareService = ctx.services.find(groupwareServiceRef)
     const keys = () => ctx.services.find(dkimKeyStoreRef)
     const engine =
       booking && groupwareService && cfg.calendars.enabled
@@ -300,7 +315,7 @@ export function jmapServiceFactory(options: JmapServiceOptions = {}): ServiceFac
                 signal,
               )
             },
-            key: ctx.root ? persistentImageKey(path.join(ctx.root, 'data', 'booking.key')) : randomBytes(32),
+            key: linkKey,
             hostname: ctx.me,
             video,
             videoPages,
@@ -339,6 +354,7 @@ export function jmapServiceFactory(options: JmapServiceOptions = {}): ServiceFac
         { ref: jmapServerRef, impl: server },
         { ref: itipAppliedRef as ServiceRef<unknown>, impl: itipApplied },
         ...(engine ? [{ ref: bookingEngineRef as ServiceRef<unknown>, impl: engine }] : []),
+        ...(meetings ? [{ ref: eventMeetingsRef as ServiceRef<unknown>, impl: meetings }] : []),
       ],
       async drain() {
         await server.close()

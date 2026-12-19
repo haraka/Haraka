@@ -22,6 +22,29 @@ export interface EventForm {
   readonly alerts: readonly number[]
   /** Addresses, comma separated. */
   readonly participants: string
+  /** The video call checkbox; null until the user touches it, so a new event's default follows its invitees. */
+  readonly video: boolean | null
+}
+
+/** The CalendarEvent property for a video call: the server adds the call, or drops it (`false`). */
+export const VIDEO_PROPERTY = 'harakamail.com:video'
+
+/** What the dialog knows of video calls: the server offers them, and the user's own addresses. */
+export interface VideoOffer {
+  readonly available: boolean
+  readonly own: readonly string[]
+}
+
+/** The checkbox is offered where a call can be made: not on all-day or repeating events, not on others' events. */
+export function videoOffered(f: EventForm, offer: VideoOffer, had: boolean): boolean {
+  return (offer.available || had) && !f.allDay && f.repeat.preset === 'none'
+}
+
+/** Whether the call is on: the user's choice, else on when someone besides the user is invited. */
+export function videoOn(f: EventForm, offer: VideoOffer): boolean {
+  if (f.video !== null) return f.video
+  const own = new Set(offer.own.map((a) => a.toLowerCase()))
+  return offer.available && parseAddresses(f.participants).some((a) => !own.has(a.email.toLowerCase()))
 }
 
 /** The alert choices of the dialog, in minutes before the start. */
@@ -56,6 +79,10 @@ export function endOf(e: Pick<CalendarEvent, 'start' | 'duration'>): number {
 const hhmm = (ms: number): string => toLocal(ms).slice(11, 16)
 const date = (ms: number): string => toLocal(ms).slice(0, 10)
 
+/** The description without the line the server adds for a video call: a copy of the event gets its own. */
+export const withoutVideoLine = (description: string): string =>
+  description.replace(/\n\nVideo call: \S+|Video call: \S+\n\n|^Video call: \S+$/m, '')
+
 /** A new event's form: `start` local ms in `zone`, an hour long (or the one day, all-day). */
 export function newForm(start: number, opts: { calendarId: string; zone: string; allDay?: boolean }): EventForm {
   const end = start + (opts.allDay ? 0 : 3_600_000)
@@ -73,6 +100,7 @@ export function newForm(start: number, opts: { calendarId: string; zone: string;
     repeat: repeatOf(null, start),
     alerts: [],
     participants: '',
+    video: null,
   }
 }
 
@@ -102,6 +130,7 @@ export function formOf(e: CalendarEvent, zone: string): EventForm {
       .filter((p) => p.email ?? p.calendarAddress)
       .map((p) => formatAddress({ name: p.name ?? null, email: participantEmail(p) }))
       .join(', '),
+    video: e[VIDEO_PROPERTY] === true,
   }
 }
 
@@ -134,9 +163,9 @@ export function formErrors(f: EventForm): string[] {
 /**
  * The JSCalendar properties the form sets, ready for CalendarEvent/set. `before` (the event being edited) keeps
  * what the form cannot show: alerts it has no choice for, a participant's status and other properties, the
- * location's id.
+ * location's id. `offer` adds the video call the checkbox asks for.
  */
-export function eventProps(f: EventForm, before?: CalendarEvent): Record<string, unknown> {
+export function eventProps(f: EventForm, before?: CalendarEvent, offer?: VideoOffer): Record<string, unknown> {
   const start = formStart(f)
   const end = formEnd(f)
   const alerts: Record<string, Alert> = {}
@@ -189,6 +218,9 @@ export function eventProps(f: EventForm, before?: CalendarEvent): Record<string,
     recurrenceRule: ruleOf(f.repeat, start),
     alerts: Object.keys(alerts).length ? alerts : null,
     participants: Object.keys(participants).length ? participants : null,
+    ...(offer && videoOffered(f, offer, before?.[VIDEO_PROPERTY] === true)
+      ? { [VIDEO_PROPERTY]: videoOn(f, offer) }
+      : {}),
   }
 }
 

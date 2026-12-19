@@ -5,12 +5,25 @@ import type { JCal, JCalComponent, JCalValue, JSCalendarEvent } from '#groupware
 export const JOIN_EARLY_MS = 15 * 60_000
 export const JOIN_LATE_MS = 60 * 60_000
 
+/** The CalendarEvent property that asks for a video call on an event (`true`) or drops it (`false`); never stored. */
+export const VIDEO_PROPERTY = 'harakamail.com:video'
+
+/** The slug the routes of event meetings sit under: shorter than any page's slug (`LIMITS.slugMin`), so no page holds it. */
+export const EVENT_SLUG = 'ev'
+
 const HOST_URL = /^(https?:\/\/[^/]+)\/book\/([^/]+)\/h\/([^/]+)$/
 
 /** The event's video call: the host URL (the owner's calendar joins as host), or null for a booking without one. */
 export function videoOf(event: JSCalendarEvent): string | null {
   const video = (event.virtualLocations as Record<string, { uri?: unknown }> | undefined)?.video
   return typeof video?.uri === 'string' ? video.uri : null
+}
+
+/** The host URL of an event's meeting (`EventMeetings.mint`); null for an event without one, and for a booking's. */
+export function eventMeetingOf(event: JSCalendarEvent): string | null {
+  const host = videoOf(event)
+  const m = host === null ? null : HOST_URL.exec(host)
+  return m?.[2] === EVENT_SLUG ? host : null
 }
 
 /** The guest's join URL of a booking's host URL: the same token on the guest route. Null for any other URL. */

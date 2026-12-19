@@ -3445,6 +3445,10 @@ a.button.join-call {
   margin: 8px 0;
 }
 
+.event-form .video-call {
+  min-height: 44px;
+}
+
 .with-them {
   margin-top: 24px;
 }

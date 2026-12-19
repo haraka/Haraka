@@ -93,6 +93,8 @@ export interface CalendarEvent {
   readonly freeBusyStatus?: string
   readonly utcStart?: string
   readonly utcEnd?: string
+  /** Set by the server on an event whose video call it minted (see `VIDEO_PROPERTY`). */
+  readonly 'harakamail.com:video'?: boolean
 }
 
 export interface CalendarRights {

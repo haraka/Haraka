@@ -1,4 +1,4 @@
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
 import { banKey, parseAddress } from 'haraka/ban'
 import {
   type AccountId,
@@ -32,6 +32,7 @@ import type { BookingPage } from './model.ts'
 import { isSlug } from './model.ts'
 import { readPage } from './pages.ts'
 import type { SlugRegistry } from './registry.ts'
+import { macMatches, tokenMac } from './token.ts'
 import { checkedMeeting, guestVideoUrl, httpUrl, JOIN_EARLY_MS, JOIN_LATE_MS, videoOf } from './video.ts'
 import type { VideoPage, VideoPages } from './video-pages.ts'
 
@@ -365,11 +366,7 @@ export class BookingEngine {
   }
 
   #mac(page: BookingPage, rand: string): string {
-    return createHmac('sha256', this.#o.key)
-      .update(`${page.id}\u0000${rand}`)
-      .digest()
-      .subarray(0, 16)
-      .toString('base64url')
+    return tokenMac(this.#o.key, page.id, rand)
   }
 
   #uid = (rand: string) => `booking-${rand}@${this.#o.hostname}`
@@ -378,9 +375,7 @@ export class BookingEngine {
   async #byToken(o: Opened, token: string, store: GroupwareStore, signal?: Cancellable): Promise<Found | null> {
     if (token.length !== 44) return null
     const rand = token.slice(0, 22)
-    const mac = Buffer.from(token.slice(22))
-    const expected = Buffer.from(this.#mac(o.page, rand))
-    if (mac.length !== expected.length || !timingSafeEqual(mac, expected)) return null
+    if (!macMatches(this.#o.key, token.slice(22), o.page.id, rand)) return null
     for await (const page of store.query(
       { kind: 'calendar', collections: null, uid: this.#uid(rand) },
       { parsed: true },
@@ -816,5 +811,8 @@ export type VideoRefusal = 'not-open' | 'ended' | 'forbidden' | 'signin'
 
 /** Where a join link leads: the provider's URL, or why this caller may not join. */
 export type JoinResult =
-  | { readonly kind: 'join'; readonly url: string; readonly page: PublicPage }
-  | { readonly kind: 'refused'; readonly reason: VideoRefusal; readonly page: PublicPage }
+  | { readonly kind: 'join'; readonly url: string; readonly page: JoinPage }
+  | { readonly kind: 'refused'; readonly reason: VideoRefusal; readonly page: JoinPage }
+
+/** What a refused join link may tell: the meeting's title and who hosts it, both empty when they are not public. */
+export type JoinPage = Pick<PublicPage, 'title' | 'shownAs'>

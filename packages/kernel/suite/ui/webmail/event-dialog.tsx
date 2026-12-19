@@ -9,6 +9,9 @@ import {
   formErrors,
   formStart,
   participantEmail,
+  VIDEO_PROPERTY,
+  videoOffered,
+  videoOn,
 } from '../../src/webmail/cal/event-form.ts'
 import { joinLink } from '../../src/webmail/cal/join.ts'
 import { organizerOf } from '../../src/webmail/cal/invite.ts'
@@ -87,6 +90,9 @@ export function EventDialog({
   const set = (patch: Partial<EventForm>): void => setF((x) => ({ ...x, ...patch }))
   const setRepeat = (patch: Partial<EventForm['repeat']>): void =>
     setF((x) => ({ ...x, repeat: { ...x.repeat, ...patch } }))
+  const offer = calendar.videoOffer
+  const hadVideo = existing?.[VIDEO_PROPERTY] === true
+  const showVideo = !readOnly && !attendee && videoOffered(f, offer, hadVideo)
   const errors = formErrors(f)
   const start = formStart(f)
   const zones = useMemo(() => zoneList(f.timeZone, calendar.zone), [calendar.zone])
@@ -104,7 +110,7 @@ export function EventDialog({
     }
   }
   const save = (): void => {
-    const changes = existing === null ? null : diff(existing, eventProps(f, existing))
+    const changes = existing === null ? null : diff(existing, eventProps(f, existing, offer))
     if (errors.length) setError(errors.join('. '))
     else if (changes === null || !recurring) run(() => onSave(f, 'all', send))
     else if (Object.keys(changes).length === 0) onClose()
@@ -384,6 +390,16 @@ export function EventDialog({
               </li>
             ))}
           </ul>
+        ) : null}
+        {showVideo ? (
+          <label class="check video-call">
+            <input
+              type="checkbox"
+              checked={videoOn(f, offer)}
+              onChange={(e) => set({ video: e.currentTarget.checked })}
+            />{' '}
+            Add video call
+          </label>
         ) : null}
         {others && !attendee ? (
           <label class="check">

@@ -1,6 +1,8 @@
 import { randomBytes } from 'node:crypto'
-import { type AccountId, type Cancellable, type OwnHost, publicBase } from 'haraka/core'
-import { BookingError, type BookingEngine, type PublicPage, type VideoRefusal } from './engine.ts'
+import { type AccountId, type Cancellable, type OwnHost, publicBase, type VideoRole } from 'haraka/core'
+import { BookingError, type BookingEngine, type JoinPage, type JoinResult, type VideoRefusal } from './engine.ts'
+import type { EventMeetings } from './meetings.ts'
+import { EVENT_SLUG } from './video.ts'
 
 /** The visitor page's policy: its own scripts and styles, JSON to its own origin, nothing framed or framing it. */
 export const BOOKING_CSP = [
@@ -40,6 +42,8 @@ export interface BookingHttpOptions {
   readonly session?: (request: Request, signal?: Cancellable) => Promise<AccountId | null>
   /** Where a signed-out host signs in, coming back to `path`; the host join route needs it. */
   readonly signIn?: (path: string) => string
+  /** The event meetings behind `/book/ev/…`; undefined while booking is off. */
+  readonly meetings?: () => EventMeetings | undefined
   /** The server's own host names: a request on one gets booking links on its own origin, any other the engine's `publicUrl`. */
   readonly ownHost?: OwnHost
 }
@@ -63,13 +67,13 @@ const notFound = (asJson: boolean) =>
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 
 /** A join link that does not lead on: no redirect, so nobody learns where the call would be. */
-const refused = (reason: VideoRefusal, page: PublicPage) =>
+const refused = (reason: VideoRefusal, page: JoinPage) =>
   html(
     403,
     'Video call',
     reason === 'forbidden' || reason === 'signin'
       ? `<p>Only ${esc(page.shownAs || 'its owner')} can host this meeting.</p>`
-      : `<h1>${esc(page.title)}</h1><p>This meeting's video call ${reason === 'not-open' ? 'is not open yet' : 'has ended'}.</p>`,
+      : `${page.title ? `<h1>${esc(page.title)}</h1>` : ''}<p>This meeting's video call ${reason === 'not-open' ? 'is not open yet' : 'has ended'}.</p>`,
   )
 
 const unavailable = () =>
@@ -108,7 +112,8 @@ const time = (v: string | null) => {
 /**
  * `/book/<slug>` and the visitor's own `/book/<slug>/b/<token>`: the app's page, and the JSON it talks to (`slots`,
  * `book`, `info`, `cancel`, `reschedule`) plus the booking as `event.ics`. `/book/<slug>/j/<token>` and
- * `/book/<slug>/h/<token>` lead to the video call (a guest, the owner). Anything unknown is the same 404.
+ * `/book/<slug>/h/<token>` lead to the video call (a guest, the owner), and `/book/ev/j/<token>` and `/book/ev/h/<token>`
+ * to an event's. Anything unknown is the same 404.
  */
 export function bookingHandler(o: BookingHttpOptions) {
   const prefix = o.prefix ?? '/book'
@@ -157,13 +162,18 @@ export function bookingHandler(o: BookingHttpOptions) {
       // the video call's join links: a guest inside the booking's window, the owner through a web session
       if ((rest[0] === 'j' || rest[0] === 'h') && rest[1] && rest.length === 2 && method === 'GET') {
         const token = rest[1]
+        const meetings = slug === EVENT_SLUG ? o.meetings?.() : undefined
+        const join = (role: VideoRole, account: () => Promise<AccountId | null>): Promise<JoinResult> =>
+          meetings
+            ? meetings.join(token, role, { account }, signal)
+            : engine.join(slug, token, role, { ...who, account }, signal)
         if (rest[0] === 'j') {
-          const r = await engine.join(slug, token, 'guest', { ...who, account: async () => null }, signal)
+          const r = await join('guest', async () => null)
           return r.kind === 'join' ? redirect(r.url) : refused(r.reason, r.page)
         }
         const { session, signIn } = o
         if (!session || !signIn) return notFound(false)
-        const r = await engine.join(slug, token, 'host', { ...who, account: () => session(request, signal) }, signal)
+        const r = await join('host', () => session(request, signal))
         if (r.kind === 'join') return redirect(r.url)
         // the link is good, but this browser is signed out: sign in, then come back
         if (r.reason === 'signin') return redirect(signIn(`${url.pathname}${url.search}`))

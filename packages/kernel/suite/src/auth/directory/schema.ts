@@ -114,5 +114,15 @@ export const SCHEMA_V4: readonly string[] = [
 /** v5: whether a domain's accounts may publish booking pages; NULL: they may. */
 export const SCHEMA_V5: readonly string[] = ['ALTER TABLE domains ADD COLUMN booking_pages INTEGER']
 
-export const MIGRATIONS: readonly (readonly string[])[] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5]
+/** v6: whether a domain's accounts may add video calls to new meetings; NULL: they may. */
+export const SCHEMA_V6: readonly string[] = ['ALTER TABLE domains ADD COLUMN video_calls INTEGER']
+
+export const MIGRATIONS: readonly (readonly string[])[] = [
+  SCHEMA_V1,
+  SCHEMA_V2,
+  SCHEMA_V3,
+  SCHEMA_V4,
+  SCHEMA_V5,
+  SCHEMA_V6,
+]
 export const SCHEMA_VERSION = MIGRATIONS.length

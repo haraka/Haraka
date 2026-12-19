@@ -46,6 +46,7 @@ import { vacationMethods } from './mail/vacation.ts'
 import type { ImageProxy } from '../webmail/image-proxy.ts'
 import { WEBMAIL_CAPABILITY, webmailMethods } from './webmail.ts'
 import { MASKED_EMAIL_CAPABILITY, maskedEmailMethods, maskedOf } from './masked.ts'
+import type { EventVideo } from './calendars/video.ts'
 import { BOOKING_CAPABILITY, type BookingMethodOptions, bookingMethods } from './booking.ts'
 import type { MaskedEmailStore } from '#auth'
 import type { TrustedAuthserv } from '../auth-results.ts'
@@ -161,6 +162,8 @@ export interface JmapServerOptions {
   readonly booking?: Pick<BookingMethodOptions, 'registry' | 'allowed' | 'videoPages'> & {
     readonly url?: string
     readonly video?: () => VideoProvider | undefined
+    /** Video calls on ordinary events (`harakamail.com:video`); the session tells the webmail whether they are on. */
+    readonly meetings?: EventVideo
   }
 }
 
@@ -567,7 +570,9 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
     ...blobMethods(resolve, limits),
     ...quotaMethods(resolve),
     ...(groupware ? contactMethods(resolve, groupware) : []),
-    ...(groupware && calendarsOn ? calendarMethods(resolve, groupware, calendarLimits) : []),
+    ...(groupware && calendarsOn
+      ? calendarMethods(resolve, groupware, calendarLimits, bookingOn ? opts.booking?.meetings : undefined)
+      : []),
     ...(bookingOn && opts.booking
       ? bookingMethods(own, { ...opts.booking, expander: opts.expander ?? recurrenceExpander, now })
       : []),
@@ -722,6 +727,7 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
               [BOOKING_CAPABILITY]: {
                 url: opts.booking?.url || `${base}/book/`,
                 videoProvider: opts.booking?.video?.()?.id ?? null,
+                videoCalls: (await opts.booking?.meetings?.available(principal, signal)) ?? false,
               },
             }
           : {}),
@@ -798,6 +804,7 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
         principal,
         log,
         signal,
+        base,
         sessionState: async () => (await sessionObject(principal, base, signal)).state,
       })
       return json(response)
@@ -819,6 +826,7 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
         principal,
         log: requestLog(principal),
         signal,
+        base,
         sessionState: async () => (await sessionObject(principal, base, signal)).state,
       })
     } finally {
@@ -1254,6 +1262,7 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
               principal,
               log,
               signal: undefined,
+              base,
               sessionState: async () => (await sessionObject(principal, base)).state,
             })
             send({ '@type': 'Response', ...(requestId ? { requestId } : {}), ...response })

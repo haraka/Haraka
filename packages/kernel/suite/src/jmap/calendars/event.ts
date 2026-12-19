@@ -1,4 +1,11 @@
-import { GroupwareError, intlTimeZones, type RecurrenceExpander, type StoredObject } from '#groupware'
+import {
+  GroupwareError,
+  intlTimeZones,
+  type JSCalendarEvent,
+  type RecurrenceExpander,
+  type StoredObject,
+} from '#groupware'
+import { eventMeetingOf, VIDEO_PROPERTY } from '../../booking/video.ts'
 import { isObject } from '../args.ts'
 import { terms } from '../contacts.ts'
 import { MethodError } from '../errors.ts'
@@ -59,6 +66,7 @@ export function eventView(e: StoredEvent, mine: ReadonlySet<string>): EventJson 
     id: e.id,
     calendarIds: { [e.object.collection]: true },
     ...e.event,
+    ...(eventMeetingOf(e.event as unknown as JSCalendarEvent) === null ? {} : { [VIDEO_PROPERTY]: true }),
     isOrigin: isOrigin(e.event, mine),
     isDraft: e.event.isDraft ?? false,
     useDefaultAlerts: e.event.useDefaultAlerts ?? false,
