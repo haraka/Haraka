@@ -3,7 +3,7 @@ import type { RecurrenceExpander } from '#groupware'
 import { BOOKING_PROPERTY, scanCalendars, visitorOf } from '../booking/calendar.ts'
 import { invalidPageProperties, LIMITS, PAGE_DEFAULTS } from '../booking/model.ts'
 import { PAGE_TYPE } from '../booking/pages.ts'
-import type { SlugRegistry } from '../booking/registry.ts'
+import { ownerDomain, type SlugRegistry } from '../booking/registry.ts'
 import { videoOf } from '../booking/video.ts'
 import type { VideoPages } from '../booking/video-pages.ts'
 import { type JmapAccount, JmapAccount as Account, newObjectId } from './account.ts'
@@ -55,6 +55,13 @@ export interface BookingMethodOptions {
   readonly now: () => number
 }
 
+/**
+ * The mail domain a stored page lives in: fixed when it is made, so a later change of the owner's primary address moves
+ * nothing. A page from before pages had domains takes the owner's primary address's.
+ */
+const domainOf = (stored: Readonly<Record<string, unknown>>, owner: JmapPrincipal) =>
+  typeof stored.domain === 'string' ? stored.domain : ownerDomain(owner)
+
 function checkedPage(o: Record<string, unknown>): Record<string, unknown> {
   const bad = invalidPageProperties(o)
   if (bad.length) throw invalidProperties(bad)
@@ -65,6 +72,7 @@ function checkedPage(o: Record<string, unknown>): Record<string, unknown> {
 /** `BookingPage/get|set|changes` and `Booking/get` in the user's own account. */
 export function bookingMethods(resolve: AccountResolver, o: BookingMethodOptions): [string, MethodSpec][] {
   const ref = (account: JmapAccount, page: string) => ({ account: account.id, page })
+  const taken = (domain: string) => `another booking page at ${domain} has this address`
 
   const store = async (account: JmapAccount, signal: Cancellable) => {
     const gw = groupwareOf(account)
@@ -93,9 +101,10 @@ export function bookingMethods(resolve: AccountResolver, o: BookingMethodOptions
     const res = await get(args, ctx)
     const account = await resolve(ctx, String(args.accountId))
     // the KV holds only the slug index: one lost (a Redis flush) is filled in again as its owner looks
-    for (const [id, page] of await account.live(PAGE_TYPE, ctx.signal))
-      if ((await o.registry.lookup(String(page.slug), ctx.signal)) === null)
-        await o.registry.claim(String(page.slug), ref(account, id), ctx.signal)
+    for (const [id, page] of await account.live(PAGE_TYPE, ctx.signal)) {
+      const at = { domain: domainOf(page, ctx.principal), slug: String(page.slug) }
+      if ((await o.registry.lookup(at, ctx.signal)) === null) await o.registry.claim(at, ref(account, id), ctx.signal)
+    }
     return res
   }
 
@@ -118,12 +127,13 @@ export function bookingMethods(resolve: AccountResolver, o: BookingMethodOptions
         const page = checkedPage({ ...PAGE_DEFAULTS, ...obj })
         await checkCalendars(account, page, ctx.signal)
         const id = newObjectId('b')
-        if (!(await o.registry.claim(String(page.slug), ref(account, id), ctx.signal)))
-          throw invalidProperties(['slug'], 'another booking page has this address')
+        const at = { domain: ownerDomain(ctx.principal), slug: String(page.slug) }
+        if (!(await o.registry.claim(at, ref(account, id), ctx.signal)))
+          throw invalidProperties(['slug'], taken(at.domain))
         try {
-          await write(id, page)
+          await write(id, { ...page, domain: at.domain })
         } catch (err) {
-          await o.registry.release(String(page.slug), ref(account, id), ctx.signal)
+          await o.registry.release(at, ref(account, id), ctx.signal)
           throw err
         }
         if (page.video === true)
@@ -138,20 +148,22 @@ export function bookingMethods(resolve: AccountResolver, o: BookingMethodOptions
         const before = (await account.live(PAGE_TYPE, ctx.signal)).get(id)
         if (!before) throw new SetError('notFound')
         if (patchedProperties(patch).includes('id')) throw invalidProperties(['id'], 'server-set')
-        const was = visible(before)
+        const { domain: _domain, ...was } = visible(before)
+        const domain = domainOf(before, ctx.principal)
         // RFC 8620 §5.3: a null patch value sets the property's default
         const page = checkedPage({ ...PAGE_DEFAULTS, ...applyPatch(was, patch) })
         await checkCalendars(account, page, ctx.signal)
         const moved = page.slug !== was.slug
-        if (moved && !(await o.registry.claim(String(page.slug), ref(account, id), ctx.signal)))
-          throw invalidProperties(['slug'], 'another booking page has this address')
+        const to = { domain, slug: String(page.slug) }
+        if (moved && !(await o.registry.claim(to, ref(account, id), ctx.signal)))
+          throw invalidProperties(['slug'], taken(domain))
         try {
-          await write(id, page)
+          await write(id, { ...page, domain })
         } catch (err) {
-          if (moved) await o.registry.release(String(page.slug), ref(account, id), ctx.signal)
+          if (moved) await o.registry.release(to, ref(account, id), ctx.signal)
           throw err
         }
-        if (moved) await o.registry.release(String(was.slug), ref(account, id), ctx.signal)
+        if (moved) await o.registry.release({ domain, slug: String(was.slug) }, ref(account, id), ctx.signal)
         if (page.video === true || was.video === true)
           await o.videoPages?.set(
             { account: account.id, page: id, slug: String(page.slug), video: page.video === true },
@@ -166,7 +178,11 @@ export function bookingMethods(resolve: AccountResolver, o: BookingMethodOptions
         const before = (await account.live(PAGE_TYPE, ctx.signal)).get(id)
         if (!before) throw new SetError('notFound')
         await write(id, null)
-        await o.registry.release(String(before.slug), ref(account, id), ctx.signal)
+        await o.registry.release(
+          { domain: domainOf(before, ctx.principal), slug: String(before.slug) },
+          ref(account, id),
+          ctx.signal,
+        )
         if (before.video === true)
           await o.videoPages?.set({ account: account.id, page: id, slug: '', video: false }, ctx.signal)
         result.destroyed.push(rawId)

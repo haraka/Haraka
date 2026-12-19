@@ -41,7 +41,7 @@ import { trustedAuthserv } from '../auth-results.ts'
 import { BookingEngine, bookingEngineRef } from '../booking/engine.ts'
 import { EventMeetings, eventMeetingsRef } from '../booking/meetings.ts'
 import { readPage } from '../booking/pages.ts'
-import { SlugRegistry } from '../booking/registry.ts'
+import { ownerDomain, SlugRegistry } from '../booking/registry.ts'
 import { VideoPages } from '../booking/video-pages.ts'
 import { persistentImageKey } from '../webmail/image-proxy.ts'
 import { queueSystemMail } from '../system-mail.ts'
@@ -150,10 +150,8 @@ export function jmapServiceFactory(options: JmapServiceOptions = {}): ServiceFac
       return page?.slug === slug
     })
     /** The user's primary address's domain: its switches for booking pages and video calls default to on. */
-    const domainOf = (p: JmapPrincipal, signal?: Cancellable) => {
-      const address = p.emails[0] ?? p.username
-      return ctx.services.find(directoryServiceRef)?.domain(address.slice(address.lastIndexOf('@') + 1), signal)
-    }
+    const domainOf = (p: JmapPrincipal, signal?: Cancellable) =>
+      ctx.services.find(directoryServiceRef)?.domain(ownerDomain(p), signal)
     const allowed = async (p: JmapPrincipal, signal?: Cancellable) =>
       (await domainOf(p, signal))?.bookingPages !== false
     const videoPages = new VideoPages(kv)
@@ -180,7 +178,7 @@ export function jmapServiceFactory(options: JmapServiceOptions = {}): ServiceFac
           videoPages,
           video,
           ...(meetings ? { meetings } : {}),
-          ...(cfg.booking.public_url ? { url: `${cfg.booking.public_url.replace(/\/$/, '')}/book/` } : {}),
+          ...(cfg.booking.public_url ? { publicUrl: cfg.booking.public_url } : {}),
         }
       : undefined
     const server = createJmapServer({

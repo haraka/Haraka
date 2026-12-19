@@ -47,6 +47,7 @@ import type { ImageProxy } from '../webmail/image-proxy.ts'
 import { WEBMAIL_CAPABILITY, webmailMethods } from './webmail.ts'
 import { MASKED_EMAIL_CAPABILITY, maskedEmailMethods, maskedOf } from './masked.ts'
 import type { EventVideo } from './calendars/video.ts'
+import { ownerDomain } from '../booking/registry.ts'
 import { BOOKING_CAPABILITY, type BookingMethodOptions, bookingMethods } from './booking.ts'
 import type { MaskedEmailStore } from '#auth'
 import type { TrustedAuthserv } from '../auth-results.ts'
@@ -156,11 +157,12 @@ export interface JmapServerOptions {
   /** The directory's masked addresses; read on each call, as the directory may start later. */
   readonly masked?: () => MaskedEmailStore | undefined
   /**
-   * Public booking pages (`BookingPage`); need JMAP Calendars. `url`: where pages are served, default `<base>/book/`.
+   * Public booking pages (`BookingPage`); need JMAP Calendars. `publicUrl`: the origin whose scheme and port the page
+   * links take, default the session's `<base>`; their host is the user's mail domain.
    * `video`: the video call provider (`videoProviderRef`), read per session so the webmail knows whether to offer it.
    */
   readonly booking?: Pick<BookingMethodOptions, 'registry' | 'allowed' | 'videoPages'> & {
-    readonly url?: string
+    readonly publicUrl?: string
     readonly video?: () => VideoProvider | undefined
     /** Video calls on ordinary events (`harakamail.com:video`); the session tells the webmail whether they are on. */
     readonly meetings?: EventVideo
@@ -697,6 +699,14 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
     }
   }
 
+  /** Where the user's pages are served: their primary address's mail domain, under the origin's scheme and port. */
+  function bookingUrl(principal: JmapPrincipal, base: string): string {
+    // an in-process call has no origin: its pages are on https
+    const origin = new URL(opts.booking?.publicUrl || base || 'https://localhost')
+    origin.hostname = ownerDomain(principal)
+    return `${origin.origin}/book/`
+  }
+
   async function sessionObject(principal: JmapPrincipal, base: string, signal?: Cancellable): Promise<SessionObject> {
     const id = principal.accountId
     const listed = (await accessible(principal, signal)).filter((a) => a.namespace === 'personal' || a.subscribed)
@@ -725,7 +735,7 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
         ...(bookingOn
           ? {
               [BOOKING_CAPABILITY]: {
-                url: opts.booking?.url || `${base}/book/`,
+                url: bookingUrl(principal, base),
                 videoProvider: opts.booking?.video?.()?.id ?? null,
                 videoCalls: (await opts.booking?.meetings?.available(principal, signal)) ?? false,
               },

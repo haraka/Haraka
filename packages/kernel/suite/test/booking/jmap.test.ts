@@ -13,6 +13,8 @@ const USING = ['urn:ietf:params:jmap:core', 'https://harakamail.com/jmap/booking
 const CALENDARS = ['urn:ietf:params:jmap:core', 'urn:ietf:params:jmap:calendars']
 const NOW = Date.UTC(2026, 2, 2, 6, 0)
 const A = ALICE.accountId
+const at = (slug: string) => ({ domain: 'example.com', slug })
+const domainOf = async () => 'example.com'
 
 describe('BookingPage and Booking over JMAP', () => {
   let h: Harness
@@ -50,13 +52,13 @@ describe('BookingPage and Booking over JMAP', () => {
     await h.close()
   })
 
-  it('advertises the capability with the pages address', async () => {
+  it('advertises the capability with the pages address on the mail domain of the user', async () => {
     const res = await h.fetch('/jmap/session')
     const session = (await res.json()) as Json
-    assert.match(session.capabilities['https://harakamail.com/jmap/booking'].url, /^http:\/\/127\.0\.0\.1:\d+\/book\/$/)
+    assert.match(session.capabilities['https://harakamail.com/jmap/booking'].url, /^http:\/\/example\.com:\d+\/book\/$/)
   })
 
-  it('creates, renames, refuses and destroys pages, keeping slugs unique across accounts', async () => {
+  it('creates, renames, refuses and destroys pages, keeping addresses unique within the mail domain', async () => {
     const made = await one('BookingPage/set', { create: { a: { slug: 'alice-1', title: 'One' } } })
     const id = made.created.a.id
     // Bob cannot take Alice's slug
@@ -94,7 +96,7 @@ describe('BookingPage and Booking over JMAP', () => {
     assert.deepEqual(changes.destroyed, [id])
     assert.equal((await one('BookingPage/changes', { sinceState: 'x' })).type, 'cannotCalculateChanges')
     // destroyed: the slug is free for anyone
-    assert.ok(await registry.claim('alice-2', { account: 'other', page: 'p' }))
+    assert.ok(await registry.claim(at('alice-2'), { account: 'other', page: 'p' }))
   })
 
   it('refuses pages where the domain does not allow them, and past the per-account cap', async () => {
@@ -113,19 +115,28 @@ describe('BookingPage and Booking over JMAP', () => {
 
   it('fills in a lost slug entry when its owner reads the pages, and needs the key-value service', async () => {
     const id = (await one('BookingPage/set', { create: { a: { slug: 'kept-slug', title: 't' } } })).created.a.id
-    await kv.delete('booking:slug:kept-slug')
-    assert.equal(await registry.lookup('kept-slug'), null)
+    await kv.delete('booking:slug:example.com:kept-slug')
+    assert.equal(await registry.lookup(at('kept-slug')), null)
     await one('BookingPage/get', {})
-    assert.deepEqual(await registry.lookup('kept-slug'), { account: A, page: id })
+    assert.deepEqual(await registry.lookup(at('kept-slug')), { account: A, page: id })
     live = undefined
     assert.equal((await one('BookingPage/get', {})).type, 'serverUnavailable')
     assert.equal((await one('BookingPage/set', {})).type, 'serverUnavailable')
-    await assert.rejects(registry.lookup('kept-slug'), /key-value service/)
+    await assert.rejects(registry.lookup(at('kept-slug')), /key-value service/)
     live = kv
     // a release by a page that does not hold the slug changes nothing
-    await registry.release('kept-slug', { account: A, page: 'other' })
-    assert.deepEqual(await registry.lookup('kept-slug'), { account: A, page: id })
+    await registry.release(at('kept-slug'), { account: A, page: 'other' })
+    assert.deepEqual(await registry.lookup(at('kept-slug')), { account: A, page: id })
     await one('BookingPage/set', { destroy: [id] })
+  })
+
+  it('reads an entry that is no page reference as free', async () => {
+    await kv.set('booking:slug:example.com:garbled', 'not json')
+    await kv.set('booking:slug:example.com:wrong-shape', '[1]')
+    assert.equal(await registry.lookup(at('garbled')), null)
+    assert.equal(await registry.lookup(at('wrong-shape')), null)
+    assert.equal(await registry.claim(at('garbled'), { account: A, page: 'p' }), true)
+    await registry.release(at('garbled'), { account: A, page: 'p' })
   })
 
   describe('the engine on this server', () => {
@@ -181,7 +192,7 @@ describe('BookingPage and Booking over JMAP', () => {
 
     it('books into the calendar, mails an encoded notice, and lists the booking', async () => {
       const b = await engine.book(
-        'engine-page',
+        at('engine-page'),
         { start: '2026-03-02T09:00:00Z', name: 'Zoë', email: 'z@remote.test' },
         who,
       )
@@ -201,14 +212,14 @@ describe('BookingPage and Booking over JMAP', () => {
       ).list[0]
       assert.equal((Object.values(event.locations)[0] as Json).name, 'Room 4')
       // another owner's account, an unknown account: no page
-      assert.equal(await engine.page('nobody'), null)
+      assert.equal(await engine.page(at('nobody')), null)
       assert.equal(await readPage(h.store, 'acc-gone' as never, 'x'), null)
     })
 
     it("answers failed when the owner's calendar refuses the write", async () => {
       failNext = true
       await assert.rejects(
-        engine.book('engine-page', { start: '2026-03-02T09:30:00Z', name: 'Y', email: 'y@remote.test' }, who),
+        engine.book(at('engine-page'), { start: '2026-03-02T09:30:00Z', name: 'Y', email: 'y@remote.test' }, who),
         (err: BookingError) => err.code === 'failed',
       )
     })
@@ -257,28 +268,28 @@ describe('BookingPage and Booking over JMAP', () => {
           'c',
         ],
       ])
-      const { slots } = await engine.slots('fallback-page', { from: NOW })
+      const { slots } = await engine.slots(at('fallback-page'), { from: NOW })
       assert.deepEqual(
         slots.map((s) => new Date(s.start).toISOString()),
         ['2026-03-02T12:00:00.000Z'],
       )
       await engine.book(
-        'fallback-page',
+        at('fallback-page'),
         { start: '2026-03-02T12:00:00Z', name: 'F', email: 'f@remote.test' },
         { ...who, ip: null },
       )
       const list = (await one('Booking/get', { pageId })).list
       assert.equal(list[0].calendarId, calendar)
-      await assert.rejects(engine.reschedule('fallback-page', 'x'.repeat(44), '2026-03-02T12:30:00Z', who), {
+      await assert.rejects(engine.reschedule(at('fallback-page'), 'x'.repeat(44), '2026-03-02T12:30:00Z', who), {
         code: 'not-found',
       })
       assert.equal(await readPage(h.store, A, 'no-such-page'), null)
       await one('BookingPage/set', { destroy: [pageId] })
       assert.equal(await readPage(h.store, A, pageId), null)
       live = undefined
-      assert.equal(await engine.page('engine-page'), null)
+      assert.equal(await engine.page(at('engine-page')), null)
       await assert.rejects(
-        engine.book('engine-page', { start: '2026-03-02T09:30:00Z', name: 'K', email: 'k@x.test' }, who),
+        engine.book(at('engine-page'), { start: '2026-03-02T09:30:00Z', name: 'K', email: 'k@x.test' }, who),
         {
           code: 'failed',
         },
@@ -289,7 +300,11 @@ describe('BookingPage and Booking over JMAP', () => {
     it('rejects malformed visitor input field by field', async () => {
       const bad = async (input: Json, field: string) =>
         assert.rejects(
-          engine.book('engine-page', { start: '2026-03-02T09:30:00Z', name: 'N', email: 'n@x.test', ...input }, who),
+          engine.book(
+            at('engine-page'),
+            { start: '2026-03-02T09:30:00Z', name: 'N', email: 'n@x.test', ...input },
+            who,
+          ),
           (err: BookingError) => err.field === field,
         )
       await bad({ name: '' }, 'name')
@@ -305,9 +320,9 @@ describe('BookingPage and Booking over JMAP', () => {
 
     it('serves nothing without an engine or a built page, and refuses odd requests', async () => {
       const req = (p: string, init?: RequestInit) => new Request(`https://mail.example${p}`, init)
-      const none = bookingHandler({ engine: () => undefined, page: () => undefined })
+      const none = bookingHandler({ engine: () => undefined, page: () => undefined, domainOf })
       assert.equal((await none(req('/book/engine-page'), undefined, null)).status, 404)
-      const handler = bookingHandler({ engine: () => engine, page: () => undefined })
+      const handler = bookingHandler({ engine: () => engine, page: () => undefined, domainOf })
       assert.equal((await handler(req('/book/engine-page'), undefined, null)).status, 503)
       assert.equal((await handler(req('/book/'), undefined, null)).status, 404)
       const odd = await handler(req('/book/engine-page/whatever'), undefined, null)

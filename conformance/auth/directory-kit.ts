@@ -8,6 +8,8 @@ import {
   SCHEMA_V3,
   SCHEMA_V4,
   SCHEMA_V5,
+  SCHEMA_V6,
+  SCHEMA_V7,
   SCHEMA_VERSION,
   type SqlDb,
   SqlDirectory,
@@ -654,4 +656,41 @@ export async function v5UpgradeChecks(db: SqlDb): Promise<void> {
   assert.deepEqual(await dir.domain('plain.example'), { name: 'plain.example', tenant: null, kind: 'local' })
   await dir.admin.upsertDomain({ name: 'old.example' as DomainName, tenant: null, kind: 'local', videoCalls: false })
   assert.equal((await dir.domain('old.example'))?.videoCalls, false)
+}
+
+/**
+ * A v6 directory (booking page addresses unique across the server) on an empty `db` upgrades in place: each registry
+ * entry moves under the mail domain of its owner's primary address, and a second run changes nothing.
+ */
+export async function v6UpgradeChecks(db: SqlDb): Promise<void> {
+  await db.run('CREATE TABLE schema_version (version INTEGER NOT NULL)')
+  for (const s of [...SCHEMA_V1, ...SCHEMA_V2, ...SCHEMA_V3, ...SCHEMA_V4, ...SCHEMA_V5, ...SCHEMA_V6]) await db.run(s)
+  await db.run('INSERT INTO schema_version (version) VALUES (6)')
+  await db.run(
+    "INSERT INTO principals (id, kind, name, account, disabled, roles, created_at, updated_at) VALUES ('p-matt', 'individual', 'matt@harakamail.test', 'acc-matt', 0, '[]', 1, 1)",
+  )
+  await db.run(
+    "INSERT INTO emails (address, principal, position) VALUES ('matt@sergeant.test', 'p-matt', 1), ('Matt@Harakamail.Test', 'p-matt', 0)",
+  )
+  const kv = new SqlKeyValueStore(db)
+  // Postgres text cannot hold the NUL that separated a v6 registry value: only SQLite installs have such entries
+  const legacy = db.dialect === 'sqlite'
+  if (legacy) {
+    await kv.set('booking:slug:meet-with-matt', 'acc-matt\u0000b1', { keep: true })
+    await kv.set('booking:slug:orphaned-page', 'acc-gone\u0000b2', { keep: true })
+  }
+  await kv.set('booking:slug-lock:meet-with-matt', 'x', { ttl: 60 })
+  await kv.set('auth:other', 'unchanged')
+  assert.deepEqual(await migrate(db), { from: 6, to: SCHEMA_VERSION })
+  assert.ok(SCHEMA_VERSION > 6)
+  const keys = async () => (await db.all('SELECT key FROM kv')).map((r) => String(r.key)).sort()
+  const expected = [
+    'auth:other',
+    'booking:slug-lock:meet-with-matt',
+    ...(legacy ? ['booking:slug:harakamail.test:meet-with-matt', 'booking:slug:orphaned-page'] : []),
+  ]
+  assert.deepEqual(await keys(), expected)
+  if (legacy) assert.equal(await kv.get('booking:slug:harakamail.test:meet-with-matt'), '["acc-matt","b1"]')
+  for (const step of SCHEMA_V7) assert.equal(typeof step === 'string' ? await db.run(step) : await step(db), undefined)
+  assert.deepEqual(await keys(), expected)
 }

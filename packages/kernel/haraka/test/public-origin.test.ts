@@ -5,7 +5,7 @@ import { type DirectoryBackend, directoryServiceRef } from 'haraka-suite/auth'
 import type { AccountId, PrincipalId } from '#core'
 import { memoryDirectory } from '../../suite/test/deliver/support/directory.ts'
 import { selfSignedCertificate } from '../../suite/src/onboard/acme/x509.ts'
-import { ownHosts } from '../src/own-hosts.ts'
+import { localDomainOf, ownHosts } from '../src/own-hosts.ts'
 import { type Started, start } from './support.ts'
 
 const memory = memoryDirectory({
@@ -123,5 +123,33 @@ describe('ownHosts', () => {
     const before = asked.length
     assert.equal(await local('tenant.test'), true)
     assert.equal(asked.length, before + 1)
+  })
+})
+
+describe('localDomainOf', () => {
+  it('names the host itself or its longest local parent, once per name for a while; no local parent is null', async () => {
+    let now = 1_000_000
+    const asked: string[] = []
+    const local = new Set(['sergeant.test', 'eu.sergeant.test', 'down.test'])
+    const of = localDomainOf(
+      async (name) => {
+        asked.push(name)
+        if (name === 'down.test') throw new Error('directory unavailable')
+        return local.has(name)
+      },
+      () => now,
+    )
+    assert.equal(await of('sergeant.test'), 'sergeant.test')
+    assert.equal(await of('mx.sergeant.test'), 'sergeant.test')
+    assert.equal(await of('a.b.eu.sergeant.test'), 'eu.sergeant.test')
+    assert.equal(await of('MX.Sergeant.Test.'), 'sergeant.test')
+    assert.equal(await of('notsergeant.test'), null)
+    assert.equal(await of('sergeant.test.evil.example'), null)
+    assert.equal(await of('127.0.0.1'), null)
+    assert.equal(await of('x.down.test'), null)
+    assert.equal(asked.filter((n) => n === 'sergeant.test').length, 1)
+    now += 60_000
+    assert.equal(await of('sergeant.test'), 'sergeant.test')
+    assert.equal(asked.filter((n) => n === 'sergeant.test').length, 2)
   })
 })

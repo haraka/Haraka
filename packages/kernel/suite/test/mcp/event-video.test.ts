@@ -35,7 +35,7 @@ describe('calendar_create_event with a video call', () => {
       booking: {
         registry,
         allowed: async () => true,
-        url: 'https://mail.example/book/',
+        publicUrl: 'https://mail.example',
         meetings: {
           available: async () => true,
           mint: async (e) => {

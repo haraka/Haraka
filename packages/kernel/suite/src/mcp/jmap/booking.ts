@@ -24,7 +24,7 @@ const HOURS_RANGE = {
 const PAGE_INPUT: Readonly<Record<string, JsonSchema>> = {
   slug: {
     type: 'string',
-    description: 'The page address, /book/<slug>: a-z, 0-9 and inner hyphens, unique on the server',
+    description: 'The page address, /book/<slug>: a-z, 0-9 and inner hyphens, unique in your mail domain',
     minLength: LIMITS.slugMin,
     maxLength: LIMITS.slugMax,
   },

@@ -95,7 +95,7 @@ import type { HarakaHooks } from './hooks.ts'
 import { proxyTrust } from './client-address.ts'
 import { matchMount, type RunningHttp, startHttp } from './http.ts'
 import { staticSiteMounts } from './static-site.ts'
-import { ownHosts } from './own-hosts.ts'
+import { localDomainOf, ownHosts } from './own-hosts.ts'
 import { injectConnection } from './inject.ts'
 import { bundledPlugins } from '#plugin-bundled'
 import { hostListLookup } from './domains.ts'
@@ -588,6 +588,7 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
 
   // --- service composition (config/services order)
   const services: HarakaService[] = []
+  const isLocalDomain = async (host: string) => (await domainTable.kind(host)) === 'local'
   const ctx: ServiceContext = {
     config: loader,
     me,
@@ -598,8 +599,9 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
       me,
       mountHosts: () => mounts().flatMap((m) => m.hosts ?? []),
       certStore,
-      localDomain: async (host) => (await domainTable.kind(host)) === 'local',
+      localDomain: isLocalDomain,
     }),
+    localDomainOf: localDomainOf(isLocalDomain),
     log,
     services: registry,
     kernel,

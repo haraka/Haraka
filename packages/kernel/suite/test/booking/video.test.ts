@@ -8,6 +8,7 @@ import { clockServiceRef, type LogRecord, videoProviderRef, VideoProviderError, 
 import { definePlugin, kvServiceRef, type VideoBooking, joinPaths, type VideoProvider, type VideoRole } from 'haraka'
 import { queueStoreRef } from 'haraka/queue'
 import { createServer } from 'haraka-suite'
+import { reachHostNamesLocally } from '../support/host-names.ts'
 
 const ALICE = { username: 'alice@cal.test', password: 'alice-cal-password' }
 const BOB = { username: 'bob@cal.test', password: 'bob-cal-password' }
@@ -78,9 +79,10 @@ async function start(provider: VideoProvider | undefined): Promise<Suite> {
     throw err
   })
   await server.listen()
+  reachHostNamesLocally()
   return {
     server,
-    url: `http://127.0.0.1:${server.http?.port}`,
+    url: `http://cal.test:${server.http?.port}`,
     logs,
     clock,
     close: async () => {

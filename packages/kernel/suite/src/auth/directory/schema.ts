@@ -1,3 +1,5 @@
+import type { SqlDb } from './sql-db.ts'
+
 /** One DDL for SQLite and Postgres: TEXT, INTEGER and BIGINT mean the same in both. Timestamps are ms since the epoch. */
 export const SCHEMA_V1: readonly string[] = [
   `CREATE TABLE tenants (
@@ -117,12 +119,45 @@ export const SCHEMA_V5: readonly string[] = ['ALTER TABLE domains ADD COLUMN boo
 /** v6: whether a domain's accounts may add video calls to new meetings; NULL: they may. */
 export const SCHEMA_V6: readonly string[] = ['ALTER TABLE domains ADD COLUMN video_calls INTEGER']
 
-export const MIGRATIONS: readonly (readonly string[])[] = [
+/**
+ * v7: a booking page address is unique per mail domain. The registry in the `kv` table (`booking:slug:<address>` →
+ * owner account and page id, NUL-separated) moves each address under the mail domain of its owner's primary address, and
+ * its value becomes JSON (Postgres text cannot hold NUL, so only SQLite installs have such entries). An entry whose owner
+ * is gone stays as it is: nothing reads it.
+ */
+async function bookingAddressesPerDomain(db: SqlDb): Promise<void> {
+  const prefix = 'booking:slug:'
+  const old = await db.all(`SELECT key, value FROM kv WHERE key LIKE '${prefix}%' AND key NOT LIKE '${prefix}%:%'`)
+  for (const row of old) {
+    const key = String(row.key)
+    const [account = '', page = ''] = String(row.value).split('\u0000')
+    const [owner] = await db.all(
+      `SELECT e.address FROM principals p JOIN emails e ON e.principal = p.id
+       WHERE p.account = $1 ORDER BY e.position LIMIT 1`,
+      [account],
+    )
+    if (!owner) continue
+    const address = String(owner.address)
+    const domain = address.slice(address.lastIndexOf('@') + 1).toLowerCase()
+    await db.run('UPDATE kv SET key = $1, value = $2 WHERE key = $3', [
+      `${prefix}${domain}:${key.slice(prefix.length)}`,
+      JSON.stringify([account, page]),
+      key,
+    ])
+  }
+}
+
+export type MigrationStep = string | ((db: SqlDb) => Promise<void>)
+
+export const SCHEMA_V7: readonly MigrationStep[] = [bookingAddressesPerDomain]
+
+export const MIGRATIONS: readonly (readonly MigrationStep[])[] = [
   SCHEMA_V1,
   SCHEMA_V2,
   SCHEMA_V3,
   SCHEMA_V4,
   SCHEMA_V5,
   SCHEMA_V6,
+  SCHEMA_V7,
 ]
 export const SCHEMA_VERSION = MIGRATIONS.length

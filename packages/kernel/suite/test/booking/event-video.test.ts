@@ -632,7 +632,7 @@ describe('an event with a video provider loaded', () => {
       },
     })
     assert.ok(made.created.p, JSON.stringify(made))
-    const res = await call(s, `127.0.0.1:${s.port}`, 'POST', '/book/alice-plain/book', {
+    const res = await call(s, `cal.test:${s.port}`, 'POST', '/book/alice-plain/book', {
       body: { start: '2026-03-02T10:00:00Z', name: 'Vera', email: 'v2@remote.test' },
     })
     assert.equal(res.status, 201, res.text)

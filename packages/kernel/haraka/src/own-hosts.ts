@@ -1,5 +1,5 @@
 import { X509Certificate } from 'node:crypto'
-import type { CertStore, OwnHost, TlsCredentials } from '#core'
+import type { CertStore, LocalDomainOf, OwnHost, TlsCredentials } from '#core'
 
 /** How long a local-domain answer stands before the directory is asked again for the host. */
 const LOCAL_TTL_MS = 60_000
@@ -23,6 +23,23 @@ function rememberedLocal(
     const own = domain(host).catch(() => false)
     answers.set(host, { at: now(), own })
     return own
+  }
+}
+
+/**
+ * The local mail domain a request host belongs to: the host itself or its longest parent that is one, else null. It
+ * remembers answers as `ownHosts` does, so a page per request never reaches the directory each time.
+ */
+export function localDomainOf(domain: (host: string) => Promise<boolean>, now: () => number = Date.now): LocalDomainOf {
+  const local = rememberedLocal(domain, now)
+  return async (host) => {
+    let name = host.toLowerCase().replace(/\.$/, '')
+    while (name !== '') {
+      if (await local(name)) return name
+      const dot = name.indexOf('.')
+      name = dot < 0 ? '' : name.slice(dot + 1)
+    }
+    return null
   }
 }
 

@@ -56,7 +56,7 @@ describe('BookingModel against the server', () => {
     await model.load()
     const page = await model.create({ ...newPage('Europe/Berlin'), slug: 'alice-chat', title: 'Chat' })
     assert.equal(page.timeZone, 'Europe/Berlin')
-    assert.equal(model.link(page), `${gw.url}/book/alice-chat`)
+    assert.equal(model.link(page), `${gw.url.replace('127.0.0.1', 'cal.test')}/book/alice-chat`)
     await model.update(page.id, { enabled: false, duration: 45 })
     assert.deepEqual(
       model.store.get().pages.map((p) => [p.slug, p.enabled, p.duration]),
