@@ -603,9 +603,9 @@ describe('transaction', () => {
         it('records each defect in txn.results under mime', () => {
             t.transaction.results = new ResultStore({})
             t.transaction.ensure_body()
-            t.transaction.body.emit('mime_defect', 'unclosed_quote(content-type)')
+            t.transaction.body.emit('mime_defect', 'ambiguous_params(content-type)')
             t.transaction.body.emit('mime_defect', 'no_boundary')
-            assert.deepEqual(t.transaction.results.get('mime').fail, ['unclosed_quote(content-type)', 'no_boundary'])
+            assert.deepEqual(t.transaction.results.get('mime').fail, ['ambiguous_params(content-type)', 'no_boundary'])
         })
     })
 
