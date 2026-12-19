@@ -5,6 +5,7 @@ import { CALENDARS, CALENDARS_PARSE, type CalendarLimits, DEFAULT_CALENDAR_LIMIT
 import type { Groupware } from './gw.ts'
 import { identityMethods } from './identity.ts'
 import { notificationMethods } from './notification.ts'
+import type { EventVideo } from './video.ts'
 
 export { CALENDARS, CALENDARS_PARSE, type CalendarLimits, DEFAULT_CALENDAR_LIMITS } from './events.ts'
 export { recordCalendarEventNotification } from './notification.ts'
@@ -14,10 +15,11 @@ export function calendarMethods(
   resolve: AccountResolver,
   gw: Groupware,
   limits: CalendarLimits = DEFAULT_CALENDAR_LIMITS,
+  video?: EventVideo,
 ): [string, MethodSpec][] {
   return [
     ...calendarMethodsOf(resolve, gw),
-    ...eventMethods(resolve, gw, limits),
+    ...eventMethods(resolve, gw, limits, video),
     ...identityMethods(resolve),
     ...notificationMethods(resolve),
   ]

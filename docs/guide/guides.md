@@ -10,7 +10,7 @@ Running a Haraka v4 server, one topic per page.
 - [AI assistants (MCP)](ai-assistants.md): connecting Claude and other assistants to mail and the server.
 - [Domains, users and admin](README.md#domains-and-users): accounts, aliases, app passwords, the admin UI and API.
 - [Filters and scanners](README.md#filters): Sieve filters, vacation replies, bounces, milters and scanners.
-- [Video calls on booking pages](README.md#video-calls-in-bookings): Jitsi as a Service or a self-hosted Jitsi, through `haraka-plugin-jitsi`.
+- [Video calls on booking pages and meetings](README.md#video-calls-in-bookings-and-meetings): Jitsi as a Service or a self-hosted Jitsi, through `haraka-plugin-jitsi`.
 - [Clustering](README.md#cluster): several nodes on one PostgreSQL database and one S3 bucket.
 - [Monitoring](../../packages/observability/otel/README.md): OpenTelemetry traces of sessions and deliveries.
 - [Backups and durability](README.md#backups): what to copy, in what order, and the fsync settings.

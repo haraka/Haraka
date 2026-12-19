@@ -1,4 +1,4 @@
-import { canonical, diff, eventProps, type EventForm } from '../cal/event-form.ts'
+import { canonical, diff, type EventForm, eventProps, type VideoOffer } from '../cal/event-form.ts'
 import {
   movedStart,
   occurrenceOf,
@@ -16,6 +16,7 @@ import { type JmapClient, JmapError, setResponseError } from '../jmap/client.ts'
 import {
   CAPABILITY,
   type GetResponse,
+  type BookingCapability,
   type Id,
   type QueryResponse,
   type SetResponse,
@@ -146,6 +147,20 @@ export class CalendarModel {
   /** The session offers JMAP Calendars. */
   get available(): boolean {
     return this.client.hasCapability(CAPABILITY.calendars)
+  }
+
+  /** New events may get a video call: the server has a provider and the user's domain allows it. */
+  get videoCalls(): boolean {
+    const cap = this.client.session.capabilities[CAPABILITY.booking] as BookingCapability | undefined
+    return cap?.videoCalls === true
+  }
+
+  /** What `eventProps` and the dialog need to offer a video call. */
+  get videoOffer(): VideoOffer {
+    return {
+      available: this.videoCalls,
+      own: this.state.identities.map((i) => i.calendarAddress.replace(/^mailto:/i, '')),
+    }
   }
 
   /** Today's midnight in the display zone, local ms. */
@@ -296,7 +311,9 @@ export class CalendarModel {
 
   /** Creates an event from the dialog; returns its id. */
   async create(form: EventForm, schedule = true): Promise<Id> {
-    const props = Object.fromEntries(Object.entries(eventProps(form)).filter(([, v]) => v !== null))
+    const props = Object.fromEntries(
+      Object.entries(eventProps(form, undefined, this.videoOffer)).filter(([, v]) => v !== null),
+    )
     const res = await this.#after(this.#set({ create: { e: props } }, schedule))
     return String(res.created?.e?.id)
   }
@@ -304,7 +321,7 @@ export class CalendarModel {
   /** Saves the dialog for `occ`; `scope` matters only for an occurrence of a series. */
   async save(occ: Occurrence, form: EventForm, scope: Scope = 'all', schedule = true): Promise<void> {
     const current = await this.event(occ.id)
-    await this.change(occ, diff(current, eventProps(form, current)), scope, current, schedule)
+    await this.change(occ, diff(current, eventProps(form, current, this.videoOffer)), scope, current, schedule)
   }
 
   /** Moves an occurrence so it starts at `displayStart` (local ms in the display zone), keeping its length. */

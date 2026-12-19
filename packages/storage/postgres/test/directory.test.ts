@@ -4,7 +4,7 @@ import { after, before, test } from 'node:test'
 import { DirectoryError, migrate, SCHEMA_VERSION, type SqlDb, SqlDirectory } from 'haraka-suite/auth'
 import { waitFor } from '@haraka/testing'
 import pg from 'pg'
-import { directoryKit, v2UpgradeChecks } from '../../../../conformance/auth/directory-kit.ts'
+import { directoryKit, v2UpgradeChecks, v5UpgradeChecks } from '../../../../conformance/auth/directory-kit.ts'
 import { maskedKit } from '../../../../conformance/auth/masked-kit.ts'
 import { type PostgresContainer, startPostgres } from '../../../../conformance/auth/postgres.ts'
 import { terminateClients } from '../../../../conformance/store/postgres.ts'
@@ -60,6 +60,10 @@ test('postgres: principalByAccount', async () => {
 
 test('postgres: a v2 directory upgrades in place', async () => {
   await v2UpgradeChecks(await fresh())
+})
+
+test('postgres: a v5 directory upgrades in place', async () => {
+  await v5UpgradeChecks(await fresh())
 })
 
 test('postgres: concurrent migrations agree; a newer schema is refused', async () => {

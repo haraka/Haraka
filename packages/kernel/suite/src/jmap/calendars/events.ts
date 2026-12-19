@@ -1,4 +1,6 @@
 import { growsPast } from '#dav'
+import { VIDEO_PROPERTY } from '../../booking/video.ts'
+import { type EventVideo, withVideo } from './video.ts'
 import { randomUUID } from 'node:crypto'
 import { type Cancellable, hasRights } from 'haraka/core'
 import type { GroupwareView, PerUserEvent } from '#store'
@@ -106,7 +108,7 @@ export const DEFAULT_CALENDAR_LIMITS: CalendarLimits = {
 }
 
 /** Never stored in the iCalendar: the store or the request supplies them. */
-const JMAP_ONLY = ['id', 'calendarIds', 'isOrigin', 'baseEventId', 'utcStart', 'utcEnd']
+const JMAP_ONLY = ['id', 'calendarIds', 'isOrigin', 'baseEventId', 'utcStart', 'utcEnd', VIDEO_PROPERTY]
 /** draft-35 §5.9: not allowed in a `recurrenceOverrides` PatchObject. */
 const NOT_IN_OVERRIDES = [
   'id',
@@ -120,6 +122,7 @@ const NOT_IN_OVERRIDES = [
   'mayInviteOthers',
   'hideAttendees',
   'method',
+  VIDEO_PROPERTY,
 ]
 /** draft-35 §5.4: changes to these alone do not raise `sequence`. */
 const NOT_SCHEDULING = [
@@ -189,6 +192,7 @@ export function eventMethods(
   resolve: AccountResolver,
   gw: Groupware,
   limits: CalendarLimits = DEFAULT_CALENDAR_LIMITS,
+  video?: EventVideo,
 ): [string, MethodSpec][] {
   const minMs = Date.parse(limits.minDateTime)
   const maxMs = Date.parse(limits.maxDateTime)
@@ -507,6 +511,20 @@ export function eventMethods(
         if (obj.utcStart !== undefined && obj.timeZone === undefined) serverSet.timeZone = e.timeZone
         if (obj.utcStart !== undefined) serverSet.start = e.start
         if (obj.utcEnd !== undefined) serverSet.duration = e.duration
+        Object.assign(
+          serverSet,
+          await withVideo(e, {
+            asked: obj[VIDEO_PROPERTY],
+            creating: true,
+            organizer: origin,
+            invitees: others(e, asOf(e).mine),
+            owner: account.owner,
+            account: account.id,
+            base: ctx.base,
+            hook: video,
+            ...(ctx.signal && { signal: ctx.signal }),
+          }),
+        )
         const schedules = await scheduling(e)
         const target = { collection: calendar.id, name: `${randomUUID()}.ics` }
         const r = await gwTry(() => write(store, target, [e], { type: 'absent' }, ctx, now, null, organizers))
@@ -581,6 +599,20 @@ export function eventMethods(
           delete before.isDraft
         }
         const serverSet: Record<string, unknown> = {}
+        Object.assign(
+          serverSet,
+          await withVideo(e, {
+            asked: touched.includes(VIDEO_PROPERTY) ? (asked[VIDEO_PROPERTY] ?? false) : undefined,
+            creating: false,
+            organizer: isOrigin(e, asOf(e).mine),
+            invitees: others(e, asOf(e).mine),
+            owner: account.owner,
+            account: account.id,
+            base: ctx.base,
+            hook: video,
+            ...(ctx.signal && { signal: ctx.signal }),
+          }),
+        )
         const changed = [...new Set([...Object.keys(e), ...Object.keys(before)])].filter(
           (k) => k !== 'updated' && k !== 'sequence' && JSON.stringify(e[k]) !== JSON.stringify(before[k]),
         )

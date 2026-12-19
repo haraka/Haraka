@@ -1,6 +1,12 @@
 import type { JSX } from 'preact'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
-import { type EventForm, formOf, newForm, participantEmail } from '../../src/webmail/cal/event-form.ts'
+import {
+  type EventForm,
+  formOf,
+  newForm,
+  participantEmail,
+  withoutVideoLine,
+} from '../../src/webmail/cal/event-form.ts'
 import {
   agendaDays,
   type CalendarView,
@@ -173,7 +179,12 @@ export function CalendarScreen({ view, date }: { view: CalendarView; date: strin
     const base = occ.recurring ? await calendar.event(occ.baseId) : event
     const form = formOf({ ...event, recurrenceRule: base.recurrenceRule }, calendar.zone)
     const cal = writable.find((c) => c.id === form.calendarId) ?? writable.find((c) => c.isDefault) ?? writable[0]
-    if (cal !== undefined) setEditing({ form: { ...form, calendarId: cal.id }, occ: null, event: null })
+    if (cal !== undefined)
+      setEditing({
+        form: { ...form, calendarId: cal.id, video: null, description: withoutVideoLine(form.description) },
+        occ: null,
+        event: null,
+      })
   }
   const remove = (occ: Occurrence): void => {
     const apply = (scope: Scope): Promise<void> => calendar.remove(occ, scope)

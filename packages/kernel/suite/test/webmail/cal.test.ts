@@ -278,6 +278,7 @@ test('the event form from an event and back', () => {
       repeat: 'weekly',
       alerts: [15],
       participants: 'Bob <bob@x.test>, carol@x.test',
+      video: false,
     },
   )
   assert.deepEqual(formErrors(f), [])

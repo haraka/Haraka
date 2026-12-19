@@ -151,6 +151,14 @@ describe('operator', () => {
     assert.equal((await put({})).json?.bookingPages, undefined)
   })
 
+  test('domains: video calls are refused, allowed again, or the default when absent', async () => {
+    const put = (body: Record<string, unknown>) => call('ta', 'PUT', 'directory/domains/acme.example', body)
+    assert.equal((await put({ videoCalls: false })).json?.videoCalls, false)
+    assert.equal((await call('ta', 'GET', 'directory/domains/acme.example')).json?.videoCalls, false)
+    assert.equal((await put({ videoCalls: true })).json?.videoCalls, true)
+    assert.equal((await put({})).json?.videoCalls, undefined)
+  })
+
   test('principals: create with password, list, patch, password, app passwords, delete', async () => {
     const created = await call('root', 'POST', 'directory/principals', {
       name: 'carol',

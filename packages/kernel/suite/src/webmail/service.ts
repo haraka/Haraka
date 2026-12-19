@@ -7,6 +7,7 @@ import type { HarakaService, HttpMount, ServiceContext, ServiceFactory } from 'h
 import { hostTitle, ownHostname, type ServiceRef } from 'haraka/core'
 import { addressList } from 'haraka/core/public-net'
 import { bookingEngineRef } from '../booking/engine.ts'
+import { eventMeetingsRef } from '../booking/meetings.ts'
 import { bookingHandler, MAX_BODY } from '../booking/http.ts'
 import { webAuthRef } from '../jmap/web-auth-ref.ts'
 import { DEFAULT_ASSETS } from './build.ts'
@@ -98,6 +99,7 @@ export function webmailService(opts: WebmailServiceOptions = {}): ServiceFactory
     let bookPage: Uint8Array | undefined
     const book = bookingHandler({
       engine: () => ctx.services.find(bookingEngineRef),
+      meetings: () => ctx.services.find(eventMeetingsRef),
       page: () => bookPage,
       // the host of a video call is the page's owner: a webmail session, never a visitor's link
       session: async (request, signal) => {

@@ -54,6 +54,8 @@ export interface Domain {
   readonly maskedEmail?: boolean
   /** Accounts whose primary address is here may publish booking pages. Absent: they may. */
   readonly bookingPages?: boolean
+  /** New meetings of accounts whose primary address is here may get a video call. Absent: they may. */
+  readonly videoCalls?: boolean
 }
 
 export type MaskedState = 'pending' | 'enabled' | 'disabled' | 'deleted'

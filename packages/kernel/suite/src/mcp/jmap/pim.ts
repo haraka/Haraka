@@ -242,6 +242,10 @@ export function calendarTools(backend: JmapBackend): Tool[] {
         properties: {
           ...EVENT_FIELDS,
           calendarId: str('Calendar id (default: the default calendar)', { maxLength: 255 }),
+          video: {
+            type: 'boolean',
+            description: 'Add a video call and put its link in the event (default false: the event has no invitees)',
+          },
         },
         required: ['title', 'start'],
         additionalProperties: false,
@@ -259,7 +263,13 @@ export function calendarTools(backend: JmapBackend): Tool[] {
             'CalendarEvent/set',
             // no participants: nothing to send, and never by default (scheduling needs mail:send)
             {
-              create: { e: { calendarIds: { [calendarId]: true }, ...eventObject(args, true) } },
+              create: {
+                e: {
+                  calendarIds: { [calendarId]: true },
+                  ...eventObject(args, true),
+                  ...(typeof args.video === 'boolean' ? { 'harakamail.com:video': args.video } : {}),
+                },
+              },
               sendSchedulingMessages: false,
             },
             's',
