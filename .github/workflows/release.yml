@@ -1,7 +1,6 @@
 name: release
 
 on:
-  workflow_dispatch:
   push:
     # v4 only. The independent input and the released output need https://github.com/haraka/.github/pull/10;
     # a push here fails at startup without them.
@@ -37,7 +36,7 @@ jobs:
 
   publish:
     needs: release
-    if: false
+    if: needs.release.outputs.changed == 'true'
     uses: haraka/.github/.github/workflows/publish.yml@master
     with:
       workspaces: true
@@ -54,7 +53,8 @@ jobs:
     # the image is haraka-suite, whose version is haraka's (one changesets fixed group)
     if: >-
       !cancelled() && github.repository == 'haraka/Haraka'
-      && false
+      && ((needs.publish.result == 'success' && fromJSON(needs.release.outputs.released || '{}').haraka)
+      || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
