@@ -40,6 +40,12 @@ export interface Location {
   readonly name?: string
 }
 
+export interface VirtualLocation {
+  readonly '@type'?: 'VirtualLocation'
+  readonly name?: string
+  readonly uri?: string
+}
+
 export interface Participant {
   readonly '@type'?: 'Participant'
   readonly name?: string
@@ -73,6 +79,7 @@ export interface CalendarEvent {
   readonly recurrenceRule?: RecurrenceRule | null
   readonly recurrenceOverrides?: Readonly<Record<string, Readonly<Record<string, unknown>>>> | null
   readonly locations?: Readonly<Record<string, Location>> | null
+  readonly virtualLocations?: Readonly<Record<string, VirtualLocation>> | null
   readonly alerts?: Readonly<Record<string, Alert>> | null
   readonly participants?: Readonly<Record<string, Participant>> | null
   readonly relatedTo?: Readonly<Record<string, Relation>> | null

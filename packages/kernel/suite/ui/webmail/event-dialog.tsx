@@ -10,6 +10,7 @@ import {
   formStart,
   participantEmail,
 } from '../../src/webmail/cal/event-form.ts'
+import { joinLink } from '../../src/webmail/cal/join.ts'
 import { organizerOf } from '../../src/webmail/cal/invite.ts'
 import { myParticipant, type Partstat, statusWords } from '../../src/webmail/cal/rsvp.ts'
 import { describeRule, presets, ruleOf, WEEKDAYS, type Frequency } from '../../src/webmail/cal/recurrence.ts'
@@ -24,6 +25,15 @@ export const RSVP_CHOICES: readonly (readonly [Partstat, string])[] = [
   ['tentative', 'Maybe'],
   ['declined', 'No'],
 ]
+
+/** The way into an event's video call: a new tab, with no `window.opener` for the page it opens. */
+export function JoinCall({ href }: { href: string }): JSX.Element {
+  return (
+    <a class="button primary join-call" href={href} target="_blank" rel="noopener noreferrer">
+      Join video call
+    </a>
+  )
+}
 
 const DAY_LETTERS: Readonly<Record<Weekday, string>> = {
   su: 'Sun',
@@ -67,6 +77,7 @@ export function EventDialog({
   const [send, setSend] = useState(true)
   const attendee = existing?.isOrigin === false
   const me = existing === null ? null : myParticipant(existing, identities)
+  const join = existing === null ? null : joinLink(existing)
   const others = parseAddresses(f.participants).length > 0
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -148,6 +159,7 @@ export function EventDialog({
         {attendee && existing?.organizerCalendarAddress ? (
           <p class="muted">Organiser: {organizerOf(existing)}</p>
         ) : null}
+        {join ? <JoinCall href={join} /> : null}
         <label>
           Title
           <input

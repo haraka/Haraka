@@ -246,6 +246,25 @@ describe('a booking page with a video provider', () => {
       }),
     )
   }
+  /** Every calendar object of Alice as her CalDAV client reads it (RFC 4791 §7.8), unescaped from its XML. */
+  const calDav = async () => {
+    const res = await fetch(`${s.url}/dav/calendars/${accountId}/`, {
+      method: 'REPORT',
+      headers: {
+        authorization: `Basic ${Buffer.from(`${ALICE.username}:${ALICE.password}`).toString('base64')}`,
+        'content-type': 'application/xml',
+        depth: '1',
+      },
+      body: '<c:calendar-query xmlns:c="urn:ietf:params:xml:ns:caldav" xmlns:d="DAV:"><d:prop><c:calendar-data/></d:prop><c:filter><c:comp-filter name="VCALENDAR"/></c:filter></c:calendar-query>',
+    })
+    assert.equal(res.status, 207)
+    return (await res.text())
+      .replaceAll('&#13;', '\r')
+      .replaceAll(/\r\n[ \t]/g, '')
+      .replaceAll('&lt;', '<')
+      .replaceAll('&gt;', '>')
+      .replaceAll('&amp;', '&')
+  }
   const signIn = async (user: { username: string; password: string }) => {
     const res = await fetch(`${s.url}/auth/login`, {
       method: 'POST',
@@ -296,7 +315,7 @@ describe('a booking page with a video provider', () => {
     await s?.close()
   })
 
-  it('gives the booking a guest link, and never the host link', async () => {
+  it('gives the owner the host link in the event and the guest the guest link everywhere else', async () => {
     const slots = (await (await fetch(`${s.url}/book/alice-video/slots`)).json()) as Json
     assert.equal(slots.page.video, true)
     const res = await book('2026-03-02T09:00:00Z', 'vera@remote.test')
@@ -307,18 +326,23 @@ describe('a booking page with a video provider', () => {
     hostUrl = `${s.url}/book/alice-video/h/${token}`
     assert.equal(b.videoUrl, guestUrl)
 
+    // the owner's event: the host link only, in the call's location and in the description
     const events = (await one('CalendarEvent/query', { filter: { inCalendars: null } }, CALENDARS)).ids as string[]
     const event = (await one('CalendarEvent/get', { ids: events }, CALENDARS)).list[0] as Json
-    assert.equal(event.virtualLocations.video.uri, guestUrl)
+    assert.equal(event.virtualLocations.video.uri, hostUrl)
     assert.equal(event.virtualLocations.v.uri, 'https://meet.example/alice')
-    assert.match(event.description, new RegExp(`Video call: ${guestUrl.replaceAll('.', '\\.')}`))
-    assert.ok(!event.description.includes('/h/'), event.description)
-    assert.ok(!JSON.stringify(event).includes(hostUrl), 'the host link is in the event')
+    assert.match(event.description, new RegExp(`Video call: ${hostUrl.replaceAll('.', '\\.')}`))
+    assert.ok(!JSON.stringify(event).includes('/j/'), 'the guest link is in the event')
+    // the owner's CalDAV client reads the same
+    const exported = await calDav()
+    assert.match(exported, new RegExp(`CONFERENCE;JSID=video:${hostUrl.replaceAll('.', '\\.')}\r\n`))
+    assert.ok(exported.includes(`Video call: ${hostUrl}`), exported)
+    assert.ok(!exported.includes('/j/'), 'the guest link is in the CalDAV export')
 
+    // the visitor's page, its JSON and its calendar file
     const info = (await (await fetch(`${s.url}/book/alice-video/b/${token}/info`)).json()) as Json
     assert.equal(info.booking.videoUrl, guestUrl)
     assert.ok(!JSON.stringify(info).includes('/h/'), "the host link is in the visitor's JSON")
-
     // RFC 5545 §3.1 folds long lines: unfold before reading the URL
     const ics = (await (await fetch(`${s.url}/book/alice-video/b/${token}/event.ics`)).text()).replaceAll(
       /\r\n[ \t]/g,
@@ -328,10 +352,12 @@ describe('a booking page with a video provider', () => {
     assert.match(ics, new RegExp(`URL:${guestUrl.replaceAll('.', '\\.')}\r\n`))
     assert.ok(!ics.includes('/h/'), ics)
 
+    // the invitation: its CONFERENCE and its description say the guest link
     const mail = await queued()
     const invite = mail.find((m) => m.to.includes('vera@remote.test'))
     assert.match(invite?.body ?? '', /METHOD:REQUEST/)
-    assert.ok(invite?.body.includes(guestUrl), 'the invitation carries the guest link')
+    assert.match(invite?.body ?? '', new RegExp(`CONFERENCE[^:]*:${guestUrl.replaceAll('.', '\\.')}\r?\n`))
+    assert.ok(invite?.body.includes(`Video call: ${guestUrl}`), 'the invitation says the guest link')
     assert.ok(!invite?.body.includes('/h/'), 'the invitation carries the host link')
     // the owner's own link to host the call, in their bookings
     const list = await one('Booking/get', {})
@@ -394,7 +420,7 @@ describe('a booking page with a video provider', () => {
       assert.equal((await fetch(`${s.url}${p}`, { redirect: 'manual' })).status, 404, p)
   })
 
-  it('keeps the same links when the visitor moves the booking', async () => {
+  it('keeps the same links when the visitor moves or cancels the booking', async () => {
     s.clock.now = () => NOW
     const res = await book('2026-03-02T10:00:00Z', 'mover@remote.test')
     assert.equal(res.status, 201)
@@ -412,7 +438,22 @@ describe('a booking page with a video provider', () => {
     const events = (await one('CalendarEvent/query', { filter: { inCalendars: null } }, CALENDARS)).ids as string[]
     const all = (await one('CalendarEvent/get', { ids: events }, CALENDARS)).list as Json[]
     const event = all.find((e) => e.description.includes(`/b/${t}`))
-    assert.equal(event?.virtualLocations.video.uri, before.booking.videoUrl)
+    assert.equal(event?.virtualLocations.video.uri, `${s.url}/book/alice-video/h/${t}`)
+    const mail = (await queued()).filter((m) => m.to.includes('mover@remote.test'))
+    assert.ok(mail.length >= 2, 'an invitation and its update')
+    for (const m of mail) {
+      assert.ok(!m.body.includes('/h/'), m.body)
+      assert.ok(m.body.includes(`/book/alice-video/j/${t}`), m.body)
+    }
+    const cancelled = await fetch(`${s.url}/book/alice-video/b/${t}/cancel`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{}',
+    })
+    assert.equal(cancelled.status, 200)
+    const cancel = (await queued()).find((m) => m.to.includes('mover@remote.test') && /METHOD:CANCEL/.test(m.body))
+    assert.ok(cancel, 'a cancellation')
+    assert.ok(!cancel.body.includes('/h/'), cancel.body)
   })
 
   it('books without video when the provider cannot serve a meeting, and says so', async () => {

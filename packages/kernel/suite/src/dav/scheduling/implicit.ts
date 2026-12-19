@@ -6,6 +6,7 @@ import {
   type ImipRecipientResult,
   type JCal,
 } from '#groupware'
+import { withGuestVideoLinks } from '../../booking/video.ts'
 import type { DavPrincipal } from '../resource.ts'
 import {
   calAddress,
@@ -65,7 +66,8 @@ export async function sendPlan(
   for (const m of plan.messages) {
     let results: readonly ImipRecipientResult[]
     try {
-      const ical = sentBy ? withSentBy(m.ical, myAddresses(ctx.principal), sentBy) : m.ical
+      const signed = sentBy ? withSentBy(m.ical, myAddresses(ctx.principal), sentBy) : m.ical
+      const ical = withGuestVideoLinks(signed)
       const parsed = ctx.parser.parseItip(icalendarCodec.serialize(ical), { window: ctx.window })
       results = await ctx.scheduler.send(
         {

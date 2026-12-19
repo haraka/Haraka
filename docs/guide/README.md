@@ -309,8 +309,9 @@ an event in your calendar at once.
   domain all answer the same 404.
 - **Admin**: a domain's page in the admin UI has a *Booking pages* switch (on by default) for accounts whose primary
   address is there. `jmap.ini [booking] enabled` turns the feature off for the server; `public_url` sets the origin of
-  the links in invitations when visitors reach the server under another name (default `[main] public_url`, else the
-  request's own).
+  the links in invitations when visitors reach the server under a name that is not one of its own (default
+  `[main] public_url`, else the request's own). A visitor on one of the server's own names (a static site's host
+  too) gets links on that name.
 - **JMAP**: `https://harakamail.com/jmap/booking`: `BookingPage/get`, `/set` and `/changes`, and `Booking/get` for the
   upcoming bookings. The session capability's `url` is where pages are served, and its `videoProvider` is the loaded
   video call provider (`VideoProvider.id`), or null. Pages are kept with the account; the server-wide index of
@@ -329,9 +330,10 @@ and the visitor's `.ics` carry the link to join it, and the owner joins as host 
   with video on — the operator may add the plugin later — but its bookings go on without a call, the log says so once
   per page, each such booking counts in `haraka_booking_video_fallbacks_total`, and the admin dashboard counts the
   pages under *N booking pages ask for video calls but no video provider is loaded*.
-- **What a booking gets**: the event's `virtualLocations` carry the guest link, and its description says
-  `Video call: <link>`, exactly as a page's meeting link is written today. The visitor's invitation (iMIP) and `.ics`
-  carry that link and never the host's; the host's link is the owner's alone, from `Booking/get` and the webmail.
+- **What a booking gets**: the event's `virtualLocations` carry the host link, and its description says
+  `Video call: <link>`, so the owner joins as host from the webmail or any CalDAV client. The visitor's confirmation,
+  invitation (iMIP, also an update or a cancellation) and `.ics` carry the guest link and never the host's: the server
+  swaps it on everything it sends to a guest.
   Moving or cancelling a booking keeps the same links: the room is the provider's business, keyed by the booking's id.
 - **The links are this server's**: `/book/<address>/j/<token>` (a guest) and `/book/<address>/h/<token>` (the host).
   The guest link is the visitor's signed booking token; it answers 302 to the provider's room inside

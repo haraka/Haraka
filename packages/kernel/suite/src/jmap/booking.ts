@@ -4,7 +4,7 @@ import { BOOKING_PROPERTY, scanCalendars, visitorOf } from '../booking/calendar.
 import { invalidPageProperties, LIMITS, PAGE_DEFAULTS } from '../booking/model.ts'
 import { PAGE_TYPE } from '../booking/pages.ts'
 import type { SlugRegistry } from '../booking/registry.ts'
-import { hostVideoUrl, videoOf } from '../booking/video.ts'
+import { videoOf } from '../booking/video.ts'
 import type { VideoPages } from '../booking/video-pages.ts'
 import { type JmapAccount, JmapAccount as Account, newObjectId } from './account.ts'
 import { type Args, optStr } from './args.ts'
@@ -198,7 +198,6 @@ export function bookingMethods(resolve: AccountResolver, o: BookingMethodOptions
       if (i.page === null || (pageId !== null && i.page !== pageId) || all.has(i.object)) continue
       const visitor = visitorOf(i.event, account.owner.emails)
       const mark = (i.event as unknown as Record<string, Record<string, unknown>>)[BOOKING_PROPERTY]
-      const video = videoOf(i.event)
       all.set(i.object, {
         id: i.object,
         pageId: i.page,
@@ -209,8 +208,7 @@ export function bookingMethods(resolve: AccountResolver, o: BookingMethodOptions
         name: visitor?.name ?? '',
         email: visitor?.email ?? '',
         note: typeof mark?.note === 'string' ? mark.note : '',
-        // the owner's own link to host the call; the guest's stays in the event the visitor sees
-        hostUrl: video ? hostVideoUrl(video) : null,
+        hostUrl: videoOf(i.event),
       })
     }
     const wanted = ids ?? [...all.keys()]

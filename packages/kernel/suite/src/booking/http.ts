@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import type { AccountId, Cancellable } from 'haraka/core'
+import { type AccountId, type Cancellable, type OwnHost, publicBase } from 'haraka/core'
 import { BookingError, type BookingEngine, type PublicPage, type VideoRefusal } from './engine.ts'
 
 /** The visitor page's policy: its own scripts and styles, JSON to its own origin, nothing framed or framing it. */
@@ -40,6 +40,8 @@ export interface BookingHttpOptions {
   readonly session?: (request: Request, signal?: Cancellable) => Promise<AccountId | null>
   /** Where a signed-out host signs in, coming back to `path`; the host join route needs it. */
   readonly signIn?: (path: string) => string
+  /** The server's own host names: a request on one gets booking links on its own origin, any other the engine's `publicUrl`. */
+  readonly ownHost?: OwnHost
 }
 
 const respond = (status: number, body: ConstructorParameters<typeof Response>[0], extra: Record<string, string> = {}) =>
@@ -120,7 +122,7 @@ export function bookingHandler(o: BookingHttpOptions) {
       rest.at(-1) !== '' &&
       !((rest[0] === 'b' || rest[0] === 'j' || rest[0] === 'h') && rest.length === 2)
     if (!engine || slug === '') return notFound(asJson)
-    const who = { ip, base: url.origin }
+    const who = { ip, base: await publicBase(request, engine.publicUrl, o.ownHost) }
     const method = request.method
     const page = () => {
       const html = o.page()

@@ -2257,8 +2257,9 @@ Public pages at `/book/<slug>` where a visitor books a free time of the owner's 
 - **Video calls**: a page may ask for a call per booking (`video: true`). The provider is an optional npm plugin that
   provides `videoProviderRef` (`haraka/core`, `VideoProvider`): at most one per server, and with none loaded the
   bookings go on without a call while the log says so and the admin dashboard counts the pages. The engine writes the
-  guest's join link into the event (`virtualLocations.video`, the description's `Video call:` line), the invitation
-  and the `.ics`; the host's link never leaves the owner's side (`Booking/get`'s `hostUrl`, the webmail).
+  host's join link into the event (`virtualLocations.video`, the description's `Video call:` line), which the
+  owner's webmail and CalDAV clients show; the confirmation, the iTIP messages (`withGuestVideoLinks`, in `sendPlan`)
+  and the `.ics` a guest gets carry the guest link, and the host's link never leaves the owner's side.
   `/book/<slug>/j/<token>` lets a guest in from 15 minutes before the start until an hour after the end, then 302s to
   the provider; `/book/<slug>/h/<token>` needs the owner's webmail session, redirects to sign-in otherwise, and 403s
   for anyone else. Both answer the same 404 for an unknown page, a bad link or a cancelled booking.
@@ -2268,8 +2269,8 @@ Public pages at `/book/<slug>` where a visitor books a free time of the owner's 
 - `BookingEngine` (`bookingEngineRef`): `page`, `slots`, `book`, `booking`, `cancel`, `reschedule`, `join`,
   `videoPages`; `BookingError`, `PublicPage`, `PublicBooking`, `JoinResult`, `VideoRefusal`.
 - `bookingHandler`: the `/book` mount; `BOOKING_CSP`, `MAX_BODY`.
-- `BookingPage`, `PAGE_DEFAULTS`, `invalidPageProperties`; `SlugRegistry`, `VideoPages`; `videoOf`, `hostVideoUrl`,
-  `checkedMeeting`, `httpUrl`, `JOIN_EARLY_MS`, `JOIN_LATE_MS`.
+- `BookingPage`, `PAGE_DEFAULTS`, `invalidPageProperties`; `SlugRegistry`, `VideoPages`; `videoOf`, `guestVideoUrl`,
+  `withGuestVideoLinks`, `checkedMeeting`, `httpUrl`, `JOIN_EARLY_MS`, `JOIN_LATE_MS`.
 - The provider's contract (`haraka/core`): `VideoProvider`, `VideoBooking`, `VideoMeeting`, `VideoRole`,
   `VideoProviderError`, `joinPaths`, `videoProviderRef`.
 

@@ -8,6 +8,7 @@ test.describe.configure({ mode: 'serial' })
 const SHOTS = '/tmp/v4-booking'
 /** The video call screens, for the hand-off. */
 const VIDEO_SHOTS = '/tmp/v4-video'
+const CALENDAR_SHOTS = '/tmp/w-booking-links'
 const PAGE_ZONE = 'Europe/Berlin'
 const slugFor = (project: string) => `alice-${project}`
 
@@ -195,6 +196,30 @@ test('a page with a video call: the visitor sees it, and the confirmation offers
     new RegExp(`/book/${slug}/h/[A-Za-z0-9_-]{44}$`),
   )
   await page.screenshot({ path: `${VIDEO_SHOTS}/owner-${info.project.name}-video-bookings.png`, fullPage: true })
+
+  // the calendar offers the same host link, in the event's popover and in its editor, also on a phone
+  await page.goto(`/webmail/#/calendar/agenda/${new Date().toISOString().slice(0, 10)}`)
+  await expect(page.locator('.calendar[data-status=ready]')).toBeVisible()
+  await page.locator('.agenda-event', { hasText: `Video call ${info.project.name} (Vera Visitor)` }).click()
+  const popover = page.locator('.event-popover')
+  const hostLink = popover.getByRole('link', { name: 'Join video call' })
+  await expect(hostLink).toHaveAttribute('href', new RegExp(`/book/${slug}/h/${token}$`))
+  await expect(hostLink).toHaveAttribute('target', '_blank')
+  await expect(hostLink).toHaveAttribute('rel', /noopener/)
+  await expect(hostLink).toBeInViewport({ ratio: 1 })
+  if (info.project.name !== 'chromium') {
+    await fitsAcross(page, [hostLink])
+    expect((await hostLink.boundingBox())?.height).toBeGreaterThanOrEqual(44)
+  }
+  await page.screenshot({ path: `${CALENDAR_SHOTS}/calendar-popover-${info.project.name}.png` })
+  await popover.getByRole('button', { name: 'Edit' }).click()
+  const editor = page.getByRole('dialog', { name: 'Edit event' })
+  await expect(editor.getByRole('link', { name: 'Join video call' })).toHaveAttribute(
+    'href',
+    new RegExp(`/book/${slug}/h/${token}$`),
+  )
+  await page.screenshot({ path: `${CALENDAR_SHOTS}/calendar-editor-${info.project.name}.png` })
+  await editor.getByRole('button', { name: 'Cancel' }).click()
   await page.request.post(`/book/${slug}/b/${token}/cancel`, { data: {} })
 })
 
