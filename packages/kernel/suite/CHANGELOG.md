@@ -1,5 +1,13 @@
 # haraka-suite
 
+## 4.0.0-alpha.19
+
+### Patch Changes
+
+- 2e7c460: feat(webmail): join video call from calendar
+- 2e7c460: fix(booking): use the request host for links
+- haraka@4.0.0-alpha.19
+
 ## 4.0.0-alpha.18
 
 ### Patch Changes
