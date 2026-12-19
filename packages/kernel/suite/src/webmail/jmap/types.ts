@@ -40,6 +40,13 @@ export interface CoreCapability {
   readonly collationAlgorithms: readonly string[]
 }
 
+/** Haraka's booking capability: where pages are served, and which video call provider is loaded. */
+export interface BookingCapability {
+  readonly url: string
+  /** `VideoProvider.id`; null when a page's bookings get no video call. */
+  readonly videoProvider: string | null
+}
+
 export interface Account {
   readonly name: string
   readonly isPersonal: boolean

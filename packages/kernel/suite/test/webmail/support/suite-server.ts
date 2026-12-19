@@ -2,8 +2,9 @@ import { cp, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'n
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { Server } from 'haraka'
+import { type Server, videoProviderRef } from 'haraka'
 import { createServer } from 'haraka-suite'
+import { fakeVideoProvider } from './fake-video.ts'
 import { connectApp } from './oauth-app.ts'
 import { makeCa, makeUser, p12 } from './pki.ts'
 import { planningDay } from './suite-dates.ts'
@@ -104,7 +105,10 @@ async function start(root: string, files: Readonly<Record<string, string>>): Pro
   await writeFile(path.join(dir, 'webmail.ini'), '[smime]\nenabled=true\n')
   await smimeFiles(path.join(root, 'smime'))
   for (const [name, content] of Object.entries(files)) await writeFile(path.join(dir, name), content)
-  const server: Server = await createServer({ config: { dir } })
+  const server: Server = await createServer({
+    config: { dir },
+    services: [{ ref: videoProviderRef, impl: fakeVideoProvider }],
+  })
   try {
     await server.listen()
     const http = server.http

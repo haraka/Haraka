@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, it, test } from 'node:test'
 import type { JmapClient } from '../../src/webmail/jmap/client.ts'
+import { CAPABILITY } from '../../src/webmail/jmap/types.ts'
+import { returnTo } from '../../src/webmail/return-to.ts'
 import { BookingModel, newPage, slugFrom } from '../../src/webmail/state/booking.ts'
 import { BOB, type GroupwareServer, startGroupware } from './support/groupware-server.ts'
 
@@ -9,6 +11,27 @@ test('a page address comes from its title', () => {
   assert.equal(slugFrom('Café Über'), 'cafe-uber')
   assert.equal(slugFrom(`${'a'.repeat(63)} b`), 'a'.repeat(63))
   assert.equal(slugFrom('!!!'), '')
+})
+
+test('the video call provider of the session decides whether the editor offers video', () => {
+  const model = (videoProvider: string | null | undefined) =>
+    new BookingModel({
+      hasCapability: () => true,
+      session: { capabilities: { [CAPABILITY.booking]: { url: 'https://mail.test/book/', videoProvider } } },
+    } as unknown as JmapClient)
+  assert.equal(model('jitsi').videoProvider, 'jitsi')
+  assert.equal(model(null).videoProvider, null)
+  // a server from before the seam
+  assert.equal(model(undefined).videoProvider, null)
+  assert.equal(newPage('UTC').video, false)
+})
+
+test('a return address is a same-origin path, and nothing else', () => {
+  assert.equal(returnTo('/book/alice/h/tOKEN-_'), '/book/alice/h/tOKEN-_')
+  assert.equal(returnTo('/webmail/#/settings/booking'), '/webmail/#/settings/booking')
+  assert.equal(returnTo('/book/a/b/t?x=1'), '/book/a/b/t?x=1')
+  for (const bad of [null, '', 'https://evil.example/', '//evil.example/', '/\\evil.example/', 'javascript:alert(1)'])
+    assert.equal(returnTo(bad), null, String(bad))
 })
 
 test('a server without the capability has no pages', async () => {

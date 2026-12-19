@@ -1,5 +1,11 @@
 import { JmapError, type JmapClient } from '../jmap/client.ts'
-import { CAPABILITY, type GetResponse, type SetResponse, type StateChange } from '../jmap/types.ts'
+import {
+  type BookingCapability,
+  CAPABILITY,
+  type GetResponse,
+  type SetResponse,
+  type StateChange,
+} from '../jmap/types.ts'
 import { Store } from './store.ts'
 
 export const WEEKDAYS = ['mo', 'tu', 'we', 'th', 'fr', 'sa', 'su'] as const
@@ -31,6 +37,8 @@ export interface BookingPage {
   readonly calendarId: string | null
   readonly notifyOwner: boolean
   readonly enabled: boolean
+  /** Bookings get a video call through the provider the server has loaded. */
+  readonly video: boolean
 }
 
 export type BookingPageInput = Omit<BookingPage, 'id'>
@@ -46,6 +54,8 @@ export interface Booking {
   readonly name: string
   readonly email: string
   readonly note: string
+  /** Where the owner joins the video call; null for a booking without one. */
+  readonly hostUrl: string | null
 }
 
 /** A page's address from its title: lower case, words joined by hyphens, at most 64 characters. */
@@ -86,6 +96,7 @@ export function newPage(zone: string): BookingPageInput {
     calendarId: null,
     notifyOwner: false,
     enabled: true,
+    video: false,
   }
 }
 
@@ -134,7 +145,12 @@ export class BookingModel {
 
   /** Where pages are served: `<base>/book/`. */
   get baseUrl(): string {
-    return (this.#client.session.capabilities[CAPABILITY.booking] as { url: string }).url
+    return (this.#client.session.capabilities[CAPABILITY.booking] as BookingCapability).url
+  }
+
+  /** The video call provider the server has loaded (`VideoProvider.id`); null when pages offer no video. */
+  get videoProvider(): string | null {
+    return (this.#client.session.capabilities[CAPABILITY.booking] as BookingCapability).videoProvider ?? null
   }
 
   link(page: Pick<BookingPage, 'slug'>): string {
