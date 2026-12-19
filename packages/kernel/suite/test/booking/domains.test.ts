@@ -130,6 +130,14 @@ describe('booking page addresses are per mail domain', () => {
   it('refuses an address twice in one domain and allows it in every other', async () => {
     const first = await jmap('alice', 'BookingPage/set', { create: { p: page(USERS.alice.title) } })
     assert.ok(first.created.p.id, JSON.stringify(first))
+    const stored = (await jmap('alice', 'BookingPage/get', { ids: [first.created.p.id] })).list[0]
+    assert.equal(stored.domain, 'one.test')
+    const serverSet = await jmap('alice', 'BookingPage/set', {
+      create: { x: { ...page('Mine', 'domain-set'), domain: 'two.test' } },
+      update: { [first.created.p.id]: { domain: 'two.test' } },
+    })
+    assert.deepEqual(serverSet.notCreated.x.properties, ['domain'])
+    assert.deepEqual(serverSet.notUpdated[first.created.p.id].properties, ['domain'])
     const again = await jmap('alice', 'BookingPage/set', { create: { p: page('Again') } })
     assert.deepEqual(again.notCreated.p.properties, ['slug'])
     assert.match(again.notCreated.p.description, /one\.test/)
@@ -228,11 +236,22 @@ describe('booking page addresses are per mail domain', () => {
     try {
       assert.equal((await slots('one.test')).json?.page.title, USERS.alice.title)
       assert.equal((await slots('two.test')).json?.page.title, USERS.bob.title)
+      const own = (await jmap('alice', 'BookingPage/get', {})).list as Json[]
+      assert.deepEqual(own.map((p) => [p.slug, p.domain]).sort(), [
+        ['limited-page', 'one.test'],
+        [ADDRESS, 'one.test'],
+      ])
       const clash = await jmap('alice', 'BookingPage/set', { create: { p: page('Clash') } })
       assert.deepEqual(clash.notCreated.p.properties, ['slug'])
       assert.match(clash.notCreated.p.description, /two\.test/)
       const fresh = await jmap('alice', 'BookingPage/set', { create: { p: page('Fresh page', 'fresh-page') } })
       assert.ok(fresh.created.p.id, JSON.stringify(fresh))
+      const fresh0 = (await jmap('alice', 'BookingPage/get', { ids: [fresh.created.p.id] })).list[0]
+      assert.equal(fresh0.domain, 'two.test')
+      assert.deepEqual(
+        (await jmap('alice', 'BookingPage/get', { ids: [fresh.created.p.id], properties: ['title'] })).list,
+        [{ id: fresh.created.p.id, title: 'Fresh page' }],
+      )
       assert.equal((await slots('two.test', 'fresh-page')).json?.page.title, 'Fresh page')
       assert.equal((await slots('one.test', 'fresh-page')).status, 404)
       assert.equal(

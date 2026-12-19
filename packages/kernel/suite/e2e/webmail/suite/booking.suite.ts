@@ -67,6 +67,15 @@ test('the owner makes a booking page in Settings and copies its link', async ({ 
   await page.screenshot({ path: `${SHOTS}/owner-${info.project.name}-list.png` })
   expect((await bookingApi(page).get(`/book/${slug}`)).status()).toBe(200)
   expect((await page.request.get(`/book/${slug}`)).status(), 'a host under no mail domain has no pages').toBe(404)
+  // editing keeps the page where it is: the editor shows its domain's address and saves without it
+  await row.getByRole('button', { name: 'Edit' }).click()
+  const edit = page.getByRole('form', { name: `Edit Intro call ${info.project.name}` })
+  await expect(edit.locator('.booking-slug .muted')).toHaveText(`${bookOrigin()}/book/`)
+  await edit.getByLabel('Description').fill('Edited.')
+  await edit.getByRole('button', { name: 'Save' }).click()
+  await expect(
+    page.getByRole('listitem', { name: `Intro call ${info.project.name}` }).locator('.booking-link'),
+  ).toHaveText(link)
   const visit = await page.context().newPage()
   expect((await visit.goto(link))?.status()).toBe(200)
   await visit.close()

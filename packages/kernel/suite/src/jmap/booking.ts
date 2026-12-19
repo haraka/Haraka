@@ -28,7 +28,8 @@ import {
 /** Vendor capability for public booking pages: `BookingPage/get|set|changes` and `Booking/get`. */
 export const BOOKING_CAPABILITY = 'https://harakamail.com/jmap/booking'
 
-export const BOOKING_PAGE_PROPERTIES = ['id', ...Object.keys(PAGE_DEFAULTS)]
+/** `domain` is server-set: the mail domain the page lives in. */
+export const BOOKING_PAGE_PROPERTIES = ['id', ...Object.keys(PAGE_DEFAULTS), 'domain']
 export const BOOKING_PROPERTIES = [
   'id',
   'pageId',
@@ -100,12 +101,14 @@ export function bookingMethods(resolve: AccountResolver, o: BookingMethodOptions
     available()
     const res = await get(args, ctx)
     const account = await resolve(ctx, String(args.accountId))
+    const wantsDomain = !Array.isArray(args.properties) || args.properties.includes('domain')
     // the KV holds only the slug index: one lost (a Redis flush) is filled in again as its owner looks
     for (const [id, page] of await account.live(PAGE_TYPE, ctx.signal)) {
       const at = { domain: domainOf(page, ctx.principal), slug: String(page.slug) }
       if ((await o.registry.lookup(at, ctx.signal)) === null) await o.registry.claim(at, ref(account, id), ctx.signal)
     }
-    return res
+    // pages from before they had a domain read as the owner's primary address's, as everywhere else
+    return wantsDomain ? { ...res, list: res.list.map((p) => ({ domain: ownerDomain(ctx.principal), ...p })) } : res
   }
 
   async function set(args: Args, ctx: MethodContext) {
@@ -120,6 +123,7 @@ export function bookingMethods(resolve: AccountResolver, o: BookingMethodOptions
     for (const [cid, obj] of Object.entries(create))
       await result.each('create', cid, ctx, async () => {
         if ('id' in obj) throw invalidProperties(['id'], 'server-set')
+        if ('domain' in obj) throw invalidProperties(['domain'], 'server-set')
         if (!(await o.allowed(ctx.principal, ctx.signal)))
           throw new SetError('forbidden', 'booking pages are not allowed for this account')
         if ((await account.live(PAGE_TYPE, ctx.signal)).size >= LIMITS.pagesPerAccount)
@@ -148,6 +152,7 @@ export function bookingMethods(resolve: AccountResolver, o: BookingMethodOptions
         const before = (await account.live(PAGE_TYPE, ctx.signal)).get(id)
         if (!before) throw new SetError('notFound')
         if (patchedProperties(patch).includes('id')) throw invalidProperties(['id'], 'server-set')
+        if (patchedProperties(patch).includes('domain')) throw invalidProperties(['domain'], 'server-set')
         const { domain: _domain, ...was } = visible(before)
         const domain = domainOf(before, ctx.principal)
         // RFC 8620 §5.3: a null patch value sets the property's default

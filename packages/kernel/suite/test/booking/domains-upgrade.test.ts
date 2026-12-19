@@ -136,6 +136,11 @@ describe('a server upgraded from directory schema v6 keeps its booking page', ()
     assert.ok(other.created.p.id)
     assert.equal(await title('two.test'), 'Meet with Other')
     assert.equal(await title('one.test'), 'Meet with Matt')
+    // the page without a domain in its record reads as the one of its owner's primary address
+    assert.equal((await jmap(MATT, 'BookingPage/get', { ids: [id] })).list[0].domain, 'one.test')
+    assert.deepEqual((await jmap(MATT, 'BookingPage/get', { ids: [id], properties: ['domain'] })).list, [
+      { id, domain: 'one.test' },
+    ])
     // a page without a domain in its record is renamed and removed in the domain it is served in
     const renamed = await jmap(MATT, 'BookingPage/set', { update: { [id]: { slug: 'renamed-page' } } })
     assert.equal(renamed.updated[id], null)

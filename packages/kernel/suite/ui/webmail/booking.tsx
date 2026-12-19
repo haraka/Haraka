@@ -249,7 +249,7 @@ function PageEditor({
   const calendars = useStore(calendar.store, (s) => s.calendars).filter((c) => c.myRights?.mayWriteAll !== false)
   const [draft, setDraft] = useState<BookingPageInput>(() => {
     if (!page) return newPage(browserZone())
-    const { id: _id, ...rest } = page
+    const { id: _id, domain: _domain, ...rest } = page
     return rest
   })
   const [slugTouched, setSlugTouched] = useState(page !== null)
@@ -279,7 +279,7 @@ function PageEditor({
       <label>
         Address
         <span class="booking-slug">
-          <span class="muted">{booking.baseUrl}</span>
+          <span class="muted">{page ? booking.baseFor(page.domain) : booking.baseUrl}</span>
           <input
             value={draft.slug}
             required

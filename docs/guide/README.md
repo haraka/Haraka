@@ -293,7 +293,7 @@ an event in your calendar at once.
   checked for conflicts (default: every calendar that counts for availability).
 - **Domains**: the same address can exist once per mail domain, for different purposes: `harakamail.com/book/meet` and
   `sergeant.org/book/meet` are two pages. A page belongs to the mail domain of its owner's primary address when the
-  page is made and stays there if the owner's addresses change later. The visitor's request host picks the page: a
+  page is made and stays there if the owner's addresses change later; its link keeps that domain. The visitor's request host picks the page: a
   local mail domain, or a host under one (`mx.sergeant.org`; the longest domain wins). A host under no local mail
   domain answers the same 404 as an unknown page. Links in confirmations and invitations stay on the origin the
   visitor used. The per-page limit counts per domain and address.
@@ -319,7 +319,7 @@ an event in your calendar at once.
   `[main] public_url`, else the request's own), and the scheme and port of the pages' URLs in the JMAP session. A visitor on one of the server's own names (a static site's host
   too) gets links on that name.
 - **JMAP**: `https://harakamail.com/jmap/booking`: `BookingPage/get`, `/set` and `/changes`, and `Booking/get` for the
-  upcoming bookings. The session capability's `url` is where the user's pages are served: `<scheme>://<the primary address's mail domain>/book/`, its `videoProvider` is the loaded
+  upcoming bookings. `BookingPage.domain` is the page's mail domain, set by the server and read-only. The session capability's `url` is where the user's new pages are served: `<scheme>://<the primary address's mail domain>/book/`; the webmail and MCP link an existing page on its own `domain`, with that scheme and port. Its `videoProvider` is the loaded
   video call provider (`VideoProvider.id`), or null, and its `videoCalls` says whether new meetings of this user get a
   call (a provider is loaded and the domain's *Video calls* switch is on). Pages are kept with the account; the index of
   addresses per domain lives in the key-value service.

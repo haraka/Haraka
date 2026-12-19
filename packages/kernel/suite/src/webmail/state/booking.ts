@@ -20,6 +20,8 @@ export interface HoursRange {
 export interface BookingPage {
   readonly id: string
   readonly slug: string
+  /** The mail domain the page lives in; set by the server when the page is made. */
+  readonly domain: string
   readonly title: string
   readonly shownAs: string
   readonly description: string
@@ -41,7 +43,7 @@ export interface BookingPage {
   readonly video: boolean
 }
 
-export type BookingPageInput = Omit<BookingPage, 'id'>
+export type BookingPageInput = Omit<BookingPage, 'id' | 'domain'>
 
 /** An upcoming booking (JMAP `Booking`): an event a page made. */
 export interface Booking {
@@ -143,9 +145,16 @@ export class BookingModel {
     return this.#client.hasCapability(CAPABILITY.booking)
   }
 
-  /** Where pages are served: `<base>/book/`. */
+  /** Where the user's new pages are served: their mail domain's `/book/`. */
   get baseUrl(): string {
     return (this.#client.session.capabilities[CAPABILITY.booking] as BookingCapability).url
+  }
+
+  /** Where the pages of `domain` are served, on the scheme and port of `baseUrl`. */
+  baseFor(domain: string): string {
+    const url = new URL(this.baseUrl)
+    url.hostname = domain
+    return `${url.origin}${url.pathname}`
   }
 
   /** The video call provider the server has loaded (`VideoProvider.id`); null when pages offer no video. */
@@ -153,8 +162,8 @@ export class BookingModel {
     return (this.#client.session.capabilities[CAPABILITY.booking] as BookingCapability).videoProvider ?? null
   }
 
-  link(page: Pick<BookingPage, 'slug'>): string {
-    return `${this.baseUrl}${page.slug}`
+  link(page: Pick<BookingPage, 'slug' | 'domain'>): string {
+    return `${this.baseFor(page.domain)}${page.slug}`
   }
 
   async load(): Promise<void> {

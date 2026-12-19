@@ -136,4 +136,26 @@ describe('booking page tools', () => {
     refused = false
     await assert.rejects(call(s, read, 'booking_page_create', { slug: 'x-x-x', title: 't' }), /calendar:write/)
   })
+
+  it('links each page on the mail domain it lives in, also after its owner’s primary address changed', async () => {
+    const s = server()
+    const moved = { ...ALICE, emails: ['alice@moved.example', ...ALICE.emails] }
+    const rwMoved = caller(['calendar:write'], moved)
+    const readMoved = caller(['calendar:read'], moved)
+    const links = async () =>
+      Object.fromEntries(
+        (await call(s, readMoved, 'booking_page_list')).structuredContent.pages.map(
+          (p: { slug: string; domain: string; link: string }) => [p.slug, [p.domain, p.link]],
+        ),
+      )
+    const made = await call(s, rwMoved, 'booking_page_create', { slug: 'alice-moved', title: 'After the move' })
+    assert.equal(made.isError, false, made.content[0]?.text)
+    assert.equal(made.structuredContent.link, 'https://moved.example/book/alice-moved')
+    assert.deepEqual(await links(), {
+      'alice-chat': ['example.com', 'https://example.com/book/alice-chat'],
+      'alice-moved': ['moved.example', 'https://moved.example/book/alice-moved'],
+    })
+    const sent = await call(s, rwMoved, 'booking_page_update', { id: made.structuredContent.id, enabled: false })
+    assert.equal(sent.structuredContent.link, 'https://moved.example/book/alice-moved')
+  })
 })
