@@ -1,5 +1,12 @@
 # haraka
 
+## 4.0.0-alpha.20
+
+### Patch Changes
+
+- 198d20a: feat: domain switch for video calls
+- 6e0a13f: feat: booking page addresses per mail domain
+
 ## 4.0.0-alpha.19
 
 No changes in this release.

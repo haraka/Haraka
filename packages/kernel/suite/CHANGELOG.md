@@ -1,5 +1,18 @@
 # haraka-suite
 
+## 4.0.0-alpha.20
+
+### Patch Changes
+
+- 198d20a: feat: video calls on calendar events
+- 198d20a: feat: domain switch for video calls
+- 6e0a13f: feat: booking page addresses per mail domain
+- 198d20a: feat: video option on calendar_create_event
+- 6e0a13f: fix: booking address index on Postgres
+- Updated dependencies [198d20a]
+- Updated dependencies [6e0a13f]
+  - haraka@4.0.0-alpha.20
+
 ## 4.0.0-alpha.19
 
 ### Patch Changes
