@@ -1772,6 +1772,11 @@ td.value {
   min-width: 0;
 }
 
+.attention-detail {
+  display: block;
+  font-weight: 400;
+}
+
 /* A list's held posts at the top of its page, opening its moderation queue */
 .held-link {
   display: inline-flex;

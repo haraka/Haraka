@@ -595,7 +595,17 @@ test('DNS warnings: red for failing required checks, amber for advice, each link
 })
 
 test('the navigation badge: each to-do count on its section, named for screen readers; nothing where none waits', () => {
-  const todo = { lists: 2, heldLists: [], dns: 1, certificates: 0, blocklists: 0, password: 0, total: 3 }
+  const todo = {
+    lists: 2,
+    heldLists: [],
+    dns: 1,
+    certificates: 0,
+    blocklists: 0,
+    password: 0,
+    video: 0,
+    videoPages: [],
+    total: 3,
+  }
   assert.deepEqual(pendingBadge('groups', todo), { count: 2, label: '2 held posts to decide' })
   // the same words on a list's row in the Groups page
   assert.equal(heldPostsLabel(1), '1 held post to decide')
@@ -610,6 +620,8 @@ test('the navigation badge: each to-do count on its section, named for screen re
       certificates: 3,
       blocklists: 0,
       password: 0,
+      video: 0,
+      videoPages: [],
       total: 3,
     }),
     {
@@ -620,7 +632,17 @@ test('the navigation badge: each to-do count on its section, named for screen re
 })
 
 test('Domains counts its DNS problems and the blocklist listings of the sending addresses together', () => {
-  const none = { lists: 0, heldLists: [], dns: 0, certificates: 0, blocklists: 0, password: 0, total: 0 }
+  const none = {
+    lists: 0,
+    heldLists: [],
+    dns: 0,
+    certificates: 0,
+    blocklists: 0,
+    password: 0,
+    video: 0,
+    videoPages: [],
+    total: 0,
+  }
   // quickstart's generated password, until its owner changes it
   assert.deepEqual(pendingBadge('me', { ...none, password: 1, total: 1 }), {
     count: 1,
@@ -637,7 +659,17 @@ test('Domains counts its DNS problems and the blocklist listings of the sending 
 })
 
 test('the dashboard banner: a row per list with held posts, then each other to-do count, each linking where it is dealt with', () => {
-  const none = { lists: 0, heldLists: [], dns: 0, certificates: 0, blocklists: 0, password: 0, total: 0 }
+  const none = {
+    lists: 0,
+    heldLists: [],
+    dns: 0,
+    certificates: 0,
+    blocklists: 0,
+    password: 0,
+    video: 0,
+    videoPages: [],
+    total: 0,
+  }
   assert.deepEqual(attention(none), [])
   const todo = {
     lists: 4,
@@ -650,6 +682,8 @@ test('the dashboard banner: a row per list with held posts, then each other to-d
     blocklists: 1,
     password: 1,
     total: 9,
+    video: 0,
+    videoPages: [],
   }
   assert.deepEqual(attention(todo), [
     { label: 'announce@example.com: 3 held for moderation', href: '#/groups/p-1/held' },
@@ -659,6 +693,30 @@ test('the dashboard banner: a row per list with held posts, then each other to-d
     { label: '1 failed certificate order', href: '#/certificates' },
     { label: 'Change the generated admin password', href: '#/me' },
   ])
+})
+
+test('the dashboard banner names the pages that ask for video calls, and links nowhere: installing the provider is the fix', () => {
+  const none = { lists: 0, heldLists: [], dns: 0, certificates: 0, blocklists: 0, password: 0, total: 0 }
+  const one = attention({ ...none, video: 1, videoPages: [{ slug: 'alice-intro', owner: 'alice@example.com' }] })
+  assert.deepEqual(one, [
+    {
+      label: '1 booking page asks for video calls but no video provider is loaded',
+      href: null,
+      detail: 'alice-intro (alice@example.com)',
+    },
+  ])
+  const two = attention({
+    ...none,
+    video: 2,
+    videoPages: [
+      { slug: 'alice-intro', owner: 'alice@example.com' },
+      { slug: 'bob-call', owner: 'bob@example.com' },
+    ],
+  })
+  assert.equal(two[0]?.label, '2 booking pages ask for video calls but no video provider is loaded')
+  assert.equal(two[0]?.detail, 'alice-intro (alice@example.com), bob-call (bob@example.com)')
+  // nothing else in the banner counts them
+  assert.equal(pendingBadge('dashboard', { ...none, video: 1, videoPages: [], total: 1 }), null)
 })
 
 test('the webmail link shows when the webmail answers at its URL', async () => {

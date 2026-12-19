@@ -137,6 +137,8 @@ test('an operator counts held posts per list, failing domains, failed certificat
     certificates: 1,
     blocklists: 3,
     password: 1,
+    video: 0,
+    videoPages: [],
     total: 8,
   })
 })
@@ -150,6 +152,8 @@ test("a tenant admin counts its own tenant's failing domains only; a plain user 
     certificates: 0,
     blocklists: 0,
     password: 0,
+    video: 0,
+    videoPages: [],
     total: 1,
   })
   assert.equal((await todo('worker')).status, 403)
@@ -171,6 +175,8 @@ test('nothing else is served under the mount, and without the lists service noth
     certificates: 0,
     blocklists: 0,
     password: 0,
+    video: 0,
+    videoPages: [],
     total: 1,
   })
 })
@@ -224,7 +230,36 @@ test('with a directory that lists its domains, one listing serves every report',
     certificates: 0,
     blocklists: 0,
     password: 0,
+    video: 0,
+    videoPages: [],
     total: 2,
   })
   assert.deepEqual(calls, ['list'])
+})
+
+test("the pages that ask for video calls are the operator's count, with whose they are", async () => {
+  const videoPages = async () => [
+    { slug: 'alice-intro', owner: 'alice@acme.test' },
+    { slug: 'bob-call', owner: 'bob@acme.test' },
+  ]
+  const mount = (as: string) =>
+    todoMount({ reports: () => [], verify, video: () => ({ videoPages }) }).handle(
+      new Request('https://mail.example.test/api/v1/todo', { headers: { 'x-as': as } }),
+      new AbortController().signal,
+    )
+  const op = await body(await mount('operator'))
+  assert.deepEqual(
+    { video: op.video, videoPages: op.videoPages, total: op.total },
+    {
+      video: 2,
+      videoPages: [
+        { slug: 'alice-intro', owner: 'alice@acme.test' },
+        { slug: 'bob-call', owner: 'bob@acme.test' },
+      ],
+      total: 2,
+    },
+  )
+  // the pages of every account are the operator's business
+  const boss = await body(await mount('boss'))
+  assert.deepEqual({ video: boss.video, videoPages: boss.videoPages }, { video: 0, videoPages: [] })
 })

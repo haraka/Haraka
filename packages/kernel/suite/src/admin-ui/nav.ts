@@ -100,11 +100,19 @@ const PLACE: Readonly<Record<Exclude<PendingArea, 'lists'>, View>> = {
   password: 'me',
 }
 
+/** A row of the dashboard's banner; `href` is null where no section deals with it (an install step, not a setting). */
+export interface AttentionRow {
+  readonly label: string
+  readonly href: string | null
+  /** What the count is about, under the label. */
+  readonly detail?: string
+}
+
 /**
  * The dashboard's banner, from the counts the navigation's badges show: a row for each list with held posts, opening
- * its moderation queue, then one for each other count.
+ * its moderation queue, then one for each other count, then the pages that ask for video calls no provider serves.
  */
-export function attention(todo: TodoCounts): { readonly label: string; readonly href: string }[] {
+export function attention(todo: TodoCounts): AttentionRow[] {
   const lists = todo.heldLists.map((l) => ({
     label: `${l.address}: ${l.held} held for moderation`,
     href: formatRoute({ view: 'groups', id: l.list, sub: 'held' }),
@@ -112,5 +120,19 @@ export function attention(todo: TodoCounts): { readonly label: string; readonly 
   const others = (Object.keys(PLACE) as (keyof typeof PLACE)[])
     .filter((a) => todo[a] > 0)
     .map((a) => ({ label: PENDING_LABEL[a](todo[a]), href: formatRoute({ view: PLACE[a] }) }))
-  return [...lists, ...others]
+  const video = todo.videoPages ?? []
+  const asking =
+    video.length === 0
+      ? []
+      : [
+          {
+            label:
+              video.length === 1
+                ? '1 booking page asks for video calls but no video provider is loaded'
+                : `${video.length} booking pages ask for video calls but no video provider is loaded`,
+            href: null,
+            detail: video.map((p) => `${p.slug} (${p.owner})`).join(', '),
+          },
+        ]
+  return [...lists, ...others, ...asking]
 }

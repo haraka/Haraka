@@ -2,6 +2,7 @@ import type { Cancellable, PrincipalId } from 'haraka/core'
 import { createServiceRef } from 'haraka/core'
 import type { HttpMount } from 'haraka'
 import { type DirectoryBackend, json, problem } from '#auth'
+import type { VideoPage } from '../booking/video-pages.ts'
 import type { AcmeManagerLike } from './certificates.ts'
 import { type DoctorReport, failing } from './doctor.ts'
 import { failedOrders } from './host-certificates.ts'
@@ -21,6 +22,11 @@ export interface HeldPosts {
 }
 export const heldPostsRef = createServiceRef<HeldPosts>('lists.heldPosts')
 
+/** The pages that ask for video calls while no provider is loaded; the JMAP service's engine answers. */
+export interface VideoPagesSource {
+  videoPages(signal?: Cancellable): Promise<readonly VideoPage[]>
+}
+
 /**
  * `GET /api/v1/todo`: what waits for an admin, one count per place that deals with it. The admin UI shows each on
  * its section of the navigation and the webmail their sum on its link to the admin panel.
@@ -38,6 +44,10 @@ export interface TodoCounts {
   readonly blocklists: number
   /** 1 while the caller signs in with the password quickstart generated for it. */
   readonly password: number
+  /** Booking pages that ask for video calls while no video provider is loaded; operators only. */
+  readonly video: number
+  /** `video` by page: each page's address and whose it is. */
+  readonly videoPages: readonly VideoPage[]
   readonly total: number
 }
 
@@ -52,6 +62,8 @@ export interface TodoOptions {
   readonly blocklists?: () => Promise<number>
   /** Whether `principal` still has quickstart's generated password (`hasGeneratedPassword`). */
   readonly generatedPassword?: (principal: PrincipalId, signal: Cancellable) => Promise<boolean>
+  /** The booking pages that ask for video calls; without the JMAP service there are none. */
+  readonly video?: () => VideoPagesSource | undefined
 }
 
 /**
@@ -100,19 +112,22 @@ export function todoMount(opts: TodoOptions): HttpMount {
         tenant: roles.includes('tenant-admin') ? verified.principal.tenant : null,
       }
       if (!caller.operator && caller.tenant === null) return problem(403, 'forbidden')
-      // the lists API, the certificates and the server's addresses are the operator's: a tenant admin counts DNS
-      // problems only
+      // the lists API, the certificates, the server's addresses and the booking pages are the operator's: a tenant
+      // admin counts DNS problems only
       const held = caller.operator ? opts.held?.() : undefined
-      const [heldLists, seen, certificates, blocklists, generated] = await Promise.all([
+      const videoSource = caller.operator ? opts.video?.() : undefined
+      const [heldLists, seen, certificates, blocklists, generated, videoPages] = await Promise.all([
         held ? held.heldLists(signal) : [],
         visibleReports(opts.reports(), opts.directory, caller, signal),
         caller.operator && opts.acme ? failedOrders(opts.acme).length : 0,
         caller.operator && opts.blocklists ? opts.blocklists() : 0,
         opts.generatedPassword?.(verified.principal.id, signal) ?? false,
+        videoSource ? videoSource.videoPages(signal) : [],
       ])
       const lists = heldLists.reduce((n, l) => n + l.held, 0)
       const dns = seen.filter(({ report }) => report.checks.some(failing)).length
       const password = generated ? 1 : 0
+      const video = videoPages.length
       return json({
         lists,
         heldLists,
@@ -120,7 +135,9 @@ export function todoMount(opts: TodoOptions): HttpMount {
         certificates,
         blocklists,
         password,
-        total: lists + dns + certificates + blocklists + password,
+        video,
+        videoPages,
+        total: lists + dns + certificates + blocklists + password + video,
       })
     },
   }
