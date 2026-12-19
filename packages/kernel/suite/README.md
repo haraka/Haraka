@@ -2276,7 +2276,7 @@ Public pages at `/book/<slug>` where a visitor books a free time of the owner's 
 ### Configuration
 
 `jmap.ini [booking]` (`enabled`, `public_url`, `per_ip`, `per_page`, `window`, `open_per_email`), as
-[the guide](../../docs/guide/README.md#booking-pages) describes. No setting of its own for video: a provider is
+[the guide](../../../docs/guide/README.md#booking-pages) describes. No setting of its own for video: a provider is
 loaded by naming its plugin in `config/plugins`.
 
 ### Tests
