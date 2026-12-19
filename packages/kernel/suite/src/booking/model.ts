@@ -49,6 +49,8 @@ export interface BookingPage extends BookingRules {
   /** Mail the owner a notice for each booking, change and cancellation (the event appears either way). */
   readonly notifyOwner: boolean
   readonly enabled: boolean
+  /** Bookings get a video call through the loaded provider (a plugin); without one they go on without video. */
+  readonly video: boolean
 }
 
 export type BookingPageInput = Omit<BookingPage, 'id'>
@@ -73,6 +75,7 @@ export const PAGE_DEFAULTS: BookingPageInput = {
   calendarId: null,
   notifyOwner: false,
   enabled: true,
+  video: false,
 }
 
 export const LIMITS = {
@@ -161,6 +164,7 @@ const CHECKS: { readonly [K in keyof BookingPageInput]: (v: unknown) => boolean 
   calendarId: (v) => v === null || (typeof v === 'string' && v.length > 0 && v.length <= 255),
   notifyOwner: (v) => typeof v === 'boolean',
   enabled: (v) => typeof v === 'boolean',
+  video: (v) => typeof v === 'boolean',
 }
 
 /** The properties of `page` that are unknown or invalid; empty when it is a whole valid page. */

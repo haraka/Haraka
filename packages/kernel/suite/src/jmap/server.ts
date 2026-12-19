@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import type { IncomingMessage } from 'node:http'
 import type { Duplex } from 'node:stream'
-import type { AccountId, Cancellable, Logger, OwnHost, SessionId } from 'haraka/core'
+import type { AccountId, Cancellable, Logger, OwnHost, SessionId, VideoProvider } from 'haraka/core'
 import { publicBase, publishDiagnostic } from 'haraka/core'
 import { addressList, type LookupAll } from 'haraka/core/public-net'
 import type { SubmissionFilter } from 'haraka/core/submission'
@@ -154,8 +154,14 @@ export interface JmapServerOptions {
   readonly authserv?: TrustedAuthserv
   /** The directory's masked addresses; read on each call, as the directory may start later. */
   readonly masked?: () => MaskedEmailStore | undefined
-  /** Public booking pages (`BookingPage`); need JMAP Calendars. `url`: where pages are served, default `<base>/book/`. */
-  readonly booking?: Pick<BookingMethodOptions, 'registry' | 'allowed'> & { readonly url?: string }
+  /**
+   * Public booking pages (`BookingPage`); need JMAP Calendars. `url`: where pages are served, default `<base>/book/`.
+   * `video`: the video call provider (`videoProviderRef`), read per session so the webmail knows whether to offer it.
+   */
+  readonly booking?: Pick<BookingMethodOptions, 'registry' | 'allowed' | 'videoPages'> & {
+    readonly url?: string
+    readonly video?: () => VideoProvider | undefined
+  }
 }
 
 /** How long a user's account list is trusted when no access change was announced (group memberships). */
@@ -711,7 +717,14 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
         [WEBMAIL_CAPABILITY]: { authservIds: authserv.trusted() },
         [MASKED_EMAIL_CAPABILITY]: {},
         ...(calendarsOn ? { [AVAILABILITY_CAPABILITY]: {} } : {}),
-        ...(bookingOn ? { [BOOKING_CAPABILITY]: { url: opts.booking?.url || `${base}/book/` } } : {}),
+        ...(bookingOn
+          ? {
+              [BOOKING_CAPABILITY]: {
+                url: opts.booking?.url || `${base}/book/`,
+                videoProvider: opts.booking?.video?.()?.id ?? null,
+              },
+            }
+          : {}),
       },
       accounts: Object.fromEntries(listed.map((a) => [a.account, sessionAccount(a, principal)])),
       primaryAccounts: Object.fromEntries(

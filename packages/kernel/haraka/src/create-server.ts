@@ -641,7 +641,7 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
   try {
     for (const name of serviceNames) {
       const service = await (builtin[name] ?? (await resolveFactory(name, root, Object.keys(builtin))))(ctx)
-      for (const p of service.provides ?? []) registry.provide(p.ref, p.impl)
+      for (const p of service.provides ?? []) registry.provide(p.ref, p.impl, service.name)
       certStores.push(...(service.certStores ?? []))
       services.push(service)
     }
@@ -1236,7 +1236,7 @@ async function setupPlugins(
       config: binding.config as never,
       services: registry,
       signal,
-      provideService: (ref, impl) => registry.provide(ref, impl),
+      provideService: (ref, impl) => registry.provide(ref, impl, def.name),
       extensionPoint: (point) => registry.extensionPoint(def.name, def.extends ?? [], point),
       onShutdown: (step) => void shutdown.push(step),
       onReload: (step) => void reloads.push(step),

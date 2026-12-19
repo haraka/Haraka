@@ -2,7 +2,15 @@ import { randomBytes } from 'node:crypto'
 import path from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { credentialEventsRef, directoryPrincipals, directoryServiceRef, type Principal } from '#auth'
-import { type Cancellable, clockServiceRef, createServiceRef, kvServiceRef, type ServiceRef } from 'haraka/core'
+import {
+  type Cancellable,
+  clockServiceRef,
+  createServiceRef,
+  kvServiceRef,
+  metricsServiceRef,
+  type ServiceRef,
+  videoProviderRef,
+} from 'haraka/core'
 import { type ItipApplied, itipAppliedRef, planChange, type Scheduler, sendPlan, withRecordedStatuses } from '#dav'
 import { schema } from '@haraka/config/schema'
 import type { HarakaService, HttpMount, ServiceFactory } from 'haraka'
@@ -19,7 +27,8 @@ import {
   type RecurrenceExpander,
   recurrenceExpander,
 } from '#groupware'
-import { anyOf, type Authenticator, directoryAuthenticator, type JmapClient, principalFromDirectory } from './auth.ts'
+import { anyOf, type Authenticator, directoryAuthenticator, principalFromDirectory } from './auth.ts'
+import { type WebAuthLike, webAuthRef } from './web-auth-ref.ts'
 import type { SchedulingSender } from './calendars/gw.ts'
 import { jmapConfigShape } from './config.ts'
 import type { JmapPrincipal } from './protocol.ts'
@@ -32,6 +41,7 @@ import { trustedAuthserv } from '../auth-results.ts'
 import { BookingEngine, bookingEngineRef } from '../booking/engine.ts'
 import { readPage } from '../booking/pages.ts'
 import { SlugRegistry } from '../booking/registry.ts'
+import { VideoPages } from '../booking/video-pages.ts'
 import { persistentImageKey } from '../webmail/image-proxy.ts'
 import { queueSystemMail } from '../system-mail.ts'
 
@@ -79,28 +89,6 @@ export function schedulingSender(scheduler: () => Scheduler | undefined, now: ()
     return isDeepStrictEqual(recorded, after) ? null : recorded
   }
 }
-
-/**
- * s-auth's web session verifier (`auth.web`: session cookie with CSRF, Bearer session tokens, OIDC). Declared by its
- * shape so JMAP needs no build-time dependency on it; browsers' EventSource and WebSocket carry only the cookie.
- */
-interface WebAuthLike {
-  verifyRequest(
-    request: Request,
-    info: JmapClient | undefined,
-    signal: Cancellable | undefined,
-    options: { readonly appPasswords: true },
-  ): Promise<
-    | {
-        readonly ok: true
-        readonly principal: Principal
-        readonly via?: string
-        readonly identity?: { readonly credential: string }
-      }
-    | { readonly ok: false }
-  >
-}
-export const webAuthRef = createServiceRef<WebAuthLike>('auth.web')
 
 /** The JMAP server for in-process callers (`JmapServer.call`): the MCP tools run their method calls through it. */
 export const jmapServerRef = createServiceRef<JmapServer>('jmap.server')
@@ -168,10 +156,14 @@ export function jmapServiceFactory(options: JmapServiceOptions = {}): ServiceFac
         ?.domain(address.slice(address.lastIndexOf('@') + 1), signal)
       return d?.bookingPages !== false
     }
+    const videoPages = new VideoPages(kv)
+    const video = () => ctx.services.find(videoProviderRef)
     const booking = cfg.booking.enabled
       ? {
           registry,
           allowed,
+          videoPages,
+          video,
           ...(cfg.booking.public_url ? { url: `${cfg.booking.public_url.replace(/\/$/, '')}/book/` } : {}),
         }
       : undefined
@@ -310,6 +302,9 @@ export function jmapServiceFactory(options: JmapServiceOptions = {}): ServiceFac
             },
             key: ctx.root ? persistentImageKey(path.join(ctx.root, 'data', 'booking.key')) : randomBytes(32),
             hostname: ctx.me,
+            video,
+            videoPages,
+            ...(ctx.services.find(metricsServiceRef) && { metrics: ctx.services.get(metricsServiceRef) }),
             ...((cfg.booking.public_url || cfg.main.public_url) && {
               publicUrl: (cfg.booking.public_url || cfg.main.public_url).replace(/\/$/, ''),
             }),

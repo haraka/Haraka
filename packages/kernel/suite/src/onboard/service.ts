@@ -30,6 +30,7 @@ import { listenForChallenges, type ResponderListener } from './responder-listene
 import { type Onboarding, type OnboardRoutesOptions, onboardMount } from './routes.ts'
 import { hasGeneratedPassword } from './generated-password.ts'
 import { heldPostsRef, todoMount } from './todo.ts'
+import { bookingEngineRef } from '../booking/engine.ts'
 import { queueSystemMail, systemMessageId } from '../system-mail.ts'
 
 export interface OnboardServiceOptions {
@@ -358,6 +359,7 @@ export function onboardService(opts: OnboardServiceOptions = {}): ServiceFactory
       reports: onboarding.reports,
       verify,
       held: () => ctx.services.find(heldPostsRef),
+      video: () => ctx.services.find(bookingEngineRef),
       blocklists: async () => (cfg().dnsbl.enabled ? (await blocklists.alerting()).length : 0),
       ...(acme ? { acme } : {}),
       ...(directory ? { directory } : {}),

@@ -17,8 +17,8 @@ export {
   jmapServiceFactory,
   type JmapServiceOptions,
   webAuthenticator,
-  webAuthRef,
 } from './service.ts'
+export { type WebAuthLike, webAuthRef } from './web-auth-ref.ts'
 export { principalIdOf, type UsersDirectory, usersDirectory } from './standalone.ts'
 export { jmapUserOf } from './server.ts'
 export { serveJmap, toRequest, writeResponse } from './node.ts'

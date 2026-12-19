@@ -9,6 +9,8 @@ export interface PublicPage {
   readonly timeZone: string
   /** Who the visitor books; empty: only the page's title is shown. */
   readonly shownAs: string
+  /** The page's bookings get a video call; false while no provider is loaded. */
+  readonly video: boolean
 }
 
 export interface SlotTime {
@@ -23,6 +25,8 @@ export interface Booking {
   readonly email: string
   readonly note: string
   readonly url: string
+  /** Where the visitor joins the video call; null for a booking without one. */
+  readonly videoUrl: string | null
 }
 
 /** `/book/<slug>` or the visitor's own `/book/<slug>/b/<token>`. */

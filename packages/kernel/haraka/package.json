@@ -33,6 +33,7 @@
     "./core/rights": "./src/core/rights.ts",
     "./core/spool": "./src/core/spool.ts",
     "./core/submission": "./src/core/submission.ts",
+    "./core/video": "./src/core/video.ts",
     "./extension": "./src/extension.ts",
     "./outbound": "./src/outbound/index.ts",
     "./queue": "./src/queue/index.ts",

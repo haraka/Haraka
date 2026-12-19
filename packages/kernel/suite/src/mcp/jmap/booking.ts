@@ -77,6 +77,10 @@ const PAGE_INPUT: Readonly<Record<string, JsonSchema>> = {
   calendarId: { description: 'The calendar bookings go to; null: the default', maxLength: 255 },
   notifyOwner: { type: 'boolean', description: 'Mail you a notice for each booking' },
   enabled: { type: 'boolean', description: 'false: the page takes no bookings' },
+  video: {
+    type: 'boolean',
+    description: 'Bookings get a video call through the provider the server has loaded; default false',
+  },
 }
 
 /** `busyCalendarIds` as a list for the tools; JMAP keeps it as a set of ids. */

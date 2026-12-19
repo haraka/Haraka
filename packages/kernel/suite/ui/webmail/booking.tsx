@@ -140,6 +140,11 @@ export function BookingSettings(): JSX.Element {
               </span>
               <span class="muted small">{titleOf(b)}</span>
               {b.note ? <span class="booking-note small">{b.note}</span> : null}
+              {b.hostUrl ? (
+                <a class="small" href={b.hostUrl} target="_blank" rel="noopener noreferrer">
+                  Join video call
+                </a>
+              ) : null}
             </li>
           ))}
         </ul>
@@ -407,6 +412,12 @@ function PageEditor({
           onInput={(e) => put({ location: e.currentTarget.value })}
         />
       </label>
+      {booking.videoProvider === null ? null : (
+        <label class="check">
+          <input type="checkbox" checked={draft.video} onChange={(e) => put({ video: e.currentTarget.checked })} />
+          Video call
+        </label>
+      )}
       <label>
         Add bookings to
         <select onChange={(e) => put({ calendarId: e.currentTarget.value || null })}>

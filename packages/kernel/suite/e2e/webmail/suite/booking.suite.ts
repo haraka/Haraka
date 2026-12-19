@@ -6,6 +6,8 @@ test.use({ serviceWorkers: 'block', timezoneId: 'America/Los_Angeles' })
 test.describe.configure({ mode: 'serial' })
 
 const SHOTS = '/tmp/v4-booking'
+/** The video call screens, for the hand-off. */
+const VIDEO_SHOTS = '/tmp/v4-video'
 const PAGE_ZONE = 'Europe/Berlin'
 const slugFor = (project: string) => `alice-${project}`
 
@@ -139,6 +141,80 @@ test('the owner sees a booking among the upcoming ones', async ({ page, browserN
   await suiteLogin(page, browserName, ALICE, '#/settings/booking')
   await expect(page.locator('.booking-item').filter({ hasText: `Otto ${info.project.name}` })).toContainText('See you')
   await page.screenshot({ path: `${SHOTS}/owner-${info.project.name}-bookings.png`, fullPage: true })
+})
+
+test('a page with a video call: the visitor sees it, and the confirmation offers the call', async ({
+  page,
+  browserName,
+}, info) => {
+  const slug = `alice-video-${info.project.name}`
+  await suiteLogin(page, browserName, ALICE, '#/settings/booking')
+  await page.getByRole('button', { name: 'New booking page' }).click()
+  const form = page.getByRole('form', { name: 'New booking page' })
+  await form.getByLabel('Title').fill(`Video call ${info.project.name}`)
+  await form.getByLabel('Address').fill(slug)
+  await form.getByLabel('Shown as').fill('Alice Example')
+  await form.getByLabel('Time zone').selectOption('Europe/Berlin')
+  await form.getByRole('checkbox', { name: 'Video call' }).check()
+  await page.screenshot({ path: `${VIDEO_SHOTS}/owner-${info.project.name}-video-editor.png`, fullPage: true })
+  await form.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByRole('listitem', { name: `Video call ${info.project.name}` })).toBeVisible()
+  await page.screenshot({ path: `${VIDEO_SHOTS}/owner-${info.project.name}-video-list.png` })
+
+  // the page's facts say there is a call
+  const visitor = await page.request.get(`/book/${slug}`)
+  expect(visitor.status()).toBe(200)
+  const from = new Date().toISOString()
+  const to = new Date(Date.now() + 7 * 86_400_000).toISOString()
+  const api = (await (await page.request.get(`/book/${slug}/slots?from=${from}&to=${to}`)).json()) as {
+    page: { video: boolean }
+    slots: { start: string }[]
+  }
+  expect(api.page.video).toBe(true)
+
+  // the visitor books: the confirmation offers the call's guest link
+  const booked = await page.request.post(`/book/${slug}/book`, {
+    data: { start: api.slots[0]?.start, name: 'Vera Visitor', email: `vera.${info.project.name}@remote.test` },
+  })
+  expect(booked.status()).toBe(201)
+  const booking = (await booked.json()) as { url: string; videoUrl: string | null }
+  expect(booking.videoUrl).toMatch(new RegExp(`/book/${slug}/j/[A-Za-z0-9_-]{44}$`))
+  const token = booking.url.slice(booking.url.lastIndexOf('/') + 1)
+  await page.goto(`/book/${slug}/b/${token}`)
+  const join = page.getByRole('link', { name: 'Join video call' })
+  await expect(join).toHaveAttribute('href', booking.videoUrl as string)
+  await expect(page.locator('.book-facts')).toContainText('Video call')
+  await page.screenshot({ path: `${VIDEO_SHOTS}/visitor-${info.project.name}-video-confirmation.png`, fullPage: true })
+
+  // the owner's upcoming bookings link to the host side of the call (the session is still signed in)
+  await page.goto('/webmail/#/settings/booking')
+  await expect(page.locator('.app[data-status=ready]')).toBeAttached()
+  const row = page.locator('.booking-item').filter({ hasText: `Vera Visitor` })
+  await expect(row.getByRole('link', { name: 'Join video call' })).toHaveAttribute(
+    'href',
+    new RegExp(`/book/${slug}/h/[A-Za-z0-9_-]{44}$`),
+  )
+  await page.screenshot({ path: `${VIDEO_SHOTS}/owner-${info.project.name}-video-bookings.png`, fullPage: true })
+  await page.request.post(`/book/${slug}/b/${token}/cancel`, { data: {} })
+})
+
+test('the editor offers no video call while the server has no provider', async ({ page, browserName }, info) => {
+  // WebKit's sign-in carries the session through page.route, which would shadow this answer
+  test.skip(browserName !== 'chromium', 'the session is answered through page.route')
+  // the session is the only thing the editor asks: answer it as a server without a provider would
+  await page.route(/\/(?:\.well-known\/jmap|jmap\/session)$/, async (route) => {
+    const res = await route.fetch()
+    const session = (await res.json()) as { capabilities: Record<string, Record<string, unknown>> }
+    const booking = session.capabilities['https://harakamail.com/jmap/booking']
+    if (booking) booking.videoProvider = null
+    await route.fulfill({ response: res, json: session })
+  })
+  await suiteLogin(page, browserName, ALICE, '#/settings/booking')
+  await page.getByRole('button', { name: 'New booking page' }).click()
+  const form = page.getByRole('form', { name: 'New booking page' })
+  await expect(form.getByLabel('Title')).toBeVisible()
+  await expect(form.getByRole('checkbox', { name: 'Video call' })).toHaveCount(0)
+  await page.screenshot({ path: `${VIDEO_SHOTS}/owner-${info.project.name}-no-video-editor.png`, fullPage: true })
 })
 
 test('an unknown page is a plain 404', async ({ page }) => {

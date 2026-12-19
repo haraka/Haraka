@@ -2241,6 +2241,56 @@ phone tests write their screenshots (light and dark) to `test-results/phone-shot
 - Phones: the mini month's days are 44 px tall but a seventh of the drawer wide (about 31 px on a 360 px phone);
   there is no swipe to archive or pull to refresh.
 
+## Public booking pages (`src/booking`)
+
+Public pages at `/book/<slug>` where a visitor books a free time of the owner's calendar: the engine, the JMAP
+`BookingPage` and `Booking` methods, the visitor's HTTP routes and the video call seam.
+
+### What it does
+
+- **Pages**: a page per address (unique server-wide through the key-value service), kept with the owner's account as
+  JMAP `BookingPage`: weekly hours in a zone, duration, notice, horizon, buffers, a daily cap, a location, the target
+  calendar and the calendars checked for conflicts, a notice mail, and whether it is on.
+- **Bookings**: a free slot re-checked under the owner's lock, then the owner's own `CalendarEvent/set` with
+  scheduling, so the event, its iMIP invitation and its limits are the ones the owner's clients get. The visitor gets
+  a signed link to move or cancel the booking, and a `.ics`.
+- **Video calls**: a page may ask for a call per booking (`video: true`). The provider is an optional npm plugin that
+  provides `videoProviderRef` (`haraka/core`, `VideoProvider`): at most one per server, and with none loaded the
+  bookings go on without a call while the log says so and the admin dashboard counts the pages. The engine writes the
+  guest's join link into the event (`virtualLocations.video`, the description's `Video call:` line), the invitation
+  and the `.ics`; the host's link never leaves the owner's side (`Booking/get`'s `hostUrl`, the webmail).
+  `/book/<slug>/j/<token>` lets a guest in from 15 minutes before the start until an hour after the end, then 302s to
+  the provider; `/book/<slug>/h/<token>` needs the owner's webmail session, redirects to sign-in otherwise, and 403s
+  for anyone else. Both answer the same 404 for an unknown page, a bad link or a cancelled booking.
+
+### Public API
+
+- `BookingEngine` (`bookingEngineRef`): `page`, `slots`, `book`, `booking`, `cancel`, `reschedule`, `join`,
+  `videoPages`; `BookingError`, `PublicPage`, `PublicBooking`, `JoinResult`, `VideoRefusal`.
+- `bookingHandler`: the `/book` mount; `BOOKING_CSP`, `MAX_BODY`.
+- `BookingPage`, `PAGE_DEFAULTS`, `invalidPageProperties`; `SlugRegistry`, `VideoPages`; `videoOf`, `hostVideoUrl`,
+  `checkedMeeting`, `httpUrl`, `JOIN_EARLY_MS`, `JOIN_LATE_MS`.
+- The provider's contract (`haraka/core`): `VideoProvider`, `VideoBooking`, `VideoMeeting`, `VideoRole`,
+  `VideoProviderError`, `joinPaths`, `videoProviderRef`.
+
+### Configuration
+
+`jmap.ini [booking]` (`enabled`, `public_url`, `per_ip`, `per_page`, `window`, `open_per_email`), as
+[the guide](../../../docs/guide/README.md#booking-pages) describes. No setting of its own for video: a provider is
+loaded by naming its plugin in `config/plugins`.
+
+### Tests
+
+```sh
+node --test 'packages/kernel/suite/test/booking/*.test.ts'
+```
+
+### Limits and gaps
+
+- One video provider per server, chosen by which plugin is loaded.
+- A page's video switch is saved even with no provider loaded: its pages then book without a call, counted in the
+  admin dashboard until the plugin is there.
+
 ## Admin UI (`src/admin-ui`)
 
 The operator, tenant-admin and self-service web UI, served at `/admin` on the shared HTTP listener in the server

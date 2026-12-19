@@ -36,11 +36,21 @@ function Attention(): JSX.Element | null {
       <ul>
         {items.map((i) => (
           <li key={i.label} class="attention-item">
-            <a class="attention-row" href={i.href}>
-              <span class="status-dot dot-error" aria-hidden="true" />
-              <span class="attention-label">{i.label}</span>
-              <Icon name="chevronRight" />
-            </a>
+            {i.href === null ? (
+              <div class="attention-row">
+                <span class="status-dot dot-error" aria-hidden="true" />
+                <span class="attention-label">
+                  {i.label}
+                  {i.detail ? <span class="attention-detail">{i.detail}</span> : null}
+                </span>
+              </div>
+            ) : (
+              <a class="attention-row" href={i.href}>
+                <span class="status-dot dot-error" aria-hidden="true" />
+                <span class="attention-label">{i.label}</span>
+                <Icon name="chevronRight" />
+              </a>
+            )}
           </li>
         ))}
       </ul>

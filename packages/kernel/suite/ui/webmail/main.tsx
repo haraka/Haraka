@@ -4,6 +4,7 @@ import { AuthClient } from '../../src/webmail/auth.ts'
 import type { RuntimeConfig } from '../../src/webmail/runtime-config.ts'
 import { JmapClient } from '../../src/webmail/jmap/client.ts'
 import { noticeUrl } from '../../src/webmail/push.ts'
+import { returnTo } from '../../src/webmail/return-to.ts'
 import { MailModel } from '../../src/webmail/state/mail.ts'
 import { App } from './app.tsx'
 import { tabBadge } from './browser-tab.ts'
@@ -12,7 +13,18 @@ import { onReturn } from './page-return.ts'
 import { applyTheme } from './theme.ts'
 import './styles.css'
 
-function Root({ config, auth, signedIn }: { config: RuntimeConfig; auth: AuthClient; signedIn: boolean }) {
+function Root({
+  config,
+  auth,
+  signedIn,
+  target,
+}: {
+  config: RuntimeConfig
+  auth: AuthClient
+  signedIn: boolean
+  /** A same-origin path to open once signed in (`?return=`), else null. */
+  target: string | null
+}) {
   const [model, setModel] = useState<MailModel | null>(() => (signedIn ? newModel() : null))
   function newModel(): MailModel {
     const client = new JmapClient({
@@ -22,7 +34,14 @@ function Root({ config, auth, signedIn }: { config: RuntimeConfig; auth: AuthCli
     })
     return new MailModel(client)
   }
-  if (model === null) return <Login auth={auth} title={config.title} onDone={() => setModel(newModel())} />
+  if (model === null)
+    return (
+      <Login
+        auth={auth}
+        title={config.title}
+        onDone={() => (target === null ? setModel(newModel()) : location.assign(target))}
+      />
+    )
   return (
     <App
       key={String(auth.current?.username)}
@@ -54,8 +73,14 @@ async function boot(): Promise<void> {
     const auth = new AuthClient(config.authUrl, { mode: config.auth, sessionUrl: config.sessionUrl })
     const session = await auth.session(ac.signal)
     stopRetrying()
+    const target = returnTo(new URLSearchParams(location.search).get('return'))
+    // already signed in: straight on to where the link meant to go
+    if (session !== null && target !== null) {
+      location.assign(target)
+      return
+    }
     root.textContent = ''
-    render(<Root config={config} auth={auth} signedIn={session !== null} />, root)
+    render(<Root config={config} auth={auth} signedIn={session !== null} target={target} />, root)
   } catch (err) {
     if (!ac.signal.aborted) root.textContent = `The webmail could not start: ${(err as Error).message}`
   } finally {

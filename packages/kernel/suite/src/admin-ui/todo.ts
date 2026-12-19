@@ -14,6 +14,10 @@ export interface TodoCounts {
   readonly blocklists: number
   /** 1 while the caller still has the password quickstart generated (`me`). */
   readonly password: number
+  /** Booking pages that ask for video calls while no video provider is loaded; operators only. */
+  readonly video: number
+  /** `video` by page. */
+  readonly videoPages: readonly { readonly slug: string; readonly owner: string }[]
   readonly total: number
 }
 

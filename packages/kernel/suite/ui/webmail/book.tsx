@@ -45,6 +45,7 @@ function PageHead({ page }: { page: PublicPage }): JSX.Element {
       <h1 id="book-title">{page.title}</h1>
       <p class="book-facts">
         <span>{page.duration} min</span>
+        {page.video ? <span>Video call</span> : null}
         {page.location ? (
           <span>
             {isUrl ? (
@@ -360,7 +361,16 @@ function Manage({
         </>
       ) : (
         <div class="book-actions">
-          <a class="button primary" href={`/book/${page.slug}/b/${token}/event.ics`} download={`${page.slug}.ics`}>
+          {booking.videoUrl ? (
+            <a class="button primary" href={booking.videoUrl}>
+              Join video call
+            </a>
+          ) : null}
+          <a
+            class={`button${booking.videoUrl ? '' : ' primary'}`}
+            href={`/book/${page.slug}/b/${token}/event.ics`}
+            download={`${page.slug}.ics`}
+          >
             Add to calendar
           </a>
           <button type="button" onClick={() => setState('move')}>
