@@ -312,9 +312,38 @@ an event in your calendar at once.
   the links in invitations when visitors reach the server under another name (default `[main] public_url`, else the
   request's own).
 - **JMAP**: `https://harakamail.com/jmap/booking`: `BookingPage/get`, `/set` and `/changes`, and `Booking/get` for the
-  upcoming bookings. The session capability's `url` is where pages are served. Pages are kept with the account; the
-  server-wide index of addresses lives in the key-value service.
+  upcoming bookings. The session capability's `url` is where pages are served, and its `videoProvider` is the loaded
+  video call provider (`VideoProvider.id`), or null. Pages are kept with the account; the server-wide index of
+  addresses lives in the key-value service.
 - **MCP**: `booking_page_list`, `booking_page_create`, `booking_page_update` and `booking_list`.
+- **Video calls**: a page may ask for a video call per booking; [the next section](#video-calls-in-bookings) covers it.
+
+## Video calls in bookings
+
+A booking page has a *Video call* switch. With a video call provider loaded, each booking gets a call: the invitation
+and the visitor's `.ics` carry the link to join it, and the owner joins as host from Settings → Booking pages.
+
+- **The provider is a plugin** (`haraka-plugin-jitsi`, and others later): it provides the `video.provider` service
+  through `videoProviderRef` from `haraka/core` ([writing a plugin](plugins/writing.md#a-service-plugin-video-calls-for-bookings)).
+  At most one is loaded per server: a second fails the start, naming both. With none loaded, a page may still be saved
+  with video on — the operator may add the plugin later — but its bookings go on without a call, the log says so once
+  per page, each such booking counts in `haraka_booking_video_fallbacks_total`, and the admin dashboard counts the
+  pages under *N booking pages ask for video calls but no video provider is loaded*.
+- **What a booking gets**: the event's `virtualLocations` carry the guest link, and its description says
+  `Video call: <link>`, exactly as a page's meeting link is written today. The visitor's invitation (iMIP) and `.ics`
+  carry that link and never the host's; the host's link is the owner's alone, from `Booking/get` and the webmail.
+  Moving or cancelling a booking keeps the same links: the room is the provider's business, keyed by the booking's id.
+- **The links are this server's**: `/book/<address>/j/<token>` (a guest) and `/book/<address>/h/<token>` (the host).
+  The guest link is the visitor's signed booking token; it answers 302 to the provider's room inside
+  `[start − 15 min, end + 1 h]`, and a page saying the call is not open yet, or has ended, outside it. The host link
+  needs a webmail session as the page's owner: signed out it redirects to sign-in and comes back, signed in as anyone
+  else it answers 403 naming the owner. An unknown page, a bad link and a cancelled booking are the same 404 as every
+  booking page. A provider that cannot make a room, or cannot join, never fails the booking: the booking goes on
+  without a call, and a join link answers 503.
+- **The provider's contract**: `meeting(booking)` makes a room and returns the two paths above (core refuses any other
+  path, so a provider cannot send a visitor to another origin); `join(booking, role)` returns its URL for someone core
+  has already authorised, and never sees a session. No personal data beyond the event's: the visitor's name and
+  address stay with the engine.
 
 ## Serve a website from Haraka
 

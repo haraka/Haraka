@@ -188,6 +188,62 @@ Copy `plugins/subject_filter.ts` into the server's `plugins/` directory and `con
 server, also with a global install. A plugin published to npm as `haraka-plugin-<name>` ships compiled JavaScript:
 Node does not strip types under `node_modules`.
 
+## A service plugin: video calls for bookings
+
+A plugin can also provide a service other parts of the server ask for by a typed ref. Video calls for booking pages
+are one: the engine asks the `video.provider` service for a room per booking, and for the URL to join it with. The
+contract is in `haraka/core`:
+
+```ts
+export interface VideoBooking {
+  readonly id: string        // the booking's stable id: its token's random part
+  readonly slug: string      // the page's address: the join paths are /book/<slug>/…
+  readonly token: string     // the visitor's signed token
+  readonly title: string
+  readonly start: number     // epoch ms
+  readonly end: number
+  readonly timeZone: string
+}
+export type VideoRole = "host" | "guest";
+export interface VideoMeeting {
+  readonly hostPath: string;   // /book/<slug>/h/<token>
+  readonly guestPath: string;  // /book/<slug>/j/<token>
+}
+export interface VideoProvider {
+  readonly id: string;
+  meeting(booking: VideoBooking, signal?: Cancellable): Promise<VideoMeeting>;
+  join(booking: VideoBooking, role: VideoRole, signal?: Cancellable): Promise<string>;
+}
+export const videoProviderRef = createServiceRef<VideoProvider>("video.provider");
+```
+
+`meeting` returns the two paths of the booking — core serves both, checks the token and the time window, and only
+then calls `join`, so the provider never sees a session and its room URL stays out of the invitation. Throw
+`new VideoProviderError("unavailable", "…")` when there is no room just now: the booking goes on without a call.
+Return the paths as above; any other path is refused, because the invitation carries it.
+
+A provider that needs no room service (Jitsi's rooms are named, not made) is a few lines:
+
+```ts
+import { definePlugin } from "haraka";
+import { joinPaths, videoProviderRef } from "haraka/core";
+
+export default definePlugin({
+  name: "jitsi",
+  setup(env) {
+    env.provideService(videoProviderRef, {
+      id: "jitsi",
+      meeting: async (b) => joinPaths(b.slug, b.token),
+      join: async (b, role) =>
+        `https://meet.example/${role === "host" ? "moderated/" : ""}${b.id}`,
+    });
+  },
+});
+```
+
+One provider per server: a second `provideService(videoProviderRef, …)` fails the start with
+`service video.provider is provided by jitsi and zoom`. Add the plugin to `config/plugins` and restart.
+
 ## The same plugin, v3-style
 
 v3 plugins run unchanged on v4. This is `subject_filter` in the v3 API, as `plugins/subject_filter.js` (remove the

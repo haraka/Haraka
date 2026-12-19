@@ -172,6 +172,7 @@ describe('booking pages on the real server', () => {
       timeZone: 'Europe/Berlin',
       // the account has no display name, and its address is never shown
       shownAs: '',
+      video: false,
     })
     const page = (await one(BOOKING, 'BookingPage/get', {})).list.find((p: Json) => p.slug === 'alice-intro')
     await one(BOOKING, 'BookingPage/set', { update: { [page.id]: { shownAs: 'Alice Example' } } })

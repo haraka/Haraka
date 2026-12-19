@@ -8,6 +8,7 @@ import { hostTitle, ownHostname, type ServiceRef } from 'haraka/core'
 import { addressList } from 'haraka/core/public-net'
 import { bookingEngineRef } from '../booking/engine.ts'
 import { bookingHandler, MAX_BODY } from '../booking/http.ts'
+import { webAuthRef } from '../jmap/web-auth-ref.ts'
 import { DEFAULT_ASSETS } from './build.ts'
 import { appCsp, type RuntimeConfig, runtimeConfig, type WebmailConfig, webmailConfigShape } from './config.ts'
 import { createImageProxy, imageProxyRef, persistentImageKey } from './image-proxy.ts'
@@ -95,7 +96,18 @@ export function webmailService(opts: WebmailServiceOptions = {}): ServiceFactory
           : serve(request),
     }
     let bookPage: Uint8Array | undefined
-    const book = bookingHandler({ engine: () => ctx.services.find(bookingEngineRef), page: () => bookPage })
+    const book = bookingHandler({
+      engine: () => ctx.services.find(bookingEngineRef),
+      page: () => bookPage,
+      // the host of a video call is the page's owner: a webmail session, never a visitor's link
+      session: async (request, signal) => {
+        const web = ctx.services.find(webAuthRef)
+        if (!web) return null
+        const verified = await web.verifyRequest(request, undefined, signal, { appPasswords: false })
+        return verified.ok ? verified.principal.account : null
+      },
+      signIn: (path) => `${prefix}/?return=${encodeURIComponent(path)}`,
+    })
     /** Public booking pages: the visitor app from these assets, the engine from the JMAP service. */
     const bookMount: HttpMount = {
       prefix: '/book',

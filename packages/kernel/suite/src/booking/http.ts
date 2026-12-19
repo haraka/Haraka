@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
-import type { Cancellable } from 'haraka/core'
-import { BookingError, type BookingEngine } from './engine.ts'
+import type { AccountId, Cancellable } from 'haraka/core'
+import { BookingError, type BookingEngine, type PublicPage, type VideoRefusal } from './engine.ts'
 
 /** The visitor page's policy: its own scripts and styles, JSON to its own origin, nothing framed or framing it. */
 export const BOOKING_CSP = [
@@ -36,6 +36,10 @@ export interface BookingHttpOptions {
   readonly page: () => Uint8Array | undefined
   /** Default `/book`. */
   readonly prefix?: string
+  /** The account of a request's web session (`auth.web`), or null signed out; the host join route needs it. */
+  readonly session?: (request: Request, signal?: Cancellable) => Promise<AccountId | null>
+  /** Where a signed-out host signs in, coming back to `path`; the host join route needs it. */
+  readonly signIn?: (path: string) => string
 }
 
 const respond = (status: number, body: ConstructorParameters<typeof Response>[0], extra: Record<string, string> = {}) =>
@@ -44,15 +48,33 @@ const respond = (status: number, body: ConstructorParameters<typeof Response>[0]
 const json = (status: number, body: unknown, extra: Record<string, string> = {}) =>
   respond(status, JSON.stringify(body), { 'content-type': 'application/json; charset=utf-8', ...extra })
 
+const html = (status: number, title: string, body: string, extra: Record<string, string> = {}) =>
+  respond(status, `<!doctype html><html lang="en"><meta charset="utf-8"><title>${title}</title>${body}</html>`, {
+    'content-type': 'text/html; charset=utf-8',
+    ...extra,
+  })
+
 /** One answer for a missing page, a disabled one, a refused owner and a bad token: none tells the others apart. */
 const notFound = (asJson: boolean) =>
-  asJson
-    ? json(404, { error: 'not-found' })
-    : respond(
-        404,
-        '<!doctype html><html lang="en"><meta charset="utf-8"><title>Not found</title><p>This booking page does not exist.</p></html>',
-        { 'content-type': 'text/html; charset=utf-8' },
-      )
+  asJson ? json(404, { error: 'not-found' }) : html(404, 'Not found', '<p>This booking page does not exist.</p>')
+
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
+
+/** A join link that does not lead on: no redirect, so nobody learns where the call would be. */
+const refused = (reason: VideoRefusal, page: PublicPage) =>
+  html(
+    403,
+    'Video call',
+    reason === 'forbidden' || reason === 'signin'
+      ? `<p>Only ${esc(page.shownAs || 'its owner')} can host this meeting.</p>`
+      : `<h1>${esc(page.title)}</h1><p>This meeting's video call ${reason === 'not-open' ? 'is not open yet' : 'has ended'}.</p>`,
+  )
+
+const unavailable = () =>
+  html(503, 'Video call', '<p>The video call could not be started. Try again later.</p>', { 'retry-after': '30' })
+
+const redirect = (location: string) =>
+  new Response(null, { status: 302, headers: { ...HEADERS, 'cache-control': 'no-store', location } })
 
 const STATUS: Record<BookingError['code'], number> = {
   'not-found': 404,
@@ -83,7 +105,8 @@ const time = (v: string | null) => {
 
 /**
  * `/book/<slug>` and the visitor's own `/book/<slug>/b/<token>`: the app's page, and the JSON it talks to (`slots`,
- * `book`, `info`, `cancel`, `reschedule`) plus the booking as `event.ics`. Anything unknown is the same 404.
+ * `book`, `info`, `cancel`, `reschedule`) plus the booking as `event.ics`. `/book/<slug>/j/<token>` and
+ * `/book/<slug>/h/<token>` lead to the video call (a guest, the owner). Anything unknown is the same 404.
  */
 export function bookingHandler(o: BookingHttpOptions) {
   const prefix = o.prefix ?? '/book'
@@ -92,7 +115,10 @@ export function bookingHandler(o: BookingHttpOptions) {
     const parts = url.pathname.slice(prefix.length).split('/').slice(1)
     const engine = o.engine()
     const [slug = '', ...rest] = parts
-    const asJson = rest.length > 0 && rest.at(-1) !== '' && !(rest[0] === 'b' && rest.length === 2)
+    const asJson =
+      rest.length > 0 &&
+      rest.at(-1) !== '' &&
+      !((rest[0] === 'b' || rest[0] === 'j' || rest[0] === 'h') && rest.length === 2)
     if (!engine || slug === '') return notFound(asJson)
     const who = { ip, base: url.origin }
     const method = request.method
@@ -125,6 +151,21 @@ export function bookingHandler(o: BookingHttpOptions) {
         }
         const b = await engine.book(slug, input as never, who, signal)
         return json(201, { ...b, start: iso(b.start), end: iso(b.end) })
+      }
+      // the video call's join links: a guest inside the booking's window, the owner through a web session
+      if ((rest[0] === 'j' || rest[0] === 'h') && rest[1] && rest.length === 2 && method === 'GET') {
+        const token = rest[1]
+        if (rest[0] === 'j') {
+          const r = await engine.join(slug, token, 'guest', { ...who, account: async () => null }, signal)
+          return r.kind === 'join' ? redirect(r.url) : refused(r.reason, r.page)
+        }
+        const { session, signIn } = o
+        if (!session || !signIn) return notFound(false)
+        const r = await engine.join(slug, token, 'host', { ...who, account: () => session(request, signal) }, signal)
+        if (r.kind === 'join') return redirect(r.url)
+        // the link is good, but this browser is signed out: sign in, then come back
+        if (r.reason === 'signin') return redirect(signIn(`${url.pathname}${url.search}`))
+        return refused(r.reason, r.page)
       }
       if (rest[0] === 'b' && rest[1]) {
         const token = rest[1]
@@ -162,6 +203,8 @@ export function bookingHandler(o: BookingHttpOptions) {
     } catch (err) {
       if (!(err instanceof BookingError)) throw err
       if (err.code === 'not-found') return notFound(asJson)
+      // a page's own routes answer in the page's shape
+      if (err.code === 'failed' && !asJson) return unavailable()
       return json(
         STATUS[err.code],
         {

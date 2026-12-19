@@ -4,6 +4,8 @@ import { BOOKING_PROPERTY, scanCalendars, visitorOf } from '../booking/calendar.
 import { invalidPageProperties, LIMITS, PAGE_DEFAULTS } from '../booking/model.ts'
 import { PAGE_TYPE } from '../booking/pages.ts'
 import type { SlugRegistry } from '../booking/registry.ts'
+import { hostVideoUrl, videoOf } from '../booking/video.ts'
+import type { VideoPages } from '../booking/video-pages.ts'
 import { type JmapAccount, JmapAccount as Account, newObjectId } from './account.ts'
 import { type Args, optStr } from './args.ts'
 import { groupwareOf, visibleCollections } from './calendars/gw.ts'
@@ -27,7 +29,18 @@ import {
 export const BOOKING_CAPABILITY = 'https://harakamail.com/jmap/booking'
 
 export const BOOKING_PAGE_PROPERTIES = ['id', ...Object.keys(PAGE_DEFAULTS)]
-export const BOOKING_PROPERTIES = ['id', 'pageId', 'calendarId', 'title', 'start', 'end', 'name', 'email', 'note']
+export const BOOKING_PROPERTIES = [
+  'id',
+  'pageId',
+  'calendarId',
+  'title',
+  'start',
+  'end',
+  'name',
+  'email',
+  'note',
+  'hostUrl',
+]
 
 /** How far ahead `Booking/get` looks for upcoming bookings. */
 const UPCOMING_DAYS = 400
@@ -36,6 +49,8 @@ export interface BookingMethodOptions {
   readonly registry: SlugRegistry
   /** Whether the user may publish booking pages: its domain's switch. */
   readonly allowed: (principal: JmapPrincipal, signal?: Cancellable) => Promise<boolean>
+  /** The pages with video on, for the operator's to-do count; absent: none are counted. */
+  readonly videoPages?: VideoPages
   readonly expander: RecurrenceExpander
   readonly now: () => number
 }
@@ -111,6 +126,8 @@ export function bookingMethods(resolve: AccountResolver, o: BookingMethodOptions
           await o.registry.release(String(page.slug), ref(account, id), ctx.signal)
           throw err
         }
+        if (page.video === true)
+          await o.videoPages?.set({ account: account.id, page: id, slug: String(page.slug), video: true }, ctx.signal)
         ctx.createdIds.set(cid, id)
         result.created[cid] = { id }
       })
@@ -135,6 +152,11 @@ export function bookingMethods(resolve: AccountResolver, o: BookingMethodOptions
           throw err
         }
         if (moved) await o.registry.release(String(was.slug), ref(account, id), ctx.signal)
+        if (page.video === true || was.video === true)
+          await o.videoPages?.set(
+            { account: account.id, page: id, slug: String(page.slug), video: page.video === true },
+            ctx.signal,
+          )
         result.updated[rawId] = null
       })
 
@@ -145,6 +167,8 @@ export function bookingMethods(resolve: AccountResolver, o: BookingMethodOptions
         if (!before) throw new SetError('notFound')
         await write(id, null)
         await o.registry.release(String(before.slug), ref(account, id), ctx.signal)
+        if (before.video === true)
+          await o.videoPages?.set({ account: account.id, page: id, slug: '', video: false }, ctx.signal)
         result.destroyed.push(rawId)
       })
     return result.toJSON(account.id, oldState, Account.state(await account.objects(PAGE_TYPE, ctx.signal)))
@@ -152,7 +176,8 @@ export function bookingMethods(resolve: AccountResolver, o: BookingMethodOptions
 
   /**
    * The bookings (events a page made) that have not ended, soonest first; `ids` picks some by event id, `pageId` one
-   * page's. Read-only: a booking is changed or cancelled as the event it is.
+   * page's. Read-only: a booking is changed or cancelled as the event it is. `hostUrl` is where the owner joins the
+   * video call; null for a booking without one.
    */
   async function bookings(args: Args, ctx: MethodContext) {
     const { account, ids, properties } = await getArgs(args, ctx, resolve, {
@@ -173,6 +198,7 @@ export function bookingMethods(resolve: AccountResolver, o: BookingMethodOptions
       if (i.page === null || (pageId !== null && i.page !== pageId) || all.has(i.object)) continue
       const visitor = visitorOf(i.event, account.owner.emails)
       const mark = (i.event as unknown as Record<string, Record<string, unknown>>)[BOOKING_PROPERTY]
+      const video = videoOf(i.event)
       all.set(i.object, {
         id: i.object,
         pageId: i.page,
@@ -183,6 +209,8 @@ export function bookingMethods(resolve: AccountResolver, o: BookingMethodOptions
         name: visitor?.name ?? '',
         email: visitor?.email ?? '',
         note: typeof mark?.note === 'string' ? mark.note : '',
+        // the owner's own link to host the call; the guest's stays in the event the visitor sees
+        hostUrl: video ? hostVideoUrl(video) : null,
       })
     }
     const wanted = ids ?? [...all.keys()]

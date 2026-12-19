@@ -1,6 +1,18 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { banKey, parseAddress } from 'haraka/ban'
-import { type AccountId, type Cancellable, createServiceRef, type KeyValueStore, type Logger } from 'haraka/core'
+import {
+  type AccountId,
+  type Cancellable,
+  createServiceRef,
+  type KeyValueStore,
+  type Logger,
+  type Counter,
+  type Metrics,
+  type VideoBooking,
+  type VideoMeeting,
+  type VideoProvider,
+  type VideoRole,
+} from 'haraka/core'
 import type {
   Collection,
   GroupwareService,
@@ -20,6 +32,8 @@ import type { BookingPage } from './model.ts'
 import { isSlug } from './model.ts'
 import { readPage } from './pages.ts'
 import type { SlugRegistry } from './registry.ts'
+import { checkedMeeting, httpUrl, JOIN_EARLY_MS, JOIN_LATE_MS, videoOf } from './video.ts'
+import type { VideoPage, VideoPages } from './video-pages.ts'
 
 const MINUTE = 60_000
 const DAY = 86_400_000
@@ -75,6 +89,12 @@ export interface BookingEngineOptions {
   readonly hostname: string
   /** The origin of booking links (`https://mail.example.com`); absent: the visitor's request's. */
   readonly publicUrl?: string
+  /** The video call provider (`videoProviderRef`), read per booking; absent: pages offer no video. */
+  readonly video?: () => VideoProvider | undefined
+  /** The pages with video on, for the operator's to-do count. */
+  readonly videoPages?: VideoPages
+  /** Counts the bookings made without a video call, by reason. */
+  readonly metrics?: Metrics
   readonly limits?: Partial<BookingLimits>
   readonly now: () => number
   readonly log: Logger
@@ -90,6 +110,8 @@ export interface PublicPage {
   readonly timeZone: string
   /** Who the visitor books: the page's `shownAs`, else the owner's display name, else empty. */
   readonly shownAs: string
+  /** Bookings get a video call; false while the page asks for none, or no provider is loaded. */
+  readonly video: boolean
 }
 
 export interface VisitorInput {
@@ -115,6 +137,8 @@ export interface PublicBooking {
   readonly note: string
   /** The booking's page and its management link. */
   readonly url: string
+  /** Where the visitor joins the video call; null for a booking without one. */
+  readonly videoUrl: string | null
 }
 
 interface Found {
@@ -189,11 +213,19 @@ export class BookingEngine {
   readonly #o: BookingEngineOptions
   readonly #limits: BookingLimits
   readonly #now: () => number
+  /** Pages already warned about in this process: one warning per page, not one per booking. */
+  readonly #warned = new Set<string>()
+  readonly #fallbacks: Counter | undefined
 
   constructor(o: BookingEngineOptions) {
     this.#o = o
     this.#limits = { ...BOOKING_LIMIT_DEFAULTS, ...o.limits }
     this.#now = o.now
+    this.#fallbacks = o.metrics?.counter(
+      'booking_video_fallbacks_total',
+      'Bookings made without a video call because the provider was missing or could not serve one',
+      ['reason'],
+    )
   }
 
   #kv(): KeyValueStore {
@@ -228,12 +260,29 @@ export class BookingEngine {
       duration: page.duration,
       timeZone: page.timeZone,
       shownAs: page.shownAs || shownName(owner),
+      video: page.video && this.#o.video?.() !== undefined,
     }
   }
 
   async page(slug: string, signal?: Cancellable): Promise<PublicPage | null> {
     const opened = await this.#open(slug, signal)
     return opened && this.#public(opened)
+  }
+
+  /** Pages that ask for video calls while no provider is registered: the operator's to-do count. */
+  async videoPages(signal?: Cancellable): Promise<readonly VideoPage[]> {
+    if (this.#o.video?.() !== undefined || !this.#o.videoPages) return []
+    const out: VideoPage[] = []
+    for (const ref of await this.#o.videoPages.list(signal)) {
+      const page = await readPage(this.#o.store, ref.account as AccountId, ref.page, signal)
+      if (!page?.video) {
+        await this.#o.videoPages.set({ ...ref, video: false }, signal)
+        continue
+      }
+      const owner = await this.#o.owner(ref.account as AccountId, signal)
+      if (owner) out.push({ slug: page.slug, owner: owner.username })
+    }
+    return out
   }
 
   /** Counts a request against the per-IP and per-page windows; throws `rate-limited` past either. */
@@ -357,6 +406,7 @@ export class BookingEngine {
       email: visitor?.email ?? '',
       note: typeof mark?.note === 'string' ? mark.note : '',
       url: `${this.#o.publicUrl ?? base}/book/${o.page.slug}/b/${b.token}`,
+      videoUrl: videoOf(event),
     }
   }
 
@@ -381,6 +431,7 @@ export class BookingEngine {
     const at = (t: number) => `${new Date(t).toISOString().slice(0, 19)}Z`
     const shown = this.#public(o).shownAs
     const text = (name: string, value: string): JCalProperty => [name, {}, 'text', value]
+    const uri = (name: string, value: string): JCalProperty => [name, {}, 'uri', value]
     return serializeICalendar([
       'vcalendar',
       [text('version', '2.0'), text('prodid', DEFAULT_PRODID), text('method', 'PUBLISH')],
@@ -394,7 +445,12 @@ export class BookingEngine {
             ['dtend', {}, 'date-time', at(b.end)],
             text('summary', shown ? `${o.page.title} with ${shown}` : o.page.title),
             text('description', [o.page.description, b.url].filter((s) => s !== '').join('\n\n')),
-            ...(o.page.location ? [text('location', o.page.location)] : []),
+            // the visitor's calendar gets the call's guest link; the host's is never in anything sent to them
+            ...(b.videoUrl
+              ? [text('location', b.videoUrl), uri('url', b.videoUrl)]
+              : o.page.location
+                ? [text('location', o.page.location)]
+                : []),
           ],
           [],
         ],
@@ -423,6 +479,31 @@ export class BookingEngine {
     return (Object.values(r.created ?? r.updated ?? {})[0] as Record<string, unknown> | null) ?? {}
   }
 
+  /** A page's video call for one booking: null when the page asks for none, or the provider cannot serve one. */
+  async #meeting(o: Opened, booking: VideoBooking, signal?: Cancellable): Promise<VideoMeeting | null> {
+    if (!o.page.video) return null
+    const provider = this.#o.video?.()
+    if (!provider) {
+      if (!this.#warned.has(o.page.id)) {
+        this.#warned.add(o.page.id)
+        this.#o.log.warn(`booking: page ${o.page.slug} asks for video calls but no video provider is registered`)
+      }
+      this.#fallbacks?.inc({ reason: 'no-provider' })
+      return null
+    }
+    try {
+      return checkedMeeting(booking, await provider.meeting(booking, signal))
+    } catch (err) {
+      if (signal?.aborted) throw err
+      // a booking never fails because of its video call
+      this.#o.log.warn(
+        `booking: the video provider ${provider.id} gave page ${o.page.slug} no meeting: ${(err as Error).message}`,
+      )
+      this.#fallbacks?.inc({ reason: 'unavailable' })
+      return null
+    }
+  }
+
   #event(
     o: Opened,
     target: Collection,
@@ -430,6 +511,7 @@ export class BookingEngine {
     uid: string,
     v: { name: string; email: string; note: string },
     link: string,
+    videoUrl: string | null,
   ): Record<string, unknown> {
     const { page, owner } = o
     const ownerEmail = owner.emails[0] ?? owner.username
@@ -437,15 +519,21 @@ export class BookingEngine {
       page.description,
       `Booked by ${v.name} <${v.email}>`,
       v.note ? `Note: ${v.note}` : '',
+      ...(videoUrl ? [`Video call: ${videoUrl}`] : []),
       `Cancel or reschedule: ${link}`,
     ]
       .filter((s) => s !== '')
       .join('\n\n')
-    const where = page.location
-      ? isUrl(page.location)
-        ? { virtualLocations: { v: { '@type': 'VirtualLocation', uri: page.location } } }
-        : { locations: { l: { '@type': 'Location', name: page.location } } }
-      : {}
+    const virtual = {
+      ...(page.location && isUrl(page.location) ? { v: { '@type': 'VirtualLocation', uri: page.location } } : {}),
+      ...(videoUrl ? { video: { '@type': 'VirtualLocation', uri: videoUrl } } : {}),
+    }
+    const where = {
+      ...(page.location && !isUrl(page.location)
+        ? { locations: { l: { '@type': 'Location', name: page.location } } }
+        : {}),
+      ...(Object.keys(virtual).length > 0 ? { virtualLocations: virtual } : {}),
+    }
     return {
       calendarIds: { [target.id]: true },
       uid,
@@ -566,9 +654,16 @@ export class BookingEngine {
         } finally {
           await store.close()
         }
-        const event = this.#event(opened, target, start, this.#uid(rand), v, link)
+        const end = start + page.duration * MINUTE
+        const meeting = await this.#meeting(
+          opened,
+          { id: rand, slug: page.slug, token, title: page.title, start, end, timeZone: page.timeZone },
+          signal,
+        )
+        const guestUrl = meeting && `${this.#o.publicUrl ?? who.base}${meeting.guestPath}`
+        const event = this.#event(opened, target, start, this.#uid(rand), v, link, guestUrl)
         const created = await this.#set(opened, { create: { b: event } }, signal)
-        const booking: PublicBooking = { token, start, end: start + page.duration * MINUTE, ...v, url: link }
+        const booking: PublicBooking = { token, start, end, ...v, url: link, videoUrl: guestUrl }
         await this.#tell(opened, 'created', String(created.id), event, booking, signal)
         return booking
       },
@@ -647,7 +742,67 @@ export class BookingEngine {
       signal,
     )
   }
+
+  /**
+   * A join link: the provider's URL for a guest inside the booking's window, or for the booking's owner. The link is
+   * checked before `who.account()` is asked, so a bad one is the same 404 signed out or not; core never passes a
+   * session on.
+   */
+  async join(
+    slug: string,
+    token: string,
+    role: VideoRole,
+    who: Requester & { readonly account: () => Promise<AccountId | null> },
+    signal?: Cancellable,
+  ): Promise<JoinResult> {
+    await this.#admit(who.ip, slug, signal)
+    const opened = await this.#required(slug, signal)
+    const store = await this.#o.groupware.open(opened.account, signal)
+    let found: Found | null
+    try {
+      found = await this.#byToken(opened, token, store, signal)
+    } finally {
+      await store.close()
+    }
+    if (!found) throw new BookingError('not-found', 'no such booking')
+    const page = this.#public(opened)
+    if (role === 'host') {
+      const account = await who.account()
+      if (account === null) return { kind: 'refused', reason: 'signin', page }
+      if (account !== opened.account) return { kind: 'refused', reason: 'forbidden', page }
+    } else {
+      const now = this.#now()
+      if (now < found.start - JOIN_EARLY_MS) return { kind: 'refused', reason: 'not-open', page }
+      if (now > found.end + JOIN_LATE_MS) return { kind: 'refused', reason: 'ended', page }
+    }
+    const provider = this.#o.video?.()
+    if (!provider) throw new BookingError('failed', 'no video provider is registered')
+    const booking: VideoBooking = {
+      id: token.slice(0, 22),
+      slug: page.slug,
+      token,
+      title: page.title,
+      start: found.start,
+      end: found.end,
+      timeZone: opened.page.timeZone,
+    }
+    const url = await provider.join(booking, role, signal).catch((err: unknown) => {
+      if (signal?.aborted) throw err
+      throw new BookingError('failed', `the video provider ${provider.id} could not join: ${(err as Error).message}`)
+    })
+    if (!httpUrl(url))
+      throw new BookingError('failed', `the video provider ${provider.id} returned no http URL to join`)
+    return { kind: 'join', url, page }
+  }
 }
 
 /** The JMAP service's engine, for the public pages the webmail serves. */
 export const bookingEngineRef = createServiceRef<BookingEngine>('booking.engine')
+
+/** Why a join link does not lead on: outside its window, not the owner, or nobody signed in. */
+export type VideoRefusal = 'not-open' | 'ended' | 'forbidden' | 'signin'
+
+/** Where a join link leads: the provider's URL, or why this caller may not join. */
+export type JoinResult =
+  | { readonly kind: 'join'; readonly url: string; readonly page: PublicPage }
+  | { readonly kind: 'refused'; readonly reason: VideoRefusal; readonly page: PublicPage }

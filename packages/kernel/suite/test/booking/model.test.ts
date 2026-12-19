@@ -5,6 +5,10 @@ import { groupwareParser, indexWindow, recurrenceExpander } from '#groupware'
 import { pageOf, scanCalendars, visitorOf } from '../../src/booking/calendar.ts'
 import { invalidPageProperties, isSlug, minuteOfDay, PAGE_DEFAULTS } from '../../src/booking/model.ts'
 import { toPage } from '../../src/booking/pages.ts'
+import { checkedMeeting, hostVideoUrl, httpUrl, videoOf } from '../../src/booking/video.ts'
+import { VideoPages } from '../../src/booking/video-pages.ts'
+import { createMemoryKv } from 'haraka/ban'
+import { joinPaths } from 'haraka/core'
 
 describe('booking page model', () => {
   it('takes slugs of lower-case letters, digits and inner hyphens', () => {
@@ -51,6 +55,78 @@ describe('booking page model', () => {
 
   it('reads a stored page with the defaults of properties it predates', () => {
     assert.equal(toPage({ id: 'b1', slug: 'old', title: 'Old' }).bufferAfter, 0)
+  })
+})
+
+describe('the video call of a booking', () => {
+  const booking = { slug: 'alice-intro', token: 't'.repeat(44) }
+
+  it('is the guest link of the event, from which the host link is derived', () => {
+    const guest = 'https://mail.example/book/alice-intro/j/tok'
+    assert.equal(videoOf({ virtualLocations: { video: { '@type': 'VirtualLocation', uri: guest } } } as never), guest)
+    assert.equal(videoOf({ virtualLocations: { video: { '@type': 'VirtualLocation' } } } as never), null)
+    assert.equal(videoOf({} as never), null)
+    assert.equal(hostVideoUrl(guest), 'https://mail.example/book/alice-intro/h/tok')
+    // anything else is nobody's to join
+    for (const other of ['https://mail.example/book/a/b/t', '//mail.example/book/a/j/t', 'javascript:alert(1)', ''])
+      assert.equal(hostVideoUrl(other), null, other)
+  })
+
+  it('takes only the two join paths of its booking', () => {
+    const meeting = joinPaths(booking.slug, booking.token)
+    assert.deepEqual(checkedMeeting(booking, meeting), meeting)
+    for (const bad of [
+      { hostPath: 'https://evil.example/h', guestPath: meeting.guestPath },
+      { hostPath: meeting.hostPath, guestPath: '//evil.example/j' },
+      { hostPath: '/book/alice-intro/h/other', guestPath: meeting.guestPath },
+      { hostPath: '/book/../alice-intro/h/t', guestPath: meeting.guestPath },
+    ])
+      assert.throws(() => checkedMeeting(booking, bad), { code: 'unavailable' })
+    // a query string is still the same route
+    assert.equal(
+      checkedMeeting(booking, { ...meeting, guestPath: `${meeting.guestPath}?x=1` }).guestPath,
+      `${meeting.guestPath}?x=1`,
+    )
+  })
+
+  it('is joined only through an absolute http(s) URL', () => {
+    assert.equal(httpUrl('https://meet.example/room'), true)
+    assert.equal(httpUrl('http://meet.example/room'), true)
+    for (const bad of [
+      'meet.example/room',
+      'javascript:alert(1)',
+      'https://meet.example/a b',
+      'https://meet.example/\r\nX: y',
+      '',
+      7,
+      null,
+    ])
+      assert.equal(httpUrl(bad), false, String(bad))
+  })
+
+  it('is counted for the operator only while it is on, from an index that forgets a stale page', async () => {
+    const kv = createMemoryKv({ now: () => 0, monotonic: () => 0 })
+    const pages = new VideoPages(() => kv)
+    assert.deepEqual(await pages.list(), [])
+    await pages.set({ account: 'a', page: 'b1', slug: 'one', video: true })
+    await pages.set({ account: 'a', page: 'b2', slug: 'two', video: true })
+    assert.deepEqual(await pages.list(), [
+      { account: 'a', page: 'b1', slug: 'one' },
+      { account: 'a', page: 'b2', slug: 'two' },
+    ])
+    await pages.set({ account: 'a', page: 'b1', slug: 'one', video: false })
+    assert.deepEqual(await pages.list(), [{ account: 'a', page: 'b2', slug: 'two' }])
+    // an index nobody can read counts nothing
+    await kv.set('booking:video-pages', '{', { keep: true })
+    assert.deepEqual(await pages.list(), [])
+    await kv.set('booking:video-pages', '{"account":"a"}', { keep: true })
+    assert.deepEqual(await pages.list(), [])
+    // without the key-value service there is nothing to count and nothing to keep
+    const none = new VideoPages(() => undefined)
+    assert.deepEqual(await none.list(), [])
+    await none.set({ account: 'a', page: 'b3', slug: 'three', video: true })
+    assert.deepEqual(await none.list(), [])
+    kv.close()
   })
 })
 
