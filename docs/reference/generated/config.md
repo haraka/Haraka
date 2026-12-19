@@ -743,7 +743,7 @@ Keys from [`jmapConfigShape`](../../../packages/kernel/suite/src/jmap/config.ts)
 | `[limits] account_idle` | `duration` | `10m` | Idle accounts are dropped from memory after this. |
 | `[calendars] enabled` | `bool` | `true` | Offer the JMAP calendars capability. |
 | `[booking] enabled` | `bool` | `true` | Offer the `BookingPage` capability and answer booking pages. |
-| `[booking] public_url` | `string` | empty | Base URL of the booking links (`https://mail.example.com`); empty: `[main] public_url`, else the request's origin. |
+| `[booking] public_url` | `string` | empty | Base URL of the booking links (`https://mail.example.com`) for a request whose host is not one of the server's own names; empty: `[main] public_url`, else the request's origin. |
 | `[booking] per_ip` | `int` | `10` | Bookings, cancellations and moves from one client IP per window; 0 = no limit. |
 | `[booking] per_page` | `int` | `50` | The same, for one page from everyone; 0 = no limit. |
 | `[booking] window` | `duration` | `1h` |  |

@@ -3427,6 +3427,24 @@ a.button:hover {
   background: var(--bg2);
 }
 
+a.button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-fg);
+  font-weight: 600;
+  box-shadow: var(--shadow-primary);
+}
+
+a.button.primary:hover {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+a.button.join-call {
+  display: flex;
+  margin: 8px 0;
+}
+
 .with-them {
   margin-top: 24px;
 }

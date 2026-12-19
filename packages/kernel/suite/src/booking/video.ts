@@ -1,22 +1,51 @@
 import { joinPaths, type VideoBooking, type VideoMeeting, VideoProviderError } from 'haraka/core'
-import type { JSCalendarEvent } from '#groupware'
+import type { JCal, JCalComponent, JCalValue, JSCalendarEvent } from '#groupware'
 
 /** How long before a booking starts, and after it ends, a guest may join its video call. */
 export const JOIN_EARLY_MS = 15 * 60_000
 export const JOIN_LATE_MS = 60 * 60_000
 
-const GUEST_URL = /^(https?:\/\/[^/]+)\/book\/([^/]+)\/j\/([^/]+)$/
+const HOST_URL = /^(https?:\/\/[^/]+)\/book\/([^/]+)\/h\/([^/]+)$/
 
-/** The event's video call: the guest URL, or null for a booking without one. */
+/** The event's video call: the host URL (the owner's calendar joins as host), or null for a booking without one. */
 export function videoOf(event: JSCalendarEvent): string | null {
   const video = (event.virtualLocations as Record<string, { uri?: unknown }> | undefined)?.video
   return typeof video?.uri === 'string' ? video.uri : null
 }
 
-/** The host's join URL of a booking's guest URL: the same token on the host route. Null for any other URL. */
-export function hostVideoUrl(guest: string): string | null {
-  const m = GUEST_URL.exec(guest)
-  return m ? `${m[1]}/book/${m[2]}/h/${m[3]}` : null
+/** The guest's join URL of a booking's host URL: the same token on the guest route. Null for any other URL. */
+export function guestVideoUrl(host: string): string | null {
+  const m = HOST_URL.exec(host)
+  return m ? `${m[1]}/book/${m[2]}/j/${m[3]}` : null
+}
+
+const swapped = (v: JCalValue, swaps: readonly (readonly [string, string])[]): JCalValue => {
+  if (typeof v === 'string') return swaps.reduce((s, [host, guest]) => s.replaceAll(host, guest), v)
+  if (Array.isArray(v)) return v.map((x) => swapped(x, swaps))
+  return v
+}
+
+/**
+ * The iTIP data for a guest: each booking host URL (an event's CONFERENCE) is its guest URL wherever it appears, in
+ * the description too. What leaves the server toward a guest never holds the owner's host link.
+ */
+export function withGuestVideoLinks(ical: JCal): JCal {
+  const swaps: [string, string][] = []
+  const find = (c: JCalComponent): void => {
+    for (const [name, , , value] of c[1]) {
+      const guest = name === 'conference' && typeof value === 'string' ? guestVideoUrl(value) : null
+      if (guest !== null) swaps.push([value as string, guest])
+    }
+    for (const sub of c[2]) find(sub)
+  }
+  find(ical)
+  if (swaps.length === 0) return ical
+  const walk = (c: JCalComponent): JCalComponent => [
+    c[0],
+    c[1].map(([name, params, type, ...values]) => [name, params, type, ...values.map((v) => swapped(v, swaps))]),
+    c[2].map(walk),
+  ]
+  return walk(ical)
 }
 
 const samePath = (given: string, wanted: string): boolean => {

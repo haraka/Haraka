@@ -57,6 +57,7 @@ import {
 import type { CalendarEvent } from '../../src/webmail/cal/types.ts'
 import { calendarParts, eventSpan, fromOrganizer, inviteSender, organizerOf } from '../../src/webmail/cal/invite.ts'
 import type { Email, EmailBodyPart } from '../../src/webmail/jmap/types.ts'
+import { joinLink } from '../../src/webmail/cal/join.ts'
 
 const L = localMs
 const NY = 'America/New_York'
@@ -523,4 +524,29 @@ test('an invitation may change the stored event only from its organizer, authent
   assert.equal(fromOrganizer(stored, { from: 'bob@x.test', authenticated: false }), false)
   assert.equal(fromOrganizer(stored, { from: 'mallory@x.test', authenticated: true }), false)
   assert.equal(fromOrganizer(event({}), { from: '', authenticated: true }), false)
+})
+
+test('the join link of an event is a call at an http(s) address, a booking’s own first', () => {
+  const where = (v: Record<string, string | undefined>) =>
+    ({ virtualLocations: Object.fromEntries(Object.entries(v).map(([id, uri]) => [id, { uri }])) }) as never
+  assert.equal(joinLink({}), null)
+  assert.equal(joinLink({ virtualLocations: null }), null)
+  assert.equal(joinLink(where({ a: 'https://meet.example/room' })), 'https://meet.example/room')
+  assert.equal(joinLink(where({ a: 'http://meet.example/room' })), 'http://meet.example/room')
+  assert.equal(
+    joinLink(where({ v: 'https://meet.example/alice', video: 'https://mail.example/book/a/h/t' })),
+    'https://mail.example/book/a/h/t',
+  )
+  // no other scheme becomes a link, and a later location is still found
+  for (const bad of [
+    'javascript:alert(1)',
+    'data:text/html,x',
+    'mailto:a@b.test',
+    'tel:+4930',
+    'room 1',
+    '',
+    undefined,
+  ])
+    assert.equal(joinLink(where({ video: bad })), null, String(bad))
+  assert.equal(joinLink(where({ video: 'javascript:alert(1)', b: 'https://meet.example/b' })), 'https://meet.example/b')
 })

@@ -14,6 +14,7 @@ import {
   viewRange,
   viewTitle,
 } from '../../src/webmail/cal/layout.ts'
+import { joinLink } from '../../src/webmail/cal/join.ts'
 import { DAY_MS, localMs, toDate, wallOf } from '../../src/webmail/cal/time.ts'
 import type { CalendarEvent, Participant } from '../../src/webmail/cal/types.ts'
 import type { Command } from '../../src/webmail/keys.ts'
@@ -21,7 +22,7 @@ import { formatRoute, parseRoute } from '../../src/webmail/routes.ts'
 import type { Scope } from '../../src/webmail/state/calendar.ts'
 import { errorText } from '../../src/webmail/state/mail.ts'
 import { myParticipant, type Partstat, statusWords } from '../../src/webmail/cal/rsvp.ts'
-import { EventDialog, RSVP_CHOICES, ScopeDialog } from './event-dialog.tsx'
+import { EventDialog, JoinCall, RSVP_CHOICES, ScopeDialog } from './event-dialog.tsx'
 import { type AppContext, useApp, useStore } from './hooks.ts'
 import { Icon } from './icons.tsx'
 import { contextMenu, type MenuItem, shellEdges } from './menu.tsx'
@@ -712,6 +713,7 @@ function EventPopover({
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null)
   const e = occ.event
   const location = Object.values(e.locations ?? {})[0]?.name
+  const join = joinLink(e)
   const people = Object.values(e.participants ?? {})
   const [answer, setAnswer] = useState(me?.[1].participationStatus)
   useLayoutEffect(() => {
@@ -764,6 +766,7 @@ function EventPopover({
       <h3>{e.title || '(No title)'}</h3>
       <p class="popover-when">{whenWords(occ)}</p>
       {location ? <p class="muted">{location}</p> : null}
+      {join ? <JoinCall href={join} /> : null}
       {occ.recurring || e.recurrenceRule ? <p class="muted small">Repeats</p> : null}
       {people.length ? (
         <ul class="participants" aria-label="Replies">

@@ -60,6 +60,7 @@ export const LIST_PROPERTIES = [
   'recurrenceId',
   'recurrenceRule',
   'locations',
+  'virtualLocations',
   'participants',
   'status',
   // an invited user (not the organiser) answers Yes / Maybe / No from the event's popover and menu

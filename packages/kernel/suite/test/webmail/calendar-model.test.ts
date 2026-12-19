@@ -466,6 +466,19 @@ describe('CalendarModel against the real server (JMAP Calendars on the groupware
     await client.call('CalendarEvent/set', { destroy: [eventId] })
   })
 
+  it('lists the video call of an event with the event', async () => {
+    const f = newForm(L('2026-12-14T12:00'), { calendarId: m.defaultCalendar()?.id ?? '', zone: BERLIN })
+    const id = await m.create({ ...f, title: 'Call' })
+    await client.call('CalendarEvent/set', {
+      update: {
+        [id]: { virtualLocations: { video: { '@type': 'VirtualLocation', uri: 'https://mail.example/book/a/h/t' } } },
+      },
+    })
+    await m.load()
+    assert.equal(find('2026-12-14').event.virtualLocations?.video?.uri, 'https://mail.example/book/a/h/t')
+    await m.remove(find('2026-12-14'))
+  })
+
   it('seriesPatch leaves a series without overrides alone', () => {
     const base = { id: 'b', calendarIds: {}, start: '2026-12-01T09:00:00' } as CalendarEvent
     assert.deepEqual(seriesPatch(base, { ...base, start: '2026-12-08T09:00:00' }, { start: '2026-12-08T10:00:00' }), {

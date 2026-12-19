@@ -42,7 +42,7 @@ export const jmapConfigShape = {
   booking: {
     /** Offer the `BookingPage` capability and answer booking pages. */
     enabled: 'bool=true',
-    /** Base URL of the booking links (`https://mail.example.com`); empty: `[main] public_url`, else the request's origin. */
+    /** Base URL of the booking links (`https://mail.example.com`) for a request whose host is not one of the server's own names; empty: `[main] public_url`, else the request's origin. */
     public_url: 'string=',
     /** Bookings, cancellations and moves from one client IP per window; 0 = no limit. */
     per_ip: 'int=10',

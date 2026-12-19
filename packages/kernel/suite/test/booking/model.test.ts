@@ -5,7 +5,7 @@ import { groupwareParser, indexWindow, recurrenceExpander } from '#groupware'
 import { pageOf, scanCalendars, visitorOf } from '../../src/booking/calendar.ts'
 import { invalidPageProperties, isSlug, minuteOfDay, PAGE_DEFAULTS } from '../../src/booking/model.ts'
 import { toPage } from '../../src/booking/pages.ts'
-import { checkedMeeting, hostVideoUrl, httpUrl, videoOf } from '../../src/booking/video.ts'
+import { checkedMeeting, guestVideoUrl, httpUrl, videoOf, withGuestVideoLinks } from '../../src/booking/video.ts'
 import { VideoPages } from '../../src/booking/video-pages.ts'
 import { createMemoryKv } from 'haraka/ban'
 import { joinPaths } from 'haraka/core'
@@ -69,15 +69,48 @@ describe('the video call of a booking', () => {
     timeZone: 'Etc/UTC',
   }
 
-  it('is the guest link of the event, from which the host link is derived', () => {
-    const guest = 'https://mail.example/book/alice-intro/j/tok'
-    assert.equal(videoOf({ virtualLocations: { video: { '@type': 'VirtualLocation', uri: guest } } } as never), guest)
+  it('is the host link of the event, from which the guest link is derived', () => {
+    const host = 'https://mail.example/book/alice-intro/h/tok'
+    assert.equal(videoOf({ virtualLocations: { video: { '@type': 'VirtualLocation', uri: host } } } as never), host)
     assert.equal(videoOf({ virtualLocations: { video: { '@type': 'VirtualLocation' } } } as never), null)
     assert.equal(videoOf({} as never), null)
-    assert.equal(hostVideoUrl(guest), 'https://mail.example/book/alice-intro/h/tok')
+    assert.equal(guestVideoUrl(host), 'https://mail.example/book/alice-intro/j/tok')
     // anything else is nobody's to join
-    for (const other of ['https://mail.example/book/a/b/t', '//mail.example/book/a/j/t', 'javascript:alert(1)', ''])
-      assert.equal(hostVideoUrl(other), null, other)
+    for (const other of ['https://mail.example/book/a/b/t', '//mail.example/book/a/h/t', 'javascript:alert(1)', ''])
+      assert.equal(guestVideoUrl(other), null, other)
+  })
+
+  it('has the host link of each booking swapped for its guest link in what goes to a guest', () => {
+    const host = 'https://mail.example/book/alice-intro/h/tok'
+    const guest = 'https://mail.example/book/alice-intro/j/tok'
+    const ical = [
+      'vcalendar',
+      [['version', {}, 'text', '2.0']],
+      [
+        [
+          'vevent',
+          [
+            ['description', {}, 'text', `Video call: ${host}\n\nCancel: https://mail.example/book/alice-intro/b/tok`],
+            ['conference', { feature: ['VIDEO'] }, 'uri', host],
+            ['conference', {}, 'uri', 'https://meet.example/alice'],
+            ['categories', {}, 'text', 'a', ['b', host]],
+          ],
+          [],
+        ],
+      ],
+    ] as never
+    const out = JSON.stringify(withGuestVideoLinks(ical))
+    assert.ok(!out.includes('/h/'), out)
+    assert.equal(out.split(guest).length, 4)
+    assert.ok(out.includes('https://meet.example/alice'))
+    assert.ok(out.includes('"feature":["VIDEO"]'))
+    // nothing to swap: the same object
+    const plain = [
+      'vcalendar',
+      [],
+      [['vevent', [['conference', {}, 'uri', 'https://meet.example/alice']], []]],
+    ] as never
+    assert.equal(withGuestVideoLinks(plain), plain)
   })
 
   it('takes only the two join paths of its booking', () => {

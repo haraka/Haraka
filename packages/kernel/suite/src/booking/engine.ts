@@ -32,7 +32,7 @@ import type { BookingPage } from './model.ts'
 import { isSlug } from './model.ts'
 import { readPage } from './pages.ts'
 import type { SlugRegistry } from './registry.ts'
-import { checkedMeeting, httpUrl, JOIN_EARLY_MS, JOIN_LATE_MS, videoOf } from './video.ts'
+import { checkedMeeting, guestVideoUrl, httpUrl, JOIN_EARLY_MS, JOIN_LATE_MS, videoOf } from './video.ts'
 import type { VideoPage, VideoPages } from './video-pages.ts'
 
 const MINUTE = 60_000
@@ -87,7 +87,7 @@ export interface BookingEngineOptions {
   readonly key: Uint8Array
   /** The server's name: booking UIDs and the notice's sender. */
   readonly hostname: string
-  /** The origin of booking links (`https://mail.example.com`); absent: the visitor's request's. */
+  /** The origin of booking links on a request whose host is not one of the server's own names (`publicBase`). */
   readonly publicUrl?: string
   /** The video call provider (`videoProviderRef`), read per booking; absent: pages offer no video. */
   readonly video?: () => VideoProvider | undefined
@@ -124,7 +124,7 @@ export interface VisitorInput {
 /** Who asks, as the public HTTP handler sees it. */
 export interface Requester {
   readonly ip: string | null
-  /** The request's origin: booking links start with it unless the engine has a `publicUrl`. */
+  /** The origin booking links start with (`publicBase`). */
   readonly base: string
 }
 
@@ -226,6 +226,11 @@ export class BookingEngine {
       'Bookings made without a video call because the provider was missing or could not serve one',
       ['reason'],
     )
+  }
+
+  /** The origin of booking links for a request on a host that is not one of the server's own names. */
+  get publicUrl(): string | undefined {
+    return this.#o.publicUrl
   }
 
   #kv(): KeyValueStore {
@@ -405,8 +410,8 @@ export class BookingEngine {
       name: visitor?.name ?? '',
       email: visitor?.email ?? '',
       note: typeof mark?.note === 'string' ? mark.note : '',
-      url: `${this.#o.publicUrl ?? base}/book/${o.page.slug}/b/${b.token}`,
-      videoUrl: videoOf(event),
+      url: `${base}/book/${o.page.slug}/b/${b.token}`,
+      videoUrl: guestVideoUrl(videoOf(event) ?? ''),
     }
   }
 
@@ -511,7 +516,7 @@ export class BookingEngine {
     uid: string,
     v: { name: string; email: string; note: string },
     link: string,
-    videoUrl: string | null,
+    hostUrl: string | null,
   ): Record<string, unknown> {
     const { page, owner } = o
     const ownerEmail = owner.emails[0] ?? owner.username
@@ -519,14 +524,14 @@ export class BookingEngine {
       page.description,
       `Booked by ${v.name} <${v.email}>`,
       v.note ? `Note: ${v.note}` : '',
-      ...(videoUrl ? [`Video call: ${videoUrl}`] : []),
+      ...(hostUrl ? [`Video call: ${hostUrl}`] : []),
       `Cancel or reschedule: ${link}`,
     ]
       .filter((s) => s !== '')
       .join('\n\n')
     const virtual = {
       ...(page.location && isUrl(page.location) ? { v: { '@type': 'VirtualLocation', uri: page.location } } : {}),
-      ...(videoUrl ? { video: { '@type': 'VirtualLocation', uri: videoUrl } } : {}),
+      ...(hostUrl ? { video: { '@type': 'VirtualLocation', uri: hostUrl } } : {}),
     }
     const where = {
       ...(page.location && !isUrl(page.location)
@@ -633,7 +638,7 @@ export class BookingEngine {
     const { page } = opened
     const rand = randomBytes(16).toString('base64url')
     const token = `${rand}${this.#mac(page, rand)}`
-    const link = `${this.#o.publicUrl ?? who.base}/book/${page.slug}/b/${token}`
+    const link = `${who.base}/book/${page.slug}/b/${token}`
     return this.#locked(
       opened,
       async () => {
@@ -660,10 +665,17 @@ export class BookingEngine {
           { id: rand, slug: page.slug, token, title: page.title, start, end, timeZone: page.timeZone },
           signal,
         )
-        const guestUrl = meeting && `${this.#o.publicUrl ?? who.base}${meeting.guestPath}`
-        const event = this.#event(opened, target, start, this.#uid(rand), v, link, guestUrl)
+        const hostUrl = meeting && `${who.base}${meeting.hostPath}`
+        const event = this.#event(opened, target, start, this.#uid(rand), v, link, hostUrl)
         const created = await this.#set(opened, { create: { b: event } }, signal)
-        const booking: PublicBooking = { token, start, end, ...v, url: link, videoUrl: guestUrl }
+        const booking: PublicBooking = {
+          token,
+          start,
+          end,
+          ...v,
+          url: link,
+          videoUrl: hostUrl && guestVideoUrl(hostUrl),
+        }
         await this.#tell(opened, 'created', String(created.id), event, booking, signal)
         return booking
       },
