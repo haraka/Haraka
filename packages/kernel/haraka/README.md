@@ -285,6 +285,9 @@ plugins: the server process (SMTP, IMAP, the other protocols) and any embedder o
   `dnsServiceRef`, `kvServiceRef`, `pubsubServiceRef`, `metricsServiceRef`, `rateLimiterServiceRef`,
   `clockServiceRef`, `certStoresExtensionPoint`. A `KeyValueStore` write takes a TTL in seconds or `KvWriteOptions`
   (`{ ttl, keep }`; `kvTtl` reads the TTL): `keep` marks security state a bounded store never evicts.
+- Video calls for bookings (`video.ts`, also `haraka/core/video`): the `VideoProvider` a plugin provides through
+  `videoProviderRef` (one per server), with `VideoBooking`, `VideoMeeting`, `VideoRole`, `joinPaths` and
+  `VideoProviderError`.
 - Delivery event export: `DeliveryEvent` (the versioned event schema), `EventBatch` and `EventSink`, the contract a
   sink of `haraka/bulk-events` implements (a third-party Kafka or ClickHouse sink needs only this package);
   `BOUNCE_CATEGORIES`. Also exported alone as `haraka/core/events` for browser bundles (the admin UI).

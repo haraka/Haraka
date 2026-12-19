@@ -4,11 +4,23 @@ import type { ExtensionPoint, ServiceRef, Services } from '../services.ts'
 /** Root services by id. Plugin-scoped refs are resolved per binding by whoever builds the plugin's env. */
 export class ServiceRegistry implements Services {
   readonly #impls = new Map<string, unknown>()
+  readonly #owners = new Map<string, string>()
   readonly #points = new Map<string, { owner: string; api: unknown }>()
 
-  provide<T>(ref: ServiceRef<T>, impl: T): void {
-    if (this.#impls.has(ref.id)) throw new HarakaError('SERVICE_DUPLICATE', `service ${ref.id} is already provided`)
+  /** `owner` names the plugin or service providing the ref, so a duplicate says which two it is between. */
+  provide<T>(ref: ServiceRef<T>, impl: T, owner?: string): void {
+    if (this.#impls.has(ref.id)) {
+      const first = this.#owners.get(ref.id)
+      const both = [first, owner].filter((o) => o !== undefined)
+      throw new HarakaError(
+        'SERVICE_DUPLICATE',
+        both.length === 2
+          ? `service ${ref.id} is provided by ${both[0]} and ${both[1]}`
+          : `service ${ref.id} is already provided`,
+      )
+    }
     this.#impls.set(ref.id, impl)
+    if (owner !== undefined) this.#owners.set(ref.id, owner)
   }
 
   get<T>(ref: ServiceRef<T>): T {
