@@ -73,6 +73,9 @@ async function start(provider: VideoProvider | undefined): Promise<Suite> {
     config: { dir },
     log: { sinks: [{ format: 'json', write: (r) => void logs.push(r) }], level: 'warn' },
     services: [{ ref: clockServiceRef, impl: clock }, ...(provider ? [{ ref: videoProviderRef, impl: provider }] : [])],
+  }).catch(async (err: unknown) => {
+    await rm(root, { recursive: true, force: true })
+    throw err
   })
   await server.listen()
   return {
@@ -452,33 +455,37 @@ describe('a booking page with a video provider', () => {
 describe('two video providers', () => {
   it('fail the start, naming both', async () => {
     const root = await mkdtemp(path.join(tmpdir(), 'booking-video-dup-'))
-    const dir = path.join(root, 'config')
-    await mkdir(dir)
-    const provider: VideoProvider = {
-      id: 'a',
-      meeting: async () => ({ hostPath: '', guestPath: '' }),
-      join: async () => '',
+    try {
+      const dir = path.join(root, 'config')
+      await mkdir(dir)
+      const provider: VideoProvider = {
+        id: 'a',
+        meeting: async () => ({ hostPath: '', guestPath: '' }),
+        join: async () => '',
+      }
+      const files = {
+        services: 'store\nauth\n',
+        'store.ini': '[main]\ndriver=memory\nblob=memory\nsearch=none\n',
+        'http.ini': '[main]\nhost=127.0.0.1\nport=0\n',
+        'log.ini': '[main]\nlevel=warn\n',
+        'auth.ini': `[main]\nplaintext_without_tls=true\nscrypt_cost=10\n[directory]\npath=${root}/directory.sqlite\n`,
+        plugins: 'jitsi\nzoom\n',
+      }
+      for (const [name, body] of Object.entries(files)) await writeFile(path.join(dir, name), body)
+      const make = (name: string) =>
+        definePlugin({
+          name,
+          setup(env) {
+            env.provideService(videoProviderRef, provider)
+          },
+        })
+      await assert.rejects(
+        createServer({ config: { dir }, plugins: [make('jitsi'), make('zoom')] }),
+        (err: unknown) =>
+          err instanceof Error && err.message === 'service video.provider is provided by jitsi and zoom',
+      )
+    } finally {
+      await rm(root, { recursive: true, force: true })
     }
-    const files = {
-      services: 'store\nauth\n',
-      'store.ini': '[main]\ndriver=memory\nblob=memory\nsearch=none\n',
-      'http.ini': '[main]\nhost=127.0.0.1\nport=0\n',
-      'log.ini': '[main]\nlevel=warn\n',
-      'auth.ini': `[main]\nplaintext_without_tls=true\nscrypt_cost=10\n[directory]\npath=${root}/directory.sqlite\n`,
-      plugins: 'jitsi\nzoom\n',
-    }
-    for (const [name, body] of Object.entries(files)) await writeFile(path.join(dir, name), body)
-    const make = (name: string) =>
-      definePlugin({
-        name,
-        setup(env) {
-          env.provideService(videoProviderRef, provider)
-        },
-      })
-    await assert.rejects(
-      createServer({ config: { dir }, plugins: [make('jitsi'), make('zoom')] }),
-      (err: unknown) => err instanceof Error && err.message === 'service video.provider is provided by jitsi and zoom',
-    )
-    await rm(root, { recursive: true, force: true })
   })
 })

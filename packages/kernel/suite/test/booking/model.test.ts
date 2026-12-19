@@ -59,7 +59,15 @@ describe('booking page model', () => {
 })
 
 describe('the video call of a booking', () => {
-  const booking = { slug: 'alice-intro', token: 't'.repeat(44) }
+  const booking = {
+    id: 'r'.repeat(22),
+    slug: 'alice-intro',
+    token: 't'.repeat(44),
+    title: 'Intro call',
+    start: 0,
+    end: 1_800_000,
+    timeZone: 'Etc/UTC',
+  }
 
   it('is the guest link of the event, from which the host link is derived', () => {
     const guest = 'https://mail.example/book/alice-intro/j/tok'
