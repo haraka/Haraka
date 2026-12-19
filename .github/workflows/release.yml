@@ -1,6 +1,7 @@
 name: release
 
 on:
+  workflow_dispatch:
   push:
     # v4 only. The independent input and the released output need https://github.com/haraka/.github/pull/10;
     # a push here fails at startup without them.
@@ -16,6 +17,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   # releases the workspaces whose version is not on npm yet
@@ -26,14 +28,16 @@ jobs:
     with:
       workspaces: true
       independent: true
-      test-command: npm run ci
+      # the CI workflow already ran this exact commit's tests, sharded; wait for that run instead of a second full pass
+      test-command: node tools/wait-for-ci.mjs
     secrets: inherit
     permissions:
       contents: write
+      actions: read
 
   publish:
     needs: release
-    if: needs.release.outputs.changed == 'true'
+    if: false
     uses: haraka/.github/.github/workflows/publish.yml@master
     with:
       workspaces: true
@@ -50,8 +54,7 @@ jobs:
     # the image is haraka-suite, whose version is haraka's (one changesets fixed group)
     if: >-
       !cancelled() && github.repository == 'haraka/Haraka'
-      && ((needs.publish.result == 'success' && fromJSON(needs.release.outputs.released || '{}').haraka)
-      || github.event_name == 'workflow_dispatch')
+      && false
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
