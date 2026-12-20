@@ -529,6 +529,30 @@ describe('MailModel', () => {
     assert.ok(m.state.list.total > 0)
   })
 
+  test('resync refreshes folder counts for mail delivered while no push arrived', async () => {
+    const inbox = m.mailbox('inbox')?.unreadEmails ?? 0
+    f.fake.deliver('alice@example.com', incoming('While offline'))
+    f.fake.deliver('alice@example.com', incoming('Also while offline'))
+    assert.equal(m.mailbox('inbox')?.unreadEmails, inbox)
+    await m.resync()
+    assert.equal(m.mailbox('inbox')?.unreadEmails, inbox + 2)
+  })
+
+  test('a push naming Mailbox and Email loads the folders once', async () => {
+    const realCall = f.client.call.bind(f.client)
+    let loads = 0
+    f.client.call = (async (method: string, args?: Record<string, unknown>) => {
+      if (method === 'Mailbox/get') loads++
+      return realCall(method, args)
+    }) as typeof f.client.call
+    f.fake.deliver('alice@example.com', incoming('Live push'))
+    const changed = { Mailbox: '2', Email: '2', Thread: '2', EmailDelivery: '2' }
+    await m.applyChange({ '@type': 'StateChange', changed: { [f.client.accountId]: changed } })
+    f.client.call = realCall as typeof f.client.call
+    assert.equal(loads, 1)
+    assert.equal(m.row(0)?.email.subject, 'Live push')
+  })
+
   test('applyChange reports errors in a toast', async () => {
     f.fake.failNext = 5
     await m.applyChange({ '@type': 'StateChange', changed: { [f.client.accountId]: { Mailbox: '99' } } })

@@ -1130,10 +1130,10 @@ export class MailModel {
     const types = change.changed[this.client.accountId]
     if (types === undefined) return
     const tasks: Promise<void>[] = []
-    if ('Mailbox' in types) tasks.push(this.loadMailboxes())
+    if ('Email' in types || 'Thread' in types) tasks.push(this.resync())
+    else if ('Mailbox' in types) tasks.push(this.loadMailboxes())
     if ('Identity' in types) tasks.push(this.loadIdentities())
     if ('Quota' in types) tasks.push(this.loadQuota())
-    if ('Email' in types || 'Thread' in types) tasks.push(this.resync())
     try {
       await Promise.all(tasks)
     } catch (err) {
@@ -1141,8 +1141,13 @@ export class MailModel {
     }
   }
 
-  /** Brings cached emails and the list up to date (after a push, or a reconnect). */
+  /** Brings folders, cached emails and the list up to date (after a push, or a reconnect). */
   async resync(): Promise<void> {
+    // Pushes missed while disconnected may be the only ones that moved the folder counts.
+    await Promise.all([this.loadMailboxes(), this.#resyncMail()])
+  }
+
+  async #resyncMail(): Promise<void> {
     if (this.#emailState !== null) await this.#emailChanges()
     await this.#listChanges()
     const open = this.state.open
