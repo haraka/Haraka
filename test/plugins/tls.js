@@ -113,6 +113,32 @@ describe('tls', () => {
         })
     })
 
+    describe('upgrade_connection inside TLS', () => {
+        for (const advertised of [true, false]) {
+            it(`refuses STARTTLS on a TLS session, advertised=${advertised} (RFC 3207 §4.2)`, () => {
+                const c = t.connection
+                c.tls = { enabled: true, advertised }
+                let upgraded = false
+                c.client = {
+                    upgrade() {
+                        upgraded = true
+                    },
+                }
+                const replies = []
+                c.respond = (code, msg, cb) => {
+                    replies.push(`${code} ${msg}`)
+                    cb()
+                }
+                let rc
+                t.plugin.upgrade_connection((code) => (rc = code), c, ['STARTTLS'])
+
+                assert.deepEqual(replies, ['503 5.5.1 TLS already active'])
+                assert.equal(rc, OK)
+                assert.equal(upgraded, false)
+            })
+        }
+    })
+
     // GHSA-9v5r-h9fv-hh4j: outbound uses no_tls_out|, so one direction can't disable TLS in the other
     describe('TLS NO-GO', () => {
         let saved

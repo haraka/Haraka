@@ -45,7 +45,7 @@ A comprehensive registry of community and core plugins — auth, DNSBLs, DKIM, S
 Haraka requires [Node.js][1]. Install via [npm][npm]:
 
 ```sh
-npm install -g Haraka
+npm install -g haraka
 ```
 
 Create a service directory:

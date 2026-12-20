@@ -5,6 +5,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ### Unreleased
 
 - feat(postel): busted email keeps obs-syntax headers
+- fix: refuse STARTTLS inside TLS
+- doc: install the lowercase haraka package
 - fix(status): deny when every cluster worker errors
 - fix: empty AUTH challenge is "334 "
 - fix(status): deny unknown commands with a message
