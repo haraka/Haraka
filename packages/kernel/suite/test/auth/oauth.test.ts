@@ -725,6 +725,135 @@ describe('OAuth 2.1 authorization server', () => {
     assert.equal(canonicalResource('nope'), null)
     now += 1
   })
+
+  describe('mail history window', () => {
+    before(() => {
+      svc.oauth?.registerResource({
+        path: '/history',
+        name: 'Haraka MCP',
+        scopes: { 'mail:read': 'Read mail' },
+        defaultScopes: ['mail:read'],
+        history: true,
+      })
+    })
+    const HISTORY = `${BASE}/history`
+    const AT_HISTORY = { resource: HISTORY, scope: 'mail:read' }
+    const consentWith = async (clientId: string, cookie: string, challenge: string, history?: string) => {
+      const c = await consent(authorizeUrl(clientId, challenge, AT_HISTORY), cookie)
+      return form(
+        '/oauth/authorize',
+        { pending: c.pending, csrf: c.csrf, decision: 'allow', scope: 'mail:read', ...(history ? { history } : {}) },
+        { cookie, origin: BASE },
+      )
+    }
+    /** The whole flow for the history resource; the grant the token verifies to. */
+    const connectWith = async (clientId: string, cookie: string, history: string) => {
+      const { verifier, challenge } = pkce()
+      const r = await consentWith(clientId, cookie, challenge, history)
+      assert.equal(r.status, 303, await r.clone().text())
+      const code = new URL(r.headers.get('location') as string).searchParams.get('code') as string
+      const tokens = (await (await exchange(clientId, code, verifier, { resource: HISTORY })).json()) as {
+        access_token: string
+        refresh_token: string
+      }
+      const verified = await svc.oauth?.verifyAccessToken(tokens.access_token, HISTORY)
+      assert.ok(verified)
+      return { grant: verified.grant, tokens }
+    }
+
+    it('shows a select with 90 days preselected, only for a resource that asks', async () => {
+      const clientId = await register()
+      const cookie = await login('alice@example.com', 'alice-password')
+      const c = await consent(authorizeUrl(clientId, pkce().challenge, AT_HISTORY), cookie)
+      assert.match(c.html, /How much mail can it see\?/)
+      const options = [...c.html.matchAll(/<option value="([^"]+)"( selected)?>([^<]+)</g)].map((m) => [
+        m[1],
+        !!m[2],
+        m[3],
+      ])
+      assert.deepEqual(options, [
+        ['7', false, 'Last 7 days'],
+        ['30', false, 'Last 30 days'],
+        ['90', true, 'Last 90 days'],
+        ['365', false, 'Last year'],
+        ['all', false, 'Everything'],
+      ])
+      const plain = await consent(authorizeUrl(clientId, pkce().challenge), cookie)
+      assert.doesNotMatch(plain.html, /name="history"/)
+    })
+
+    it('stores each allowed choice on the grant, and nothing for everything', async () => {
+      const clientId = await register()
+      const cookie = await login('alice@example.com', 'alice-password')
+      for (const [value, days] of [
+        ['7', 7],
+        ['30', 30],
+        ['90', 90],
+        ['365', 365],
+      ] as const)
+        assert.equal((await connectWith(clientId, cookie, value)).grant.historyDays, days, value)
+      const all = (await connectWith(clientId, cookie, 'all')).grant
+      assert.equal('historyDays' in all, false, 'a re-consent to everything lifts an earlier limit')
+      const narrowed = (await connectWith(clientId, cookie, '30')).grant
+      assert.equal(narrowed.historyDays, 30, 'the latest consent sets the window')
+    })
+
+    it('answers 400 to any other value, and to none, and still takes a denial without one', async () => {
+      const clientId = await register()
+      const cookie = await login('alice@example.com', 'alice-password')
+      for (const bad of ['45', '0', '-7', '7.5', 'ALL', ' 90', '7 ', '']) {
+        const r = await consentWith(clientId, cookie, pkce().challenge, bad)
+        assert.equal(r.status, 400, JSON.stringify(bad))
+      }
+      assert.equal((await consentWith(clientId, cookie, pkce().challenge)).status, 400)
+      const c = await consent(authorizeUrl(clientId, pkce().challenge, AT_HISTORY), cookie)
+      const denied = await form(
+        '/oauth/authorize',
+        { pending: c.pending, csrf: c.csrf, decision: 'deny' },
+        { cookie, origin: BASE },
+      )
+      assert.equal(denied.status, 303)
+      assert.equal(new URL(denied.headers.get('location') as string).searchParams.get('error'), 'access_denied')
+    })
+
+    it('keeps the limit through a refresh, and lists it with the grants', async () => {
+      const clientId = await register()
+      const cookie = await login('alice@example.com', 'alice-password')
+      const { tokens } = await connectWith(clientId, cookie, '30')
+      const refreshed = (await (
+        await form('/oauth/token', {
+          grant_type: 'refresh_token',
+          refresh_token: tokens.refresh_token,
+          client_id: clientId,
+        })
+      ).json()) as { access_token: string }
+      assert.equal((await svc.oauth?.verifyAccessToken(refreshed.access_token, HISTORY))?.grant.historyDays, 30)
+      const listed = (await (
+        await send(new Request(`${BASE}/api/v1/me/oauth/grants`, { headers: { cookie } }))
+      ).json()) as {
+        grants: { clientId: string; historyDays?: number }[]
+      }
+      assert.equal(listed.grants.find((g) => g.clientId === clientId)?.historyDays, 30)
+    })
+
+    it('verifies a grant without the field as unlimited, and lists it without one', async () => {
+      const clientId = await register()
+      const cookie = await login('alice@example.com', 'alice-password')
+      const { verifier, challenge } = pkce()
+      const code = (await approve(clientId, cookie, challenge, ['mail:read'])).searchParams.get('code') as string
+      const tokens = (await (await exchange(clientId, code, verifier)).json()) as { access_token: string }
+      const verified = await svc.oauth?.verifyAccessToken(tokens.access_token, RESOURCE)
+      assert.equal(verified?.grant.historyDays, undefined)
+      assert.equal('historyDays' in (verified?.grant ?? {}), false)
+      const listed = (await (
+        await send(new Request(`${BASE}/api/v1/me/oauth/grants`, { headers: { cookie } }))
+      ).json()) as {
+        grants: Record<string, unknown>[]
+      }
+      assert.ok(listed.grants.length > 0)
+      assert.equal(listed.grants.find((g) => g.clientId === clientId)?.historyDays, undefined)
+    })
+  })
 })
 
 describe('OAuth server options', () => {

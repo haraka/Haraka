@@ -15,7 +15,15 @@ import {
   errorResponse,
 } from './protocol.ts'
 import { validate } from './schema.ts'
-import { type Caller, type Scope, type Tool, type ToolContext, ToolError, type ToolLimits } from './tools.ts'
+import {
+  type Caller,
+  HISTORY_NOTES,
+  type Scope,
+  type Tool,
+  type ToolContext,
+  ToolError,
+  type ToolLimits,
+} from './tools.ts'
 
 export interface McpServerOptions {
   readonly name: string
@@ -65,6 +73,10 @@ export function createMcpServer(opts: McpServerOptions): McpServer {
   const serverInfo = { name: opts.name, version: opts.version }
 
   const toolsFor = (caller: Caller) => tools.filter((t) => caller.scopes.has(t.scope))
+  const describe = (t: Tool, caller: Caller) =>
+    t.history && caller.historyDays !== undefined
+      ? `${t.description} ${HISTORY_NOTES[t.history](caller.historyDays)}`
+      : t.description
 
   function rateLimit(caller: Caller) {
     if (opts.callsPerMinute <= 0) return
@@ -191,6 +203,7 @@ export function createMcpServer(opts: McpServerOptions): McpServer {
       log,
       ...(received.signal ? { signal: received.signal } : {}),
       limits: opts.limits,
+      now,
       canElicit: modern && isObject(clientCaps) && isObject(clientCaps.elicitation),
       input,
     }
@@ -274,7 +287,7 @@ export function createMcpServer(opts: McpServerOptions): McpServer {
                 tools: toolsFor(caller).map((t) => ({
                   name: t.name,
                   title: t.title,
-                  description: t.description,
+                  description: describe(t, caller),
                   inputSchema: t.inputSchema,
                   annotations: { title: t.title, ...t.annotations },
                 })),

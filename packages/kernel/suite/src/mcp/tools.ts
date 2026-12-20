@@ -52,7 +52,15 @@ export interface Caller {
    * null when a token stands in for it: an OAuth access token is never a recent sign-in.
    */
   readonly authAt: number | null
+  /** The grant's mail history window in days; absent = unlimited (grants made before the consent page asked). */
+  readonly historyDays?: number
 }
+
+/** What a tool says about a history window (descriptions, and results where the window may have cut something). */
+export const HISTORY_NOTES = {
+  mail: (days: number) => `This connection can see mail from the last ${days} days only.`,
+  calendar: (days: number) => `This connection cannot see events that ended more than ${days} days ago.`,
+} as const
 
 export interface ToolLimits {
   /** Most items a list or search returns. */
@@ -66,6 +74,7 @@ export interface ToolContext {
   readonly log: Logger
   readonly signal?: Cancellable
   readonly limits: ToolLimits
+  readonly now: () => number
   /** The client takes `elicitation/create` input requests (2026-07-28 Multi Round-Trip Requests). */
   readonly canElicit: boolean
   /** The retry of an `input_required` result: the client's answers and the verified state the tool stored. */
@@ -100,6 +109,8 @@ export interface Tool {
   readonly title: string
   readonly description: string
   readonly scope: Scope
+  /** Which history window limits the tool: its description names the window for a limited caller. */
+  readonly history?: keyof typeof HISTORY_NOTES
   readonly annotations: ToolAnnotations
   readonly inputSchema: JsonSchema & { readonly type: 'object' }
   run(args: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult>

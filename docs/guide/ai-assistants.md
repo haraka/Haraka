@@ -23,7 +23,7 @@ The endpoint needs HTTPS for remote clients. OAuth settings (token lifetimes, cl
 ## Connect an assistant
 
 Use the URL `https://mail.example.com/mcp`. The assistant opens a browser window: sign in, untick anything you do not
-want to allow, and press **Allow**.
+want to allow, choose how much mail it may see (below), and press **Allow**.
 
 - **Claude Code**: `claude mcp add --transport http haraka https://mail.example.com/mcp`, then run `/mcp` in a session
   and choose _Authenticate_.
@@ -54,6 +54,23 @@ that support it ask you to confirm the recipients and subject before each send.
 Messages from other people can contain text written to trick an assistant. Haraka marks message, event and contact
 content as untrusted in every answer, and no single tool both reads mail and sends it. Still, grant only what you need.
 What these defaults do and do not prevent: [MCP threat model](../reference/mcp-threat-model.md).
+
+## How much mail an assistant sees
+
+The consent page asks **How much mail can it see?**: the last 7 days, 30 days, 90 days, a year, or everything. 90 days
+is preselected. The window counts back from each call and also applies to shared accounts the assistant reaches.
+
+- Search returns only mail received inside the window. An earlier `after` is raised to the window start.
+- A message older than the window answers as if it did not exist, whether the assistant reads, moves, flags, trashes,
+  replies to or sends it. A conversation shows only its messages inside the window.
+- Folder lists leave out message counts; a search with `mailbox` and `unread` counts mail inside the window.
+- Calendar events that ended before the window are hidden. Ongoing and future events, and series with an occurrence
+  inside the window, stay. Free/busy and contacts are not limited.
+- Tool descriptions and search results name the limit, so the assistant does not take the mailbox for empty.
+
+Text quoted inside a message in the window stays visible. An assistant connected before the choice existed has no limit.
+Connected apps show "limited to the last N days". To change the window, connect the assistant again and choose anew, or
+disconnect it first.
 
 ## Disconnect an assistant
 

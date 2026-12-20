@@ -10,6 +10,7 @@ main{max-width:26rem;margin:3rem auto;background:#fff;border-radius:12px;padding
 h1{font-size:1.25rem;margin:0 0 1rem}label{display:block;margin:.6rem 0}input[type=text],input[type=password]{width:100%;padding:.55rem;box-sizing:border-box;border:1px solid #bbb;border-radius:6px}
 ul{padding:0;list-style:none}li{margin:.4rem 0}.warn{color:#8a4b00}.err{color:#b00020}.row{display:flex;gap:.6rem;margin-top:1.2rem}
 button{flex:1;padding:.65rem;border-radius:6px;border:0;font-size:1rem;cursor:pointer}.allow{background:#2457d6;color:#fff}.deny{background:#e4e6eb}
+select{display:block;width:100%;margin:.3rem 0;padding:.5rem;border:1px solid #bbb;border-radius:6px;font:inherit}
 small{color:#555}[hidden]{display:none}`
 
 function shell(title: string, nonce: string, body: string, script = ''): string {
@@ -61,6 +62,17 @@ export function loginPage(nonce: string, clientName: string, siteName: string): 
   )
 }
 
+/** How much history the consent page offers an application (`days` null: everything), 90 days preselected. */
+export const HISTORY_CHOICES = [
+  { value: '7', label: 'Last 7 days', days: 7 },
+  { value: '30', label: 'Last 30 days', days: 30 },
+  { value: '90', label: 'Last 90 days', days: 90 },
+  { value: '365', label: 'Last year', days: 365 },
+  { value: 'all', label: 'Everything', days: null },
+] as const
+
+const DEFAULT_HISTORY = '90'
+
 export interface ConsentView {
   readonly clientName: string
   readonly clientUri: string | null
@@ -70,6 +82,8 @@ export interface ConsentView {
   readonly resourceName: string
   readonly scopes: readonly { readonly name: string; readonly description: string; readonly sensitive: boolean }[]
   readonly dropped: readonly string[]
+  /** Ask how much mail history the application may see. */
+  readonly history: boolean
   readonly pending: string
   readonly csrf: string
 }
@@ -83,6 +97,12 @@ export function consentPage(nonce: string, v: ConsentView): string {
         }</label></li>`,
     )
     .join('')
+  const history = v.history
+    ? `<p><label>How much mail can it see?<select name="history">${HISTORY_CHOICES.map(
+        (c) => `<option value="${c.value}"${c.value === DEFAULT_HISTORY ? ' selected' : ''}>${c.label}</option>`,
+      ).join('')}</select></label>
+<small>Calendar events that ended before that stay hidden too.</small></p>`
+    : ''
   return shell(
     'Authorize',
     nonce,
@@ -90,7 +110,7 @@ export function consentPage(nonce: string, v: ConsentView): string {
 <p>Signed in as <b>${html(v.user)}</b>. After you allow it, the application acts as you with the access ticked below.
 It returns to <b>${html(v.redirectHost)}</b>.${v.clientUri ? ` <small>${html(v.clientUri)}</small>` : ''}</p>
 <form method="post" action="/oauth/authorize"><input type="hidden" name="pending" value="${html(v.pending)}">
-<input type="hidden" name="csrf" value="${html(v.csrf)}"><ul>${scopes}</ul>${
+<input type="hidden" name="csrf" value="${html(v.csrf)}"><ul>${scopes}</ul>${history}${
       v.dropped.length ? `<p class="warn">Not available to you: ${html(v.dropped.join(', '))}</p>` : ''
     }<p><small>You can disconnect it at any time in your settings.</small></p>
 <div class="row"><button class="deny" name="decision" value="deny">Deny</button><button class="allow" name="decision" value="allow">Allow</button></div></form>`,

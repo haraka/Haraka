@@ -14,7 +14,7 @@ import { safeEqual } from '../directory/sql.ts'
 import { type ClientInfo, HttpError, json, noContent, readBody, stringField, withinBudget } from '../web/http.ts'
 import type { WebAuth } from '../web/web-auth.ts'
 import { kvLocked } from '../kv-lock.ts'
-import { consentPage, errorPage, loginPage, pageHeaders } from './page.ts'
+import { consentPage, errorPage, HISTORY_CHOICES, loginPage, pageHeaders } from './page.ts'
 
 /** A protected resource (RFC 9728) that accepts this server's tokens: the MCP endpoint. */
 export interface OAuthResource {
@@ -27,6 +27,8 @@ export interface OAuthResource {
   readonly sensitive?: readonly string[]
   /** Scopes asked for when the client names none. */
   readonly defaultScopes: readonly string[]
+  /** The consent page asks how much mail history the application may see; the grant records it (`historyDays`). */
+  readonly history?: boolean
   /** May `principal` hold `scope` at all (e.g. `admin` only for operators)? Default: yes. */
   allowScope?(principal: Principal, scope: string): boolean
 }
@@ -70,6 +72,8 @@ export interface OAuthGrant {
   readonly lastUsedAt: number
   /** The principal's credential generation at consent: a credential change ends the grant (`Credentials`). */
   readonly generation?: number
+  /** The application sees only the last this many days of mail; absent: all (grants made before the page asked). */
+  readonly historyDays?: number
 }
 
 export interface VerifiedToken {
@@ -95,6 +99,7 @@ interface Chain {
 
 interface CodeRecord extends Pending {
   readonly principal: PrincipalId
+  readonly historyDays?: number
 }
 
 interface PendingRecord extends Pending {
@@ -489,6 +494,7 @@ export class OAuthServer {
           sensitive: sensitive.has(s),
         })),
         dropped: scopes.filter((s) => !allowed.includes(s)),
+        history: target.resource.history === true,
         pending: pendingId,
         csrf: session.session.csrf,
       }),
@@ -531,11 +537,21 @@ export class OAuthServer {
         error_description: 'no scope was granted',
         state: pending.state,
       })
+    const asksHistory = this.#resources.get(new URL(pending.resource).pathname || '/')?.history === true
+    const choice = HISTORY_CHOICES.find((c) => c.value === form.get('history'))
+    if (asksHistory && !choice)
+      return this.#page((n) => errorPage(n, 'Choose how much mail the application may see.'), 400)
+    const historyDays = asksHistory ? choice?.days : null
     const code = token('hkx')
-    const record: CodeRecord = { ...pending, scopes: ticked, principal: session.principal.id }
+    const record: CodeRecord = {
+      ...pending,
+      scopes: ticked,
+      principal: session.principal.id,
+      ...(typeof historyDays === 'number' ? { historyDays } : {}),
+    }
     await this.#o.kv.set(`oauth:code:${sha(code)}`, JSON.stringify(record), CODE_TTL, signal)
     this.#o.log.info(
-      `oauth consent principal=${session.principal.name} client=${pending.clientId} scopes="${ticked.join(' ')}"`,
+      `oauth consent principal=${session.principal.name} client=${pending.clientId} scopes="${ticked.join(' ')}"${typeof historyDays === 'number' ? ` history=${historyDays}d` : ''}`,
     )
     return this.#redirect(request, pending.redirectUri, { code, state: pending.state })
   }
@@ -565,7 +581,7 @@ export class OAuthServer {
         return oauthError('invalid_target', 'resource does not match the authorization')
       const client = await this.#client(clientId, info, signal)
       if (!client) return oauthError('invalid_client', 'unknown client', 401)
-      const grant = await this.#saveGrant(c.principal, client, c.resource, c.scopes, signal)
+      const grant = await this.#saveGrant(c.principal, client, c.resource, c.scopes, c.historyDays, signal)
       await this.#used(code, grant.id, CODE_TTL * 10, signal)
       return this.#issue(grant, signal)
     }
@@ -688,9 +704,14 @@ export class OAuthServer {
     client: OAuthClient,
     resource: string,
     scopes: readonly string[],
+    historyDays: number | undefined,
     signal?: Cancellable,
   ): Promise<OAuthGrant> {
-    return this.#locked(principal, () => this.#upsertGrant(principal, client, resource, scopes, signal), signal)
+    return this.#locked(
+      principal,
+      () => this.#upsertGrant(principal, client, resource, scopes, historyDays, signal),
+      signal,
+    )
   }
 
   async #upsertGrant(
@@ -698,6 +719,7 @@ export class OAuthServer {
     client: OAuthClient,
     resource: string,
     scopes: readonly string[],
+    historyDays: number | undefined,
     signal?: Cancellable,
   ): Promise<OAuthGrant> {
     const index = await this.#index(principal, signal)
@@ -711,9 +733,19 @@ export class OAuthServer {
     }
     const now = this.#now()
     const generation = await this.#o.webAuth.sessions.generation(principal, signal)
+    // scopes only widen; the history window is the one this consent chose
+    const { historyDays: _replaced, ...kept } = existing ?? {}
+    const limit = historyDays === undefined ? {} : { historyDays }
     const grant: OAuthGrant = existing
-      ? { ...existing, scopes: [...new Set([...existing.scopes, ...scopes])], lastUsedAt: now, generation }
+      ? {
+          ...(kept as OAuthGrant),
+          scopes: [...new Set([...existing.scopes, ...scopes])],
+          lastUsedAt: now,
+          generation,
+          ...limit,
+        }
       : {
+          ...limit,
           generation,
           id: randomBytes(16).toString('base64url'),
           principal,
@@ -834,6 +866,7 @@ export class OAuthServer {
           clientId: g.clientId,
           resource: g.resource,
           scopes: g.scopes,
+          ...(g.historyDays === undefined ? {} : { historyDays: g.historyDays }),
           createdAt: new Date(g.createdAt).toISOString(),
           lastUsedAt: new Date(g.lastUsedAt).toISOString(),
         })),

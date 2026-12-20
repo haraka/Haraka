@@ -53,11 +53,17 @@ export async function login(base: string, username: string, password: string): P
 }
 
 /** The user's part: open the authorization URL signed in, tick `scopes`, allow; returns the code. */
-export async function authorize(base: string, url: URL, cookie: string, scopes: string[]): Promise<string> {
+export async function authorize(
+  base: string,
+  url: URL,
+  cookie: string,
+  scopes: string[],
+  history = '90',
+): Promise<string> {
   const page = await (await fetch(url, { headers: { cookie } })).text()
   const field = (name: string) => new RegExp(`name="${name}" value="([^"]+)"`).exec(page)?.[1] as string
   assert.ok(field('pending'), page)
-  const body = new URLSearchParams({ pending: field('pending'), csrf: field('csrf'), decision: 'allow' })
+  const body = new URLSearchParams({ pending: field('pending'), csrf: field('csrf'), decision: 'allow', history })
   for (const s of scopes) body.append('scope', s)
   const r = await fetch(`${base}/oauth/authorize`, {
     method: 'POST',
@@ -80,6 +86,7 @@ export async function connect(
   cookie: string,
   scopes: string[],
   request?: string[],
+  history?: string,
 ): Promise<Client> {
   const url = new URL(`${base}/mcp`)
   const client = new Client({ name: 'sdk-test', version: '1.0.0' })
@@ -87,7 +94,7 @@ export async function connect(
   await assert.rejects(client.connect(first), /Unauthorized/)
   assert.ok(provider.authUrl)
   if (request) provider.authUrl.searchParams.set('scope', request.join(' '))
-  await first.finishAuth(await authorize(base, provider.authUrl, cookie, scopes))
+  await first.finishAuth(await authorize(base, provider.authUrl, cookie, scopes, history))
   const connected = new Client({ name: 'sdk-test', version: '1.0.0' })
   await connected.connect(new StreamableHTTPClientTransport(url, { authProvider: provider }))
   return connected

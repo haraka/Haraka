@@ -37,7 +37,12 @@ export function ConnectedApps({
             {apps.map((g) => (
               <tr key={g.id} data-grant={g.id}>
                 <th scope="row">{g.client}</th>
-                <td class="mono">{g.scopes.join(', ')}</td>
+                <td>
+                  <span class="mono">{g.scopes.join(', ')}</span>
+                  {g.historyDays === undefined ? null : (
+                    <div class="muted">limited to the last {g.historyDays} days</div>
+                  )}
+                </td>
                 <td class="tnum">{formatTime(g.createdAt)}</td>
                 <td class="tnum">{formatTime(g.lastUsedAt)}</td>
                 <td>

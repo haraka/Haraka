@@ -16,6 +16,7 @@ test('Settings → Connected apps lists an OAuth client in plain words and disco
   const app = page.getByRole('listitem', { name: 'Assistant Desktop' })
   await expect(app.getByRole('heading', { name: 'Assistant Desktop' })).toBeVisible()
   await expect(app.getByRole('list', { name: 'Access' })).toHaveText(/Read mail\s*Send mail\s*Read calendars/)
+  await expect(app).toContainText('Limited to the last 90 days of mail.')
   await expect(app).toContainText('last used today')
   page.once('dialog', (d) => d.dismiss())
   await app.getByRole('button', { name: 'Disconnect' }).click()

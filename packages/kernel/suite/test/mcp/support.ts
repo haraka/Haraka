@@ -53,6 +53,16 @@ export function caller(scopes: readonly string[], principal: Principal | null = 
   }
 }
 
+/** A caller whose OAuth grant limits the history to the last `historyDays` days. */
+export const limited = (
+  scopes: readonly string[],
+  historyDays: number,
+  principal: Principal | null = ALICE,
+): Caller => ({
+  ...caller(scopes, principal),
+  historyDays,
+})
+
 /** A queue that keeps what it was given: enough for EmailSubmission. */
 export function memoryQueue(): QueueStore & { readonly items: { req: EnqueueRequest; body: Uint8Array }[] } {
   const items: { req: EnqueueRequest; body: Uint8Array }[] = []

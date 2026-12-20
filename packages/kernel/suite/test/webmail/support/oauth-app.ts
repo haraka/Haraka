@@ -10,6 +10,7 @@ export async function connectApp(
   user: { readonly username: string; readonly password: string },
   clientName: string,
   scopes: readonly string[],
+  history = '90',
 ): Promise<void> {
   const redirect = 'http://127.0.0.1:9/callback'
   const login = await fetch(`${base}/auth/login`, {
@@ -44,7 +45,7 @@ export async function connectApp(
   const html = await page.text()
   if (page.status !== 200) throw new Error(`authorize ${page.status}: ${html.slice(0, 300)}`)
   const field = (name: string) => new RegExp(`name="${name}" value="([^"]+)"`).exec(html)?.[1] ?? ''
-  const consent = new URLSearchParams({ pending: field('pending'), csrf: field('csrf'), decision: 'allow' })
+  const consent = new URLSearchParams({ pending: field('pending'), csrf: field('csrf'), decision: 'allow', history })
   for (const s of scopes) consent.append('scope', s)
   const allow = await fetch(`${base}/oauth/authorize`, {
     method: 'POST',

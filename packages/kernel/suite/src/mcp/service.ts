@@ -133,6 +133,7 @@ export function mcpServiceFactory(options: McpServiceOptions = {}): ServiceFacto
           scopes: new Set([...expandScopes(verified.scopes)].filter((s) => offered.has(s))),
           client: verified.grant.clientName,
           authAt: null,
+          ...(verified.grant.historyDays === undefined ? {} : { historyDays: verified.grant.historyDays }),
         }
       },
     })
@@ -161,6 +162,7 @@ export function mcpServiceFactory(options: McpServiceOptions = {}): ServiceFacto
           scopes: Object.fromEntries(Object.entries(SCOPES).filter(([s]) => offered.has(s as Scope))),
           sensitive: ['mail:send', 'admin'],
           defaultScopes: cfg.main.default_scopes.filter((s) => offered.has(s as Scope)),
+          history: true,
           allowScope,
         })
         registered = true

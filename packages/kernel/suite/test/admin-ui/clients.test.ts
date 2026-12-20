@@ -836,6 +836,7 @@ describe('connected apps (OAuth grants)', () => {
       name: 'MCP',
       scopes: { 'mail:read': 'Read mail' },
       defaultScopes: ['mail:read'],
+      history: true,
     })
     const op = await signedIn()
     const user = unique('apps')
@@ -882,6 +883,7 @@ describe('connected apps (OAuth grants)', () => {
         pending: field('pending'),
         csrf: field('csrf'),
         decision: 'allow',
+        history: '30',
         scope: 'mail:read',
       }),
       redirect: 'manual',
@@ -905,6 +907,7 @@ describe('connected apps (OAuth grants)', () => {
       mine.map((g) => [g.client, g.scopes]),
       [['Test Assistant', ['mail:read']]],
     )
+    assert.equal(mine[0]?.historyDays, 30)
     const seen = await op.directory.grants(created.id)
     assert.deepEqual(
       seen.map((g) => g.id),

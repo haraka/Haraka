@@ -42,6 +42,10 @@ export type Results = ReadonlyMap<string, Record<string, unknown>>
 export interface Jmap {
   readonly accountId: string
   readonly principal: JmapPrincipal
+  /** The caller's grant limits history to this many days; null = unlimited. */
+  readonly historyDays: number | null
+  /** The window's start as an RFC 8620 UTCDate (seconds): mail received, and events ended, before it are hidden. */
+  readonly since: string | null
   /**
    * Runs the calls; a method error becomes a ToolError. Results by call id: the first response of an id (implicit
    * calls, such as onSuccessUpdateEmail's Email/set, follow it under the same id).
@@ -73,6 +77,11 @@ export function jmapFor(backend: JmapBackend, ctx: ToolContext, account?: unknow
   if (!found) throw new ToolError('this tool needs a mail account; the caller has none')
   const principal = { ...found, client: ctx.caller.client }
   const accountId = typeof account === 'string' && account ? account : principal.accountId
+  const historyDays = ctx.caller.historyDays ?? null
+  const since =
+    historyDays === null
+      ? null
+      : new Date(Math.floor((ctx.now() - historyDays * 86_400_000) / 1000) * 1000).toISOString().replace('.000Z', 'Z')
   async function run(using: readonly string[], calls: readonly Call[]): Promise<Results> {
     const res = await backend.call(
       principal,
@@ -93,6 +102,8 @@ export function jmapFor(backend: JmapBackend, ctx: ToolContext, account?: unknow
   return {
     accountId,
     principal,
+    historyDays,
+    since,
     run,
     async get(using, method, ids, args) {
       maxObjectsInGet ??= backend
@@ -108,6 +119,10 @@ export function jmapFor(backend: JmapBackend, ctx: ToolContext, account?: unknow
     },
   }
 }
+
+/** The emails the caller's history window shows; `emails` carry `receivedAt`. */
+export const inWindow = (jmap: Jmap, emails: readonly Record<string, unknown>[]): Record<string, unknown>[] =>
+  jmap.since === null ? [...emails] : emails.filter((e) => String(e.receivedAt) >= (jmap.since as string))
 
 export const get = (r: Results, id: string): Record<string, unknown> => r.get(id) ?? {}
 

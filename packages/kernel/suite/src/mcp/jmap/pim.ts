@@ -1,6 +1,7 @@
 import { type CompiledScript, compile, includedScripts, sendingCommands } from '@haraka/sieve'
+import { utcToZoned } from '#jmap/calendars/time'
 import type { JsonSchema } from '../schema.ts'
-import { complete, type Tool, type ToolContext, ToolError, untrusted } from '../tools.ts'
+import { complete, HISTORY_NOTES, type Tool, type ToolContext, ToolError, untrusted } from '../tools.ts'
 import { get, type Jmap, type JmapBackend, jmapFor, setErrors, USING, withAccount } from './backend.ts'
 
 const str = (description: string, extra: Partial<JsonSchema> = {}): JsonSchema => ({
@@ -127,6 +128,42 @@ async function eventsIn(jmap: Jmap, args: Record<string, unknown>, limit: number
   return { total: q.total as number, events }
 }
 
+/** `args` with `after` raised to the window start, in the range's time zone. */
+function windowed(jmap: Jmap, args: Record<string, unknown>): Record<string, unknown> {
+  if (jmap.since === null) return args
+  const start = utcToZoned(Date.parse(jmap.since), typeof args.timeZone === 'string' ? args.timeZone : 'Etc/UTC')
+  return localDateTime(String(args.after)) < start ? { ...args, after: start } : args
+}
+
+/** The limit's note on a result, for a limited caller. */
+const calendarNote = (jmap: Jmap) =>
+  jmap.historyDays === null ? {} : { historyLimit: HISTORY_NOTES.calendar(jmap.historyDays) }
+
+/** What a set answers for an event that is not there: the same for an event the window hides. */
+const hiddenEvent = (id: string) => `${id}: notFound`
+
+/**
+ * Whether the caller's history window shows the event (or occurrence) `id`: it ends inside the window, or it is a
+ * series with an occurrence that does. A made-up id is not shown either.
+ */
+async function eventShown(jmap: Jmap, id: string): Promise<boolean> {
+  const since = jmap.since
+  if (since === null) return true
+  const [event] = await jmap.get(USING.calendars, 'CalendarEvent/get', [id], {
+    properties: ['uid', 'utcEnd', 'baseEventId'],
+  })
+  if (!event) return false
+  if (String(event.utcEnd) >= since) return true
+  if (event.baseEventId) return false
+  const q = get(
+    await jmap.run(USING.calendars, [
+      ['CalendarEvent/query', { filter: { uid: event.uid, after: since.slice(0, -1) } }, 'q'],
+    ]),
+    'q',
+  )
+  return (q.ids as string[]).includes(id)
+}
+
 /**
  * Changing or deleting an event with other participants sends them iTIP mail as the user, so it needs `mail:send`
  * as `mail_send` does. Without it the change is made with `sendSchedulingMessages: false` and the result says so.
@@ -186,6 +223,7 @@ export function calendarTools(backend: JmapBackend): Tool[] {
       description:
         'Events in a time range, recurring events expanded into occurrences, earliest first. Occurrence ids are valid for update and delete of that occurrence.',
       scope: 'calendar:read',
+      history: 'calendar',
       annotations: read,
       inputSchema: {
         type: 'object',
@@ -200,8 +238,9 @@ export function calendarTools(backend: JmapBackend): Tool[] {
       },
       async run(args, ctx) {
         const limit = Math.min(Number(args.limit ?? ctx.limits.maxResults), ctx.limits.maxResults)
-        const { total, events } = await eventsIn(open(ctx, args), args, limit)
-        return untrusted({ total, events: events.map(eventView) })
+        const jmap = open(ctx, args)
+        const { total, events } = await eventsIn(jmap, windowed(jmap, args), limit)
+        return untrusted({ total, events: events.map(eventView), ...calendarNote(jmap) })
       },
     },
     {
@@ -286,6 +325,7 @@ export function calendarTools(backend: JmapBackend): Tool[] {
       description:
         'Change fields of an event (or of one occurrence, by its occurrence id). Participants are told only with the mail:send scope.',
       scope: 'calendar:write',
+      history: 'calendar',
       annotations: { ...write, idempotentHint: true },
       inputSchema: {
         type: 'object',
@@ -297,7 +337,9 @@ export function calendarTools(backend: JmapBackend): Tool[] {
         const patch = eventObject(args, false)
         if (!Object.keys(patch).length) throw new ToolError('nothing to change')
         const id = args.eventId as string
-        const { result, scheduling } = await setScheduled(open(ctx, args), ctx, id, { update: { [id]: patch } })
+        const jmap = open(ctx, args)
+        if (!(await eventShown(jmap, id))) throw new ToolError(`not updated: ${hiddenEvent(id)}`)
+        const { result, scheduling } = await setScheduled(jmap, ctx, id, { update: { [id]: patch } })
         const failed = setErrors(result)
         if (failed) throw new ToolError(`not updated: ${failed}`)
         return complete({ eventId: id, updated: true, ...scheduling })
@@ -309,6 +351,7 @@ export function calendarTools(backend: JmapBackend): Tool[] {
       description:
         'Delete an event, or one occurrence of a recurring event by its occurrence id. Participants are told only with the mail:send scope.',
       scope: 'calendar:write',
+      history: 'calendar',
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
       inputSchema: {
         type: 'object',
@@ -318,7 +361,9 @@ export function calendarTools(backend: JmapBackend): Tool[] {
       },
       async run(args, ctx) {
         const id = args.eventId as string
-        const { result, scheduling } = await setScheduled(open(ctx, args), ctx, id, { destroy: [id] })
+        const jmap = open(ctx, args)
+        if (!(await eventShown(jmap, id))) throw new ToolError(`not deleted: ${hiddenEvent(id)}`)
+        const { result, scheduling } = await setScheduled(jmap, ctx, id, { destroy: [id] })
         const failed = setErrors(result)
         if (failed) throw new ToolError(`not deleted: ${failed}`)
         return complete({ eventId: id, deleted: true, ...scheduling })
