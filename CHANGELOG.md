@@ -4,6 +4,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+- feat: record MIME defects in results as mime
+- dep: @haraka/email-message 2.0.2
 - feat(postel): busted email keeps obs-syntax headers
 - fix: refuse STARTTLS inside TLS
 - doc: install the lowercase haraka package

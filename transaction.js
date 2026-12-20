@@ -57,6 +57,11 @@ class Transaction {
 
         this.body = new message.Body(this.header)
         this.body.on('mime_boundary', () => this.incr_mime_count())
+        this.body.on('mime_defect', (defect) => {
+            // every MIME part can emit the same defect; record each once
+            if (this.results?.has('mime', 'fail', defect)) return
+            this.results?.add({ name: 'mime' }, { fail: defect })
+        })
 
         for (const hook of this.attachment_start_hooks) {
             this.body.on('attachment_start', hook)
