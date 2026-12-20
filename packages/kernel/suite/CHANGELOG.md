@@ -1,5 +1,13 @@
 # haraka-suite
 
+## 4.0.0-alpha.21
+
+### Patch Changes
+
+- ccf7ed7: fix: refresh folder counts on reconnect
+- 3ea2402: feat(mcp): choose how much history to share
+- haraka@4.0.0-alpha.21
+
 ## 4.0.0-alpha.20
 
 ### Patch Changes
