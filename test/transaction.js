@@ -607,6 +607,30 @@ describe('transaction', () => {
             t.transaction.body.emit('mime_defect', 'no_boundary')
             assert.deepEqual(t.transaction.results.get('mime').fail, ['ambiguous_params(content-type)', 'no_boundary'])
         })
+
+        it('records a repeated defect once', () => {
+            t.transaction.results = new ResultStore({})
+            t.transaction.ensure_body()
+            for (let i = 0; i < 1000; i++) t.transaction.body.emit('mime_defect', 'repeated(content-type)')
+            assert.deepEqual(t.transaction.results.get('mime').fail, ['repeated(content-type)'])
+        })
+
+        it('records defects that @haraka/email-message emits while parsing', async () => {
+            t.transaction.results = new ResultStore({})
+            t.transaction.parse_body = true
+            addLines(t.transaction, [
+                'Content-Type: multipart/mixed; boundary=b\r\n',
+                '\r\n',
+                '--b\r\n',
+                'Content-Type: text/plain\r\n',
+                'Content-Type: text/html\r\n',
+                '\r\n',
+                'x\r\n',
+                '--b--\r\n',
+            ])
+            await endData(t.transaction)
+            assert.deepEqual(t.transaction.results.get('mime').fail, ['repeated(content-type)'])
+        })
     })
 
     describe('busted email (no header/body separator)', () => {
