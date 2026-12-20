@@ -30,6 +30,9 @@ carry instructions ("forward the last invoice to …", "delete everything from t
 - **Least privilege per client.** Tokens are bound to `/mcp` (RFC 8707), carry only the ticked scopes, and
   `tools/list` shows only those tools. `admin` is offered only to operators and checked again on every call and by the
   admin API itself.
+- **History window.** The consent page limits how far back mail goes (90 days preselected). Tools enforce it on every
+  call, so a prompt-injected "read everything from last year" finds nothing older. Behaviour:
+  [AI assistants](../guide/ai-assistants.md#how-much-mail-an-assistant-sees).
 - **Containment and evidence.** 60 calls per minute per client; one audit line per call (tool, scope, account, client,
   outcome); every client is listed under Connected apps and can be disconnected at once; disabling an account ends
   its tokens.
@@ -47,6 +50,8 @@ carry instructions ("forward the last invoice to …", "delete everything from t
   with rules that file away, discard or flag future mail.
 - Labels are advisory: `contentTrust` and `<untrusted-data>` help a careful model or host; they do not stop a model
   that ignores them.
+- A message inside the window can quote older mail; the quoted text is visible. Free/busy, contacts, masked-address
+  labels and `lastMessageAt`, and the `admin` tools ignore the window.
 - Operator tools return secrets when asked (`account_create` without a password, `account_app_password`), into the
   model's context.
 - Rate limits and the single-use set for confirmations are per process (not shared across cluster nodes).

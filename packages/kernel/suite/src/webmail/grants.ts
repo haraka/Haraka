@@ -7,6 +7,8 @@ export interface Grant {
   readonly id: string
   readonly client: string
   readonly scopes: readonly string[]
+  /** The app sees only this many days of mail; absent: all of it. */
+  readonly historyDays?: number
   readonly createdAt: string
   readonly lastUsedAt: string
 }

@@ -1,8 +1,8 @@
 import { Address as EmailAddress } from '@haraka/email-address'
 import { htmlToText as indexedHtmlToText } from '@haraka/message-index'
 import type { JsonSchema } from '../schema.ts'
-import { complete, type Tool, type ToolContext, ToolError, untrusted } from '../tools.ts'
-import { get, type Jmap, type JmapBackend, jmapFor, setErrors, USING, withAccount } from './backend.ts'
+import { complete, HISTORY_NOTES, type Tool, type ToolContext, ToolError, untrusted } from '../tools.ts'
+import { get, inWindow, type Jmap, type JmapBackend, jmapFor, setErrors, USING, withAccount } from './backend.ts'
 
 interface Address {
   readonly name: string | null
@@ -171,6 +171,9 @@ const BODY = ['textBody', 'htmlBody', 'bodyValues', 'attachments', 'cc', 'replyT
 
 const read = { readOnlyHint: true, openWorldHint: false } as const
 
+const historyNote = (jmap: Jmap) =>
+  jmap.historyDays === null ? {} : { historyLimit: HISTORY_NOTES.mail(jmap.historyDays) }
+
 /** `confirmSend`: mcp.ini `[send] confirm`, ask the user through elicitation before mail_send sends. */
 export function mailTools(
   backend: JmapBackend,
@@ -184,6 +187,7 @@ export function mailTools(
     description:
       'Search the mailbox. Returns summaries (sender, subject, date, preview), newest first. Use mail_get_email for a full message.',
     scope: 'mail:read',
+    history: 'mail',
     annotations: read,
     inputSchema: {
       type: 'object',
@@ -208,7 +212,10 @@ export function mailTools(
       const filter: Record<string, unknown> = {}
       for (const k of ['text', 'from', 'to', 'subject'] as const) if (typeof args[k] === 'string') filter[k] = args[k]
       if (typeof args.mailbox === 'string') filter.inMailbox = await resolveMailbox(jmap, args.mailbox, false)
-      if (typeof args.after === 'string') filter.after = utcDate(args.after)
+      const after = typeof args.after === 'string' ? utcDate(args.after) : null
+      const start = jmap.since
+      if (after !== null || start !== null)
+        filter.after = after !== null && (start === null || after > start) ? after : start
       if (typeof args.before === 'string') filter.before = utcDate(args.before)
       if (args.unread === true) filter.notKeyword = '$seen'
       if (args.unread === false) filter.hasKeyword = '$seen'
@@ -235,6 +242,7 @@ export function mailTools(
         total: get(r, 'q').total,
         position: get(r, 'q').position,
         emails: (get(r, 'g').list as Record<string, unknown>[]).map(summary),
+        ...historyNote(jmap),
       })
     },
   }
@@ -244,6 +252,7 @@ export function mailTools(
     title: 'Read an email',
     description: 'One message: addresses, subject, dates, the text body (size-capped) and the attachment list.',
     scope: 'mail:read',
+    history: 'mail',
     annotations: read,
     inputSchema: {
       type: 'object',
@@ -255,7 +264,8 @@ export function mailTools(
       additionalProperties: false,
     },
     async run(args, ctx) {
-      const r = await open(ctx, args).run(USING.mail, [
+      const jmap = open(ctx, args)
+      const r = await jmap.run(USING.mail, [
         [
           'Email/get',
           {
@@ -268,7 +278,7 @@ export function mailTools(
           'g',
         ],
       ])
-      const email = (get(r, 'g').list as Record<string, unknown>[])[0]
+      const email = inWindow(jmap, get(r, 'g').list as Record<string, unknown>[])[0]
       if (!email) throw new ToolError(`no email ${String(args.emailId)}`)
       return untrusted({ email: full(email, ctx.limits.maxBodyChars, args.headers === true) })
     },
@@ -279,6 +289,7 @@ export function mailTools(
     title: 'Read a conversation',
     description: 'Every message of a thread, oldest first, with text bodies (each size-capped).',
     scope: 'mail:read',
+    history: 'mail',
     annotations: read,
     inputSchema: {
       type: 'object',
@@ -292,21 +303,26 @@ export function mailTools(
       const jmap = open(ctx, args)
       let threadId = args.threadId as string | undefined
       if (!threadId && typeof args.emailId === 'string') {
-        const r = await jmap.run(USING.mail, [['Email/get', { ids: [args.emailId], properties: ['threadId'] }, 'g']])
-        threadId = (get(r, 'g').list as { threadId: string }[])[0]?.threadId
+        const r = await jmap.run(USING.mail, [
+          ['Email/get', { ids: [args.emailId], properties: ['threadId', 'receivedAt'] }, 'g'],
+        ])
+        threadId = inWindow(jmap, get(r, 'g').list as Record<string, unknown>[])[0]?.threadId as string | undefined
       }
       if (!threadId) throw new ToolError('give threadId or an existing emailId')
       const perEmail = Math.max(500, Math.floor(ctx.limits.maxBodyChars / 4))
       const t = await jmap.run(USING.mail, [['Thread/get', { ids: [threadId] }, 't']])
       const thread = (get(t, 't').list as { emailIds: string[] }[])[0]
       if (!thread) throw new ToolError(`no thread ${threadId}`)
-      const emails = await jmap.get(USING.mail, 'Email/get', thread.emailIds.slice(-ctx.limits.maxResults), {
+      // a thread lists its emails oldest first, so the newest ones hold every email inside the window
+      const fetched = await jmap.get(USING.mail, 'Email/get', thread.emailIds.slice(-ctx.limits.maxResults), {
         properties: [...SUMMARY, ...BODY],
         fetchTextBodyValues: true,
         fetchHTMLBodyValues: true,
         maxBodyValueBytes: perEmail * 4,
       })
-      return untrusted({ threadId, emails: emails.map((e) => full(e, perEmail, false)) })
+      const emails = inWindow(jmap, fetched)
+      if (!emails.length) throw new ToolError(`no thread ${threadId}`)
+      return untrusted({ threadId, emails: emails.map((e) => full(e, perEmail, false)), ...historyNote(jmap) })
     },
   }
 
@@ -315,13 +331,20 @@ export function mailTools(
     title: 'List mailboxes',
     description: 'Every mailbox (folder) with its role and message counts.',
     scope: 'mail:read',
+    history: 'mail',
     annotations: read,
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     async run(args, ctx) {
-      const r = await open(ctx, args).run(USING.mail, [
-        ['Mailbox/get', { properties: ['id', 'name', 'parentId', 'role', 'totalEmails', 'unreadEmails'] }, 'm'],
+      const jmap = open(ctx, args)
+      // the server's counts cover all mail; a limited connection gets none (mail_search counts inside the window)
+      const counts = jmap.historyDays === null ? ['totalEmails', 'unreadEmails'] : []
+      const r = await jmap.run(USING.mail, [
+        ['Mailbox/get', { properties: ['id', 'name', 'parentId', 'role', ...counts] }, 'm'],
       ])
-      return complete({ mailboxes: get(r, 'm').list })
+      return complete({
+        mailboxes: get(r, 'm').list,
+        ...(counts.length ? {} : { historyLimit: `${historyNote(jmap).historyLimit} Message counts are left out.` }),
+      })
     },
   }
 
@@ -357,11 +380,11 @@ export function mailTools(
     const reply: Record<string, unknown> = {}
     if (typeof args.inReplyTo === 'string') {
       const r = await jmap.run(USING.mail, [
-        ['Email/get', { ids: [args.inReplyTo], properties: ['messageId', 'references', 'subject'] }, 'o'],
+        ['Email/get', { ids: [args.inReplyTo], properties: ['messageId', 'references', 'subject', 'receivedAt'] }, 'o'],
       ])
-      const orig = (
-        get(r, 'o').list as { messageId: string[] | null; references: string[] | null; subject: string | null }[]
-      )[0]
+      const orig = inWindow(jmap, get(r, 'o').list as Record<string, unknown>[])[0] as
+        | { messageId: string[] | null; references: string[] | null; subject: string | null }
+        | undefined
       if (!orig) throw new ToolError(`no email ${args.inReplyTo}`)
       if (orig.messageId?.length) {
         reply.inReplyTo = orig.messageId
@@ -396,6 +419,7 @@ export function mailTools(
     description:
       'Create a draft in Drafts, or replace an existing draft (draftId). Nothing is sent; the user can review it in their mail client.',
     scope: 'mail:write',
+    history: 'mail',
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     inputSchema: {
       type: 'object',
@@ -406,9 +430,11 @@ export function mailTools(
       const jmap = open(ctx, args)
       if (typeof args.draftId === 'string') {
         const check = await jmap.run(USING.mail, [
-          ['Email/get', { ids: [args.draftId], properties: ['keywords'] }, 'd'],
+          ['Email/get', { ids: [args.draftId], properties: ['keywords', 'receivedAt'] }, 'd'],
         ])
-        const existing = (get(check, 'd').list as { keywords?: Record<string, boolean> }[])[0]
+        const existing = inWindow(jmap, get(check, 'd').list as Record<string, unknown>[])[0] as
+          | { keywords?: Record<string, boolean> }
+          | undefined
         if (!existing?.keywords?.$draft) throw new ToolError(`draft not saved: no draft ${args.draftId}`)
       }
       const { email } = await draftObject(jmap, args)
@@ -432,6 +458,7 @@ export function mailTools(
     title: 'Move or flag mail',
     description: 'Move messages to a mailbox (moveTo, e.g. "archive"), and mark them read/unread or flagged/unflagged.',
     scope: 'mail:write',
+    history: 'mail',
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: 'object',
@@ -460,6 +487,7 @@ export function mailTools(
     title: 'Move mail to Trash',
     description: 'Move messages to Trash. They are not deleted for good; the user can restore them.',
     scope: 'mail:write',
+    history: 'mail',
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: 'object',
@@ -480,6 +508,7 @@ export function mailTools(
     description:
       'Send a saved draft (draftId) or a new message (to, subject, body). The client may ask the user to confirm recipients and subject first. The sent copy is filed in Sent.',
     scope: 'mail:send',
+    history: 'mail',
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: 'object',
@@ -503,9 +532,13 @@ export function mailTools(
         }
       } else {
         const r = await jmap.run(USING.mail, [
-          ['Email/get', { ids: [args.draftId], properties: ['from', 'to', 'cc', 'bcc', 'subject', 'keywords'] }, 'd'],
+          [
+            'Email/get',
+            { ids: [args.draftId], properties: ['from', 'to', 'cc', 'bcc', 'subject', 'keywords', 'receivedAt'] },
+            'd',
+          ],
         ])
-        const d = (get(r, 'd').list as Record<string, unknown>[])[0]
+        const d = inWindow(jmap, get(r, 'd').list as Record<string, unknown>[])[0]
         if (!d || !(d.keywords as Record<string, boolean>).$draft)
           throw new ToolError(`no draft ${String(args.draftId)}`)
         envelope = {
@@ -605,14 +638,25 @@ export function mailTools(
 }
 
 async function patchEmails(jmap: Jmap, emailIds: readonly string[], patch: Record<string, unknown>) {
-  const r = await jmap.run(USING.mail, [
-    ['Email/set', { update: Object.fromEntries(emailIds.map((id) => [id, patch])) }, 'u'],
-  ])
-  const u = get(r, 'u')
+  // outside the window an email is as unknown as a made-up id
+  const shown =
+    jmap.since === null
+      ? new Set(emailIds)
+      : new Set(
+          inWindow(jmap, await jmap.get(USING.mail, 'Email/get', emailIds, { properties: ['receivedAt'] })).map((e) =>
+            String(e.id),
+          ),
+        )
+  const hidden = emailIds.filter((id) => !shown.has(id))
+  const update = Object.fromEntries(emailIds.filter((id) => shown.has(id)).map((id) => [id, patch]))
+  const u = Object.keys(update).length ? get(await jmap.run(USING.mail, [['Email/set', { update }, 'u']]), 'u') : {}
   return {
     updated: Object.keys((u.updated as object) ?? {}),
-    notUpdated: Object.fromEntries(
-      Object.entries((u.notUpdated as Record<string, { type: string }>) ?? {}).map(([id, e]) => [id, e.type]),
-    ),
+    notUpdated: {
+      ...Object.fromEntries(
+        Object.entries((u.notUpdated as Record<string, { type: string }>) ?? {}).map(([id, e]) => [id, e.type]),
+      ),
+      ...Object.fromEntries(hidden.map((id) => [id, 'notFound'])),
+    },
   }
 }

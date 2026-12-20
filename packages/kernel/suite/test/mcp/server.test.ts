@@ -18,8 +18,8 @@ let server: Server
 let base: string
 
 const login = (u: string, p: string) => loginAt(base, u, p)
-const connect = (provider: Provider, cookie: string, scopes: string[], request?: string[]) =>
-  connectAt(base, provider, cookie, scopes, request)
+const connect = (provider: Provider, cookie: string, scopes: string[], request?: string[], history?: string) =>
+  connectAt(base, provider, cookie, scopes, request, history)
 
 const MODERN = '2026-07-28'
 const meta = (caps: Record<string, unknown> = {}) => ({
@@ -147,6 +147,26 @@ describe('MCP over Streamable HTTP with OAuth (official SDK client)', () => {
       audit.join('\n'),
     )
     assert.ok(audit.some((l) => l.includes('tool=mail_save_draft scope=mail:write') && l.includes('outcome=ok')))
+  })
+
+  it('carries the history window of the consent into the tools the assistant is shown', async () => {
+    const narrow = new Provider()
+    const c = await connect(narrow, alice, ['mail:read', 'calendar:read'], ['mail:read', 'calendar:read'], '7')
+    const { tools } = await c.listTools()
+    const described = (name: string) => tools.find((t) => t.name === name)?.description ?? ''
+    assert.match(described('mail_search'), /last 7 days only\.$/)
+    assert.match(described('calendar_list_events'), /ended more than 7 days ago\.$/)
+    const result = (await c.callTool({ name: 'mail_search', arguments: {} })) as unknown as {
+      structuredContent: { historyLimit: string }
+    }
+    assert.match(result.structuredContent.historyLimit, /last 7 days/)
+    await c.close()
+    const everything = new Provider()
+    const open = await connect(everything, alice, ['mail:read'], ['mail:read'], 'all')
+    const search = (await open.listTools()).tools.find((t) => t.name === 'mail_search')
+    assert.doesNotMatch(search?.description ?? '', /This connection/)
+    await open.close()
+    assert.doesNotMatch(described('mail_list_accounts'), /This connection/)
   })
 
   it('refuses mail_send without mail:send (403 insufficient_scope)', async () => {

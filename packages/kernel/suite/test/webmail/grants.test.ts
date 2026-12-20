@@ -57,6 +57,10 @@ describe('GrantsClient against the real server (auth OAuth grants, mcp resource)
       ],
     )
     assert.ok(Date.parse(list[0]?.lastUsedAt ?? '') > 0)
+    assert.deepEqual(
+      list.map((g) => g.historyDays),
+      [90, 90],
+    )
     await grants.revoke(list[0]?.id as string)
     await grants.revoke(list[0]?.id as string)
     assert.deepEqual(

@@ -6,7 +6,7 @@ import { createLogger, ServiceRegistry, textSink } from 'haraka/core'
 import { jmapServerRef } from '#jmap'
 import type { HarakaService, ServiceContext } from 'haraka'
 import { allowScope, mcpServiceFactory, service } from '../../src/mcp/index.ts'
-import { ALICE, world } from './support.ts'
+import { ALICE, message, world } from './support.ts'
 
 function context(mcp: Record<string, unknown>, services = new ServiceRegistry()) {
   const lines: string[] = []
@@ -101,6 +101,55 @@ describe('mcp service factory', () => {
     } finally {
       await w.close()
     }
+  })
+
+  it('limits the tools to the history window of the grant behind the token', async () => {
+    const w = await world()
+    try {
+      const day = 86_400_000
+      await w.deliver(message({ subject: 'Ancient' }), { date: Date.now() - 100 * day })
+      await w.deliver(message({ subject: 'Fresh' }), { date: Date.now() - 2 * day })
+      const services = new ServiceRegistry()
+      let historyDays: number | undefined = 30
+      services.provide(oauthServiceRef, {
+        registerResource() {},
+        async verifyAccessToken() {
+          return {
+            principal: ALICE,
+            grant: { id: 'g', clientName: 'c', ...(historyDays === undefined ? {} : { historyDays }) },
+            scopes: ['mail:read'],
+          }
+        },
+      } as never)
+      services.provide(jmapServerRef, w.jmap)
+      const svc = await mcpServiceFactory()(context({ main: { enabled: true } }, services).ctx)
+      await svc.start?.()
+      const search = async () => {
+        const res = (await (
+          await post(svc, {
+            jsonrpc: '2.0',
+            id: 1,
+            method: 'tools/call',
+            params: { name: 'mail_search', arguments: {} },
+          })
+        ).json()) as { result: { structuredContent: { emails: { subject: string }[] } } }
+        return res.result.structuredContent.emails.map((e) => e.subject)
+      }
+      assert.deepEqual(await search(), ['Fresh'])
+      historyDays = undefined
+      assert.deepEqual((await search()).sort(), ['Ancient', 'Fresh'])
+    } finally {
+      await w.close()
+    }
+  })
+
+  it('registers the MCP resource as one that asks for a history window', async () => {
+    const services = new ServiceRegistry()
+    const registered: { history?: boolean }[] = []
+    services.provide(oauthServiceRef, { registerResource: (r: { history?: boolean }) => registered.push(r) } as never)
+    const svc = await mcpServiceFactory()(context({ main: { enabled: true } }, services).ctx)
+    await svc.start?.()
+    assert.equal(registered[0]?.history, true)
   })
 
   it('grants admin only to operators', () => {

@@ -56,6 +56,9 @@ export function ConnectedApps(): JSX.Element {
                 <li key={w}>{w}</li>
               ))}
             </ul>
+            {g.historyDays === undefined ? null : (
+              <span class="muted small">Limited to the last {g.historyDays} days of mail.</span>
+            )}
             <span class="muted small">
               Connected {dateFmt.format(Date.parse(g.createdAt))} · last used {lastUsed(g.lastUsedAt, Date.now())}
             </span>

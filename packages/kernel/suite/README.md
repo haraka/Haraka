@@ -1189,6 +1189,9 @@ and Sieve filters, and operators run the server, through MCP tools. The `mcp` se
   event and contact content is returned with `contentTrust: "untrusted"` in `structuredContent` and wrapped in
   `<untrusted-data>` in the text; no tool reads mail content and sends; per-token rate limit; one audit line per call
   (`mcp call tool=… scope=… account=… client=… outcome=… ms=…`, under a `mcp-<hex>` connection id).
+- The consent page asks how much mail history the client may see (7, 30, 90 days, a year, everything; 90 preselected);
+  the grant's `historyDays` becomes `Caller.historyDays`, and tools whose `Tool.history` is set enforce it per call
+  through `Jmap.since`. Callers without it (stdio, grants made before the page asked) are unlimited.
 - Users and operators disconnect clients through `haraka-suite/auth`'s grants API (`/api/v1/me/oauth/grants`).
 
 ### Public API
@@ -1459,8 +1462,10 @@ principals/:id` first deletes its store data (`SharingService.deletePrincipal`: 
   the server `<host> mail` on one of its own host names, else by the resource's name),
   `/oauth/token` (code with PKCE S256 only, refresh tokens rotated; a replayed code or refresh token ends the grant),
   `/oauth/register` (RFC 7591, 20 per address per hour), `/oauth/revoke` (RFC 7009), client ID metadata documents
-  (fetched with core's `publicFetch`: public addresses only; 64 KiB), RFC 9207 `iss`. Resources must be on this server's origin. Grants (connected applications) at
-  `/api/v1/me/oauth/grants` (the user's) and `/api/v1/oauth/grants?principal=` (operators); `DELETE …/<id>` revokes.
+  (fetched with core's `publicFetch`: public addresses only; 64 KiB), RFC 9207 `iss`. Resources must be on this server's origin. A resource with `history: true` gets a consent
+  select (`history` form field: `7`, `30`, `90`, `365`, `all`; anything else is `400`), stored as the grant's optional
+  `historyDays`; a later consent to the same client sets it anew. Grants (connected applications) at
+  `/api/v1/me/oauth/grants` (the user's, with `historyDays` when limited) and `/api/v1/oauth/grants?principal=` (operators); `DELETE …/<id>` revokes.
 - `directoryBasic(directory, log)`: HTTP Basic through the `Authenticator` for services without `WebAuth`.
 - Creates the ban service (`haraka/ban`) over the chosen KV store.
 - Bootstrap: on first start with an empty directory, creates the `[bootstrap]` operator and imports an accounts file;
