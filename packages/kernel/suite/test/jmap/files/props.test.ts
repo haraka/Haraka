@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { FilesError } from '#files'
 import { SetError } from '../../../src/jmap/errors.ts'
-import { filesSetError } from '../../../src/jmap/files/errors.ts'
+import { asMethod, filesMethodError, filesSetError } from '../../../src/jmap/files/errors.ts'
+import { MethodError } from '../../../src/jmap/errors.ts'
 import { parseCreate, parseUpdate, parseUtcDate, rightsMap, type Resolution } from '../../../src/jmap/files/props.ts'
 
 const NOW = Date.parse('2026-12-21T12:00:00Z')
@@ -299,6 +300,14 @@ describe('filesSetError', () => {
     assert.equal(type('FILES_HAS_CHILDREN'), 'nodeHasChildren')
     assert.equal(type('FILES_CYCLE'), 'invalidProperties')
     assert.equal(type('FILES_NAME_INVALID'), 'invalidProperties')
+    assert.equal(type('FILES_NOT_DIRECTORY'), 'invalidProperties')
+    assert.equal(type('FILES_IS_DIRECTORY'), 'invalidProperties')
+    assert.equal(type('FILES_TOO_DEEP'), 'invalidProperties')
+    assert.equal(type('FILES_NO_LOCK'), 'forbidden')
+    assert.equal(type('FILES_PRECONDITION'), 'forbidden')
+    assert.equal(type('FILES_BLOB_MISSING'), 'blobNotFound')
+    assert.equal(type('FILES_UNSUPPORTED'), 'invalidProperties')
+    assert.equal(type('FILES_DIGEST'), 'invalidProperties')
     assert.equal(type('FILES_ROLE'), 'forbidden')
     assert.equal(type('FILES_TOO_BIG'), 'tooLarge')
     assert.equal(type('FILES_OVER_QUOTA'), 'overQuota')
@@ -317,5 +326,34 @@ describe('filesSetError', () => {
     for (const code of ['FILES_EXPIRED', 'FILES_CORRUPT', 'FILES_UNAVAILABLE'] as const)
       assert.throws(() => filesSetError(err(code), 'update'), FilesError)
     assert.throws(() => filesSetError(new Error('boom'), 'update'), /boom/)
+  })
+})
+
+describe('filesMethodError', () => {
+  const type = (code: ConstructorParameters<typeof FilesError>[0]) => {
+    try {
+      filesMethodError(new FilesError(code, 'x'))
+    } catch (err) {
+      return err instanceof MethodError ? err.type : `thrown ${(err as Error).message}`
+    }
+    return 'returned'
+  }
+
+  it('maps the store refusals that concern the whole call', () => {
+    assert.equal(type('FILES_NO_NODE'), 'accountNotSupportedByMethod')
+    assert.equal(type('FILES_EXPIRED'), 'cannotCalculateChanges')
+    assert.equal(type('FILES_PRECONDITION'), 'stateMismatch')
+    assert.equal(type('FILES_BUSY'), 'serverUnavailable')
+    assert.equal(type('FILES_TOO_MANY'), 'requestTooLarge')
+    assert.equal(type('FILES_CORRUPT'), 'thrown x')
+  })
+
+  it('lets other errors through and wraps a read', async () => {
+    assert.throws(() => filesMethodError(new Error('boom')), /boom/)
+    await assert.rejects(
+      asMethod(() => Promise.reject(new FilesError('FILES_EXPIRED', 'x'))),
+      MethodError,
+    )
+    assert.equal(await asMethod(async () => 5), 5)
   })
 })

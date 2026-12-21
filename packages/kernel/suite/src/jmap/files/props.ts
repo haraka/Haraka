@@ -200,9 +200,6 @@ export interface UpdateSpec {
   readonly restore?: true
 }
 
-export const isEmptyUpdate = (u: UpdateSpec): boolean =>
-  Object.keys(u).every((k) => k === 'times') && !Object.keys(u.times).length
-
 const sameJson = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
 
 /**

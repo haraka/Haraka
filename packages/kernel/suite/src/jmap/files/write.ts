@@ -25,8 +25,43 @@ const problem = (status: number, detail: string, headers: Record<string, string>
     headers: { 'content-type': 'application/problem+json', ...headers },
   })
 
-const TOKEN = "[!#$%&'*+.^_`|~0-9A-Za-z-]+"
-const PARAMETER = new RegExp(`\\s*;\\s*${TOKEN}=(?:${TOKEN}|"(?:[^"\\\\]|\\\\.)*")`, 'y')
+const TOKEN_CHARS = "!#$%&'*+.^_`|~-"
+const isTokenChar = (c: string) =>
+  (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || TOKEN_CHARS.includes(c)
+const isToken = (s: string) => s !== '' && [...s].every(isTokenChar)
+
+/** RFC 9110 §5.6.4 quoted-string from `from`: the index after its closing quote, or -1. */
+function quotedEnd(text: string, from: number): number {
+  for (let i = from + 1; i < text.length; i++) {
+    if (text[i] === '\\') i++
+    else if (text[i] === '"') return i + 1
+  }
+  return -1
+}
+
+/** `;`-separated `name=value` parameters (RFC 9110 §8.3.1) with a token or quoted value: whether all of `text` is. */
+function validParameters(text: string): boolean {
+  let at = 0
+  while (at < text.length) {
+    while (text[at] === ' ' || text[at] === '\t') at++
+    if (at === text.length) return true
+    if (text[at] !== ';') return false
+    at++
+    while (text[at] === ' ' || text[at] === '\t') at++
+    const eq = text.indexOf('=', at)
+    if (eq < 0 || !isToken(text.slice(at, eq))) return false
+    if (text[eq + 1] === '"') {
+      at = quotedEnd(text, eq + 1)
+      if (at < 0) return false
+    } else {
+      let end = eq + 1
+      while (end < text.length && isTokenChar(text[end] as string)) end++
+      if (end === eq + 1) return false
+      at = end
+    }
+  }
+  return true
+}
 
 /** RFC 9110 §8.3 `Content-Type`: the lower-cased `type/subtype`, parameters dropped; null when malformed. */
 export function writeMediaType(header: string | null): string | null {
@@ -34,40 +69,45 @@ export function writeMediaType(header: string | null): string | null {
   const semicolon = header.indexOf(';')
   const essence = (semicolon < 0 ? header : header.slice(0, semicolon)).trim()
   if (!isMediaType(essence)) return null
-  if (semicolon >= 0) {
-    PARAMETER.lastIndex = semicolon
-    let end = semicolon
-    for (;;) {
-      PARAMETER.lastIndex = end
-      if (!PARAMETER.test(header)) break
-      end = PARAMETER.lastIndex
-    }
-    if (header.slice(end).trim() !== '') return null
-  }
+  if (semicolon >= 0 && !validParameters(header.slice(semicolon))) return null
   return essence.toLowerCase()
 }
 
 const ALGORITHMS = ['sha-256', 'sha'] as const
 type Algorithm = (typeof ALGORITHMS)[number]
 
-/** RFC 9530 dictionary members `name=:base64:` of the algorithms this server knows; the rest are ignored. */
+const isBase64 = (s: string) =>
+  [...s].every(
+    (c) =>
+      (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c === '+' || c === '/' || c === '=',
+  )
+
+/** RFC 9530 dictionary members `name=:base64:` of the algorithms this server knows; null when no member parses. */
 function digestMembers(header: string): Map<Algorithm, string> | null {
   const found = new Map<Algorithm, string>()
   let members = 0
-  for (const m of header.matchAll(/([a-z][a-z0-9-]*)=:([A-Za-z0-9+/]*={0,2}):/g)) {
+  // base64 holds no comma, so a comma always ends a member
+  for (const member of header.split(',')) {
+    const eq = member.indexOf('=')
+    if (eq < 1) continue
+    const name = member.slice(0, eq).trim()
+    const value = member.slice(eq + 1).trim()
+    if (value.length < 2 || !value.startsWith(':') || !value.endsWith(':') || !isBase64(value.slice(1, -1))) continue
     members++
-    if ((ALGORITHMS as readonly string[]).includes(m[1] as string)) found.set(m[1] as Algorithm, m[2] as string)
+    if ((ALGORITHMS as readonly string[]).includes(name)) found.set(name as Algorithm, value.slice(1, -1))
   }
   return members === 0 ? null : found
 }
 
 /** RFC 9530 §4 `Want-Repr-Digest`: the supported algorithms with a preference above 0. */
-const wantedDigests = (header: string | null): Algorithm[] =>
-  header === null
-    ? []
-    : [...header.matchAll(/([a-z][a-z0-9-]*)=(\d+)/g)]
-        .filter((m) => Number(m[2]) > 0 && (ALGORITHMS as readonly string[]).includes(m[1] as string))
-        .map((m) => m[1] as Algorithm)
+function wantedDigests(header: string | null): Algorithm[] {
+  const out: Algorithm[] = []
+  for (const member of (header ?? '').split(',')) {
+    const [name, weight] = member.trim().split('=')
+    if ((ALGORITHMS as readonly string[]).includes(name as string) && Number(weight) > 0) out.push(name as Algorithm)
+  }
+  return out
+}
 
 /** The body, checked against a SHA-1 announced for it before the store sees the end: the store then abandons the write. */
 async function* checkedSha1(body: AsyncIterable<Uint8Array>, expected: string | null, seen: { sha1?: string }) {

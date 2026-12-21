@@ -255,7 +255,7 @@ class SetRun {
     }
     const planned = creates.filter((p) => levels.get(p.cid) !== null)
     const byLevel = (n: number) => planned.filter((p) => levels.get(p.cid) === n)
-    const depth = Math.max(-1, ...planned.map((p) => levels.get(p.cid) as number))
+    const depth = planned.reduce((deepest, p) => Math.max(deepest, levels.get(p.cid) as number), -1)
 
     if (this.#onExists === 'replace') await this.#replaceBlocked(updates, planned)
     // a create below another create has no ops until that one has its id
@@ -369,10 +369,10 @@ class SetRun {
       ...storeTimes(blob ? otherTimes : spec.times),
     }
     if (Object.keys(patch).length) ops.push({ op: 'update', id: node.id, patch })
-    if (spec.shareWith)
-      ops.push(
-        ...(await this.#aclOps(node, spec.shareWith, (await shareWithFor(this.#view, node, this.#ctx.signal)) ?? {})),
-      )
+    if (spec.shareWith) {
+      const current = (await shareWithFor(this.#view, node, this.#ctx.signal)) ?? {}
+      for (const op of await this.#aclOps(node, spec.shareWith, current)) ops.push(op)
+    }
     return ops
   }
 

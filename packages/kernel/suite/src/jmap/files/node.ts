@@ -1,4 +1,4 @@
-import { type FileNode, ROOT_ID, type VisibleNode } from '#files'
+import { ROOT_ID, type VisibleNode } from '#files'
 import { toJmapRights } from 'haraka/core'
 import { utcDate } from '../mail/headers.ts'
 import type { RightsObject } from '../share.ts'
@@ -12,12 +12,6 @@ export const DIRECTORY_PROPERTIES = ['isSubscribed', 'myRights', 'shareWith', 'r
 export const TRASHED_FROM = 'harakamail.com:trashedFrom'
 /** Every property a /get may name; the vendor one only when named. */
 export const FILENODE_PROPERTIES = [...COMMON_PROPERTIES, ...FILE_PROPERTIES, ...DIRECTORY_PROPERTIES, TRASHED_FROM]
-
-/** The properties of a node of this type that /get returns without `properties`. */
-export const defaultProperties = (node: Pick<FileNode, 'type'>): readonly string[] => [
-  ...COMMON_PROPERTIES,
-  ...(node.type === 'file' ? FILE_PROPERTIES : DIRECTORY_PROPERTIES),
-]
 
 /** A node id as JMAP shows it: the account's top level has no parent. */
 export const jmapParent = (parent: string | null): string | null =>

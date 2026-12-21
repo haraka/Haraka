@@ -204,7 +204,7 @@ class CopyRun {
     for (const p of plans)
       if (levels.get(p.cid) === null)
         this.#result.notCreated[p.cid] = invalidProperties(['parentId'], 'unknown or circular parent').toJSON()
-    const depth = Math.max(-1, ...runnable.map((p) => levels.get(p.cid) as number))
+    const depth = runnable.reduce((deepest, p) => Math.max(deepest, levels.get(p.cid) as number), -1)
     let first: bigint | null = null
     for (let level = 0; level <= depth; level++) {
       const batch = runnable.filter((p) => levels.get(p.cid) === level && p.error === null)
