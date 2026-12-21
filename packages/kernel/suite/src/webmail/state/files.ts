@@ -117,6 +117,16 @@ const DEFAULT_LIMITS: FileNodeCapability = {
   caseInsensitiveNames: true,
 }
 
+const DEFAULT_CORE: Pick<
+  CoreCapability,
+  'maxSizeUpload' | 'maxConcurrentUpload' | 'maxObjectsInSet' | 'collationAlgorithms'
+> = {
+  maxSizeUpload: 0,
+  maxConcurrentUpload: 1,
+  maxObjectsInSet: 500,
+  collationAlgorithms: [],
+}
+
 type Patch = Record<string, unknown>
 
 /** A name clash and how to go on once the user has chosen. */
@@ -196,9 +206,10 @@ export class FilesModel {
     return this.client.hasCapability(CAPABILITY.filenode)
   }
 
+  /** The limits of the account; the defaults until the session has loaded. */
   get limits(): FilesLimits {
-    const s = this.client.session
-    const cap = s.accounts[this.client.accountId]?.accountCapabilities[CAPABILITY.filenode] as
+    if (!this.client.hasCapability(CAPABILITY.core)) return { ...DEFAULT_LIMITS, ...DEFAULT_CORE }
+    const cap = this.client.session.accounts[this.client.accountId]?.accountCapabilities[CAPABILITY.filenode] as
       | FileNodeCapability
       | undefined
     return { ...DEFAULT_LIMITS, ...cap, ...this.client.core }
@@ -217,13 +228,13 @@ export class FilesModel {
   // ---- loading ------------------------------------------------------------------------------------------------
 
   /** Loads the Trash id and the quota, then shows `place`. No-op once started. */
-  async start(place: Place = { kind: 'folder', id: null }): Promise<void> {
+  async start(place: Place = { kind: 'folder', id: null }, details: Id | null = null): Promise<void> {
     if (this.state.status !== 'idle') return
     this.store.set({ status: 'loading' })
     try {
       await this.client.connect()
       await Promise.all([this.#findTrash(), this.loadQuota().catch(() => {})])
-      await this.show(place)
+      await this.show(place, details)
     } catch (err) {
       this.store.set({ status: 'error', error: errorText(err) })
     }
@@ -712,6 +723,62 @@ export class FilesModel {
   }
 
   // ---- creating and renaming ----------------------------------------------------------------------------------
+
+  /** The folders in `parentId` (null: the top level, without the Trash) and the path to it, for the move picker. */
+  async listFolders(parentId: Id | null): Promise<{
+    readonly path: readonly Crumb[]
+    readonly folders: readonly FileNode[]
+    /** The rights on `parentId`; null at the top level. */
+    readonly rights: FileNodeRights | null
+  }> {
+    const where = parentId === null ? { isTopLevel: true } : { parentId }
+    const b = this.client.batch()
+    const q = b.call<QueryResponse>('FileNode/query', {
+      filter: {
+        operator: 'AND',
+        conditions: [{ nodeType: 'Directory' }, where, { operator: 'NOT', conditions: [{ role: 'trash' }] }],
+      },
+      sort: [{ property: 'name', isAscending: true }],
+      limit: 500,
+    })
+    const g = b.call<GetResponse<FileNode>>('FileNode/get', {
+      '#ids': q.ref('/ids'),
+      properties: ['name', 'parentId', 'myRights', 'role'],
+    })
+    const p =
+      parentId === null
+        ? null
+        : b.call<GetResponse<FileNode>>('FileNode/get', {
+            ids: [parentId],
+            properties: PATH_PROPERTIES,
+            fetchParents: true,
+          })
+    await b.send()
+    const folders = (await g.result).list
+    const root: Crumb = { id: null, name: this.#rootName, readable: true }
+    if (p === null) return { path: [root], folders, rights: null }
+    const got = (await p.result).list
+    const byId = new Map(got.map((n) => [n.id, n]))
+    const chain: Crumb[] = []
+    for (let n = byId.get(parentId as Id); n !== undefined; n = n.parentId === null ? undefined : byId.get(n.parentId))
+      chain.unshift({ id: n.id, name: n.name, readable: n.myRights?.mayRead !== false })
+    return { path: [root, ...chain], folders, rights: byId.get(parentId as Id)?.myRights ?? null }
+  }
+
+  /** A new folder in `parentId`, for the move picker; no selection, no toast. */
+  async createFolderIn(parentId: Id | null, raw: string): Promise<Outcome> {
+    const name = validateName(raw, this.limits)
+    if (!name.ok) return { ok: false, reason: name.reason }
+    try {
+      const res = await this.#set({ create: { d: { '@type': 'Directory', parentId, name: name.name } } })
+      const err = res.notCreated?.d
+      if (err !== undefined) return { ok: false, reason: fileErrorText(err, { name: name.name }) }
+      await this.#refresh()
+      return { ok: true, id: String(res.created?.d?.id) }
+    } catch (err) {
+      return { ok: false, reason: errorText(err) }
+    }
+  }
 
   /** A new folder in the folder on screen. A refusal comes back as text for the field, not as a toast. */
   async createFolder(raw: string): Promise<Outcome> {

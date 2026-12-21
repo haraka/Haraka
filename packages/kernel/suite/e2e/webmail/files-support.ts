@@ -1,0 +1,154 @@
+import { expect, type Page } from '@playwright/test'
+import { suiteLogin } from './phone.ts'
+
+export interface User {
+  readonly username: string
+  readonly password: string
+}
+
+/** The suite server (the real one) or, while it is unavailable, the fake the other specs use. */
+export const baseUrl = (): string => (process.env.WEBMAIL_SUITE_URL ?? process.env.WEBMAIL_E2E_URL) as string
+
+const suite = process.env.WEBMAIL_SUITE_URL !== undefined
+export const ALICE: User = suite
+  ? { username: 'alice@suite.test', password: 'alice-dev-password' }
+  : { username: 'alice@example.com', password: 'alice-password' }
+export const BOB: User = suite
+  ? { username: 'bob@suite.test', password: 'bob-dev-password' }
+  : { username: 'bob@example.net', password: 'bob-password' }
+
+const USING = [
+  'urn:ietf:params:jmap:core',
+  'urn:ietf:params:jmap:filenode',
+  'urn:ietf:params:jmap:quota',
+  'urn:ietf:params:jmap:principals',
+]
+
+type Obj = Record<string, unknown>
+
+/** JMAP as a user, with the sign-in cookie of the webmail: for seeding and for what a test changes "elsewhere". */
+export class Api {
+  readonly accountId: string
+  readonly #cookie: string
+  readonly #csrf: string
+  readonly #base: string
+
+  private constructor(base: string, cookie: string, csrf: string, accountId: string) {
+    this.#base = base
+    this.#cookie = cookie
+    this.#csrf = csrf
+    this.accountId = accountId
+  }
+
+  static async as(user: User): Promise<Api> {
+    const base = baseUrl()
+    const res = await fetch(`${base}/auth/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(user),
+    })
+    if (!res.ok) throw new Error(`sign-in as ${user.username}: ${res.status}`)
+    const cookie = res.headers
+      .getSetCookie()
+      .map((c) => c.split(';')[0])
+      .join('; ')
+    const { csrfToken } = (await res.json()) as { csrfToken: string }
+    const session = await fetch(`${base}/.well-known/jmap`, { headers: { cookie } })
+    const { primaryAccounts } = (await session.json()) as { primaryAccounts: Record<string, string> }
+    return new Api(base, cookie, csrfToken, primaryAccounts['urn:ietf:params:jmap:filenode'] as string)
+  }
+
+  async call<T = Obj>(method: string, args: Obj, accountId = this.accountId): Promise<T> {
+    const res = await fetch(`${this.#base}/jmap/api`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', cookie: this.#cookie, 'x-csrf-token': this.#csrf },
+      body: JSON.stringify({ using: USING, methodCalls: [[method, { accountId, ...args }, 'a']] }),
+    })
+    const [[name, body]] = ((await res.json()) as { methodResponses: [string, Obj, string][] }).methodResponses as [
+      [string, Obj],
+    ]
+    if (name === 'error') throw new Error(`${method}: ${JSON.stringify(body)}`)
+    return body as T
+  }
+
+  async upload(data: string | Uint8Array, type = 'application/octet-stream'): Promise<string> {
+    const res = await fetch(`${this.#base}/jmap/upload/${this.accountId}/`, {
+      method: 'POST',
+      headers: { 'content-type': type, cookie: this.#cookie, 'x-csrf-token': this.#csrf },
+      body: data as BodyInit,
+    })
+    return ((await res.json()) as { blobId: string }).blobId
+  }
+
+  async mkdir(parentId: string | null, name: string): Promise<string> {
+    const res = await this.call<{ created?: Record<string, { id: string }>; notCreated?: Obj }>('FileNode/set', {
+      create: { d: { '@type': 'Directory', parentId, name } },
+    })
+    const id = res.created?.d?.id
+    if (id === undefined) throw new Error(`mkdir ${name}: ${JSON.stringify(res.notCreated)}`)
+    return id
+  }
+
+  async put(
+    parentId: string | null,
+    name: string,
+    data: string | Uint8Array,
+    type = 'application/octet-stream',
+  ): Promise<string> {
+    const blobId = await this.upload(data, type)
+    const res = await this.call<{ created?: Record<string, { id: string }>; notCreated?: Obj }>('FileNode/set', {
+      create: { f: { '@type': 'File', parentId, name, blobId, mediaType: type } },
+    })
+    const id = res.created?.f?.id
+    if (id === undefined) throw new Error(`put ${name}: ${JSON.stringify(res.notCreated)}`)
+    return id
+  }
+
+  async rename(id: string, name: string): Promise<void> {
+    await this.call('FileNode/set', { update: { [id]: { name } } })
+  }
+
+  async children(parentId: string | null): Promise<{ id: string; name: string; '@type': string }[]> {
+    const q = await this.call<{ ids: string[] }>('FileNode/query', {
+      filter: parentId === null ? { isTopLevel: true } : { parentId },
+    })
+    const got = await this.call<{ list: { id: string; name: string; '@type': string }[] }>('FileNode/get', {
+      ids: q.ids,
+      properties: ['name'],
+    })
+    return got.list
+  }
+
+  async find(parentId: string | null, name: string): Promise<string | undefined> {
+    return (await this.children(parentId)).find((n) => n.name === name)?.id
+  }
+
+  /** `bytes(n)` of deterministic content, so a download can be compared. */
+  static bytes(n: number, seed = 1): Uint8Array {
+    const out = new Uint8Array(n)
+    let x = seed
+    for (let i = 0; i < n; i++) {
+      x = (x * 1103515245 + 12345) & 0x7fffffff
+      out[i] = x & 0xff
+    }
+    return out
+  }
+}
+
+let seq = 0
+
+/** A folder of its own for one test, so tests do not see each other's files. */
+export async function sandbox(api: Api, label: string): Promise<{ id: string; hash: string; name: string }> {
+  const name = `${label} ${Date.now().toString(36)}${++seq}`
+  const id = await api.mkdir(null, name)
+  return { id, name, hash: `#/files/folder/${id}` }
+}
+
+export async function openFiles(page: Page, browserName: string, hash = '#/files', user: User = ALICE): Promise<void> {
+  await suiteLogin(page, browserName, user, hash)
+  await expect(page.locator('.files-list[data-status=ready]')).toBeVisible()
+}
+
+export const rowsOf = (page: Page) => page.locator('.files-row:not(.placeholder):not(.new-folder-row)')
+export const rowNamed = (page: Page, name: string) =>
+  page.locator(`.files-row[aria-label^="${name.replace(/"/g, '\\"')},"]`)

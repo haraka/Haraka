@@ -8,6 +8,8 @@ import type { Sanitiser } from '../../src/webmail/sanitise.ts'
 import type { Command } from '../../src/webmail/keys.ts'
 import type { CalendarModel } from '../../src/webmail/state/calendar.ts'
 import type { ContactsModel } from '../../src/webmail/state/contacts.ts'
+import type { FilesModel } from '../../src/webmail/state/files.ts'
+import type { UploadQueue } from '../../src/webmail/state/uploads.ts'
 import type { RemoteImagesModel } from '../../src/webmail/state/images.ts'
 import type { MailModel } from '../../src/webmail/state/mail.ts'
 import type { MaskedModel } from '../../src/webmail/state/masked.ts'
@@ -40,6 +42,10 @@ export interface AppContext {
   readonly model: MailModel
   readonly calendar: CalendarModel
   readonly contacts: ContactsModel
+  /** The files of the account on screen. */
+  readonly files: FilesModel
+  /** Uploads of every account; they go on when the user leaves Files. */
+  readonly uploads: UploadQueue
   /** The account on screen when it is not the user's own. */
   readonly account: Id | null
   /** The user's own mail model: identities, compose, notices. */

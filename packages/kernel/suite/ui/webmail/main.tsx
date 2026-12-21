@@ -11,6 +11,7 @@ import { tabBadge } from './browser-tab.ts'
 import { Login } from './login.tsx'
 import { onReturn } from './page-return.ts'
 import { applyTheme } from './theme.ts'
+import { xhrFetch } from './xhr-upload.ts'
 import './styles.css'
 
 function Root({
@@ -30,6 +31,7 @@ function Root({
     const client = new JmapClient({
       sessionUrl: config.sessionUrl,
       headers: auth.headers,
+      progressFetch: xhrFetch,
       onUnauthenticated: () => setModel(null),
     })
     return new MailModel(client)

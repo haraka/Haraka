@@ -239,3 +239,15 @@ export function sortComparators(
   const property = sort === 'kind' ? 'mediaType' : sort
   return [first, { property, isAscending: ascending }, byName(true)]
 }
+
+/**
+ * The folders to list under "Shared with me": the ones the user may read whose parent the user may not (or that have
+ * none). `folders` are all the Directories the user can discover in another person's account.
+ */
+export function shareRoots(folders: readonly FileNode[]): FileNode[] {
+  const byId = new Map(folders.map((f) => [f.id, f]))
+  return folders
+    .filter((f) => f.role !== 'trash' && f.myRights?.mayRead === true)
+    .filter((f) => f.parentId === null || byId.get(f.parentId)?.myRights?.mayRead !== true)
+    .toSorted((a, b) => a.name.localeCompare(b.name))
+}

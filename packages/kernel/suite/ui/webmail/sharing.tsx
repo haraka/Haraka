@@ -351,6 +351,20 @@ export function SharedFolders({ route }: { route: Route }): JSX.Element | null {
   )
 }
 
+/** Folders of other people's files shared with the user, in the Files sidebar. */
+export function SharedFiles({ route }: { route: Route }): JSX.Element | null {
+  return (
+    <SharedGroups
+      kind="files"
+      title="Shared folders"
+      items={(a) => a.files}
+      link={(a, f) => formatRoute({ kind: 'files', place: 'folder', folder: f.id, node: null, account: a.accountId })}
+      icon={() => 'folder'}
+      current={(a, f) => route.kind === 'files' && route.account === a.accountId && route.folder === f.id}
+    />
+  )
+}
+
 export function SharedCalendars({ route }: { route: Route }): JSX.Element | null {
   return (
     <SharedGroups
@@ -393,7 +407,15 @@ export function ShareNotifications(): JSX.Element | null {
         ? formatRoute({ kind: 'mail', mailboxId: n.objectId, search: '', thread: null, account: n.objectAccountId })
         : kind === 'calendar'
           ? formatRoute({ kind: 'calendar', view: 'week', date: '', account: n.objectAccountId })
-          : formatRoute({ kind: 'contacts', card: null, account: n.objectAccountId }),
+          : kind === 'files'
+            ? formatRoute({
+                kind: 'files',
+                place: 'folder',
+                folder: n.objectId,
+                node: null,
+                account: n.objectAccountId,
+              })
+            : formatRoute({ kind: 'contacts', card: null, account: n.objectAccountId }),
     )
   }
   const report = (p: Promise<void>) => p.catch((err) => own.notify(errorText(err), true))

@@ -479,6 +479,35 @@ describe('FilesModel', () => {
     assert.deepEqual(m.targets(), [c])
   })
 
+  test('listFolders lists the subfolders (never the Trash) with the path, and createFolderIn adds one without selecting it', async () => {
+    await m.start()
+    const top = await m.listFolders(null)
+    assert.deepEqual(
+      top.folders.map((x) => x.name),
+      ['Photos', 'Projects'],
+    )
+    assert.deepEqual(top.path, [{ id: null, name: 'My files', readable: true }])
+    assert.equal(top.rights, null)
+    const inProjects = await m.listFolders(idOf('Projects'))
+    assert.deepEqual(
+      inProjects.folders.map((x) => x.name),
+      ['2026'],
+    )
+    assert.deepEqual(
+      inProjects.path.map((c) => c.name),
+      ['My files', 'Projects'],
+    )
+    const made = await m.createFolderIn(idOf('Projects'), 'Archive')
+    assert.equal(made.ok, true)
+    assert.equal(m.state.selected.size, 0)
+    assert.deepEqual(
+      (await m.listFolders(idOf('Projects'))).folders.map((x) => x.name),
+      ['2026', 'Archive'],
+    )
+    assert.equal((await m.createFolderIn(null, 'photos')).ok, false)
+    assert.equal((await m.createFolderIn(null, 'a/b')).ok, false)
+  })
+
   test('limits read the account capability and the core limits; downloadUrl asks for a neutral type', async () => {
     await m.start()
     assert.equal(m.limits.maxSizeFileNodeName, 255)

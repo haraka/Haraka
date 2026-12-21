@@ -7,6 +7,7 @@ import { maxDelayedSend } from '../../src/webmail/state/mail.ts'
 import { newEventFor } from './calendar.tsx'
 import { CalendarList, MiniMonth } from './calendar-sidebar.tsx'
 import { AddressBookList } from './contacts.tsx'
+import { FilesSidebar } from './files-sidebar.tsx'
 import { Icon, roleIcon } from './icons.tsx'
 import { useApp, useStore } from './hooks.ts'
 import { folderMenu } from './mail-menus.tsx'
@@ -43,6 +44,7 @@ export function Sidebar({
         <SharedAddressBooks route={route} />
       </nav>
     )
+  if (section === 'files') return <FilesSidebar route={route} onPick={onPick} />
   return <MailSidebar route={route} onPick={onPick} />
 }
 

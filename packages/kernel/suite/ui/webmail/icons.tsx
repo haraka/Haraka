@@ -42,6 +42,16 @@ const paths: Record<string, string> = {
   lock: 'M6 11h12v9H6zM8 11V8a4 4 0 018 0v3',
   shield: 'M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z',
   mask: 'M3 8c3-2 15-2 18 0 0 6-3 9-6 9-2 0-2-2-3-2s-1 2-3 2c-3 0-6-3-6-9zM7 11h3M14 11h3',
+  files: 'M3 7h7l2 2h9v10H3zM3 11h18',
+  file: 'M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6',
+  upload: 'M12 16V5M7 10l5-5 5 5M5 19h14',
+  download: 'M12 4v11M7 10l5 5 5-5M5 19h14',
+  copy: 'M9 9h11v11H9zM5 15V4h11',
+  restore: 'M4 12a8 8 0 108-8M4 4v5h5',
+  info: 'M12 21a9 9 0 100-18 9 9 0 000 18zM12 11v6M12 7.5v.5',
+  up: 'M12 19V6M6 11l6-6 6 6',
+  link: 'M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1',
+  newfolder: 'M3 6h6l2 2h10v11H3zM12 11v6M9 14h6',
 }
 
 export function Icon({ name, label }: { name: string; label?: string }): JSX.Element {

@@ -8,6 +8,7 @@ import {
   kindOf,
   rightsFor,
   safeText,
+  shareRoots,
   sortComparators,
   splitName,
   truncate,
@@ -238,5 +239,39 @@ describe('list queries', () => {
       { property: 'name', isAscending: true, collation: 'i;unicode-casemap' },
     ])
     assert.equal(sortComparators('kind', true, false)[1]?.property, 'mediaType')
+  })
+})
+
+describe('shareRoots', () => {
+  const dir = (
+    id: string,
+    name: string,
+    parentId: string | null,
+    mayRead: boolean,
+    role: string | null = null,
+  ): FileNode => ({
+    id,
+    '@type': 'Directory',
+    parentId,
+    name,
+    role,
+    myRights: { ...ALL, mayRead },
+  })
+  test('lists the readable folders whose parent is not readable, by name', () => {
+    const roots = shareRoots([
+      dir('a', 'Site plans', 'top', true),
+      dir('top', 'Bob private', null, false),
+      dir('b', 'Inside', 'a', true),
+      dir('c', 'Alpha', null, true),
+      dir('d', 'Only a path', 'top', false),
+      dir('e', 'Orphan', 'unknown', true),
+    ])
+    assert.deepEqual(
+      roots.map((r) => r.name),
+      ['Alpha', 'Orphan', 'Site plans'],
+    )
+  })
+  test('the Trash is never a share root', () => {
+    assert.deepEqual(shareRoots([dir('t', 'Trash', null, true, 'trash')]), [])
   })
 })
