@@ -737,6 +737,9 @@ export class FilesEngine {
       modseq: token,
     }
     if (dry) return toNode(next)
+    // hidden, so every protocol and the quota skip it; the purge deletes it once the hold is released
+    if (b.limits.held && row.blob !== op.blob.id)
+      yield* t.putNode({ ...row, id: this.#newId() as FileNodeId, state: 2, modseq: token, trashed: null })
     yield* t.putNode(next)
     yield* this.#log(b, 'put', next)
     b.storage += op.blob.size - row.size
@@ -1326,8 +1329,10 @@ export class FilesEngine {
 
   // ---- sweep and checks
 
+  /** Deletes the rows a hold kept, then the purge-pending ones; the service calls it only for an account not on hold. */
   *purge(limit: number): Step<{ readonly purged: number; readonly freedBytes: number }> {
-    const rows = yield* t.byState(1, Math.min(limit, PURGE_BATCH))
+    const kept = yield* t.byState(2, Math.min(limit, PURGE_BATCH))
+    const rows = kept.length > 0 ? kept : yield* t.byState(1, Math.min(limit, PURGE_BATCH))
     let freedBytes = 0
     for (const row of rows) {
       freedBytes += row.size

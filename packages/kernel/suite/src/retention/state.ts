@@ -12,6 +12,7 @@ export const stamp = (at: number) => String(at).padStart(15, '0')
 export interface Checkpoints {
   readonly mail: readonly { readonly at: number; readonly modseq: string }[]
   readonly groupware: readonly { readonly at: number; readonly token: string }[]
+  readonly files: readonly { readonly at: number; readonly token: string }[]
 }
 
 export interface Lease {
@@ -84,11 +85,11 @@ export function createRetentionState(archive: ArchiveStore) {
     /** The newest kept run that deleted; a dry run deletes nothing, so the schedule does not count it. */
     lastRealRun: async (signal?: Cancellable) =>
       (await latest<RunReport>('state/runs/', RUNS_KEPT, signal)).find((r) => !r.dryRun) ?? null,
-    checkpoints: async (account: AccountId, signal?: Cancellable) =>
-      (await readJson<Checkpoints>(archive, `state/checkpoints/${segment(account)}.json`, signal)) ?? {
-        mail: [],
-        groupware: [],
-      },
+    checkpoints: async (account: AccountId, signal?: Cancellable): Promise<Checkpoints> => {
+      // written before file storage existed: no `files` list
+      const saved = await readJson<Partial<Checkpoints>>(archive, `state/checkpoints/${segment(account)}.json`, signal)
+      return { mail: saved?.mail ?? [], groupware: saved?.groupware ?? [], files: saved?.files ?? [] }
+    },
     putCheckpoints: (account: AccountId, c: Checkpoints, signal?: Cancellable) =>
       writeJson(archive, `state/checkpoints/${segment(account)}.json`, c, signal),
     lease: (signal?: Cancellable) => readJson<Lease>(archive, 'state/lease.json', signal),

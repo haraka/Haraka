@@ -3,10 +3,12 @@ import { createLogger } from 'haraka/core'
 import { messageIndexer } from '@haraka/message-index'
 import {
   type AccountStore,
+  createFilesService,
   createGroupwareService,
   createInProcessNotifier,
   createMemoryBlobStore,
   createMemoryDriver,
+  createMemoryFilesDriver,
   createMemoryGroupwareDriver,
   createStoreService,
 } from '#store'
@@ -73,16 +75,19 @@ export async function setup(extra: Partial<RetentionOptions> = {}) {
     ...extra,
   })
   const notifier = createInProcessNotifier()
+  const blobs = createMemoryBlobStore()
   const store = createStoreService({
     driver,
-    blobs: createMemoryBlobStore(),
+    blobs,
     notifier,
     indexer: messageIndexer,
     hold: retention.hold,
     now,
   })
   const groupware = createGroupwareService({ driver: gwDriver, notifier, hold: retention.hold })
-  retention.attach({ store, driver, groupware: gwDriver })
+  const filesDriver = createMemoryFilesDriver({ now })
+  const files = createFilesService({ driver: filesDriver, blobs, notifier, hold: retention.hold, now })
+  retention.attach({ store, driver, groupware: gwDriver, files })
   await retention.start()
   for (const a of [ALICE, BOB, CAROL]) await store.ensureAccount(a)
   const opened: AccountStore[] = []
@@ -121,6 +126,7 @@ export async function setup(extra: Partial<RetentionOptions> = {}) {
     retention,
     store,
     groupware,
+    files,
     driver,
     gwDriver,
     archive,

@@ -91,6 +91,58 @@ describe('the files sweep on a held account', () => {
   })
 })
 
+describe('an overwrite on a held account', () => {
+  it('keeps each replaced version as a hidden row, out of the quota, until the hold is released', async () => {
+    const held = new Set([ALICE])
+    const s = setup(held)
+    const store = await s.files.open(ALICE)
+    const root = await store.root()
+    const put = async (text: string) =>
+      (await store.put({ parent: root.id, name: 'draft.txt' }, new Blob([text]).stream(), { origin: SYSTEM })).node
+    const v1 = await put('version one')
+    const v2 = await put('version two!')
+    const v3 = await put('version three')
+    assert.equal(v1.id, v3.id)
+
+    assert.equal((await store.usage()).bytes, v3.size, 'the hidden versions are out of the quota')
+    assert.deepEqual(
+      (await store.list(root.id, { limit: 10 })).items.map((n) => n.name),
+      ['draft.txt', 'Trash'],
+    )
+    s.clock.t += 100 * HOUR
+    assert.deepEqual(await s.service.gc(), { removed: 0, bytes: 0 })
+    for (const v of [v1, v2]) assert.equal(await s.blobs.has(v.blob as BlobId), true)
+    assert.deepEqual(await s.service.verify(ALICE), { ok: true, problems: [] })
+    assert.deepEqual(await s.files.sweep(ALICE), { purged: 0, freedBytes: 0 })
+
+    held.clear()
+    assert.deepEqual(await s.files.sweep(ALICE), { purged: 2, freedBytes: v1.size + v2.size })
+    s.clock.t += 3 * DAY
+    assert.equal((await s.service.gc()).removed, 2)
+    assert.equal(await s.blobs.has(v3.blob as BlobId), true)
+    assert.equal(await new Response((await store.read(v3.id)).stream).text(), 'version three')
+  })
+
+  it('keeps the version a set-content in a batch replaces; an account that is not held keeps nothing', async () => {
+    const s = setup(new Set([ALICE]))
+    const overwrite = async (account: AccountId, text: string) => {
+      const store = await s.files.open(account)
+      const node = await s.putFile(account, 'a.txt', `original of ${account}`)
+      const writer = store.blobWriter()
+      await writer.write(Buffer.from(text))
+      const blob = await writer.commit()
+      await store.apply([{ op: 'set-content', id: node.id, blob }], { onExists: 'fail', origin: SYSTEM, atomic: true })
+      return node
+    }
+    const held = await overwrite(ALICE, 'replaced')
+    const free = await overwrite(BOB, 'replaced')
+    s.clock.t += 100 * HOUR
+    assert.equal((await s.service.gc()).removed, 1)
+    assert.equal(await s.blobs.has(held.blob as BlobId), true)
+    assert.equal(await s.blobs.has(free.blob as BlobId), false)
+  })
+})
+
 describe('store verify with files', () => {
   it('reports a file whose blob is missing, with its account, and checks one account on request', async () => {
     const s = setup()
