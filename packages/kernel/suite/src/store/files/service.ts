@@ -131,6 +131,7 @@ export function createFilesService(opts: FilesServiceOptions): StoreFilesService
         maxFileSize,
         maxNodes,
         storage: pool && pool.limit !== null ? Math.max(0, pool.limit - pool.used) : null,
+        held: (await opts.hold?.held(account, signal)) === true,
       }
     }
     const publish = async (token: FilesToken) => {

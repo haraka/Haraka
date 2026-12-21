@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import type { AccountId, Cancellable, Logger, Metrics } from 'haraka/core'
+import type { FilesService } from '#files'
 import type { GroupwareDriver, MailStoreDriver, StoreService } from '#store'
 import { type PrincipalRef, type RetentionApi, retentionHandler } from './api.ts'
 import type { ArchiveStore } from './archive.ts'
@@ -36,6 +37,7 @@ export interface RetentionParts {
   readonly store: StoreService
   readonly driver: MailStoreDriver
   readonly groupware?: GroupwareDriver
+  readonly files?: Pick<FilesService, 'accounts' | 'open' | 'trimTombstones'>
 }
 
 export interface Retention {

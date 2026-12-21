@@ -47,6 +47,8 @@ export interface FilesWriteLimits {
   /** Files and folders per account, null for no limit. */
   readonly maxNodes: number | null
   readonly storage: number | null
+  /** The account is on legal hold: a write that replaces a file's content keeps the old version as a hidden row. */
+  readonly held?: boolean
 }
 
 export interface FilesEnginePutOptions {

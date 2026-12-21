@@ -1,4 +1,5 @@
 import type { AccountId, BlobId, Cancellable, Modseq } from 'haraka/core'
+import type { FilesService, FilesToken } from '#files'
 import type { SyncToken } from '#groupware'
 import {
   type AccountStore,
@@ -24,6 +25,7 @@ export interface RetentionJobOptions {
   /** Accounts and their change logs (tombstone trimming). */
   readonly driver: MailStoreDriver
   readonly groupware?: GroupwareDriver
+  readonly files?: Pick<FilesService, 'accounts' | 'open' | 'trimTombstones'>
   readonly state: RetentionState
   readonly archive: ArchiveStore
   readonly holds: HoldGuard
@@ -111,6 +113,7 @@ async function trimAccount(
   o: RetentionJobOptions,
   account: AccountId,
   groupware: GroupwareDriver | null,
+  files: boolean,
   dryRun: boolean,
   t: Tally,
   signal?: Cancellable,
@@ -119,7 +122,7 @@ async function trimAccount(
   const maxAge = o.tombstoneMaxAgeMs
   const saved = await o.state.checkpoints(account, signal)
   const d = await o.driver.open(account, signal)
-  const next: { mail: Checkpoints['mail']; groupware: Checkpoints['groupware'] } = { ...saved }
+  const next: { -readonly [K in keyof Checkpoints]: Checkpoints[K] } = { ...saved }
   try {
     const mail = checkpoint(saved.mail, now, maxAge, { at: now, modseq: String(await d.highestModseq(signal)) })
     if (mail.due && !dryRun) t.tombstones += await d.trimTombstones((BigInt(mail.due.modseq) + 1n) as Modseq, signal)
@@ -132,6 +135,13 @@ async function trimAccount(
     const gw = checkpoint(saved.groupware, now, maxAge, { at: now, token: String(await g.token(signal)) })
     if (gw.due && !dryRun) t.tombstones += await g.trimTombstones((BigInt(gw.due.token) + 1n) as SyncToken, signal)
     next.groupware = gw.kept
+  }
+  if (files && o.files) {
+    const token = await (await o.files.open(account, signal)).token(signal)
+    const f = checkpoint(saved.files, now, maxAge, { at: now, token: String(token) })
+    if (f.due && !dryRun)
+      t.tombstones += await o.files.trimTombstones(account, (BigInt(f.due.token) + 1n) as FilesToken, signal)
+    next.files = f.kept
   }
   if (!dryRun) await o.state.putCheckpoints(account, next, signal)
 }
@@ -226,6 +236,8 @@ export async function runRetention(
   await o.holds.refresh(signal)
   // only accounts with groupware rows: opening another would seed its default calendars
   const withGroupware = o.tombstoneMaxAgeMs > 0 && o.groupware ? await idSet(o.groupware.accounts(signal)) : new Set()
+  // likewise: opening the files of another account would seed its root and Trash
+  const withFiles = o.tombstoneMaxAgeMs > 0 && o.files ? await idSet(o.files.accounts(signal)) : new Set()
   let accounts = 0
   for await (const page of o.driver.accounts(signal))
     for (const account of page) {
@@ -251,6 +263,7 @@ export async function runRetention(
             o,
             account,
             withGroupware.has(account) ? (o.groupware as GroupwareDriver) : null,
+            withFiles.has(account),
             dryRun,
             t,
             signal,

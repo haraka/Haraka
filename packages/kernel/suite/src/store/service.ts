@@ -198,7 +198,7 @@ async function unreferenced(blobs: BlobStore, referenced: ReadonlySet<BlobId>, s
     for (const id of page) {
       if (referenced.has(id)) continue
       removed++
-      bytes += (await blobs.size(id, signal)) ?? 0
+      bytes += Number(await blobs.size(id, signal))
     }
   return { removed, bytes }
 }

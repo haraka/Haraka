@@ -625,7 +625,7 @@ export async function storeService(
     if (filesCfg.main.enabled && !filesDriver)
       ctx.log.warn(`store.ini driver ${cfg.main.driver} has no files driver: files are not offered`)
     if (retention) {
-      retention.retention.attach({ store: service, driver, groupware: groupwareDriver })
+      retention.retention.attach({ store: service, driver, groupware: groupwareDriver, ...(files ? { files } : {}) })
       closers.push(() => retention.retention.stop())
     }
     const sweepEvery = files ? filesCfg.trash.sweep_interval : 0

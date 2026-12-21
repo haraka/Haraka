@@ -424,6 +424,45 @@ describe('tombstone trimming', () => {
   })
 })
 
+describe('file tombstone trimming', () => {
+  it('trims the file change log back to the newest checkpoint older than the bound', async () => {
+    const t = await setup({ tombstoneMaxAgeMs: 30 * DAY })
+    try {
+      const store = await t.files.open(ALICE)
+      const root = await store.root()
+      const origin = { protocol: 'system', principal: null, session: null } as const
+      const { node } = await store.put({ parent: root.id, name: 'a.txt' }, new Blob(['a']).stream(), { origin })
+      await store.destroy([node.id], false, { onExists: 'fail', origin, atomic: false })
+      const mark = await store.token()
+
+      assert.equal((await t.runNow({})).tombstones, 0, 'the first run only records where the log stands')
+      t.advance(31 * DAY)
+      assert.equal((await t.runNow({ dryRun: true })).tombstones, 0)
+      assert.equal((await store.changesSince({ account: true }, 0n, 100)).status, 'ok')
+      t.advance(1)
+      const second = (await t.runNow({})) as RunReport
+      assert.ok(second.tombstones > 0)
+      assert.equal((await store.changesSince({ account: true }, 0n, 100)).status, 'expired')
+      assert.equal((await store.changesSince({ account: true }, mark, 100)).status, 'ok')
+      assert.equal((await t.retention.state.checkpoints(ALICE)).files.length, 2, 'the used checkpoint and the new one')
+    } finally {
+      await t.close()
+    }
+  })
+
+  it('leaves the log of an account without files alone, and an old checkpoint file without a files list readable', async () => {
+    const t = await setup({ tombstoneMaxAgeMs: 30 * DAY })
+    try {
+      await t.archive.put('state/checkpoints/alice.json', Buffer.from(JSON.stringify({ mail: [], groupware: [] })))
+      assert.deepEqual((await t.retention.state.checkpoints(ALICE)).files, [])
+      assert.equal((await t.runNow({})).errors.length, 0)
+      assert.deepEqual((await t.retention.state.checkpoints(BOB)).files, [], 'bob has no file rows')
+    } finally {
+      await t.close()
+    }
+  })
+})
+
 describe('hold guard', () => {
   it('fails a removal while the holds were never read, and keeps a stale list when a re-read fails', async () => {
     const state = createRetentionState(createMemoryArchive())

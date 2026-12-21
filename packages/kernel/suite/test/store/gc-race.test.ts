@@ -80,7 +80,10 @@ describe('blob GC while a message moves between accounts', () => {
     let beforeOpen: (account: AccountId) => Promise<void> = async () => {}
     const driver = {
       ...inner,
-      open: async (...a: Parameters<typeof inner.open>) => (await beforeOpen(a[0]), inner.open(...a)),
+      open: async (...a: Parameters<typeof inner.open>) => {
+        await beforeOpen(a[0])
+        return inner.open(...a)
+      },
     }
     const gc = createStoreService({
       driver: createMemoryDriver(),
