@@ -2,7 +2,17 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import type { AccountId } from 'haraka/core'
 import { filesServiceRef } from '#files'
-import { sharingServiceRef } from '#store'
+import {
+  createFilesService,
+  createInProcessNotifier,
+  filesBeaconAccount,
+  isFilesBeaconAccount,
+  createMemoryBlobStore,
+  createMemoryFilesDriver,
+  type FilesDriver,
+  sharingServiceRef,
+  StoreError,
+} from '#store'
 import { start } from '../../../haraka/test/support.ts'
 
 const memory = { main: { driver: 'memory', blob: 'memory', search: 'none' } }
@@ -41,5 +51,54 @@ describe('the files service of the store service', () => {
     } finally {
       await off.stop()
     }
+  })
+})
+
+describe('a store process that is away', () => {
+  it('turns the storage failure of an open, a batch, an upload and a lock into a temporary files error', async () => {
+    const away = () => new StoreError('STORE_UNAVAILABLE', 'store process away', { temporary: true })
+    const inner = createMemoryFilesDriver()
+    const driver: FilesDriver = {
+      ...inner,
+      async open(account, seed, signal) {
+        if (account === ('down' as AccountId)) throw away()
+        const d = await inner.open(account, seed, signal)
+        return {
+          ...d,
+          apply: async () => {
+            throw away()
+          },
+          put: async () => {
+            throw away()
+          },
+          lock: async () => {
+            throw away()
+          },
+        }
+      },
+    }
+    const svc = createFilesService({ driver, blobs: createMemoryBlobStore(), notifier: createInProcessNotifier() })
+    const temporary = (err: unknown) =>
+      (err as { code?: string }).code === 'FILES_UNAVAILABLE' && (err as { temporary?: boolean }).temporary === true
+    await assert.rejects(svc.open('down' as AccountId), temporary)
+    const files = await svc.open('alice' as AccountId)
+    const root = (await files.root()).id
+    const A = { onExists: 'fail', atomic: false, origin: ORIGIN } as const
+    await assert.rejects(files.apply([{ op: 'mkdir', parent: root, name: 'x' }], A), temporary)
+    await assert.rejects(
+      files.put({ parent: root, name: 'x' }, new Blob(['x']).stream(), { origin: ORIGIN }),
+      temporary,
+    )
+    await assert.rejects(
+      files.lock({ parent: root, name: 'x' }, { principal: 'p' as never, infinite: false, timeoutSeconds: null }, A),
+      temporary,
+    )
+  })
+})
+
+describe('files beacons', () => {
+  it('keep their own account key', () => {
+    assert.equal(isFilesBeaconAccount(filesBeaconAccount('alice' as AccountId)), true)
+    assert.equal(isFilesBeaconAccount('alice' as AccountId), false)
   })
 })

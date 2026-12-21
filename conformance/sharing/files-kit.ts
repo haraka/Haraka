@@ -638,4 +638,239 @@ export function filesViewTests(h: SharingHarness): void {
       },
     )
   })
+
+  describe(`${h.name} files view: edges`, () => {
+    const world = async (t: Tools) => {
+      const owner = await t.open('alice')
+      const root = (await owner.root()).id
+      const docs = await t.dir(owner, root, 'Docs')
+      const f = await t.file(owner, docs.id, 'f.txt', 'content')
+      return { owner, root, docs, f }
+    }
+    const write = async (view: FilesView, ops: FileOp[], o: Partial<ApplyOptions> = {}) =>
+      (await view.apply(ops, { ...A, ...o })).results
+
+    it_('does not open an account for an entry that gives no known right, or one in the Trash', async (w, t) => {
+      const { owner, docs } = await world(t)
+      await t.share(owner, docs.id, 'bob', 'w')
+      await assert.rejects(t.open('bob', 'alice'), code('FILES_NO_NODE'))
+      await t.share(owner, docs.id, 'bob', 'lr')
+      await owner.trash([docs.id], A)
+      await assert.rejects(t.open('bob', 'alice'), code('FILES_NO_NODE'))
+      assert.deepEqual(await w.sharing.sharedFolders(await w.actor('bob')), [])
+    })
+
+    it_('creates under a directory made earlier in the batch, and replaces only what x allows', async (_w, t) => {
+      const { owner, docs, f } = await world(t)
+      await t.share(owner, docs.id, 'bob', 'lrwix')
+      await t.share(owner, docs.id, 'carol', 'lrwi')
+      const bob = await t.open('bob', 'alice')
+      const carol = await t.open('carol', 'alice')
+      const made = await write(bob, [
+        { op: 'mkdir', parent: docs.id, name: 'n1' },
+        { op: 'mkdir', parent: { after: 0 }, name: 'n2' },
+      ])
+      assert.ok(made[1]?.ok)
+      const blob = await t.blob(bob, 'new')
+      const over = { onExists: 'replace' as const }
+      const create = (v: FilesView) => write(v, [{ op: 'create', parent: docs.id, name: 'F.TXT', blob }], over)
+      assert.equal(failed((await create(carol))[0]).code, 'FILES_NO_PERMISSION')
+      assert.ok((await create(bob))[0]?.ok)
+      assert.deepEqual(await bob.get([f.id]), [])
+      const g = await t.file(owner, docs.id, 'g.txt')
+      const rename = (v: FilesView, name: string) => write(v, [{ op: 'update', id: g.id, patch: { name } }], over)
+      await t.file(owner, docs.id, 'taken.txt')
+      assert.equal(failed((await rename(carol, 'taken.txt'))[0]).code, 'FILES_NO_PERMISSION')
+      assert.ok((await rename(bob, 'G.TXT'))[0]?.ok)
+      assert.ok((await rename(bob, 'taken.txt'))[0]?.ok)
+      const h = await t.file(owner, docs.id, 'h.txt')
+      const copy = (v: FilesView, name: string) =>
+        write(v, [{ op: 'copy', id: h.id, parent: docs.id, name, recursive: false }], over)
+      assert.ok((await copy(bob, 'fresh.txt'))[0]?.ok)
+      assert.equal(failed((await copy(carol, 'fresh.txt'))[0]).code, 'FILES_NO_PERMISSION')
+      assert.ok((await copy(bob, 'fresh.txt'))[0]?.ok)
+    })
+
+    it_('refuses to look into a directory without l and a file as a parent', async (_w, t) => {
+      const { owner, docs, f } = await world(t)
+      await t.share(owner, docs.id, 'bob', 'i')
+      const bob = await t.open('bob', 'alice')
+      assert.equal(await bob.child(docs.id, 'f.txt'), null)
+      await assert.rejects(bob.list(docs.id, { limit: 5 }), code('FILES_NO_PERMISSION'))
+      await t.share(owner, docs.id, 'bob', 'lr')
+      assert.equal(await bob.child(f.id, 'x'), null)
+      await assert.rejects(bob.resolve('nope' as FileNodeId, []), code('FILES_NO_NODE'))
+    })
+
+    it_('walks for the owner and for a sharee, and finds files by blob for those who may read them', async (_w, t) => {
+      const { owner, root, docs, f } = await world(t)
+      const private_ = await t.dir(owner, root, 'Private')
+      const same = await t.file(owner, private_.id, 'same', 'content')
+      await t.share(owner, docs.id, 'bob', 'lr')
+      const names = async (view: FilesView, from: FileNodeId) => {
+        const out: string[] = []
+        for await (const page of view.walk(from, { order: 'tree' })) out.push(...page.map((n) => n.name))
+        return out
+      }
+      assert.deepEqual(await names(owner, root), ['Docs', 'f.txt', 'Private', 'same', 'Trash'])
+      const bob = await t.open('bob', 'alice')
+      assert.deepEqual(await names(bob, docs.id), ['f.txt'])
+      assert.deepEqual(await names(bob, root), ['Docs', 'f.txt'])
+      assert.deepEqual(
+        (await bob.nodesByBlob(f.blob as BlobId, 10)).map((n) => n.id),
+        [f.id],
+      )
+      assert.deepEqual(
+        (await owner.nodesByBlob(f.blob as BlobId, 10)).map((n) => n.id).toSorted(),
+        [f.id, same.id].toSorted(),
+      )
+      await assert.rejects(names(bob, private_.id), code('FILES_NO_NODE'))
+    })
+
+    it_('answers a query with nothing once its shares are gone, and keeps verify for the owner', async (_w, t) => {
+      const { owner, docs } = await world(t)
+      await t.share(owner, docs.id, 'bob', 'lr')
+      const bob = await t.open('bob', 'alice')
+      await owner.setAcl(docs.id, { identifier: 'p-bob', rights: null }, ORIGIN, new AbortController().signal)
+      assert.deepEqual(await bob.query({ filter: null, sort: [], depth: null }, { position: 0, limit: null }), {
+        ids: [],
+        total: 0,
+      })
+      assert.deepEqual(await owner.verify(), [])
+      await assert.rejects(bob.verify(), code('FILES_NO_NODE'))
+    })
+
+    it_('moves with replace and no new name, and reports usage, a refreshed lock and a watch', async (_w, t) => {
+      const { owner, docs, f } = await world(t)
+      const other = await t.dir(owner, (await owner.root()).id, 'Other')
+      await t.file(owner, other.id, 'f.txt')
+      await t.share(owner, docs.id, 'bob', 'lrwix')
+      await t.share(owner, other.id, 'bob', 'lrwix')
+      const bob = await t.open('bob', 'alice')
+      assert.ok(
+        (await write(bob, [{ op: 'update', id: f.id, patch: { parent: other.id } }], { onExists: 'replace' }))[0]?.ok,
+      )
+      assert.equal((await bob.usage()).nodes, 3)
+      const beacons: unknown[] = []
+      const stop = bob.watch((b) => beacons.push(b))
+      const g = await t.file(owner, docs.id, 'g.txt')
+      await new Promise((r) => setTimeout(r, 20))
+      stop()
+      assert.equal(beacons.length, 1)
+      const copy = await bob.copy(g.id, { parent: other.id, name: 'g2.txt' }, { ...A, recursive: false })
+      assert.ok(copy.ok)
+      const { lock } = await bob.lock({ id: g.id }, { principal: 'x' as never, infinite: false, timeoutSeconds: 60 }, A)
+      assert.ok((await bob.refreshLock(lock.token, 'x' as never, 600)).expiresAt >= lock.expiresAt)
+    })
+
+    it_('refuses more entries than max_grants allows', async () => {
+      const w = await openWorld(h, { usersMayShareWithAnyone: true, maxGrants: 2 })
+      try {
+        const t = tools(w)
+        const { owner, docs } = await world(t)
+        await t.share(owner, docs.id, 'bob', 'lr')
+        await t.share(owner, docs.id, 'carol', 'lr')
+        await assert.rejects(t.share(owner, docs.id, 'team', 'lr'), code('FILES_TOO_MANY'))
+      } finally {
+        await w.close()
+      }
+    })
+
+    it_('puts, locks and restores through the view', async (_w, t) => {
+      const { owner, docs, f } = await world(t)
+      await t.share(owner, docs.id, 'bob', 'lrwi')
+      const bob = await t.open('bob', 'alice')
+      const body = () => new Blob(['x']).stream()
+      assert.equal((await bob.put({ parent: docs.id, name: 'new.txt' }, body(), { origin: ORIGIN })).created, true)
+      assert.equal((await bob.put({ parent: docs.id, name: 'f.txt' }, body(), { origin: ORIGIN })).created, false)
+      const req = { principal: 'x' as never, infinite: false, timeoutSeconds: null }
+      const named = await bob.lock({ parent: docs.id, name: 'locked.txt' }, req, A)
+      assert.ok(named.created)
+      const again = await bob.lock({ parent: docs.id, name: 'f.txt' }, req, A)
+      assert.deepEqual(
+        (await bob.locksRootedAt([f.id, 'nope' as FileNodeId])).map((l) => l.token),
+        [again.lock.token],
+      )
+      const x = await t.file(owner, docs.id, 'x.txt')
+      await owner.trash([x.id], A)
+      const [back] = await owner.restore([x.id], A)
+      assert.equal(node(back).parent, docs.id)
+    })
+
+    it_(
+      'copies a big tree across accounts only up to the limit, page by page, and takes the overrides',
+      async (_w, t) => {
+        const owner = await t.open('alice')
+        const root = (await owner.root()).id
+        const docs = await t.dir(owner, root, 'Docs')
+        const blob = await t.blob(owner, 'x')
+        const names = Array.from({ length: 10_001 }, (_, i) => `f${i}`)
+        await owner.apply(
+          names.map((name) => ({ op: 'create', parent: docs.id, name, blob }) as const),
+          A,
+        )
+        await t.share(owner, docs.id, 'bob', 'lr')
+        const bob = await t.open('bob', 'bob')
+        const theirs = await t.open('bob', 'alice')
+        const mine = (await bob.root()).id
+        const big = await bob.copyFrom(
+          theirs,
+          [{ op: 'copy', id: docs.id, parent: mine, name: 'Big', recursive: true }],
+          A,
+        )
+        assert.equal(failed(big.results[0]).code, 'FILES_TOO_MANY')
+        await assert.rejects(
+          bob.copyFrom(theirs, [{ op: 'copy', id: docs.id, parent: mine, name: 'Big', recursive: true }], {
+            ...A,
+            atomic: true,
+          }),
+          code('FILES_TOO_MANY'),
+        )
+        const one = (await theirs.child(docs.id, 'f1')) as FileNode
+        const r = await bob.copyFrom(
+          theirs,
+          [
+            {
+              op: 'copy',
+              id: one.id,
+              parent: mine,
+              name: 'o.txt',
+              recursive: false,
+              override: { mediaType: 'text/x', executable: true, times: { modified: 7 } },
+            },
+            {
+              op: 'copy',
+              id: docs.id,
+              parent: mine,
+              name: 'Empty',
+              recursive: false,
+              override: { times: { modified: 9 } },
+            },
+          ],
+          A,
+        )
+        const a = node(r.results[0])
+        assert.deepEqual([a.mediaType, a.executable, a.modified], ['text/x', true, 7])
+        assert.equal(node(r.results[1]).modified, 9)
+      },
+    )
+
+    it_('lets a failure that is not the files error out of a copy', async (_w, t) => {
+      const { owner, docs, f } = await world(t)
+      await t.share(owner, docs.id, 'bob', 'lr')
+      const bob = await t.open('bob', 'bob')
+      const theirs = await t.open('bob', 'alice')
+      const broken = {
+        ...theirs,
+        account: theirs.account,
+        get: async () => {
+          throw new Error('disk')
+        },
+      } as unknown as FilesView
+      await assert.rejects(
+        bob.copyFrom(broken, [{ op: 'copy', id: f.id, parent: (await bob.root()).id, name: 'x', recursive: false }], A),
+        /disk/,
+      )
+    })
+  })
 }

@@ -340,7 +340,10 @@ export class FilesEngine {
       more = true
       const cut = (rows[limit] as { token: FilesToken }).token
       rows = rows.filter((r) => r.token < cut)
-      if (rows.length === 0) rows = yield* t.changes(scope, cut - 1n, cut, MAX)
+      if (rows.length === 0) {
+        rows = yield* t.changes(scope, cut - 1n, cut, MAX)
+        more = (yield* t.changes(scope, cut, acc.token, 1)).length > 0
+      }
       token = (rows.at(-1) as { token: FilesToken }).token
     }
     const changes: FilesChange[] = rows.map((r) =>
@@ -541,8 +544,6 @@ export class FilesEngine {
     if (o.onExists === 'rename') return { name: yield* this.#freeName(parent.id, name, o.directory), replaced: null }
     if (source.some((r) => r.id === occupant.id))
       throw fail('FILES_CYCLE', `${name} is the node itself or one of its ancestors`)
-    if (occupant.role !== null)
-      throw fail('FILES_ROLE', `${occupant.name} cannot be replaced`, { blocked: occupant.id })
     const plan = yield* this.#destroyPlan(b, occupant, o.removeChildren)
     return { name, replaced: plan }
   }
@@ -907,7 +908,7 @@ export class FilesEngine {
     ops: readonly EngineOp[],
     o: EngineApplyOptions,
     limits: FilesWriteLimits,
-    forced?: ReadonlyMap<number, FilesError>,
+    forced: ReadonlyMap<number, FilesError>,
   ): Step<EngineApplyResult> {
     const acc = yield* t.account()
     if (o.ifToken !== undefined && o.ifToken !== acc.token)
@@ -923,7 +924,7 @@ export class FilesEngine {
     const ok = (i: number, node: FileNode | null, destroyed: readonly FileNodeId[] = [], extra = {}) => {
       results[i] = { ok: true, node, destroyed, ...extra }
     }
-    for (const [i, err] of forced ?? []) refuse(i, err)
+    for (const [i, err] of forced) refuse(i, err)
     const effective: EngineOp[] = [...ops]
     const pending = (kinds: EngineOp['op'][]) =>
       effective.flatMap((x, i) => (results[i] === undefined && kinds.includes(x.op) ? [i] : []))
@@ -974,7 +975,6 @@ export class FilesEngine {
     const plans: MovePlan[] = []
     const seen = new Set<FileNodeId>()
     for (const i of pending(['update', 'trash', 'restore'])) {
-      if (results[i] !== undefined) continue
       try {
         const op = effective[i] as Extract<FileOp, { readonly op: 'update' | 'trash' | 'restore' }>
         if (seen.has(op.id))
@@ -991,8 +991,8 @@ export class FilesEngine {
     const putBack = function* back(plan: MovePlan): Step<void> {
       const holder = yield* t.child(plan.row.parent as FileNodeId, plan.row.nameKey)
       if (holder && holder.id !== plan.row.id) {
-        const later = placed.get(holder.id)
-        if (!later) throw fail('FILES_CORRUPT', `${plan.row.name} lost its place`)
+        // only a move placed earlier in this batch can hold a name this move lifted
+        const later = placed.get(holder.id) as { plan: MovePlan; row: FileNodeRow }
         yield* back(later.plan)
         undone.set(later.plan.index, fail('FILES_EXISTS', `${later.plan.name} exists`, { existingId: plan.row.id }))
       }

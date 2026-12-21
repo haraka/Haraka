@@ -136,7 +136,7 @@ function compareProperty(key: SortKey, a: Sortable, b: Sortable): number {
         const p = a.path[i] as FileNodeRow
         const q = b.path[i] as FileNodeRow
         if (p.id === q.id) continue
-        return nameOrder(key.collation, p.name, q.name) || compareText(p.id, q.id)
+        return nameOrder(key.collation, p.name, q.name)
       }
       return a.path.length - b.path.length
     }

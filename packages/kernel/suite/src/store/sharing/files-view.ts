@@ -19,7 +19,7 @@ import {
 } from '#files'
 import type { FileAclRow } from '../core/files-tables.ts'
 import type { FilesAccess } from '../files/service.ts'
-import type { EngineAclOp, EngineOp } from '../files/types.ts'
+import type { AclChain, EngineAclOp, EngineOp } from '../files/types.ts'
 import type { AclEntry } from '../model.ts'
 import type { FilesAclOp, FilesView, SharedFolder } from './contract.ts'
 import type { Ctx, GrantTarget, Refusals, SharingCore } from './core.ts'
@@ -120,8 +120,8 @@ export function filesView(core: SharingCore, ctx: Ctx, access: FilesAccess): Fil
   }
 
   const aclEntries = async (dir: FileNodeId, signal?: Cancellable): Promise<AclEntry[]> => {
-    const found = await access.aclChain(dir, signal)
-    return (found?.acl ?? [])
+    const found = (await access.aclChain(dir, signal)) as AclChain
+    return found.acl
       .filter((e) => e.node === dir)
       .map((e) => ({ identifier: e.grantee, rights: normalizeRights('files', e.rights) }))
   }
@@ -254,15 +254,16 @@ export function filesView(core: SharingCore, ctx: Ctx, access: FilesAccess): Fil
     const o: ApplyOptions = { ...opts, origin }
     const refused = new Map<number, FilesError>()
     const engineOps: EngineOp[] = []
-    const postOf = new Map<number, (() => Promise<void>)[]>()
+    const postOf: (() => Promise<void>)[][] = []
     for (const [i, op] of ops.entries()) {
       const mine: (() => Promise<void>)[] = []
       try {
         engineOps.push(await translate(op, o, mine))
-        postOf.set(i, mine)
+        postOf.push(mine)
       } catch (err) {
         if (!(err instanceof FilesError) || o.atomic) throw err
         refused.set(i, err)
+        postOf.push([])
         engineOps.push(op.op === 'acl' ? { op: 'acl', id: op.id, grantee: '', rights: null } : op)
       }
     }
@@ -273,7 +274,8 @@ export function filesView(core: SharingCore, ctx: Ctx, access: FilesAccess): Fil
       if (!x.ok || isOwner || (op.op !== 'trash' && op.op !== 'destroy')) return x
       return { ok: true, node: null, destroyed: [op.id] }
     })
-    for (const [i, x] of results.entries()) if (x.ok) for (const run of postOf.get(i) ?? []) await run()
+    for (const [i, x] of results.entries())
+      if (x.ok) for (const run of postOf[i] as (() => Promise<void>)[]) await run()
     for (const dir of unshared) await core.forgetObject(ctx.account, 'files', dir, o.signal)
     return { ...result, results }
   }
@@ -337,9 +339,9 @@ export function filesView(core: SharingCore, ctx: Ctx, access: FilesAccess): Fil
     },
     async ancestors(id, signal) {
       await known(id, signal)
-      const chain = (await access.aclChain(id, signal))?.chain ?? []
+      const found = (await access.aclChain(id, signal)) as AclChain
       return view.get(
-        chain.map((n) => n.id),
+        found.chain.map((n) => n.id),
         signal,
       )
     },
@@ -500,8 +502,8 @@ export function filesView(core: SharingCore, ctx: Ctx, access: FilesAccess): Fil
       const out: SharedFolder[] = []
       for (const id of nodes) {
         const info = await infoOf(id, found, signal)
-        const chain = (await access.aclChain(id, signal))?.chain ?? []
         // an entry inside another share is part of it
+        const chain = ((await access.aclChain(id, signal)) as AclChain).chain
         if (!info || chain.slice(0, -1).some((n) => nodes.includes(n.id))) continue
         out.push({
           account: ctx.account,
@@ -523,7 +525,7 @@ export function filesView(core: SharingCore, ctx: Ctx, access: FilesAccess): Fil
       for (const [k, item] of items.entries()) {
         try {
           const [src] = await source.get([item.id], signal)
-          if (!src || src.redacted || !hasRights(src.myRights, 'r')) throw hidden(`node ${item.id}`)
+          if (!src || !hasRights(src.myRights, 'r')) throw hidden(`node ${item.id}`)
           await need(item.parent, 'i', signal)
           const planned = await planCopy(source, item, src, ops.length)
           tops.push(ops.length)
@@ -570,7 +572,6 @@ export function filesView(core: SharingCore, ctx: Ctx, access: FilesAccess): Fil
       for (;;) {
         const page = await source.list(dir.id, { limit: 500, ...(after ? { after } : {}) })
         for (const child of page.items) {
-          if (child.redacted || !hasRights(child.myRights, 'r')) continue
           const i = add(child, { after: at }, child.name, false)
           if (child.type === 'directory') await walk(child, i)
         }

@@ -81,6 +81,7 @@ export const sqliteSharingHarness: SharingHarness = {
       driver,
       blobs: createMemoryBlobStore(),
       groupware: driver.groupware,
+      ...filesOf(driver),
       index,
       async destroy() {
         await driver.close()

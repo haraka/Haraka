@@ -119,6 +119,19 @@ export function filesTablesTests(h: FilesTablesHarness): void {
   }
 
   describe(`${h.name} files tables: account row and atomic units`, () => {
+    it('undoes a trim of the change log with the unit that throws', () =>
+      scenario([], async (run) => {
+        await run(() => t.addChange(change({ token: 1n })))
+        await assert.rejects(
+          run(function* () {
+            yield* t.trimChanges(5n)
+            throw new Error('boom')
+          }),
+          /boom/,
+        )
+        assert.equal((await run(() => t.changes({ account: true }, 0n, 9n, 10))).length, 1)
+      }))
+
     it('starts unseeded with the log untrimmed', () =>
       scenario([], async (run) => {
         assert.deepEqual(await run(() => t.account()), {
@@ -142,7 +155,8 @@ export function filesTablesTests(h: FilesTablesHarness): void {
         await assert.rejects(
           run(function* () {
             yield* t.putNode(nodeRow({ id: 'gone' }))
-            yield* t.putNode(nodeRow({ id: 'd1', name: 'Changed' }))
+            yield* t.putNode({ ...rootRow, name: 'Changed' })
+            yield* t.trimChanges(99n)
             yield* t.putAcl(id('root'), 'p1', 'lr')
             yield* t.putSubscription({ principal: 'p1', node: ROOT, subscribed: true })
             yield* t.putLock(lock({ token: 'urn:uuid:gone', node: ROOT }))
@@ -159,6 +173,7 @@ export function filesTablesTests(h: FilesTablesHarness): void {
         assert.deepEqual(await run(() => t.changes({ account: true }, 0n, 100n, 10)), [])
         assert.equal((await run(() => t.account())).token, 0n)
         assert.equal(await run(() => t.childCount(ROOT)), 0)
+        assert.equal((await run(() => t.node(ROOT)))?.name, '')
         await run(function* () {
           yield* t.putNode(nodeRow({ id: 'kept' }))
           yield* t.setAccount({ token: 1n, trimmedBelow: 1n, seeded: true, storage: 0, nodes: 1 })
@@ -283,6 +298,8 @@ export function filesTablesTests(h: FilesTablesHarness): void {
         assert.deepEqual(await run(() => t.subtree(id('nope'), 10)), [])
         await run(() => putAll([file({ id: 'h1', name: 'h', parent: id('d2'), state: 1 })]))
         assert.ok(ids(await run(() => t.subtree(id('d2'), 100))).includes('h1'))
+        await run(() => putAll([file({ id: 'h0', name: 'h', parent: id('d2'), state: 2 })]))
+        assert.deepEqual(ids(await run(() => t.subtree(id('d2'), 100))), ['d2', 'f3', 'h0', 'h1'])
       }))
 
     it('finds live files by blob, in id order, bounded', () =>

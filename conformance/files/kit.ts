@@ -23,9 +23,12 @@ import {
   type BlobStore,
   createFilesService,
   createInProcessNotifier,
+  filesBeaconAccount,
+  resyncBeacon,
   createMemoryBlobStore,
   type FilesDriver,
   type FilesServiceOptions,
+  type Notifier,
   type StoreFilesService,
 } from 'haraka-suite/store'
 
@@ -85,6 +88,7 @@ export interface FilesWorld {
   readonly store: FileStore
   /** One memory blob store per account, as a sharded pack store is. */
   readonly blobs: BlobStore
+  readonly notifier: Notifier
   readonly root: FileNode
   readonly trash: FileNode
   now: number
@@ -98,6 +102,23 @@ export interface FilesWorld {
   close(): Promise<void>
 }
 
+/** A second store over the same driver whose notifier refuses every publish. */
+async function openFailing(w: FilesWorld, failures: unknown[]): Promise<FileStore> {
+  const broken: Notifier = {
+    ...createInProcessNotifier(),
+    publish: async () => {
+      throw new Error('notifier down')
+    },
+  }
+  const svc = createFilesService({
+    driver: w.inst.driver,
+    blobs: w.blobs,
+    notifier: broken,
+    onPublishError: (_account, err) => failures.push(err),
+  })
+  return svc.open(BOB)
+}
+
 const idOf = (n: FileNode | FileNodeId) => (typeof n === 'string' ? n : n.id)
 
 export async function openWorld(
@@ -108,10 +129,11 @@ export async function openWorld(
   const world = { now: Date.UTC(2026, 11, 1) } as { now: number }
   const inst = await h.open({ now: () => world.now, ...(pageSize ? { pageSize } : {}) })
   const blobs = shardedBlobs()
+  const notifier = createInProcessNotifier()
   const svc = createFilesService({
     driver: inst.driver,
     blobs,
-    notifier: createInProcessNotifier(),
+    notifier,
     now: () => world.now,
     ...(inst.ensureAccount ? { ensureAccount: inst.ensureAccount } : {}),
     ...extra,
@@ -122,6 +144,7 @@ export async function openWorld(
     svc,
     store,
     blobs,
+    notifier,
     root: await store.root(),
     trash: await store.trashRoot(),
     async blob(text: string) {
@@ -559,7 +582,10 @@ export function filesTests(h: FilesHarness): void {
           w.store.put({ parent: w.root.id, name: 'b' }, body('1234'), putOpts({ size: 4 })),
           code('FILES_OVER_QUOTA'),
         )
-        assert.equal((await w.store.put({ parent: w.root.id, name: 'b' }, body('123'), putOpts())).created, true)
+        assert.equal(
+          (await w.store.put({ parent: w.root.id, name: 'b' }, body('123'), putOpts({ size: 3 }))).created,
+          true,
+        )
         const swap = await w.store.put({ parent: w.root.id, name: 'a' }, body('abcdefg'), putOpts())
         assert.equal(swap.node.size, 7)
         assert.equal(
@@ -1714,6 +1740,183 @@ export function filesTests(h: FilesHarness): void {
         {},
         4,
       )
+    })
+  })
+
+  describe(`${h.name} files: edges`, () => {
+    it_('puts a failed move back when a move placed before it took its old name', async (w) => {
+      const a = await w.file(w.root, 'a')
+      const x = await w.file(w.root, 'x')
+      const z = await w.file(w.root, 'z')
+      const { results } = await w.store.apply(
+        [
+          { op: 'update', id: x.id, patch: { name: 'a' } },
+          { op: 'update', id: a.id, patch: { name: 'z' } },
+        ],
+        A,
+      )
+      const second = failed(results[1])
+      assert.equal(second.code, 'FILES_EXISTS')
+      assert.equal(second.existingId, z.id)
+      const first = failed(results[0])
+      assert.equal(first.code, 'FILES_EXISTS')
+      assert.equal(first.existingId, a.id)
+      assert.deepEqual(await w.names(w.root), ['a', 'Trash', 'x', 'z'])
+      assert.equal((await w.store.child(w.root.id, 'x'))?.id, x.id)
+      assert.deepEqual(await w.store.verify(), [])
+    })
+
+    it_('refuses the root, a role directory and an unknown node in the ops that change one', async (w) => {
+      const root = await w.store.apply([{ op: 'update', id: w.root.id, patch: { name: 'r' } }], A)
+      assert.equal(failed(root.results[0]).code, 'FILES_ROLE')
+      assert.equal(failed((await w.store.trash([w.trash.id], A))[0]).code, 'FILES_ROLE')
+      assert.equal(failed((await w.store.trash([id('nope')], A))[0]).code, 'FILES_NO_NODE')
+      assert.equal(failed((await w.store.restore([w.trash.id], A))[0]).code, 'FILES_ROLE')
+    })
+
+    it_('replaces a file by a move, and refuses to replace a node with itself', async (w) => {
+      const a = await w.file(w.root, 'a')
+      const b = await w.file(w.root, 'b')
+      const over = { ...A, onExists: 'replace' as const }
+      const r = succeeded(await w.store.move(a.id, { parent: w.root.id, name: 'B' }, over))
+      assert.deepEqual(r.destroyed, [])
+      assert.deepEqual(await w.store.get([b.id]), [])
+      assert.deepEqual(await w.names(w.root), ['B', 'Trash'])
+      const copy = await w.store.copy(a.id, { parent: w.root.id, name: 'b' }, { ...over, recursive: false })
+      assert.equal(failed(copy).code, 'FILES_CYCLE')
+    })
+
+    it_(
+      'refuses new content over the size limit in a batch',
+      async (w) => {
+        const f = await w.file(w.root, 'f', 'a')
+        const big = await w.blob('x'.repeat(30))
+        assert.equal(
+          failed((await w.store.apply([{ op: 'set-content', id: f.id, blob: big }], A)).results[0]).code,
+          'FILES_TOO_BIG',
+        )
+      },
+      { maxFileSize: 20 },
+    )
+
+    it_('clamps a lock without a timeout to the default and counts one without lock tokens', async (w) => {
+      const f = await w.file(w.root, 'f')
+      const { lock } = await w.store.lock(
+        { id: f.id },
+        { principal: P_ALICE, infinite: false, timeoutSeconds: null },
+        { ...A, origin: DAV },
+      )
+      assert.equal(lock.expiresAt, w.now + 3600 * 1000)
+      const err = failed(
+        (await w.store.apply([{ op: 'update', id: f.id, patch: { mediaType: 'a/b' } }], { ...A, origin: DAV }))
+          .results[0],
+      )
+      assert.equal(err.code, 'FILES_LOCKED')
+    })
+
+    it_('trims no further than the account token', async (w) => {
+      await w.file(w.root, 'a')
+      assert.equal(await w.svc.trimTombstones(ALICE, 99n), 2)
+      assert.equal((await w.store.changesSince({ account: true }, 2n, 10)).status, 'ok')
+      assert.equal((await w.store.changesSince({ account: true }, 1n, 10)).status, 'expired')
+    })
+
+    it_('takes a commit larger than the page whole', async (w) => {
+      const t0 = await w.store.token()
+      const blob = await w.blob('x')
+      await w.store.apply(
+        ['a', 'b', 'c'].map((name) => ({ op: 'create', parent: w.root.id, name, blob }) as const),
+        A,
+      )
+      const r = await w.store.changesSince({ account: true }, t0, 1)
+      assert.ok(r.status === 'ok')
+      assert.equal(r.changes.length, 3)
+      assert.equal(r.more, false)
+    })
+
+    it_('refuses an aborted read, write and open', async (w) => {
+      const gone = AbortSignal.abort()
+      await assert.rejects(w.store.get([w.root.id], gone))
+      await assert.rejects(w.store.apply([{ op: 'mkdir', parent: w.root.id, name: 'x' }], { ...A, signal: gone }))
+      await assert.rejects(w.svc.open(BOB, gone))
+      assert.equal(await w.store.child(w.root.id, 'x'), null)
+    })
+
+    it_('stops an upload whose signal aborts and stores nothing', async (w) => {
+      const abort = new AbortController()
+      const stream = (async function* () {
+        yield TEXT.encode('first')
+        abort.abort()
+        yield TEXT.encode('second')
+      })()
+      await assert.rejects(w.store.put({ parent: w.root.id, name: 'f' }, stream, putOpts({ signal: abort.signal })))
+      assert.equal(await w.store.child(w.root.id, 'f'), null)
+    })
+
+    it_('answers a read of a file whose blob the store lost with a files error', async (w) => {
+      const f = await w.file(w.root, 'f', 'abc')
+      await w.blobs.forAccount?.(ALICE).delete(f.blob as BlobId)
+      await assert.rejects(
+        w.store.read(f.id),
+        (err: unknown) => (err as FilesError)?.code?.startsWith('FILES_') === true,
+      )
+    })
+
+    it_('puts a new file with a client time and an announced size that fits', async (w) => {
+      const r = await w.store.put({ parent: w.root.id, name: 'f' }, body('abc'), putOpts({ modified: 99, size: 3 }))
+      assert.equal(r.node.modified, 99)
+    })
+
+    it_('tells a watcher to resync when the notifier lost beacons', async (w) => {
+      const seen: FilesBeacon[] = []
+      w.store.watch((b) => seen.push(b))
+      await w.notifier.publish(resyncBeacon(filesBeaconAccount(ALICE)))
+      await new Promise((r) => setTimeout(r, 20))
+      assert.deepEqual(seen, [{ account: ALICE, token: 0n }])
+    })
+
+    it_('still answers a write whose beacon could not be published', async (w) => {
+      const failures: unknown[] = []
+      const broken = await w.svc.open(BOB).then(() => openFailing(w, failures))
+      await broken.mkdir((await broken.root()).id, 'x', ATOMIC)
+      assert.equal(failures.length, 1)
+    })
+
+    it_('pages a big directory through walk in both orders', async (w) => {
+      const blob = await w.blob('x')
+      const names = Array.from({ length: 501 }, (_, i) => `f${String(i).padStart(3, '0')}`)
+      await w.store.apply(
+        names.map((name) => ({ op: 'create', parent: w.root.id, name, blob }) as const),
+        A,
+      )
+      for (const order of ['tree', 'name'] as const) {
+        const sizes: number[] = []
+        for await (const page of w.store.walk(w.root.id, { order })) sizes.push(page.length)
+        assert.equal(
+          sizes.reduce((x, y) => x + y, 0),
+          502,
+        )
+        assert.ok(sizes.length >= 2)
+      }
+    })
+
+    it_('filters on later dates and sorts equal values and prefixes by the next key', async (w) => {
+      const a = await w.file(w.root, 'a')
+      const ab = await w.file(w.root, 'ab')
+      await w.store.apply(
+        [
+          { op: 'update', id: a.id, patch: { mediaType: 'text/plain' } },
+          { op: 'update', id: ab.id, patch: { mediaType: 'text/plain' } },
+        ],
+        A,
+      )
+      const q = (filter: Parameters<FileStore['query']>[0]['filter'], property: 'name' | 'mediaType' | 'size') =>
+        w.store.query({ filter, sort: [{ property, ascending: true }], depth: null }, { position: 0, limit: null })
+      assert.deepEqual((await q({ createdAfter: 2 ** 50 }, 'name')).ids, [])
+      assert.deepEqual((await q({ accessedAfter: 2 ** 50 }, 'name')).ids, [])
+      assert.deepEqual((await q({ nodeType: 'file' }, 'name')).ids, [a.id, ab.id])
+      assert.deepEqual((await q({ nodeType: 'file' }, 'mediaType')).ids, [a.id, ab.id].toSorted())
+      assert.deepEqual((await q({ nodeType: 'file' }, 'size')).ids.length, 2)
     })
   })
 

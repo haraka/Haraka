@@ -117,7 +117,7 @@ export interface FilesAccountDriver {
     ops: readonly EngineOp[],
     opts: EngineApplyOptions,
     limits: FilesWriteLimits,
-    forced?: ReadonlyMap<number, FilesError>,
+    forced: ReadonlyMap<number, FilesError>,
     signal?: Cancellable,
   ): Promise<EngineApplyResult>
   /** The checks of `put` without writing, so a refused upload fails before any byte is read. `size` null: unknown. */

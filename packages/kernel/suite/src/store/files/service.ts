@@ -107,8 +107,7 @@ const DEFAULT_MAX_FILE_SIZE = 2 * 1024 ** 3
 const SYSTEM = { protocol: 'system', principal: null, session: null } as const
 const PAGE = 500
 
-const fail = (code: ConstructorParameters<typeof FilesError>[0], message: string, cause?: unknown) =>
-  new FilesError(code, message, cause === undefined ? {} : { cause })
+const fail = (code: ConstructorParameters<typeof FilesError>[0], message: string) => new FilesError(code, message)
 
 /** `FilesService` over a `FilesDriver`: blobs, limits, quota, beacons after commit, the sweep. */
 export function createFilesService(opts: FilesServiceOptions): StoreFilesService {
@@ -435,18 +434,9 @@ export function createFilesService(opts: FilesServiceOptions): StoreFilesService
       const d = await driver.open(account, false, signal)
       const store = access(account, d)
       if (opts.trashKeep) {
-        const before = now() - opts.trashKeep
-        for (;;) {
-          const ids = await d.expiredTrash(before, PURGE_BATCH, signal)
-          if (ids.length === 0) break
-          const r = await store.destroy(ids, true, {
-            onExists: 'fail',
-            origin: SYSTEM,
-            atomic: false,
-            signal,
-          } as ApplyOptions)
-          if (!r.some((x) => x.ok)) break
-        }
+        // a tree too big to destroy in one commit stays until its members are removed
+        const ids = await d.expiredTrash(now() - opts.trashKeep, PURGE_BATCH, signal)
+        if (ids.length) await store.destroy(ids, true, { onExists: 'fail', origin: SYSTEM, atomic: false })
       }
       let purged = 0
       let freedBytes = 0
