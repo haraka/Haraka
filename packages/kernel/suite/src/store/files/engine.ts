@@ -306,7 +306,8 @@ export class FilesEngine {
         : new Set<FileNodeId>([...(q.scope ?? []), ...(q.scopeNodes ?? [])])
     let examined = 0
     const consider = function* (row: FileNodeRow): Step<void> {
-      if (++examined > limit) throw fail('FILES_TOO_MANY', `a query examines at most ${limit} nodes`)
+      if (++examined > limit)
+        throw fail('FILES_TOO_MANY', `a query examines at most ${limit} nodes`, { reason: 'query' })
       const chain = yield* t.ancestors(row.id)
       const depth = chain.length - 2
       if (q.depth !== null && depth > q.depth) return
@@ -436,7 +437,7 @@ export class FilesEngine {
   #room(b: Batch, bytes: number, nodes: number): void {
     const { maxNodes, storage } = b.limits
     if (nodes > 0 && maxNodes !== null && b.acc.nodes + b.nodes + nodes > maxNodes)
-      throw fail('FILES_TOO_MANY', `at most ${maxNodes} files and folders`)
+      throw fail('FILES_TOO_MANY', `at most ${maxNodes} files and folders`, { reason: 'nodes' })
     if (bytes > 0 && storage !== null && b.acc.storage + b.storage + bytes > storage)
       throw fail('FILES_OVER_QUOTA', 'the storage quota is full')
   }
@@ -501,7 +502,7 @@ export class FilesEngine {
       const candidate = numberedName(name, n, { directory })
       if (!(yield* t.child(parent, foldName(candidate)))) return candidate
     }
-    throw fail('FILES_TOO_MANY', `no free name for ${name}`)
+    throw fail('FILES_TOO_MANY', `no free name for ${name}`, { reason: 'name' })
   }
 
   // ---- destroy
@@ -517,7 +518,7 @@ export class FilesEngine {
       } else {
         const all = yield* t.subtree(row.id, MAX_SUBTREE_NODES + 1)
         if (all.length > MAX_SUBTREE_NODES)
-          throw fail('FILES_TOO_MANY', `at most ${MAX_SUBTREE_NODES} nodes in one destroy`)
+          throw fail('FILES_TOO_MANY', `at most ${MAX_SUBTREE_NODES} nodes in one destroy`, { reason: 'subtree' })
         rows = all.filter((r) => r.state === 0)
         const held = rows.find((r) => r.role !== null)
         if (held) throw fail('FILES_ROLE', `${held.name} cannot be destroyed`, { blocked: held.id })
@@ -587,7 +588,7 @@ export class FilesEngine {
     const chain = yield* t.ancestors(parent.id)
     this.#checkPath(chain, name)
     if ((yield* t.childCount(parent.id)) >= MAX_CHILDREN)
-      throw fail('FILES_TOO_MANY', `at most ${MAX_CHILDREN} members in a directory`)
+      throw fail('FILES_TOO_MANY', `at most ${MAX_CHILDREN} members in a directory`, { reason: 'children' })
     if (blob && blob.size > b.limits.maxFileSize)
       throw fail('FILES_TOO_BIG', `a file is at most ${b.limits.maxFileSize} bytes`)
     yield* this.#needTokens(b, [parent.id])
@@ -642,7 +643,8 @@ export class FilesEngine {
     let rows: FileNodeRow[] = [src]
     if (src.type === 'directory' && op.recursive) {
       const all = yield* t.subtree(src.id, MAX_SUBTREE_NODES + 1)
-      if (all.length > MAX_SUBTREE_NODES) throw fail('FILES_TOO_MANY', `at most ${MAX_SUBTREE_NODES} nodes in one copy`)
+      if (all.length > MAX_SUBTREE_NODES)
+        throw fail('FILES_TOO_MANY', `at most ${MAX_SUBTREE_NODES} nodes in one copy`, { reason: 'subtree' })
       rows = all.filter((r) => r.state === 0)
     }
     // path and depth of every copied node under its new place
@@ -650,7 +652,7 @@ export class FilesEngine {
     for (const row of rows.slice(1)) rel.set(row.id, [...(rel.get(row.parent as FileNodeId) as string[]), row.name])
     for (const names of rel.values()) this.#checkPath(chain, op.name, names)
     if ((yield* t.childCount(parent.id)) >= MAX_CHILDREN)
-      throw fail('FILES_TOO_MANY', `at most ${MAX_CHILDREN} members in a directory`)
+      throw fail('FILES_TOO_MANY', `at most ${MAX_CHILDREN} members in a directory`, { reason: 'children' })
     yield* this.#needTokens(b, [parent.id])
     const slot = yield* this.#slot(
       b,
@@ -799,7 +801,8 @@ export class FilesEngine {
         nameBytes(name) + chain.length > here.length + nameBytes(row.name)
       if (deeper || (yield* t.lockCount()) > 0) {
         const all = yield* t.subtree(row.id, MOVE_SCAN + 1)
-        if (all.length > MOVE_SCAN) throw fail('FILES_TOO_MANY', 'too many nodes under the directory to move it')
+        if (all.length > MOVE_SCAN)
+          throw fail('FILES_TOO_MANY', 'too many nodes under the directory to move it', { reason: 'subtree' })
         const live = all.filter((r) => r.state === 0)
         const rel = new Map<FileNodeId, string[]>([[row.id, []]])
         for (const r of live.slice(1)) rel.set(r.id, [...(rel.get(r.parent as FileNodeId) as string[]), r.name])
@@ -850,7 +853,7 @@ export class FilesEngine {
       yield* this.#needTokens(b, [row.id, row.parent as FileNodeId, dest.id])
       yield* this.#needTokensBelow(b, lockRoots)
       if (dest.id !== row.parent && (yield* t.childCount(dest.id)) >= MAX_CHILDREN)
-        throw fail('FILES_TOO_MANY', `at most ${MAX_CHILDREN} members in a directory`)
+        throw fail('FILES_TOO_MANY', `at most ${MAX_CHILDREN} members in a directory`, { reason: 'children' })
       const trashed =
         dest.id === trash.id && row.parent !== trash.id
           ? { at: b.now, parent: row.parent as FileNodeId, name: row.name }
@@ -1222,12 +1225,12 @@ export class FilesEngine {
     if (infinite) {
       const all = yield* t.subtree(row.id, MAX_SUBTREE_NODES + 1)
       if (all.length > MAX_SUBTREE_NODES)
-        throw fail('FILES_TOO_MANY', `at most ${MAX_SUBTREE_NODES} nodes under a lock`)
+        throw fail('FILES_TOO_MANY', `at most ${MAX_SUBTREE_NODES} nodes under a lock`, { reason: 'subtree' })
       const inside = (yield* t.locksRootedAt(idsOf(all))).find((l) => l.expiresAt > b.now)
       if (inside) throw this.#blockedBy(inside, inside.node)
     }
     if ((yield* t.lockCount()) >= MAX_LOCKS_PER_ACCOUNT)
-      throw fail('FILES_TOO_MANY', `at most ${MAX_LOCKS_PER_ACCOUNT} locks`)
+      throw fail('FILES_TOO_MANY', `at most ${MAX_LOCKS_PER_ACCOUNT} locks`, { reason: 'locks' })
     const lock: FileLockRow = {
       token: this.#newLockToken(),
       node: row.id,

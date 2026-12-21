@@ -67,8 +67,8 @@ export interface Page<T> {
 }
 
 /**
- * One code per wire outcome. `FILES_*` maps to a WebDAV status and a JMAP SetError in the adapters; the table is in
- * docs/reference/files.md.
+ * One code per wire outcome. `FILES_*` maps to a WebDAV status and a JMAP SetError in the adapters; the table is in the
+ * files reference.
  */
 export type FilesErrorCode =
   /** Unknown, or not known to the actor: both answer alike. WebDAV 404; JMAP `notFound`, `invalidProperties` for an unknown `parentId`. */
@@ -90,7 +90,7 @@ export type FilesErrorCode =
   /** A name or path rule (`names.ts`) failed; `reason` says which. 403; `invalidProperties`. */
   | 'FILES_NAME_INVALID'
   | 'FILES_TOO_DEEP'
-  /** Children, subtree, lock or node limit. 507; `limit`. */
+  /** `reason` says which limit: `nodes` (files.ini max_nodes: JMAP `overQuota`), `children`, `subtree`, `locks`, `query`, `name`. 507; `limit`. */
   | 'FILES_TOO_MANY'
   /** Over `max_file_size`. 413; `tooLarge`. */
   | 'FILES_TOO_BIG'
@@ -133,7 +133,7 @@ export class FilesError extends HarakaError<FilesErrorCode> {
   readonly blocked: FileNodeId | null
   /** FILES_LOCKED: the lock in the way; its `node` is the lock root (`DAV:lock-token-submitted`). */
   readonly lock: FileLock | null
-  /** FILES_NAME_INVALID and FILES_TOO_DEEP: the `NameProblem` or `PathProblem`. */
+  /** FILES_NAME_INVALID and FILES_TOO_DEEP: the `NameProblem` or `PathProblem`; FILES_TOO_MANY: the limit. */
   readonly reason: string | null
 
   constructor(code: FilesErrorCode, message: string, options: FilesErrorOptions = {}) {

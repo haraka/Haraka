@@ -607,6 +607,7 @@ export function filesTests(h: FilesHarness): void {
         await w.mkdir(w.root, 'b')
         const err = failed((await w.store.apply([{ op: 'mkdir', parent: w.root.id, name: 'c' }], A)).results[0])
         assert.equal(err.code, 'FILES_TOO_MANY')
+        assert.equal(err.reason, 'nodes')
         assert.equal((await w.store.quota()).maxNodes, 2)
       },
       { maxNodes: 2 },
