@@ -49,11 +49,16 @@ export interface Times {
   readonly accessed?: number
 }
 
+/** A directory an earlier op of the same batch creates: `after` is that op's index (JMAP `#creationId` parents). */
+export interface CreatedParent {
+  readonly after: number
+}
+
 export type FileOp =
-  | { readonly op: 'mkdir'; readonly parent: FileNodeId; readonly name: string; readonly times?: Times }
+  | { readonly op: 'mkdir'; readonly parent: FileNodeId | CreatedParent; readonly name: string; readonly times?: Times }
   | {
       readonly op: 'create'
-      readonly parent: FileNodeId
+      readonly parent: FileNodeId | CreatedParent
       readonly name: string
       readonly blob: BlobRef
       readonly mediaType?: string
@@ -105,10 +110,12 @@ export interface ApplyOptions {
   /** Lock tokens the caller presented (WebDAV `If`); a lock held by the actor with a presented token is honoured. */
   readonly lockTokens?: readonly string[]
   readonly origin: FilesOrigin
-  /** True: any failure undoes the whole batch (WebDAV COPY and MOVE of a tree). False: each op stands alone (JMAP /set). */
+  /** True: any failure undoes the whole batch and `apply` throws the first op's `FilesError`. False: each op stands alone (JMAP /set). */
   readonly atomic: boolean
   /** JMAP `ifInState`: the whole batch fails with FILES_PRECONDITION when the account token differs. */
   readonly ifToken?: FilesToken
+  /** `onExists: 'replace'` over a directory with members: false (default) fails with FILES_HAS_CHILDREN, true destroys the subtree (WebDAV `Overwrite: T`). */
+  readonly removeChildren?: boolean
   readonly signal?: Cancellable
 }
 

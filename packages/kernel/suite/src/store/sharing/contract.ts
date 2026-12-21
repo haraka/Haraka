@@ -355,6 +355,13 @@ export interface SharingService {
   openMail(actor: Actor, account: AccountId, signal?: Cancellable): Promise<MailView>
   /** Throws `GW_NO_COLLECTION` when the actor knows no calendar or address book there. */
   openGroupware(actor: Actor, account: AccountId, signal?: Cancellable): Promise<GroupwareView>
+  /**
+   * Throws `FILES_NO_NODE` when the actor knows no directory in the account, or files are not configured. The owner's
+   * view creates the account's root and Trash on first use.
+   */
+  openFiles(actor: Actor, account: AccountId, signal?: Cancellable): Promise<FilesView>
+  /** The actor's shared directories in every account that shares files with it, with its rights and subscription. */
+  sharedFolders(actor: Actor, signal?: Cancellable): Promise<readonly SharedFolder[]>
   /** The actor's own account first, then the others by owner name. */
   accounts(actor: Actor, signal?: Cancellable): Promise<readonly AccessibleAccount[]>
   /** Owner or admin only. */

@@ -44,11 +44,18 @@ export type FileSortProperty = 'id' | 'name' | 'mediaType' | 'size' | 'created' 
 export interface FileQuery {
   readonly filter: FileFilter | null
   /** `tree` puts each directory before its descendants; `nodeType` puts directories first (draft §3.6.2). Ties end by id. */
-  readonly sort: readonly { readonly property: FileSortProperty; readonly ascending: boolean }[]
+  readonly sort: readonly {
+    readonly property: FileSortProperty
+    readonly ascending: boolean
+    /** `name` only: `ascii` (default) is `i;ascii-casemap`, `unicode` folds with `foldName`. */
+    readonly collation?: 'ascii' | 'unicode'
+  }[]
   /** Draft §3.6 `depth`: top-level nodes are depth 0; null = no limit. Counted from the top level, never from a filter's node. */
   readonly depth: number | null
   /** Set by `FilesView`, never by an adapter: the subtrees the actor may see, as the nodes they start at. */
   readonly scope?: readonly FileNodeId[]
+  /** Set by `FilesView`: single nodes the actor may see besides the `scope` subtrees (the ancestors of its shares). */
+  readonly scopeNodes?: readonly FileNodeId[]
 }
 
 /**

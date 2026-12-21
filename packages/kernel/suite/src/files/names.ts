@@ -14,7 +14,7 @@ export type NameProblem =
   | 'not-nfc'
   /** A lone surrogate, U+FFFE or U+FFFF. */
   | 'ill-formed'
-  /** A C0 or C1 control, or DEL. */
+  /** A C0 or C1 control, DEL, or an invisible or line-breaking character (U+FEFF, U+2028, U+2029). */
   | 'control-character'
   /** `/` or one of `FORBIDDEN_NAME_CHARS`. */
   | 'forbidden-character'
@@ -41,6 +41,8 @@ export const foldName = (name: string): string => name.toUpperCase().toLowerCase
 
 function codePointProblem(code: number): 'control-character' | 'ill-formed' | null {
   if (code <= 0x1f || (code >= 0x7f && code <= 0x9f)) return 'control-character'
+  // invisible or line-breaking: a name that reads as another
+  if (code === 0xfeff || code === 0x2028 || code === 0x2029) return 'control-character'
   if (code === 0xfffe || code === 0xffff) return 'ill-formed'
   return null
 }
