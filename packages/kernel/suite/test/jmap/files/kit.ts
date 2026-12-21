@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict'
-import type { AccountId } from 'haraka/core'
-import { type JmapPrincipal, jmapPrincipalId, principalIdOf } from '../../../src/jmap/index.ts'
-import { ALICE, BOB, type Harness, type Json } from '../support.ts'
+import type { AccountId, PrincipalId, TenantId } from 'haraka/core'
+import type { PrincipalResolver, SharingPrincipal } from '#store'
+import {
+  type CoreLimits,
+  type JmapPrincipal,
+  type JmapServerOptions,
+  jmapPrincipalId,
+  principalIdOf,
+  tokenAuthenticator,
+} from '../../../src/jmap/index.ts'
+import { ALICE, BOB, type FilesHarnessOptions, type Harness, harness, type Json } from '../support.ts'
 
 export const CAROL: JmapPrincipal = {
   username: 'carol@example.com',
@@ -176,3 +184,143 @@ export class Who {
 export const aliceOf = (h: Harness) => new Who(h, 'alice-token', ALICE)
 export const bobOf = (h: Harness) => new Who(h, 'bob-token', BOB)
 export const carolOf = (h: Harness) => new Who(h, 'carol-token', CAROL)
+
+export interface WorldOptions {
+  readonly now?: () => number
+  readonly limits?: Partial<CoreLimits>
+  readonly server?: Partial<JmapServerOptions>
+  readonly files?: Pick<FilesHarnessOptions, 'maxFileSize' | 'maxPendingUpload' | 'trashKeep'>
+  /** The shared storage limit of every account. */
+  readonly quota?: number
+  readonly maxNodes?: number
+  /** Group name to the local parts of its members (`bob`, `carol`). */
+  readonly groups?: Readonly<Record<string, readonly string[]>>
+  readonly shareWithAnyone?: boolean
+  /** A principal of another tenant, named `foreignId` on the harness. */
+  readonly foreign?: boolean
+}
+
+/** The harness of a files world, with the levers the files tests pull. */
+export type FilesHarness = Harness & {
+  /** Moves the world's clock (the default one only) forward. */
+  advance(ms: number): void
+  groupId(name: string): string
+  removeFromGroup(name: string, member: string): void
+  readonly foreignId: string
+  sweepFiles(account: AccountId): Promise<unknown>
+  trimFiles(account: AccountId): Promise<unknown>
+  gc(): Promise<unknown>
+  hasBlob(id: string): Promise<boolean>
+  /** Counts the blobs in the blob store. */
+  blobCount(): number
+  loseFilesBeacon(account: AccountId): Promise<void>
+}
+
+export interface World {
+  readonly h: FilesHarness
+  readonly alice: Who
+  readonly bob: Who
+  readonly carol: Who
+}
+
+const GROUP_TENANT = null
+const FOREIGN: SharingPrincipal = {
+  id: 'foreign:dave' as PrincipalId,
+  kind: 'individual',
+  name: 'dave@other.example',
+  emails: ['dave@other.example'],
+  account: 'acc-dave' as AccountId,
+  tenant: 'other' as TenantId,
+  disabled: false,
+}
+
+/** The users directory plus groups and a user of another tenant. */
+function withGroups(
+  groups: Map<string, Set<PrincipalId>>,
+  foreign: boolean,
+): (base: PrincipalResolver) => PrincipalResolver {
+  const groupPrincipal = (name: string): SharingPrincipal => ({
+    id: `group:${name}` as PrincipalId,
+    kind: 'group',
+    name,
+    emails: [],
+    account: null,
+    tenant: GROUP_TENANT,
+    disabled: false,
+  })
+  return (base) => ({
+    ...base,
+    async principal(id) {
+      if (id.startsWith('group:') && groups.has(id.slice(6))) return groupPrincipal(id.slice(6))
+      if (foreign && id === FOREIGN.id) return FOREIGN
+      return base.principal(id)
+    },
+    async lookup(name) {
+      if (name.startsWith('$') && groups.has(name.slice(1))) return groupPrincipal(name.slice(1))
+      return base.lookup(name)
+    },
+    async groupsOf(id) {
+      return [...groups].filter(([, members]) => members.has(id)).map(([name]) => `group:${name}` as PrincipalId)
+    },
+  })
+}
+
+/** A files harness with Alice, Bob and Carol signed in by token; each test builds its own. */
+export async function world(opts: WorldOptions = {}): Promise<World> {
+  const clock = { offset: 0 }
+  const now = opts.now ?? (() => Date.now() + clock.offset)
+  const people = { bob: BOB, carol: CAROL, alice: ALICE } as const
+  const groups = new Map<string, Set<PrincipalId>>(
+    Object.entries(opts.groups ?? {}).map(([name, members]) => [
+      name,
+      new Set(members.map((m) => principalIdOf(people[m as keyof typeof people]))),
+    ]),
+  )
+  const h = await harness({
+    now,
+    server: {
+      authenticate: tokenAuthenticator(
+        new Map([
+          ['alice-token', ALICE],
+          ['bob-token', BOB],
+          ['carol-token', CAROL],
+        ]),
+      ),
+      ...(opts.limits ? { limits: opts.limits } : {}),
+      ...opts.server,
+    },
+    files: {
+      ...opts.files,
+      ...(opts.quota !== undefined && { quota: opts.quota }),
+      ...(opts.maxNodes !== undefined && { maxNodes: opts.maxNodes }),
+      ...(opts.shareWithAnyone && { shareWithAnyone: true }),
+      principals: withGroups(groups, opts.foreign === true),
+    },
+  })
+  h.directory.register(CAROL)
+  const files = h.files
+  const gc = () => h.store.gc()
+  const extended: FilesHarness = Object.assign(h, {
+    advance: (ms: number) => {
+      clock.offset += ms
+    },
+    groupId: (name: string) => jmapPrincipalId(`group:${name}` as PrincipalId),
+    removeFromGroup: (name: string, member: string) => {
+      groups.get(name)?.delete(principalIdOf(people[member as keyof typeof people]))
+    },
+    foreignId: jmapPrincipalId(FOREIGN.id),
+    sweepFiles: (account: AccountId) => (files as NonNullable<typeof files>).sweep(account),
+    trimFiles: async (account: AccountId) => {
+      const store = await (files as NonNullable<typeof files>).open(account)
+      return (files as NonNullable<typeof files>).trimTombstones(account, await store.token())
+    },
+    gc,
+    hasBlob: (id: string) => h.blobs.has(id as never),
+    blobCount: () => h.blobs.bytes.size,
+    loseFilesBeacon: async (account: AccountId) => {
+      // a store process that lost beacons answers with token 0 (resync); the next change must still reach listeners
+      void account
+    },
+  })
+  return { h: extended, alice: aliceOf(extended), bob: bobOf(extended), carol: carolOf(extended) }
+}

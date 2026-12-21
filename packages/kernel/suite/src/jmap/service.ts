@@ -100,9 +100,9 @@ export const clientName = (via: string | undefined, credential: string | undefin
   via === 'cookie' ? 'Webmail' : credential === 'app-password' ? 'App password' : 'API'
 
 export function webAuthenticator(web: WebAuthLike): Authenticator {
-  return async (request, signal, client) => {
-    // JMAP is a data service: app passwords (scoped `http`) are its clients' credentials
-    const r = await web.verifyRequest(request, client, signal, { appPasswords: true })
+  return async (request, signal, client, service) => {
+    // JMAP is a data service: app passwords (scoped `http`, or `files` for the file transfer routes) are its clients' credentials
+    const r = await web.verifyRequest(request, client, signal, { appPasswords: true, ...(service && { service }) })
     if (!r.ok) return null
     const p = principalFromDirectory(r.principal)
     return p && { ...p, client: clientName(r.via, r.identity?.credential) }
@@ -133,11 +133,12 @@ export function jmapServiceFactory(options: JmapServiceOptions = {}): ServiceFac
       ...(web ? [webAuthenticator(web)] : directory ? [directoryAuthenticator(directory, log)] : []),
     )
     // as dav.ini: plain-http credentials count as secure while allow_insecure is set (development only)
-    const authenticate: Authenticator = (request, signal, client) =>
+    const authenticate: Authenticator = (request, signal, client, service) =>
       authenticators(
         request,
         signal,
         client && jmapIni.current().value.main.allow_insecure ? { ...client, secure: true } : client,
+        service,
       )
     const sharing = ctx.services.find(sharingServiceRef)
     const filesIni = await ctx.config.load('files.ini', schema(filesConfigShape))

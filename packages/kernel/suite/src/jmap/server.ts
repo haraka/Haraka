@@ -52,7 +52,7 @@ import { MASKED_EMAIL_CAPABILITY, maskedEmailMethods, maskedOf } from './masked.
 import type { EventVideo } from './calendars/video.ts'
 import { ownerDomain } from '../booking/registry.ts'
 import { BOOKING_CAPABILITY, type BookingMethodOptions, bookingMethods } from './booking.ts'
-import type { MaskedEmailStore } from '#auth'
+import { FILES_SERVICE, type MaskedEmailStore } from '#auth'
 import type { TrustedAuthserv } from '../auth-results.ts'
 import {
   CAP,
@@ -1215,7 +1215,9 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
   async function handle(request: Request, signal?: Cancellable, client?: JmapClient): Promise<Response> {
     const url = new URL(request.url)
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS })
-    const principal = await opts.authenticate(request, signal, client)
+    // the direct write is a file transfer: an app password scoped `files` reaches it
+    const service = url.pathname.startsWith(`${PATHS.filesWrite}/`) ? FILES_SERVICE : undefined
+    const principal = await opts.authenticate(request, signal, client, service)
     const log = requestLog(principal)
     const session = log.context.conn_id as SessionId | undefined
     const started = performance.now()

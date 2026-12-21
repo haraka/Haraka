@@ -14,6 +14,8 @@ export type Authenticator = (
   request: Request,
   signal?: Cancellable,
   client?: JmapClient,
+  /** The service the login is for; an app password's scopes are matched against it. Default `http`. */
+  service?: string,
 ) => Promise<JmapPrincipal | null>
 
 function credentials(request: Request): { scheme: string; value: string } | null {
@@ -57,11 +59,16 @@ export function principalFromDirectory(p: Principal): JmapPrincipal | null {
  * and auto-ban peer rule as every protocol), and Bearer tokens through the directory's `verifyToken`.
  */
 export function directoryAuthenticator(directory: DirectoryBackend, log: Logger): Authenticator {
-  const basic = directoryBasic(directory, log)
-  return async (request, signal, client) => {
+  const basic = new Map<string, ReturnType<typeof directoryBasic>>()
+  return async (request, signal, client, service = 'http') => {
     const c = credentials(request)
     if (c?.scheme === 'basic') {
-      const principal = await basic(request.headers.get('authorization'), client, signal)
+      if (!basic.has(service)) basic.set(service, directoryBasic(directory, log, service))
+      const principal = await (basic.get(service) as ReturnType<typeof directoryBasic>)(
+        request.headers.get('authorization'),
+        client,
+        signal,
+      )
       return principal ? principalFromDirectory(principal) : null
     }
     if (c?.scheme === 'bearer' && directory.verifyToken) {
@@ -75,9 +82,9 @@ export function directoryAuthenticator(directory: DirectoryBackend, log: Logger)
 
 /** Tries each authenticator in turn. */
 export function anyOf(...authenticators: readonly Authenticator[]): Authenticator {
-  return async (request, signal, client) => {
+  return async (request, signal, client, service) => {
     for (const a of authenticators) {
-      const p = await a(request, signal, client)
+      const p = await a(request, signal, client, service)
       if (p) return p
     }
     return null
