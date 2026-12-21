@@ -182,7 +182,7 @@ export class PostgresFilesTables implements AsyncFilesTables {
       await this.#rows(
         `SELECT ${NODE} FROM file_nodes WHERE fid = $1 AND parent = $2 AND state = 0 AND (name_key, id) > ($3, $4)
          ORDER BY name_key, id LIMIT $5`,
-        [parent, cut < 0 ? '' : after.slice(0, cut), cut < 0 ? '' : after.slice(cut + 1), limit],
+        [parent, cut < 0 ? after : after.slice(0, cut), cut < 0 ? '' : after.slice(cut + 1), limit],
       )
     ).map(toNode)
   }
@@ -240,15 +240,17 @@ export class PostgresFilesTables implements AsyncFilesTables {
       values.push(v)
       return `$${values.length + 1}`
     }
-    const where = ['fid = $1', 'state = 0', 'id > $2']
+    const where = ['fid = $1', 'state = 0', `id <> ${param(ROOT_ID)}`, 'id > $2']
     narrow(q.filter, where, param)
-    let cte = ''
-    if (q.scope) {
-      cte = `WITH RECURSIVE sub(id) AS (
-        SELECT id FROM file_nodes WHERE fid = $1 AND id = ANY(${param(q.scope)}::text[])
-        UNION ALL SELECT n.id FROM file_nodes n JOIN sub ON n.fid = $1 AND n.parent = sub.id)`
-      where.push('id IN (SELECT id FROM sub)')
-    }
+    const admitted: string[] = []
+    if (q.scope) admitted.push('id IN (SELECT id FROM sub)')
+    if (q.scopeNodes) admitted.push(`id = ANY(${param(q.scopeNodes)}::text[])`)
+    if (admitted.length) where.push(`(${admitted.join(' OR ')})`)
+    const cte = q.scope
+      ? `WITH RECURSIVE sub(id) AS (
+          SELECT id FROM file_nodes WHERE fid = $1 AND id = ANY(${param(q.scope)}::text[])
+          UNION ALL SELECT n.id FROM file_nodes n JOIN sub ON n.fid = $1 AND n.parent = sub.id)`
+      : ''
     const result = (
       await this.#rows(
         `${cte} SELECT ${NODE} FROM file_nodes WHERE ${where.join(' AND ')} ORDER BY id LIMIT ${param(limit)}`,

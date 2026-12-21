@@ -241,7 +241,7 @@ CREATE TABLE file_account (
 INSERT INTO file_account VALUES (1, 0, 1, 0, 0, 0);
 CREATE TABLE file_node (
   id TEXT PRIMARY KEY,
-  parent TEXT REFERENCES file_node(id),
+  parent TEXT,
   name TEXT NOT NULL,
   name_key TEXT NOT NULL,
   type INTEGER NOT NULL,

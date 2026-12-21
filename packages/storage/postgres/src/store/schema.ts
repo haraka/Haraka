@@ -254,7 +254,6 @@ CREATE TABLE file_nodes (
   restore_parent text COLLATE "C",
   restore_name text COLLATE "C",
   PRIMARY KEY (fid, id),
-  FOREIGN KEY (fid, parent) REFERENCES file_nodes (fid, id),
   CHECK ((type = 1) = (blob IS NOT NULL)),
   CHECK (type = 1 OR size = 0),
   CHECK ((parent IS NULL) = (id = 'root')),

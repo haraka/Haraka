@@ -1,82 +1,61 @@
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
 import { describe, it } from 'node:test'
-import { type FileNodeId, ROOT_ID } from '#files'
-import type { AsyncFilesTables, FilesTables } from '#store'
+import type { FileNodeId } from '#files'
+import { runFilesSync } from '#store'
 import { MIGRATIONS, SqliteFilesTables } from '#store-sqlite'
-import { dir, file, filesTablesTests } from '../../../../../conformance/store/files-tables-kit.ts'
+import { filesTablesTests, nodeRow } from '../../../../../conformance/files/tables-kit.ts'
+import { filesSearchTests } from '../../../../../conformance/store/files-search-kit.ts'
 
-const id = (s: string) => s as FileNodeId
-
-function sqlite(): { db: DatabaseSync; t: SqliteFilesTables } {
-  const db = new DatabaseSync(':memory:')
-  db.exec('PRAGMA foreign_keys = ON')
-  for (const m of MIGRATIONS) db.exec(m)
-  return { db, t: new SqliteFilesTables(db) }
-}
-
-/** The kit speaks `AsyncFilesTables`; a synchronous driver answers each call at once. */
-const asAsync = (t: FilesTables): AsyncFilesTables =>
-  new Proxy({} as AsyncFilesTables, {
-    get:
-      (_target, key) =>
-      async (...args: unknown[]) =>
-        (t[key as keyof FilesTables] as (...a: unknown[]) => unknown).apply(t, args),
-  })
-
-filesTablesTests({
+const harness = {
   name: 'sqlite',
   async open() {
-    const { db, t } = sqlite()
+    const db = new DatabaseSync(':memory:')
+    db.exec('PRAGMA foreign_keys = ON')
+    for (const m of MIGRATIONS) db.exec(m)
+    const tables = new SqliteFilesTables(db)
     return {
-      tables: asAsync(t),
-      rejects: (fn) => assert.rejects(fn).then(() => undefined),
-      close: async () => db.close(),
+      run: async <T>(step: () => Parameters<typeof runFilesSync<T>>[0]) =>
+        tables.atomic(() => runFilesSync(step(), tables)),
+      destroy: async () => db.close(),
     }
   },
-})
+}
 
-describe('SqliteFilesTables: atomic and reconnect', () => {
-  const seeded = () => {
-    const x = sqlite()
-    x.t.putNode(dir('', null, { id: id(ROOT_ID), role: 'root', nameKey: '' }))
-    return x
-  }
+filesTablesTests(harness)
+filesSearchTests(harness)
 
-  it('undoes the writes of a failed unit, also in a nested one, and keeps the rest', () => {
-    const { t } = seeded()
-    assert.equal(
-      t.atomic(() => {
-        t.putNode(file('kept', ROOT_ID))
-        assert.throws(() =>
-          t.atomic(() => {
-            t.putNode(file('undone', ROOT_ID))
-            throw new Error('inner')
-          }),
-        )
-        return 7
-      }),
-      7,
-    )
-    assert.ok(t.child(id(ROOT_ID), 'kept'))
-    assert.equal(t.child(id(ROOT_ID), 'undone'), undefined)
-    assert.throws(() =>
-      t.atomic(() => {
-        t.putNode(file('outer', ROOT_ID))
-        throw new Error('outer')
-      }),
-    )
-    assert.equal(t.child(id(ROOT_ID), 'outer'), undefined)
-  })
-
+describe('SqliteFilesTables: connections and checks', () => {
   it('serves a new connection after reconnect', () => {
-    const { db, t } = seeded()
+    const db = new DatabaseSync(':memory:')
+    for (const m of MIGRATIONS) db.exec(m)
+    const t = new SqliteFilesTables(db)
+    t.putNode(nodeRow({ id: 'root', parent: null, name: '', nameKey: '', role: 'root' }))
     const next = new DatabaseSync(':memory:')
     for (const m of MIGRATIONS) next.exec(m)
     t.reconnect(next)
+    assert.equal(t.node('root' as FileNodeId), undefined)
     assert.equal(t.account().nodes, 0)
-    assert.equal(t.node(id('D-Docs')), undefined)
-    assert.equal(t.node(id(ROOT_ID)), undefined)
+    db.close()
+  })
+
+  it('stores an unseeded account row again', () => {
+    const db = new DatabaseSync(':memory:')
+    for (const m of MIGRATIONS) db.exec(m)
+    const t = new SqliteFilesTables(db)
+    t.setAccount({ token: 4n, trimmedBelow: 1n, seeded: true, storage: 1, nodes: 1 })
+    t.setAccount({ token: 5n, trimmedBelow: 1n, seeded: false, storage: 0, nodes: 0 })
+    assert.deepEqual(t.account(), { token: 5n, trimmedBelow: 1n, seeded: false, storage: 0, nodes: 0 })
+    db.close()
+  })
+
+  it('refuses a file without a blob and a directory with a size', () => {
+    const db = new DatabaseSync(':memory:')
+    for (const m of MIGRATIONS) db.exec(m)
+    const t = new SqliteFilesTables(db)
+    assert.throws(() => t.putNode(nodeRow({ id: 'f', type: 'file', blob: null })), /CHECK/)
+    assert.throws(() => t.putNode(nodeRow({ id: 'd', size: 1 })), /CHECK/)
+    assert.throws(() => t.putNode(nodeRow({ id: 'r', parent: null })), /CHECK/)
     db.close()
   })
 })

@@ -194,7 +194,7 @@ export class SqliteFilesTables implements FilesTables {
 
   children(parent: FileNodeId, after: string, limit: number): FileNodeRow[] {
     const cut = after.indexOf('\u0000')
-    const key = cut < 0 ? '' : after.slice(0, cut)
+    const key = cut < 0 ? after : after.slice(0, cut)
     const last = cut < 0 ? '' : after.slice(cut + 1)
     return this.#all(
       `SELECT * FROM file_node WHERE parent = ? AND state = 0 AND (name_key, id) > (?, ?)
@@ -238,17 +238,23 @@ export class SqliteFilesTables implements FilesTables {
   }
 
   search(q: FileQuery, after: FileNodeId | '', limit: number) {
-    const where = ['state = 0', 'id > ?']
-    const params: SQLInputValue[] = [after]
+    const where = ['state = 0', 'id <> ?', 'id > ?']
+    const params: SQLInputValue[] = [ROOT_ID, after]
     narrow(q.filter, where, params)
-    let cte = ''
+    const admitted: string[] = []
+    const scopeParams: SQLInputValue[] = []
     if (q.scope) {
-      cte = SUBTREE
-      where.push('id IN (SELECT id FROM sub)')
-      params.unshift(JSON.stringify(q.scope))
+      admitted.push('id IN (SELECT id FROM sub)')
+      scopeParams.push(JSON.stringify(q.scope))
     }
+    if (q.scopeNodes) {
+      admitted.push('id IN (SELECT value FROM json_each(?))')
+      params.push(JSON.stringify(q.scopeNodes))
+    }
+    if (admitted.length) where.push(`(${admitted.join(' OR ')})`)
     const rows = this.#all(
-      `${cte} SELECT * FROM file_node WHERE ${where.join(' AND ')} ORDER BY id LIMIT ?`,
+      `${q.scope ? SUBTREE : ''} SELECT * FROM file_node WHERE ${where.join(' AND ')} ORDER BY id LIMIT ?`,
+      ...scopeParams,
       ...params,
       limit,
     ).map(toNode)
