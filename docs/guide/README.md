@@ -95,7 +95,7 @@ docker compose -f packages/kernel/suite/docker/compose.yaml exec haraka cat /dat
 | 143 / 993 | IMAP (STARTTLS) / IMAPS                                                                   |
 | 4190      | ManageSieve                                                                               |
 | 80        | ACME HTTP-01 challenges; every other request redirects to 443                             |
-| 443       | HTTPS: webmail, JMAP, CalDAV/CardDAV, admin, autoconfig, MTA-STS policy, a static website |
+| 443       | HTTPS: webmail, JMAP, CalDAV/CardDAV, WebDAV files, admin, autoconfig, MTA-STS policy, a static website |
 
 Listeners are `[listener:<name>]` sections in `smtp.ini`, `imap.ini`, `managesieve.ini`, `http.ini`.
 
@@ -239,6 +239,12 @@ Discovery from a bare address needs the SRV and TXT records from [Setting up DNS
 `https://<domain>/.well-known/caldav` and `/.well-known/carddav`. The mail host answers both with a redirect to
 `/dav/`; if your domain's website runs elsewhere, have it redirect both paths to `https://<host>/dav/`. The DNS check
 tests the records and the redirects.
+
+## Files
+
+Every account has folders and files, reachable over WebDAV at `https://<host>/dav/files/<account>/`, in the webmail and
+over JMAP. Use an app password with the `http` scope for a mounted drive. Files share the account's storage quota with
+mail. A domain's page has a **Files** switch. [Files](files.md) has the mount steps, sharing, Trash and limits.
 
 ## Webmail
 

@@ -2,7 +2,7 @@
 
 One user grants others access to their own data: team mailboxes (support@ read by several people, replies sent as
 support@), delegation (an assistant files the boss's mail, runs their calendar and answers invitations for them),
-shared and read-only folders, calendars and address books, a company directory, free/busy across users.
+shared and read-only folders, calendars and address books, file folders, a company directory, free/busy across users.
 
 This page describes the rights model, where access is checked, the per-user state, each protocol's surface and the
 enforcement matrix that tests them.
@@ -277,6 +277,19 @@ SharingService ── openMail(actor, account) → MailView       (AccountStore 
   message is kept in INBOX and the error is logged (RFC 5228 §4.1 failure keeps the message).
 - Delivery to support@ is ordinary local delivery into the shared account.
 
+### 5.5 Files
+
+File folders are a fourth kind, `files`, with the letters `lrwixa` (preset read `lr`, write `lrwix`, manage `lrwixa`).
+They differ from the other kinds in three ways:
+
+- Rights on a folder are the union of its own entries and those of every folder above it, computed at each check. A move
+  changes the rights of the whole subtree. Mailboxes, calendars and address books copy the parent's ACL at creation.
+- No `AccountShare` template covers files; sharing everything is an entry on the root folder.
+- A sharee's delete moves the node to the owner's Trash.
+
+The letters, JMAP and DAV mapping, and operation table are in the [Files reference](files.md#rights). The `files`
+cases of the matrix are `FILES_MATRIX` in `conformance/sharing/matrix.ts`, run by the WebDAV and JMAP test suites.
+
 ## 6. Enforcement matrix (the security test)
 
 `ENFORCEMENT_MATRIX` (`conformance/sharing/matrix.ts`) is the source; `expandMatrix()` turns each row into
@@ -420,7 +433,7 @@ Invariants the suite checks besides the rows (one test each):
 
 ## Sources
 
-Read for this design (clean-room, 07 §10a.3): RFC 4314, RFC 2086, RFC 2342, RFC 5258, RFC 5464, RFC 8620, RFC 8621,
+Read for this design (clean-room, 07 §10a.3): draft-ietf-jmap-filenode-22 §6 (files), RFC 4314, RFC 2086, RFC 2342, RFC 5258, RFC 5464, RFC 8620, RFC 8621,
 RFC 9670, RFC 9610, draft-ietf-jmap-calendars-35, draft-ietf-jmap-mail-sharing-03, RFC 3744, RFC 6638, RFC 5545
 (SENT-BY), RFC 5322 §3.6.2, draft-pot-webdav-resource-sharing-04, Apple CalendarServer caldav-proxy.txt and
 caldav-sharing.txt (Apache-2.0 docs). No server source code was read.
