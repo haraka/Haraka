@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import http from 'node:http'
 import https from 'node:https'
 import type tls from 'node:tls'
-import { type Duplex, Readable } from 'node:stream'
+import type { Duplex } from 'node:stream'
 import { type CertStore, type Logger, publishDiagnostic, type SessionId } from '#core'
 import { addressKey, ContextCache, listenTcp, normaliseIp, ocspListener } from '#wire'
 import { clientAddress, isTrustedProxy, type ProxyTrust } from './client-address.ts'
@@ -25,6 +25,8 @@ export interface HttpListenerOptions {
     /** `tls.ini [main] ocsp_stapling`, as the TCP listeners use it. */
     readonly ocsp?: OcspStapler
   }
+  /** Limits on slow clients (`http.ini request_timeout`, `headers_timeout`, `body_idle_timeout`); see `HTTP_TIMEOUTS`. */
+  readonly timeouts?: Partial<HttpTimeouts>
   readonly mounts: () => readonly HttpMount[]
   readonly authorize: HttpAuthCheck
   readonly log: Logger
@@ -43,9 +45,26 @@ export interface HttpListenerOptions {
   readonly redirect?: { readonly port: number; host(name: string): string }
 }
 
+/** Milliseconds; 0 turns a limit off. */
+export interface HttpTimeouts {
+  /**
+   * The whole request, headers and body. Off by default: a multi-GB upload over a slow link legitimately takes longer
+   * than Node's 5 minute default; `bodyIdleMs` bounds a stalled client instead.
+   */
+  readonly requestMs: number
+  /** Until the request headers are complete: drops a client that trickles them (slowloris). */
+  readonly headersMs: number
+  /** How long a mount waits for the next body bytes while it reads the body. */
+  readonly bodyIdleMs: number
+}
+
+export const HTTP_TIMEOUTS: HttpTimeouts = { requestMs: 0, headersMs: 60_000, bodyIdleMs: 120_000 }
+
 export interface RunningHttp {
   readonly host: string
   readonly port: number
+  /** The limits in force. */
+  readonly timeouts: HttpTimeouts
   close(): Promise<void>
 }
 
@@ -74,17 +93,56 @@ export const DEFAULT_MAX_BODY = 1 << 20
 /** The body stream passed the mount's `maxBodyBytes`. */
 export class BodyTooLarge extends Error {}
 
-/** `req` as a byte stream that fails once more than `max` bytes arrived. */
-function limitedBody(req: http.IncomingMessage, max: number): ReadableStream<Uint8Array> {
+/** The client sent no body bytes for `bodyIdleMs` while the mount was reading. */
+export class BodyIdle extends Error {}
+
+interface BodyOptions {
+  readonly max: number
+  readonly idleMs: number
+  /** Called before the first read: where the interim `100 Continue` goes. */
+  readonly onFirstRead?: () => void
+}
+
+/**
+ * `req` as a byte stream that fails once more than `max` bytes arrived or the client is silent for `idleMs` while a
+ * read waits. A stream nobody reads runs no timer, so a mount's own slow work is never charged to the client.
+ */
+function limitedBody(req: http.IncomingMessage, { max, idleMs, onFirstRead }: BodyOptions): ReadableStream<Uint8Array> {
+  const chunks = req[Symbol.asyncIterator]() as AsyncIterator<Uint8Array>
   let seen = 0
-  return (Readable.toWeb(req) as ReadableStream<Uint8Array>).pipeThrough(
-    new TransformStream<Uint8Array, Uint8Array>({
-      transform(chunk, out) {
-        seen += chunk.byteLength
-        if (seen > max) throw new BodyTooLarge(`request body over ${max} bytes`)
-        out.enqueue(chunk)
+  let first = true
+  return new ReadableStream<Uint8Array>(
+    {
+      async pull(controller) {
+        if (first) {
+          first = false
+          onFirstRead?.()
+        }
+        let idle = false
+        const timer =
+          idleMs > 0
+            ? setTimeout(() => {
+                idle = true
+                req.socket.destroy()
+              }, idleMs)
+            : undefined
+        try {
+          const next = await chunks.next()
+          if (next.done) return controller.close()
+          seen += next.value.byteLength
+          if (seen > max) throw new BodyTooLarge(`request body over ${max} bytes`)
+          controller.enqueue(next.value)
+        } catch (err) {
+          throw idle ? new BodyIdle(`no request body bytes for ${idleMs} ms`) : err
+        } finally {
+          clearTimeout(timer)
+        }
       },
-    }),
+      cancel() {
+        req.destroy()
+      },
+    },
+    { highWaterMark: 0 },
   )
 }
 
@@ -121,13 +179,17 @@ export function parseRequestUrl(
   }
 }
 
-/** node:http request → WHATWG Request (the mount contract, PLAN §Contracts); the body fails past `maxBody` bytes. */
+/**
+ * node:http request → WHATWG Request (the mount contract, PLAN §Contracts); the body fails past `maxBody` bytes or
+ * when the client stalls for `bodyIdleMs`.
+ */
 export function toRequest(
   req: http.IncomingMessage,
   secure: boolean,
   signal: AbortSignal,
   maxBody = DEFAULT_MAX_BODY,
   parsedUrl?: URL,
+  { idleMs = 0, onFirstRead }: { idleMs?: number; onFirstRead?: () => void } = {},
 ): Request {
   const url = parsedUrl ?? parseRequestUrl(req.url, req.headers.host, secure)
   if (url === null) throw new TypeError('invalid request URL or Host header')
@@ -135,7 +197,10 @@ export function toRequest(
   for (const [name, values] of Object.entries(req.headersDistinct))
     for (const v of values as string[]) headers.append(name, v)
   const method = req.method as string
-  const body = method === 'GET' || method === 'HEAD' ? null : limitedBody(req, maxBody)
+  const body =
+    method === 'GET' || method === 'HEAD'
+      ? null
+      : limitedBody(req, { max: maxBody, idleMs, ...(onFirstRead && { onFirstRead }) })
   return new Request(url, { method, headers, body, signal, ...(body && { duplex: 'half' }) } as RequestInit)
 }
 
@@ -235,7 +300,21 @@ export async function startHttp(opts: HttpListenerOptions): Promise<RunningHttp>
     }
     return l
   }
-  const handler = (req: http.IncomingMessage, res: http.ServerResponse) => {
+  const timeouts: HttpTimeouts = { ...HTTP_TIMEOUTS, ...opts.timeouts }
+  // Node tests the timeouts on a timer; its 30 s default would stretch a short limit
+  const checkEveryMs = Math.max(100, Math.min(30_000, ...[timeouts.headersMs, timeouts.requestMs].filter((n) => n > 0)))
+  const serverOptions = {
+    requestTimeout: timeouts.requestMs,
+    headersTimeout: timeouts.headersMs,
+    connectionsCheckingInterval: checkEveryMs,
+  }
+  /**
+   * `expectsContinue`: the client sent `Expect: 100-continue` and waits for the interim response before it sends the
+   * body. The `100` goes out when the mount first reads the body, which a mount does after it has authenticated the
+   * request and checked its limits. A final answer sent first reaches the client without the `100`, so it never sends
+   * the body; Node closes the connection after such an answer.
+   */
+  const handler = (req: http.IncomingMessage, res: http.ServerResponse, expectsContinue = false) => {
     const controller = new AbortController()
     const started = performance.now()
     const socket = req.socket
@@ -272,7 +351,10 @@ export async function startHttp(opts: HttpListenerOptions): Promise<RunningHttp>
         res.shouldKeepAlive = false
         return sendResponse(res, text(413, 'request body too large\n'))
       }
-      const request = toRequest(req, client.secure, controller.signal, maxBody, url)
+      const request = toRequest(req, client.secure, controller.signal, maxBody, url, {
+        idleMs: timeouts.bodyIdleMs,
+        ...(expectsContinue && { onFirstRead: () => !res.headersSent && res.writeContinue() }),
+      })
       const refused = await opts.authorize(mount, request, client)
       if (refused !== null) return sendResponse(res, refused)
       return sendResponse(res, await mount.handle(request, controller.signal, client))
@@ -282,6 +364,11 @@ export async function startHttp(opts: HttpListenerOptions): Promise<RunningHttp>
         connLog(socket).info(`${req.method} ${pathOf(req)}: ${(err as Error).message}`)
         res.shouldKeepAlive = false
         if (!res.headersSent) sendResponse(res, text(413, 'request body too large\n')).catch(() => res.destroy())
+        return
+      }
+      if (err instanceof BodyIdle || (err as Error).cause instanceof BodyIdle) {
+        connLog(socket).info(`${req.method} ${pathOf(req)}: ${(err as Error).message}`)
+        res.destroy()
         return
       }
       log.error(`${req.method} ${pathOf(req)} failed: ${(err as Error).message}`, err as Error)
@@ -295,9 +382,9 @@ export async function startHttp(opts: HttpListenerOptions): Promise<RunningHttp>
   const minVersion = opts.tls?.minVersion
   const sni = opts.tls?.certStore ? { SNICallback: sniCallback(opts.tls.certStore, log, minVersion) } : {}
   const create = () => {
-    if (!opts.tls) return http.createServer(handler)
+    if (!opts.tls) return http.createServer(serverOptions, handler)
     const server = https.createServer(
-      { key: pem(opts.tls.key), cert: pem(opts.tls.cert), ...(minVersion && { minVersion }), ...sni },
+      { ...serverOptions, key: pem(opts.tls.key), cert: pem(opts.tls.cert), ...(minVersion && { minVersion }), ...sni },
       handler,
     )
     if (opts.tls.ocsp) server.on('OCSPRequest', ocspListener(opts.tls.ocsp))
@@ -330,10 +417,13 @@ export async function startHttp(opts: HttpListenerOptions): Promise<RunningHttp>
     })
   }
   let port = opts.port
+  let applied = timeouts
   // `host` may list addresses (`100.64.0.1,fd7a::1`): one server each, all on the port the first one got
   for (const host of opts.host.split(',')) {
     const server = create()
     capConnections(server)
+    applied = { ...timeouts, requestMs: server.requestTimeout, headersMs: server.headersTimeout }
+    server.on('checkContinue', (req, res) => handler(req, res, true))
     server.on('upgrade', (req: http.IncomingMessage, socket: Duplex, head: Buffer) => {
       const client = clientAddress(req.socket.remoteAddress ?? '', secure, req.headersDistinct, opts.proxies ?? null)
       const url = parseRequestUrl(req.url, req.headers.host, client.secure)
@@ -365,6 +455,7 @@ export async function startHttp(opts: HttpListenerOptions): Promise<RunningHttp>
   return {
     host: opts.host,
     port,
+    timeouts: applied,
     close: async () => {
       await Promise.all(
         servers.map(

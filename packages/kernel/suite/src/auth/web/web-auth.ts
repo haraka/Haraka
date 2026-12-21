@@ -63,7 +63,15 @@ export type VerifiedRequest =
 export interface VerifyOptions {
   /** Accept app passwords and session tokens made from them (JMAP, DAV). */
   readonly appPasswords?: boolean
+  /**
+   * The service the login is for, matched against an app password's scopes beside the protocol `http`; default
+   * `http`. A login accepted for one service is not accepted for another.
+   */
+  readonly service?: string
 }
+
+/** The app-password scope and login service of the file mounts (WebDAV `/dav/files`, JMAP FileNode transfers). */
+export const FILES_SERVICE = 'files'
 
 /** Browsers send Fetch Metadata on every request; native JMAP/DAV clients do not. */
 const fromBrowser = (request: Request) =>
@@ -77,6 +85,19 @@ const passwordPeer = (info: ClientInfo | undefined): boolean =>
   !!info?.ip && (info.secure === true || /^127\.|^::1$/.test(unmapIpv4(info.ip)))
 
 /**
+ * Verifies a request for the file mounts: Basic and Bearer, app passwords scoped `files` (or `http`, or unscoped).
+ * Cookie sessions verify too; a mount that refuses them checks `via`.
+ */
+export function requireFilesScope(
+  web: Pick<WebAuth, 'verifyRequest'>,
+  request: Request,
+  info?: ClientInfo,
+  signal?: Cancellable,
+): Promise<VerifiedRequest> {
+  return web.verifyRequest(request, info, signal, { appPasswords: true, service: FILES_SERVICE })
+}
+
+/**
  * HTTP Basic for a service composed with a directory but without `WebAuth` (JMAP, DAV in tests and embeddings): the
  * same `Authenticator` rules as every other login (shared accounts, disabled, TOTP, app-password scopes, control
  * characters, decoy timing) and the same peer rule. Null for anything that is not a good Basic login.
@@ -84,6 +105,7 @@ const passwordPeer = (info: ClientInfo | undefined): boolean =>
 export function directoryBasic(
   directory: DirectoryBackend,
   log: Logger,
+  service = 'http',
 ): (authorization: string | null, info: ClientInfo | undefined, signal?: Cancellable) => Promise<Principal | null> {
   const auth = new Authenticator({ directory, log })
   return async (authorization, info, signal) => {
@@ -91,7 +113,7 @@ export function directoryBasic(
     const decoded = Buffer.from(authorization.slice(6).trim(), 'base64').toString('utf8')
     const colon = decoded.indexOf(':')
     if (colon < 1) return null
-    const ctx: SaslContext = { protocol: 'http', remoteIp: info?.ip ?? '', tls: null, service: 'http', host: '' }
+    const ctx: SaslContext = { protocol: 'http', remoteIp: info?.ip ?? '', tls: null, service, host: '' }
     const result = await auth.password(
       ctx,
       'BASIC',
@@ -223,7 +245,7 @@ export class WebAuth {
     signal?: Cancellable,
     options: VerifyOptions = {},
   ): Promise<VerifiedRequest> {
-    const verified = await this.#verify(request, info, signal)
+    const verified = await this.#verify(request, info, signal, options.service ?? 'http')
     if (verified.ok && verified.identity.credential === 'app-password' && !options.appPasswords)
       return { ok: false, response: problem(403, 'app-password-not-allowed', 'sign in with the account password') }
     // A Basic challenge on a page's fetch() makes browsers open their own password dialog over the app's sign-in.
@@ -236,10 +258,15 @@ export class WebAuth {
     return verified
   }
 
-  async #verify(request: Request, info?: ClientInfo, signal?: Cancellable): Promise<VerifiedRequest> {
+  async #verify(
+    request: Request,
+    info: ClientInfo | undefined,
+    signal: Cancellable | undefined,
+    service: string,
+  ): Promise<VerifiedRequest> {
     try {
       const authorization = request.headers.get('authorization')
-      if (authorization) return await this.#authorization(request, authorization, info, signal)
+      if (authorization) return await this.#authorization(request, authorization, info, signal, service)
       const token = cookies(request).get(this.#cookie)
       if (!token) return { ok: false, response: this.#unauthenticated() }
       const session = await this.#sessions.get(token, signal)
@@ -268,7 +295,8 @@ export class WebAuth {
     request: Request,
     authorization: string,
     info: ClientInfo | undefined,
-    signal?: Cancellable,
+    signal: Cancellable | undefined,
+    service: string,
   ): Promise<VerifiedRequest> {
     const space = authorization.indexOf(' ')
     const scheme = authorization.slice(0, space).toLowerCase()
@@ -276,14 +304,15 @@ export class WebAuth {
     if (space > 0 && scheme === 'bearer' && value) {
       const session = await this.#sessions.get(value, signal)
       if (session) return this.#fromSession(value, session, 'bearer', signal)
-      const result = await this.#auth.token(this.#ctx(request, info, 'http'), 'BEARER', value, null, signal)
+      const result = await this.#auth.token(this.#ctx(request, info, service), 'BEARER', value, null, signal)
       return this.#fromResult(result, 'bearer', value, signal)
     }
     if (space > 0 && scheme === 'basic' && this.#basic && passwordPeer(info)) {
       const decoded = Buffer.from(value, 'base64').toString('utf8')
       const colon = decoded.indexOf(':')
       if (colon < 1) return { ok: false, response: this.#unauthenticated() }
-      const key = createHash('sha256').update(decoded).digest('base64')
+      // the service is part of the key: the scope check ran for it alone
+      const key = createHash('sha256').update(`${service}\0${decoded}`).digest('base64')
       const cached = this.#basicCache.get(key)
       if (cached && cached.until > this.#now()) {
         const principal = await this.#auth.current(cached.identity, signal)
@@ -292,7 +321,7 @@ export class WebAuth {
       }
       const username = decoded.slice(0, colon)
       const result = await this.#auth.password(
-        this.#ctx(request, info, 'http'),
+        this.#ctx(request, info, service),
         'BASIC',
         username,
         decoded.slice(colon + 1),

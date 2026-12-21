@@ -223,6 +223,9 @@ Keys from [`httpShape`](../../../packages/kernel/haraka/src/config.ts).
 | `[main] port` | `int` | `8080` | TCP port of the HTTP listener. |
 | `[main] tls` | `bool` | `false` | Serve HTTPS with tls.ini's certificate. |
 | `[main] access_log` | `bool` | `false` | One info line per request (method, path, status, time, Basic user, client address) under the connection id. |
+| `[main] request_timeout` | `duration` | `0ms` | Longest a whole request (headers and body) may take; 0: no limit, so a multi-GB upload over a slow link is not cut. `body_idle_timeout` drops a stalled upload. |
+| `[main] headers_timeout` | `duration` | `1m` | Longest a client may take to send the request headers; 0: no limit. |
+| `[main] body_idle_timeout` | `duration` | `2m` | Longest a mount waits for the next request body bytes while it reads the body; 0: no limit. |
 | `[main] max_connections` | `int` | `2000` | Open connections; 0 no cap. |
 | `[main] max_connections_per_ip` | `int` | `500` | Open connections from one address, IPv6 by /64; browsers open several, NAT puts many users behind one. |
 | `[main] trusted_proxies` | `list<cidr>` | empty | Reverse proxies whose `proxy_header` names the client (CIDRs). Empty: proxy headers are ignored and the socket peer is the client. |
