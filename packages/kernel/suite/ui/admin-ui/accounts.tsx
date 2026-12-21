@@ -14,6 +14,7 @@ import type {
 import { formatTime } from '../../src/admin-ui/format.ts'
 import { heldPostsLabel } from '../../src/admin-ui/nav.ts'
 import { formatRoute } from '../../src/admin-ui/routes.ts'
+import { usageRows } from '../../src/admin-ui/storage.ts'
 import { addressList, emailAddress, formatBytes, passwordProblem, quotaFrom } from '../../src/admin-ui/validate.ts'
 import { ConnectedApps } from './connected.tsx'
 import { useRecentSignIn } from './reauth.tsx'
@@ -400,6 +401,7 @@ export function AccountDetail({ id }: { id: string }): JSX.Element {
           </button>
         </form>
       </Card>
+      {principal.account !== null ? <UsageCard principal={principal} /> : null}
       {principal.account !== null ? <AccountSharingCard owner={principal} /> : null}
       {principal.account !== null ? <MaskedCard principal={principal} /> : null}
       {principal.kind === 'shared' ? null : <AccountCredentials principal={principal} />}
@@ -442,6 +444,27 @@ export function AccountDetail({ id }: { id: string }): JSX.Element {
         />
       </Card>
     </Page>
+  )
+}
+
+/** What the account holds against its storage quota: one pool for mail, calendars, contacts and files. */
+function UsageCard({ principal }: { principal: Principal }): JSX.Element {
+  const { session } = useApp()
+  const usage = useLoad(() => session.storage.usage(principal.id), [principal.id])
+  return (
+    <Card title="Storage">
+      <ErrorText error={usage.error} />
+      {usage.data ? (
+        <dl class="stats" aria-label="Storage">
+          {usageRows(usage.data).flatMap((r) => [
+            <dt key={`${r.label}-t`}>{r.label}</dt>,
+            <dd key={`${r.label}-d`}>{r.value}</dd>,
+          ])}
+        </dl>
+      ) : usage.loading ? (
+        <Loading what="storage use" />
+      ) : null}
+    </Card>
   )
 }
 

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { OPERATOR, operatorApi, signIn, unique, watchErrors } from './support.ts'
+import { OPERATOR, operatorApi, signIn, TENANT_ADMIN, unique, USER, watchErrors } from './support.ts'
 
 test.beforeEach(async ({ page }) => signIn(page, OPERATOR.username, OPERATOR.password))
 
@@ -32,4 +32,39 @@ test('a relay domain has no files setting', async ({ page }) => {
   await page.goto(`/admin/#/domains/${domain}`)
   await expect(page.getByRole('heading', { name: domain })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Files', exact: true })).toHaveCount(0)
+})
+
+test("an account's page shows what it uses of its storage quota", async ({ page }) => {
+  const errors = watchErrors(page)
+  const { directory } = await operatorApi()
+  const name = `${unique('usage')}@admin.test`
+  const quota = { storage: 2 * 1024 ** 3, messages: null, mailboxes: null }
+  const { id } = await directory.createPrincipal({ name, emails: [name], password: 'user-password-1', quota })
+  await page.goto(`/admin/#/accounts/${id}`)
+  const card = page.getByRole('region', { name: 'Storage', exact: true })
+  await expect(card).toContainText('Used0 B of 2 GB')
+  await expect(card).toContainText('Mail0 B, 0 messages')
+  await expect(card).toContainText('Files0 B, 0 items of 1,000,000')
+  expect(errors).toEqual([])
+})
+
+test("a tenant admin sees the usage of its tenant's account", async ({ browser }) => {
+  const page = await (await browser.newContext()).newPage()
+  const errors = watchErrors(page)
+  const { directory } = await operatorApi()
+  const worker = (await directory.principals({ search: USER.username })).items[0]
+  await signIn(page, TENANT_ADMIN.username, TENANT_ADMIN.password)
+  await page.goto(`/admin/#/accounts/${worker?.id}`)
+  await expect(page.getByRole('region', { name: 'Storage', exact: true })).toContainText('Used')
+  expect(errors).toEqual([])
+  await page.context().close()
+})
+
+test('the dashboard lists the store jobs', async ({ page }) => {
+  const errors = watchErrors(page)
+  await page.goto('/admin/#/dashboard')
+  const card = page.getByRole('region', { name: 'Storage', exact: true })
+  await expect(card.getByRole('listitem').filter({ hasText: 'Blob cleanup' })).toBeVisible()
+  await expect(card.getByRole('listitem').filter({ hasText: 'Trash sweep' })).toBeVisible()
+  expect(errors).toEqual([])
 })

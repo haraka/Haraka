@@ -5,7 +5,7 @@ import { formatBytes } from './validate.ts'
 
 /** `GET /api/v1/store/usage/:principalId`: what one account uses of its storage quota. */
 export interface StorageUsage {
-  /** Mail, calendars, contacts and files together: the one pool the quota limits. */
+  /** Mail and files together: the pool the quota limits. */
   readonly used: number
   /** The principal's storage quota; null = unlimited. */
   readonly limit: number | null
@@ -22,6 +22,8 @@ export interface JobHealth {
   readonly lastRunAt: number | null
   readonly lastOkAt: number | null
   readonly lastError: string | null
+  /** ms between runs; 0: the job is off. */
+  readonly intervalMs: number
 }
 
 /** `GET /api/v1/store/maintenance` (operators). */
@@ -52,7 +54,7 @@ export function usageRows(u: StorageUsage): { readonly label: string; readonly v
         u.limit === null ? `${formatBytes(u.used)} (no limit)` : `${formatBytes(u.used)} of ${formatBytes(u.limit)}`,
     },
     {
-      label: 'Mail, calendars and contacts',
+      label: 'Mail',
       value: `${formatBytes(u.mail.bytes)}, ${plural(u.mail.messages, 'message', 'messages')}`,
     },
     {
@@ -67,6 +69,7 @@ export const jobFailing = (j: JobHealth): boolean => j.lastError !== null
 
 /** One sentence for a job's state: never run, last success, or the failure with the last success. */
 export function jobText(j: JobHealth, now: number): string {
+  if (j.intervalMs === 0) return 'Turned off'
   if (j.lastRunAt === null) return 'Has not run yet'
   const ran = relativeTime(j.lastRunAt, now)
   if (j.lastError === null) return `Ran ${ran}`

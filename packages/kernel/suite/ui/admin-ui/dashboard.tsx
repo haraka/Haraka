@@ -4,6 +4,7 @@ import { formatTime, relativeTime } from '../../src/admin-ui/format.ts'
 import { parsePrometheus, summarize } from '../../src/admin-ui/metrics.ts'
 import { attention } from '../../src/admin-ui/nav.ts'
 import { formatRoute } from '../../src/admin-ui/routes.ts'
+import { jobFailing, jobText } from '../../src/admin-ui/storage.ts'
 import { formatBytes } from '../../src/admin-ui/validate.ts'
 import { useApp, useLoad } from './hooks.ts'
 import { Icon } from './icons.tsx'
@@ -55,6 +56,39 @@ function Attention(): JSX.Element | null {
         ))}
       </ul>
     </section>
+  )
+}
+
+const STORE_JOBS = [
+  { key: 'gc', label: 'Blob cleanup' },
+  { key: 'sweep', label: 'Trash sweep' },
+] as const
+
+/** The store's background jobs: the blob garbage collection that frees deleted mail and files, and the Trash sweep. */
+function StorageJobs(): JSX.Element {
+  const { session, now } = useApp()
+  const jobs = useLoad(() => session.storage.maintenance(), [])
+  return (
+    <Card title="Storage">
+      <ErrorText error={jobs.error} />
+      {jobs.data ? (
+        <ul class="checks" aria-label="Storage jobs">
+          {STORE_JOBS.map(({ key, label }) => {
+            const job = jobs.data?.[key]
+            return job ? (
+              <li key={key} class="check-row">
+                <span class={`status-dot ${jobFailing(job) ? 'dot-error' : 'dot-ok'}`} aria-hidden="true" />
+                <span class="check-name">{label}</span>
+                <span class="check-detail muted">{jobText(job, now())}</span>
+                <Badge kind={jobFailing(job) ? 'error' : 'ok'}>{jobFailing(job) ? 'failing' : 'ok'}</Badge>
+              </li>
+            ) : null
+          })}
+        </ul>
+      ) : jobs.loading ? (
+        <Loading what="storage jobs" />
+      ) : null}
+    </Card>
   )
 }
 
@@ -163,6 +197,7 @@ export function Dashboard(): JSX.Element {
             <Loading what="metrics" />
           ) : null}
         </Card>
+        <StorageJobs />
         <Card title="Queue">
           <ErrorText error={stats.error} />
           {stats.data ? (

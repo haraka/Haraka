@@ -988,7 +988,7 @@ test('usage rows: the pool against its limit, then mail and files, each in a siz
   }
   assert.deepEqual(usageRows(usage), [
     { label: 'Used', value: '1.5 GB of 5 GB' },
-    { label: 'Mail, calendars and contacts', value: '300 MB, 12,000 messages' },
+    { label: 'Mail', value: '300 MB, 12,000 messages' },
     { label: 'Files', value: '1.2 GB, 340 items of 1,000,000' },
   ])
   assert.deepEqual(
@@ -1001,7 +1001,7 @@ test('usage rows: the pool against its limit, then mail and files, each in a siz
     }),
     [
       { label: 'Used', value: '1.5 GB (no limit)' },
-      { label: 'Mail, calendars and contacts', value: '0 B, 1 message' },
+      { label: 'Mail', value: '0 B, 1 message' },
       { label: 'Files', value: '0 B, 1 item' },
     ],
   )
@@ -1010,17 +1010,18 @@ test('usage rows: the pool against its limit, then mail and files, each in a siz
 test('a store job reads as never run, ran, or failed with its last success', () => {
   const now = Date.UTC(2026, 11, 21, 12)
   const hours = (h: number) => now - h * 3_600_000
-  const never = { lastRunAt: null, lastOkAt: null, lastError: null }
+  const never = { lastRunAt: null, lastOkAt: null, lastError: null, intervalMs: 1 }
   assert.equal(jobText(never, now), 'Has not run yet')
+  assert.equal(jobText({ ...never, intervalMs: 0 }, now), 'Turned off')
   assert.equal(jobFailing(never), false)
-  const ok = { lastRunAt: hours(3), lastOkAt: hours(3), lastError: null }
+  const ok = { lastRunAt: hours(3), lastOkAt: hours(3), lastError: null, intervalMs: 1 }
   assert.equal(jobText(ok, now), 'Ran 3 h ago')
   assert.equal(jobFailing(ok), false)
-  const failing = { lastRunAt: hours(1), lastOkAt: hours(25), lastError: 'blob store unreachable' }
+  const failing = { lastRunAt: hours(1), lastOkAt: hours(25), lastError: 'blob store unreachable', intervalMs: 1 }
   assert.equal(jobText(failing, now), 'Failed 1 h ago: blob store unreachable (last succeeded 1 d ago)')
   assert.equal(jobFailing(failing), true)
   assert.equal(
-    jobText({ lastRunAt: hours(1), lastOkAt: null, lastError: 'disk full' }, now),
+    jobText({ lastRunAt: hours(1), lastOkAt: null, lastError: 'disk full', intervalMs: 1 }, now),
     'Failed 1 h ago: disk full (never succeeded)',
   )
 })
