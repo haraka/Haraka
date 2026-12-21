@@ -10,12 +10,14 @@ import { formatRoute, parseRoute, type Route } from '../../src/webmail/routes.ts
 import { createSanitiser } from '../../src/webmail/sanitise.ts'
 import { CalendarModel } from '../../src/webmail/state/calendar.ts'
 import { ContactsModel } from '../../src/webmail/state/contacts.ts'
+import { FilesModel } from '../../src/webmail/state/files.ts'
+import { UploadQueue } from '../../src/webmail/state/uploads.ts'
 import { RemoteImagesModel } from '../../src/webmail/state/images.ts'
 import { MaskedModel } from '../../src/webmail/state/masked.ts'
 import { BookingModel } from '../../src/webmail/state/booking.ts'
 import { ComposeController } from '../../src/webmail/state/compose.ts'
 import { MailModel } from '../../src/webmail/state/mail.ts'
-import { SharingModel } from '../../src/webmail/state/sharing.ts'
+import { ownerLabel, SharingModel } from '../../src/webmail/state/sharing.ts'
 import { SmimeModel } from '../../src/webmail/state/smime.ts'
 import { PUSH_PING } from '../../src/webmail/jmap/client.ts'
 import type { Id } from '../../src/webmail/jmap/types.ts'
@@ -27,6 +29,7 @@ import { CalendarScreen } from './calendar.tsx'
 import { ComposePane } from './compose.tsx'
 import { ContactsScreen } from './contacts.tsx'
 import { HelpDialog, MoveDialog, ToastView } from './dialogs.tsx'
+import { FilesScreen } from './files.tsx'
 import { type AppContext, Ctx, useStore } from './hooks.ts'
 import { errorText } from '../../src/webmail/state/mail.ts'
 import { byRole } from '../../src/webmail/state/mailboxes.ts'
@@ -38,6 +41,7 @@ import { onReturn } from './page-return.ts'
 import { Reader, Toolbar } from './reader.tsx'
 import { ScheduledView } from './scheduled.tsx'
 import { Settings } from './settings.tsx'
+import { UploadTray } from './upload-tray.tsx'
 import { ShareHost } from './sharing.tsx'
 import { Rail, sectionOf, TopBar } from './shell.tsx'
 import { Sidebar } from './sidebar.tsx'
@@ -59,6 +63,7 @@ const GLOBAL_COMMANDS: readonly Command[] = [
   'goTrash',
   'goCalendar',
   'goContacts',
+  'goFiles',
 ]
 
 const inField = (t: EventTarget | null): boolean =>
@@ -94,6 +99,7 @@ export function App({
     [model],
   )
   const contacts = useMemo(() => new ContactsModel(model.client), [model])
+  const files = useMemo(() => new FilesModel(model.client, { notify: (m, e, u) => model.notify(m, e, u) }), [model])
   const sharing = useMemo(() => new SharingModel(model.client), [model])
   const images = useMemo(() => new RemoteImagesModel(model.client, () => model.mailbox('sent')?.id ?? null), [model])
   const masked = useMemo(() => new MaskedModel(model.client, () => model.loadIdentities()), [model])
@@ -123,17 +129,33 @@ export function App({
       let s = scoped.get(accountId)
       if (s === undefined) {
         const client = model.client.forAccount(accountId)
+        const owner = sharing.account(accountId)
         s = {
           mail: new MailModel(client),
           calendar: new CalendarModel(client, { notify: (m, e) => model.notify(m, e), firstDay: firstDayOfWeek() }),
           contacts: new ContactsModel(client),
+          files: new FilesModel(client, {
+            notify: (m, e, u) => model.notify(m, e, u),
+            rootName: owner === undefined ? 'Shared files' : ownerLabel(owner),
+          }),
         }
         scoped.set(accountId, s)
       }
       return s
     },
-    [model, scoped],
+    [model, scoped, sharing],
   )
+  const uploads = useMemo(() => {
+    const filesOf = (accountId: Id): FilesModel =>
+      accountId === model.client.accountId ? files : scopedFor(accountId).files
+    return new UploadQueue({
+      clientFor: (accountId) =>
+        accountId === model.client.accountId ? model.client : model.client.forAccount(accountId),
+      commit: (accountId, entries) => filesOf(accountId).commitUploads(entries),
+      nameLimits: (accountId) => filesOf(accountId).limits,
+    })
+  }, [model, files, scopedFor])
+  useEffect(() => () => uploads.close(), [uploads])
   const screenKeys = useMemo<AppContext['screenKeys']>(() => ({ current: null }), [])
 
   const navigate = useCallback((hash: string) => {
@@ -189,6 +211,8 @@ export function App({
       model,
       calendar,
       contacts,
+      files,
+      uploads,
       account: null,
       own: model,
       mailOf: (accountId: Id) => scopedFor(accountId).mail,
@@ -213,6 +237,8 @@ export function App({
       scopedFor,
       calendar,
       contacts,
+      files,
+      uploads,
       sharing,
       images,
       masked,
@@ -250,14 +276,24 @@ export function App({
             model.applyChange(c)
             calendar.applyChange(c).catch(() => {})
             contacts.applyChange(c).catch(() => {})
-            sharing.applyChange(c).catch(() => {})
+            files.applyChange(c).catch(() => {})
+            sharing
+              .applyChange(c)
+              .then(() => {
+                // withdrawn access sends no change of its own for the files it covered: the notice is what tells
+                if (c.changed[model.client.ownAccountId]?.ShareNotification === undefined) return
+                for (const s of scoped.values()) s.files.resync().catch(() => {})
+              })
+              .catch(() => {})
             images.applyChange(c).catch(() => {})
             masked.applyChange(c).catch(() => {})
             booking.applyChange(c).catch(() => {})
             for (const s of scoped.values()) {
-              s.mail.applyChange(c)
+              // a shared account's mail is only followed once it has been opened (it may have no mail at all)
+              if (started.has(s.mail)) s.mail.applyChange(c)
               s.calendar.applyChange(c).catch(() => {})
               s.contacts.applyChange(c).catch(() => {})
+              s.files.applyChange(c).catch(() => {})
             }
           },
           ac.signal,
@@ -266,13 +302,16 @@ export function App({
               model.resync().catch(() => {})
               calendar.resync().catch(() => {})
               contacts.resync().catch(() => {})
+              files.resync().catch(() => {})
+              uploads.resume()
               sharing.load().catch(() => {})
               images.load().catch(() => {})
               masked.load().catch(() => {})
               for (const s of scoped.values()) {
-                s.mail.resync().catch(() => {})
+                if (started.has(s.mail)) s.mail.resync().catch(() => {})
                 s.calendar.resync().catch(() => {})
                 s.contacts.resync().catch(() => {})
+                s.files.resync().catch(() => {})
               }
             },
             onEvent: (event, data) => {
@@ -288,7 +327,7 @@ export function App({
       ac.abort()
       stop()
     }
-  }, [model, calendar, contacts, sharing, images, masked, booking, smime, scoped])
+  }, [model, calendar, contacts, files, uploads, sharing, images, masked, booking, smime, scoped])
 
   useEffect(() => refreshPush(model.client), [model])
 
@@ -389,10 +428,13 @@ export function App({
         if (e.key === 'Escape') setDialog(null)
         return
       }
+      // a modal dialog (the Share dialog is one of its own) owns the keyboard: nothing behind it may act
+      if (document.querySelector('dialog[open]') !== null) return
       // Enter and Space on a focused button or link press it
       if ((e.key === 'Enter' || e.key === ' ') && e.target instanceof Element && e.target.closest('button, a[href]'))
         return
-      const mode = route.kind === 'calendar' || route.kind === 'contacts' ? route.kind : 'mail'
+      const mode =
+        route.kind === 'calendar' || route.kind === 'contacts' || route.kind === 'files' ? route.kind : 'mail'
       const command = keys.command(
         {
           key: e.key,
@@ -474,13 +516,28 @@ export function App({
         goTrash: () => goto('trash'),
         goCalendar: () => calendar.available && navigate('#/calendar'),
         goContacts: () => contacts.available && navigate('#/contacts'),
+        goFiles: () => files.available && navigate('#/files'),
       }
       e.preventDefault()
       Promise.resolve(run[command]?.()).catch(() => {})
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
-  }, [dialog, compose, keys, model, navigate, reply, openCompose, backToList, route, screenKeys, calendar, scopedFor])
+  }, [
+    dialog,
+    compose,
+    keys,
+    model,
+    navigate,
+    reply,
+    openCompose,
+    backToList,
+    route,
+    screenKeys,
+    calendar,
+    files,
+    scopedFor,
+  ])
 
   const closeCompose = useCallback(() => setCompose(null), [])
   const section = sectionOf(route)
@@ -492,7 +549,7 @@ export function App({
   return (
     <Ctx.Provider value={ctx}>
       <div
-        class={`app${(route.kind === 'contacts' ? route.card !== null : reading || compose) ? ' has-open' : ''}${navOpen ? ' nav-open' : ''}${collapsed ? ' side-hidden' : ''}${section === 'mail' && route.kind === 'mail' && !pane ? ' mail-full' : ''}`}
+        class={`app${(route.kind === 'contacts' ? route.card !== null : route.kind === 'files' ? route.node !== null : reading || compose) ? ' has-open' : ''}${navOpen ? ' nav-open' : ''}${collapsed ? ' side-hidden' : ''}${section === 'mail' && route.kind === 'mail' && !pane ? ' mail-full' : ''}`}
         data-status={status}
       >
         <Rail
@@ -539,6 +596,8 @@ export function App({
           <CalendarScreen view={route.view} date={route.date} />
         ) : route.kind === 'contacts' ? (
           <ContactsScreen card={route.card} />
+        ) : route.kind === 'files' ? (
+          <FilesScreen route={route} />
         ) : (
           <>
             <div class="list-col">
@@ -559,6 +618,7 @@ export function App({
         <CalendarAlerts />
         <ShareHost />
         <MenuHost />
+        <UploadTray />
         <ToastView />
         {smime !== null ? <UnlockHost smime={smime} /> : null}
       </div>
@@ -572,6 +632,7 @@ interface Scoped {
   readonly mail: MailModel
   readonly calendar: CalendarModel
   readonly contacts: ContactsModel
+  readonly files: FilesModel
 }
 
 /**
@@ -598,10 +659,11 @@ function SharedScreen({
       model: scoped.mail,
       calendar: scoped.calendar,
       contacts: scoped.contacts,
+      files: scoped.files,
       account,
       navigate: (hash: string) => {
         const r = parseRoute(hash)
-        const inAccount = r.kind === 'mail' || r.kind === 'calendar' || r.kind === 'contacts'
+        const inAccount = r.kind === 'mail' || r.kind === 'calendar' || r.kind === 'contacts' || r.kind === 'files'
         outer.navigate(inAccount && r.account === undefined ? formatRoute({ ...r, account }) : hash)
       },
     }),
@@ -635,6 +697,8 @@ function SharedScreen({
         <CalendarScreen view={route.view} date={route.date} />
       ) : route.kind === 'contacts' ? (
         <ContactsScreen card={route.card} />
+      ) : route.kind === 'files' ? (
+        <FilesScreen route={route} />
       ) : (
         <>
           <div class="list-col" data-account={account}>

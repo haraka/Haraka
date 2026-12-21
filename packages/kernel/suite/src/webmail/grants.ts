@@ -23,6 +23,8 @@ const SCOPE_WORDS: Readonly<Record<string, string>> = {
   'contacts:read': 'Read contacts',
   'contacts:write': 'Change contacts',
   'filters:write': 'Change filters',
+  'files:read': 'Read files',
+  'files:write': 'Change files',
   admin: 'Administer the server',
 }
 

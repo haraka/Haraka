@@ -27,6 +27,8 @@ export const CAPABILITY = {
   masked: 'https://www.fastmail.com/dev/maskedemail',
   /** Haraka's public booking pages (BookingPage, Booking). */
   booking: 'https://harakamail.com/jmap/booking',
+  /** draft-ietf-jmap-filenode §2.1 (experimental). */
+  filenode: 'urn:ietf:params:jmap:filenode',
 } as const
 
 export interface CoreCapability {
@@ -235,6 +237,10 @@ export interface SetError {
   readonly type: string
   readonly description?: string
   readonly properties?: readonly string[]
+  /** `alreadyExists`: the sibling that holds the name (draft-ietf-jmap-filenode §3.4). */
+  readonly existingId?: Id
+  /** `blobNotFound`: the blob ids the server does not know. */
+  readonly notFound?: readonly Id[]
 }
 
 export interface SetResponse<T> {
@@ -303,4 +309,54 @@ export interface Quota {
   readonly scope: 'account' | 'domain' | 'global' | string
   readonly name: string
   readonly types: readonly string[]
+}
+
+/** draft-ietf-jmap-filenode §3.1.2. */
+export interface FileNodeRights {
+  readonly mayRead: boolean
+  readonly mayAddChildren: boolean
+  readonly mayRename: boolean
+  readonly mayDelete: boolean
+  readonly mayModifyContent: boolean
+  readonly mayShare: boolean
+}
+
+/** draft-ietf-jmap-filenode §2.1: the account capability. */
+export interface FileNodeCapability {
+  readonly maxFileNodeDepth: number | null
+  readonly maxSizeFileNodeName: number
+  readonly forbiddenNameChars: string | null
+  readonly supportedNodeTypes: readonly string[]
+  readonly fileNodeQuerySortOptions: readonly string[]
+  readonly mayCreateTopLevelFileNode: boolean
+  readonly caseInsensitiveNames: boolean
+}
+
+/** Where a trashed node was (`harakamail.com:trashedFrom`, a Haraka property returned only when asked for). */
+export interface TrashedFrom {
+  readonly parentId: Id | null
+  readonly name: string
+  readonly at: UTCDate
+}
+
+/**
+ * A File, Directory or a node of another type (draft-ietf-jmap-filenode §3.1). A Directory the user can see but not
+ * read has `null` dates (§6); a File has no `myRights`: it takes its folder's.
+ */
+export interface FileNode {
+  readonly id: Id
+  readonly '@type': 'File' | 'Directory' | (string & {})
+  readonly parentId: Id | null
+  readonly name: string
+  readonly created?: UTCDate | null
+  readonly modified?: UTCDate | null
+  readonly changed?: UTCDate | null
+  readonly myRights?: FileNodeRights | null
+  readonly isSubscribed?: boolean
+  readonly shareWith?: ShareWith | null
+  readonly role?: string | null
+  readonly blobId?: Id | null
+  readonly size?: number | null
+  readonly mediaType?: string | null
+  readonly 'harakamail.com:trashedFrom'?: TrashedFrom | null
 }

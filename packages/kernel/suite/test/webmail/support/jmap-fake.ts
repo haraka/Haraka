@@ -4,8 +4,8 @@
  * suite server serves both. Written from the RFCs only.
  */
 import { randomBytes, randomUUID } from 'node:crypto'
-
-type Obj = Record<string, unknown>
+import { type Change, MethodError, type Obj, windowChanges } from './fake-core.ts'
+import { FILENODE_CAPABILITY, FileTree, type FilesOptions } from './files-fake.ts'
 type Addr = { name: string | null; email: string }
 
 export interface FakeEmail {
@@ -42,14 +42,7 @@ export interface FakeMailbox {
   isSubscribed: boolean
 }
 
-interface Change {
-  state: number
-  id: string
-  kind: 'created' | 'updated' | 'destroyed'
-  countsOnly: boolean
-}
-
-const TYPES = ['Mailbox', 'Email', 'Thread', 'Identity', 'EmailSubmission', 'VacationResponse'] as const
+const TYPES = ['Mailbox', 'Email', 'Thread', 'Identity', 'EmailSubmission', 'VacationResponse', 'FileNode'] as const
 type TypeName = (typeof TYPES)[number]
 
 export class FakeAccount {
@@ -61,6 +54,8 @@ export class FakeAccount {
   readonly identities = new Map<string, Obj>()
   readonly submissions = new Map<string, Obj>()
   readonly blobs = new Map<string, { type: string; data: Uint8Array }>()
+  /** The account's files (the filenode capability); undefined when the fake runs without them. */
+  readonly files: FileTree | undefined
   webmail: Obj = { id: 'singleton', remoteImages: 'ask', remoteImageSenders: [] }
   webmailState = 0
   vacation: Obj = {
@@ -79,6 +74,7 @@ export class FakeAccount {
     Identity: 0,
     EmailSubmission: 0,
     VacationResponse: 0,
+    FileNode: 0,
   }
   readonly changes: Record<TypeName, Change[]> = {
     Mailbox: [],
@@ -87,12 +83,14 @@ export class FakeAccount {
     Identity: [],
     EmailSubmission: [],
     VacationResponse: [],
+    FileNode: [],
   }
   readonly querySnapshots = new Map<string, string[]>()
   /** Emails whose updates Email/set refuses (`forbidden`). */
   readonly locked = new Set<string>()
   readonly threadSizes = new Map<string, number>()
   totp: string | undefined
+  filesQuota: number | undefined
   /** JSContact cards (JMAP Contacts) for address suggestions; `c2` has a name and an address too long for one narrow row. */
   readonly cards: Obj[] = [
     { id: 'c1', name: { full: 'Zoe Card' }, emails: { e1: { address: 'zoe@cards.example' } } },
@@ -104,7 +102,7 @@ export class FakeAccount {
   ]
   #seq = 0
 
-  constructor(username: string, password: string, name: string) {
+  constructor(username: string, password: string, name: string, files?: FilesOptions) {
     this.id = `a${randomBytes(4).toString('hex')}`
     this.username = username
     this.password = password
@@ -131,6 +129,7 @@ export class FakeAccount {
       htmlSignature: '',
       mayDelete: false,
     })
+    if (files !== undefined) this.files = new FileTree(this, files)
   }
 
   newId(prefix: string): string {
@@ -206,6 +205,8 @@ export interface FakeUser {
   readonly name: string
   /** A fixed second-factor code (s-auth answers `totp-required` without one). */
   readonly totp?: string
+  /** The user's files have a quota of their own, of this many octets (a small one for the near-full screens). */
+  readonly filesQuota?: number
 }
 
 export interface FakeOptions {
@@ -223,6 +224,11 @@ export interface FakeOptions {
   readonly maxObjectsInSet?: number
   /** Serves WebmailSettings and ImageProxy/sign (the webmail capability) with this signer. */
   readonly imageProxy?: { sign(url: string): string | null }
+  /**
+   * The filenode capability: on by default, `false` leaves it out. `pool: 'shared'` (default) counts files and mail
+   * against one Quota; `'separate'` gives the files their own, of `limit` octets (default 1 GiB).
+   */
+  readonly files?: false | { readonly pool?: 'shared' | 'separate'; readonly limit?: number }
 }
 
 interface EventStream {
@@ -242,16 +248,6 @@ const json = (body: unknown, status = 200, headers: Record<string, string> = {})
 
 const problem = (type: string, status: number, detail: string): Response =>
   json({ type, status, detail }, status, { 'content-type': 'application/problem+json' })
-
-class MethodError extends Error {
-  readonly type: string
-  readonly extra: Obj
-  constructor(type: string, description?: string, extra: Obj = {}) {
-    super(description ?? type)
-    this.type = type
-    this.extra = extra
-  }
-}
 
 const COOKIE = 'haraka_session'
 const WEBMAIL = 'https://harakamail.com/jmap/webmail'
@@ -273,7 +269,29 @@ export class JmapFake {
     for (const u of options.users ?? [
       { username: 'alice@example.com', password: 'alice-password', name: 'Alice Example' },
     ])
-      this.accounts.set(u.username, Object.assign(new FakeAccount(u.username, u.password, u.name), { totp: u.totp }))
+      this.accounts.set(
+        u.username,
+        Object.assign(new FakeAccount(u.username, u.password, u.name, this.#filesOptions(u.username, u.filesQuota)), {
+          totp: u.totp,
+          filesQuota: u.filesQuota,
+        }),
+      )
+  }
+
+  #filesOptions(username: string, own?: number): FilesOptions | undefined {
+    const files = this.#options.files
+    if (files === false) return undefined
+    return {
+      maxObjectsInGet: this.#options.maxObjectsInGet,
+      maxObjectsInSet: this.#options.maxObjectsInSet,
+      limit: () => {
+        if (own !== undefined) return own
+        if (files?.pool === 'separate') return files.limit ?? 2 ** 30
+        if (this.#options.quota === false) return null
+        const mail = [...(this.accounts.get(username)?.emails.values() ?? [])].reduce((n, e) => n + e.size, 0)
+        return (this.#options.quota || 2 ** 30) - mail
+      },
+    }
   }
 
   account(username = 'alice@example.com'): FakeAccount {
@@ -385,6 +403,7 @@ export class JmapFake {
       ...(this.#options.vacation === false ? {} : { 'urn:ietf:params:jmap:vacationresponse': {} }),
       ...(this.#options.quota === false ? {} : { 'urn:ietf:params:jmap:quota': {} }),
       'urn:ietf:params:jmap:contacts': {},
+      ...(account.files === undefined ? {} : { 'urn:ietf:params:jmap:filenode': {} }),
       ...(this.#options.imageProxy ? { [WEBMAIL]: { authservIds: ['mail.example'] } } : {}),
     }
     return {
@@ -408,6 +427,7 @@ export class JmapFake {
               submissionExtensions: { FUTURERELEASE: [] },
             },
             ...(this.#options.vacation === false ? {} : { 'urn:ietf:params:jmap:vacationresponse': {} }),
+            ...(account.files === undefined ? {} : { 'urn:ietf:params:jmap:filenode': FILENODE_CAPABILITY }),
           },
         },
       },
@@ -440,6 +460,8 @@ export class JmapFake {
       headers: {
         'content-type': url.searchParams.get('type') || blob.type,
         'content-disposition': `attachment; filename*=UTF-8''${name ?? 'download'}`,
+        'content-security-policy': "default-src 'none'; sandbox",
+        'x-content-type-options': 'nosniff',
         'cache-control': 'private, immutable, max-age=31536000',
       },
     })
@@ -482,6 +504,8 @@ export class JmapFake {
   notify(account: FakeAccount, before: Record<TypeName, number>): void {
     const changed: Record<string, string> = {}
     for (const t of TYPES) if (account.state[t] !== before[t]) changed[t] = String(account.state[t])
+    // file usage is part of the Quota state (RFC 9425 §5)
+    if (changed.FileNode !== undefined) changed.Quota = changed.FileNode
     if (Object.keys(changed).length === 0) return
     for (const s of this.#streams) {
       if (s.account !== account.id) continue
@@ -614,15 +638,18 @@ export class JmapFake {
       case 'EmailSubmission/set':
         return this.#submissionSet(a, args, created)
       case 'Quota/get': {
-        const used = [...a.emails.values()].reduce((n, e) => n + e.size, 0)
+        const mail = [...a.emails.values()].reduce((n, e) => n + e.size, 0)
+        const pool =
+          a.filesQuota === undefined && (this.#options.files === false || this.#options.files?.pool !== 'separate')
+        const shared = a.files !== undefined && pool
         const quota = {
           id: 'q1',
           resourceType: 'octets',
-          used,
+          used: mail + (shared ? (a.files?.used ?? 0) : 0),
           hardLimit: this.#options.quota || 2 ** 30,
           scope: 'account',
-          name: 'Mail storage',
-          types: ['Email'],
+          name: shared ? 'Storage' : 'Mail storage',
+          types: shared ? ['Email', 'FileNode'] : ['Email'],
           warnLimit: null,
           softLimit: null,
           description: null,
@@ -635,8 +662,31 @@ export class JmapFake {
           hardLimit: 100_000,
           name: 'Messages',
         }
-        return [[name, { accountId: a.id, state: '0', list: [quota, count], notFound: [] }]]
+        const files =
+          a.files === undefined || shared
+            ? []
+            : [
+                {
+                  ...quota,
+                  id: 'files-octets',
+                  used: a.files.used,
+                  hardLimit: a.files.limit,
+                  name: 'File storage',
+                  types: ['FileNode'],
+                },
+              ]
+        return [
+          [name, { accountId: a.id, state: String(a.state.FileNode), list: [quota, count, ...files], notFound: [] }],
+        ]
       }
+      case 'FileNode/get':
+      case 'FileNode/changes':
+      case 'FileNode/set':
+      case 'FileNode/copy':
+      case 'FileNode/query':
+      case 'FileNode/queryChanges':
+        if (a.files === undefined) throw new MethodError('unknownMethod', name)
+        return [[name, a.files.method(name, args, created)]]
       case 'ContactCard/get':
         return [[name, get(a, 'Mailbox', args, a.cards)]]
       case 'ContactCard/query': {
@@ -926,46 +976,19 @@ function get(a: FakeAccount, type: TypeName, args: Obj, all: Obj[]): Obj {
 }
 
 function changes(a: FakeAccount, type: TypeName, args: Obj): Obj {
-  const since = Number(args.sinceState)
-  if (!Number.isInteger(since) || since > a.state[type]) throw new MethodError('cannotCalculateChanges')
-  const max = typeof args.maxChanges === 'number' ? args.maxChanges : Number.POSITIVE_INFINITY
-  const all = a.changes[type].filter((c) => c.state > since)
-  const window = all.slice(0, max)
-  const upTo = window.at(-1)?.state ?? a.state[type]
-  const kinds = new Map<string, { first: Change['kind']; last: Change['kind']; countsOnly: boolean }>()
-  for (const c of window) {
-    const k = kinds.get(c.id)
-    if (k === undefined) kinds.set(c.id, { first: c.kind, last: c.kind, countsOnly: c.countsOnly })
-    else {
-      k.last = c.kind
-      k.countsOnly &&= c.countsOnly
-    }
-  }
-  const created: string[] = []
-  const updated: string[] = []
-  const destroyed: string[] = []
-  let countsOnly = true
-  for (const [id, k] of kinds) {
-    if (k.last === 'destroyed') {
-      if (k.first !== 'created') destroyed.push(id)
-    } else if (k.first === 'created') created.push(id)
-    else {
-      updated.push(id)
-      countsOnly &&= k.countsOnly
-    }
-  }
+  const w = windowChanges(a.changes[type], a.state[type], args)
   return {
     accountId: a.id,
-    oldState: String(since),
-    newState: String(upTo),
-    hasMoreChanges: upTo < a.state[type],
-    created,
-    updated,
-    destroyed,
+    oldState: w.oldState,
+    newState: w.newState,
+    hasMoreChanges: w.hasMoreChanges,
+    created: w.created,
+    updated: w.updated,
+    destroyed: w.destroyed,
     ...(type === 'Mailbox'
       ? {
           updatedProperties:
-            countsOnly && updated.length && !created.length && !destroyed.length
+            w.countsOnly && w.updated.length && !w.created.length && !w.destroyed.length
               ? ['totalEmails', 'unreadEmails', 'totalThreads', 'unreadThreads']
               : null,
         }

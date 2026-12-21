@@ -6,12 +6,13 @@ import { emptyDraft } from '../../src/webmail/compose.ts'
 import { formatRoute, type Route } from '../../src/webmail/routes.ts'
 import { calendarQuery } from './calendar.tsx'
 import { useApp, useStore } from './hooks.ts'
+import { pickFiles } from './files-ui.ts'
 import { Icon } from './icons.tsx'
 import { contextMenu, copyText, linkTo, type MenuEntry, openInNewTab, openMenu } from './menu.tsx'
 import { ShareNotifications } from './sharing.tsx'
 import { getTheme, setTheme, type Theme } from './theme.ts'
 
-export type Section = 'mail' | 'calendar' | 'contacts'
+export type Section = 'mail' | 'calendar' | 'contacts' | 'files'
 
 interface AppLink {
   readonly section: Section
@@ -20,10 +21,11 @@ interface AppLink {
 }
 
 function useApps(): AppLink[] {
-  const { calendar, contacts } = useApp()
+  const { calendar, contacts, files } = useApp()
   const apps: AppLink[] = [{ section: 'mail', label: 'Mail', hash: '#/' }]
   if (calendar.available) apps.push({ section: 'calendar', label: 'Calendar', hash: '#/calendar' })
   if (contacts.available) apps.push({ section: 'contacts', label: 'Contacts', hash: '#/contacts' })
+  if (files.available) apps.push({ section: 'files', label: 'Files', hash: '#/files' })
   return apps
 }
 
@@ -110,6 +112,34 @@ const PLACEHOLDER: Readonly<Record<Section, string>> = {
   mail: 'Search mail',
   calendar: 'Search calendar',
   contacts: 'Search contacts',
+  files: 'Search files',
+}
+
+/** New in Files, for phones: the sidebar's New button is in the closed drawer there. */
+function NewButton(): JSX.Element | null {
+  const { files } = useApp()
+  const place = useStore(files.store, (s) => s.place)
+  const folder = useStore(files.store, (s) => s.folder)
+  const canAdd =
+    place.kind === 'folder' &&
+    (place.id === null ? files.limits.mayCreateTopLevelFileNode : folder?.mayAddChildren === true)
+  return (
+    <button
+      type="button"
+      class="icon-btn top-new"
+      aria-haspopup="menu"
+      title="New"
+      disabled={!canAdd}
+      onClick={(e) =>
+        dropdown(e, 'New', [
+          { label: 'Upload files', icon: 'upload', run: () => pickFiles() },
+          { label: 'New folder', icon: 'newfolder', run: () => files.setRenaming('new-folder') },
+        ])
+      }
+    >
+      <Icon name="plus" label="New" />
+    </button>
+  )
 }
 
 /** The top bar: the app's name (a switcher), search scoped to the app, then help, notices, settings and account. */
@@ -179,6 +209,7 @@ export function TopBar({
       </button>
       <SearchBox route={route} section={section} input={search} contacts={contactsStore} />
       {section === 'mail' ? <ComposeButton /> : null}
+      {section === 'files' ? <NewButton /> : null}
       <div class="top-actions">
         <button type="button" class="icon-btn" title="Keyboard shortcuts (?)" onClick={onHelp}>
           <Icon name="help" label="Keyboard shortcuts" />
@@ -242,10 +273,18 @@ function SearchBox({
   input: RefObject<HTMLInputElement | null>
   contacts: { search: string; show: (q: string) => void }
 }): JSX.Element {
-  const { model } = useApp()
+  const { model, files } = useApp()
   const view = useStore(model.store, (s) => s.view)
   const calendarQ = useStore(calendarQuery, (s) => s.q)
-  const shown = section === 'mail' ? view.search : section === 'contacts' ? contacts.search : calendarQ
+  const filesQ = useStore(files.store, (s) => s.options.filter)
+  const shown =
+    section === 'mail'
+      ? view.search
+      : section === 'contacts'
+        ? contacts.search
+        : section === 'files'
+          ? filesQ
+          : calendarQ
   const [query, setQuery] = useState(shown)
   const [focused, setFocused] = useState(false)
   useEffect(() => setQuery(shown), [shown, section])
@@ -257,6 +296,7 @@ function SearchBox({
       history.replaceState(null, '', hash)
       dispatchEvent(new HashChangeEvent('hashchange'))
     } else if (section === 'contacts') contacts.show(q)
+    else if (section === 'files') files.setFilter(q.trim()).catch(() => {})
     else calendarQuery.set({ q: q.trim() })
   }
   const onSearch = (q: string, now = false): void => {
@@ -298,4 +338,4 @@ function SearchBox({
 }
 
 export const sectionOf = (route: Route): Section =>
-  route.kind === 'calendar' || route.kind === 'contacts' ? route.kind : 'mail'
+  route.kind === 'calendar' || route.kind === 'contacts' || route.kind === 'files' ? route.kind : 'mail'

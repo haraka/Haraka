@@ -24,7 +24,20 @@ export interface JmapClientOptions {
   readonly onUnauthenticated?: () => void
   /** The account calls go to when they name none; default: the primary mail account. */
   readonly accountId?: Id
+  /**
+   * An upload that reports how much it has sent: `fetch` has no upload progress, so the app passes an
+   * XMLHttpRequest wrapper. Used only by an `upload` that asks for progress.
+   */
+  readonly progressFetch?: ProgressFetch
+  /** The wait before asking again after "too many requests", times the attempt; default 150 ms. */
+  readonly busyBackoffMs?: number
 }
+
+export type ProgressFetch = (
+  input: string,
+  init: RequestInit & { readonly body: Blob },
+  onProgress: (sent: number, total: number) => void,
+) => Promise<Response>
 
 /**
  * A request-level problem (RFC 8620 §3.6.1, `type` = the problem URN or `http`), a method-level error
@@ -34,12 +47,15 @@ export class JmapError extends Error {
   readonly type: string
   readonly status: number | undefined
   readonly method: string | undefined
-  constructor(type: string, message: string, opts: { status?: number; method?: string } = {}) {
+  /** The limit a `urn:ietf:params:jmap:error:limit` problem names (RFC 8620 §3.6.1), e.g. `maxConcurrentUpload`. */
+  readonly limit: string | undefined
+  constructor(type: string, message: string, opts: { status?: number; method?: string; limit?: string } = {}) {
     super(message)
     this.name = 'JmapError'
     this.type = type
     this.status = opts.status
     this.method = opts.method
+    this.limit = opts.limit
   }
 }
 
@@ -55,6 +71,9 @@ export function setResponseError(res: SetResponse<unknown>): JmapError | null {
   return new JmapError(err.type, `${err.description ?? err.type}${props}`)
 }
 
+const LIMIT_PROBLEM = 'urn:ietf:params:jmap:error:limit'
+const BUSY_RETRIES = 5
+
 /** The push ping interval asked of the server (RFC 8620 §7.3), in seconds: a longer silence is a dead stream. */
 export const PUSH_PING = 30
 
@@ -68,6 +87,7 @@ const USING: Readonly<Record<string, readonly string[]>> = {
   EmailSubmission: [CAPABILITY.mail, CAPABILITY.submission],
   VacationResponse: [CAPABILITY.mail, CAPABILITY.vacation],
   Quota: [CAPABILITY.quota],
+  FileNode: [CAPABILITY.filenode],
   SieveScript: [CAPABILITY.sieve],
   ContactCard: [CAPABILITY.contacts],
   AddressBook: [CAPABILITY.contacts],
@@ -233,10 +253,10 @@ export class JmapClient {
     return this.#session
   }
 
-  async #http(url: string, init: RequestInit): Promise<Response> {
+  async #http(url: string, init: RequestInit, send = this.#fetch): Promise<Response> {
     let res: Response
     try {
-      res = await this.#fetch(url, {
+      res = await send(url, {
         ...init,
         credentials: 'same-origin',
         headers: { ...init.headers, ...this.#options.headers?.() },
@@ -300,15 +320,19 @@ export class JmapClient {
     const using = new Set<string>([CAPABILITY.core])
     const methodCalls: Invocation[] = calls.map((c) => {
       for (const u of capabilitiesFor(c.method)) using.add(u)
+      // quotas of files are left out of a Quota answer unless the request names the filenode capability (RFC 9425 §4.1)
+      if (c.method.startsWith('Quota/') && this.hasCapability(CAPABILITY.filenode)) using.add(CAPABILITY.filenode)
       const args = c.method.startsWith('Core/') || 'accountId' in c.args ? c.args : { accountId, ...c.args }
       return [c.method, args, c.id]
     })
-    const res = await this.#http(this.session.apiUrl, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', accept: 'application/json' },
-      body: JSON.stringify({ using: [...using], methodCalls }),
-      signal,
-    })
+    const res = await this.#whenRoom(() =>
+      this.#http(this.session.apiUrl, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', accept: 'application/json' },
+        body: JSON.stringify({ using: [...using], methodCalls }),
+        signal,
+      }),
+    )
     const body = (await res.json()) as { methodResponses: Invocation[]; sessionState?: string }
     // A method may answer with several responses (RFC 8620 §3.4, e.g. /copy with onSuccessDestroyOriginal);
     // the first one is the call's own.
@@ -328,15 +352,40 @@ export class JmapClient {
     if (body.sessionState !== undefined && body.sessionState !== this.#session?.state) this.connect().catch(() => {})
   }
 
-  async upload(blob: Blob, signal?: AbortSignal): Promise<UploadResponse> {
+  /** Uploads `blob` (RFC 8620 §6.1). `onProgress` asks for the upload to report its progress (see `progressFetch`). */
+  /**
+   * Runs a request again, a moment later, while the server answers that too many of the user's requests are in
+   * flight (`maxConcurrentRequests`, RFC 8620 §3.6.1): several tabs and a busy screen can reach it together.
+   */
+  async #whenRoom<T>(send: () => Promise<T>): Promise<T> {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await send()
+      } catch (err) {
+        const busy = err instanceof JmapError && err.type === LIMIT_PROBLEM && err.limit === 'maxConcurrentRequests'
+        if (!busy || attempt >= BUSY_RETRIES) throw err
+        await new Promise((resolve) => setTimeout(resolve, this.#options.busyBackoffMs ?? 150 * attempt))
+      }
+    }
+  }
+
+  async upload(
+    blob: Blob,
+    signal?: AbortSignal,
+    onProgress?: (sent: number, total: number) => void,
+  ): Promise<UploadResponse> {
     if (this.#session === undefined) await this.connect(signal)
     const url = expandTemplate(this.session.uploadUrl, { accountId: this.accountId })
-    const res = await this.#http(url, {
-      method: 'POST',
-      headers: { 'content-type': blob.type || 'application/octet-stream' },
-      body: blob,
-      signal,
-    })
+    const progress = this.#options.progressFetch
+    const send =
+      onProgress === undefined || progress === undefined
+        ? undefined
+        : (input: string, init?: RequestInit) => progress(input, { ...init, body: blob }, onProgress)
+    const res = await this.#http(
+      url,
+      { method: 'POST', headers: { 'content-type': blob.type || 'application/octet-stream' }, body: blob, signal },
+      send,
+    )
     return (await res.json()) as UploadResponse
   }
 
@@ -477,9 +526,12 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
 async function problem(res: Response): Promise<JmapError> {
   const text = await res.text()
   try {
-    const p = JSON.parse(text) as { type?: string; detail?: string; title?: string }
+    const p = JSON.parse(text) as { type?: string; detail?: string; title?: string; limit?: string }
     if (typeof p.type === 'string')
-      return new JmapError(p.type, p.detail ?? p.title ?? `HTTP ${res.status}`, { status: res.status })
+      return new JmapError(p.type, p.detail ?? p.title ?? `HTTP ${res.status}`, {
+        status: res.status,
+        ...(typeof p.limit === 'string' ? { limit: p.limit } : {}),
+      })
   } catch {
     // not a problem-details body (RFC 7807); fall through to the status line
   }

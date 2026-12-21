@@ -1,8 +1,10 @@
 import type { AddressBook } from '../card.ts'
 import type { Calendar } from '../cal/types.ts'
 import { type JmapClient, JmapError, setResponseError } from '../jmap/client.ts'
+import { shareRoots } from '../files.ts'
 import {
   CAPABILITY,
+  type FileNode,
   type GetResponse,
   type Id,
   type Mailbox,
@@ -24,6 +26,8 @@ export interface SharedAccount {
   readonly mailboxes: readonly Mailbox[]
   readonly calendars: readonly Calendar[]
   readonly addressBooks: readonly AddressBook[]
+  /** The folders of their files that were shared with the user (the roots of what the user can see). */
+  readonly files: readonly FileNode[]
 }
 
 /** One account share of the user's own account (`Delegation/get`): rights per kind as RFC 4314 letters. */
@@ -129,7 +133,14 @@ export class SharingModel {
     }
   }
 
-  async #loadAccount(accountId: Id, name: string, owner: Principal | null, inSession: boolean): Promise<SharedAccount> {
+  /** `files`: the folders already known, when no change to files is the reason for loading again. */
+  async #loadAccount(
+    accountId: Id,
+    name: string,
+    owner: Principal | null,
+    inSession: boolean,
+    files?: readonly FileNode[],
+  ): Promise<SharedAccount> {
     // an account answers for the kinds it shares; the others are accountNotSupportedByMethod (RFC 8620 §3.6.2)
     const list = <T>(method: string, args: Record<string, unknown> = {}) =>
       this.client
@@ -141,6 +152,8 @@ export class SharingModel {
       this.client.hasCapability(CAPABILITY.calendars) ? list<Calendar>('Calendar/get') : [],
       this.client.hasCapability(CAPABILITY.contacts) ? list<AddressBook>('AddressBook/get') : [],
     ])
+    // after the lists, not beside them: a request of its own more would count against the user's concurrent requests
+    const folders = files ?? (this.#mayHaveFiles(accountId) ? await this.#folders(accountId) : [])
     const byName = <T extends { name: string }>(xs: readonly T[]) => xs.toSorted((a, b) => a.name.localeCompare(b.name))
     return {
       accountId,
@@ -150,6 +163,31 @@ export class SharingModel {
       mailboxes: mailboxes.toSorted((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name)),
       calendars: byName(calendars),
       addressBooks: byName(addressBooks),
+      files: files ?? shareRoots(folders),
+    }
+  }
+
+  /** The server has files and, when it lists the account in the session, the account has them too. */
+  #mayHaveFiles(accountId: Id): boolean {
+    if (!this.client.hasCapability(CAPABILITY.filenode)) return false
+    const caps = this.client.session.accounts[accountId]?.accountCapabilities
+    return caps === undefined || CAPABILITY.filenode in caps
+  }
+
+  /** Every Directory the user can discover in the account (an account without files answers with an error). */
+  async #folders(accountId: Id): Promise<FileNode[]> {
+    const b = this.client.batch()
+    const q = b.call<QueryResponse>('FileNode/query', { accountId, filter: { nodeType: 'Directory' }, limit: 200 })
+    const g = b.call<GetResponse<FileNode>>('FileNode/get', {
+      accountId,
+      '#ids': q.ref('/ids'),
+      properties: ['name', 'parentId', 'role', 'myRights', 'isSubscribed'],
+    })
+    try {
+      await b.send()
+      return [...(await g.result).list]
+    } catch {
+      return []
     }
   }
 
@@ -282,10 +320,19 @@ export class SharingModel {
     const changed = this.state.accounts.filter((a) => a.accountId !== own && a.accountId in change.changed)
     if (changed.length === 0) return
     const fresh = new Map(
-      (await Promise.all(changed.map((a) => this.#loadAccount(a.accountId, a.name, a.owner, a.inSession)))).map((a) => [
-        a.accountId,
-        a,
-      ]),
+      (
+        await Promise.all(
+          changed.map((a) =>
+            this.#loadAccount(
+              a.accountId,
+              a.name,
+              a.owner,
+              a.inSession,
+              'FileNode' in (change.changed[a.accountId] ?? {}) ? undefined : a.files,
+            ),
+          ),
+        )
+      ).map((a) => [a.accountId, a]),
     )
     this.store.set((s) => ({ accounts: s.accounts.map((a) => fresh.get(a.accountId) ?? a) }))
   }

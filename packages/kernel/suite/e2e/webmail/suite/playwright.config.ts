@@ -15,12 +15,18 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      testIgnore: 'phone.suite.ts',
+      testIgnore: ['phone.suite.ts', 'files-phone.suite.ts'],
       use: { ...devices['Desktop Chrome'], viewport: { width: 1400, height: 900 } },
     },
     ...PHONES.map((p) => ({
       ...p,
-      testMatch: ['phone.suite.ts', 'masked.suite.ts', 'booking.suite.ts', 'event-video.suite.ts'],
+      testMatch: [
+        'phone.suite.ts',
+        'masked.suite.ts',
+        'booking.suite.ts',
+        'event-video.suite.ts',
+        'files-phone.suite.ts',
+      ],
     })),
   ],
 })

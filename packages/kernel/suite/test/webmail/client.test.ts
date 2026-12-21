@@ -388,3 +388,193 @@ test('setResponseError: the first refusal of a /set, with the properties it name
   assert.deepEqual([err.type, err.message], ['invalidProperties', 'bad (name, color)'])
   assert.equal(setResponseError({ ...base, notDestroyed: { y: { type: 'notFound' } } })?.message, 'notFound')
 })
+
+test('a problem keeps the limit it names, as an upload refusal does', async () => {
+  const client = new JmapClient({
+    sessionUrl: 'http://x/s',
+    fetch: async () =>
+      Response.json(
+        { type: 'urn:ietf:params:jmap:error:limit', limit: 'maxConcurrentUpload', detail: 'too many' },
+        { status: 400 },
+      ),
+  })
+  await assert.rejects(
+    client.connect(),
+    (e: unknown) =>
+      e instanceof JmapError && e.type === 'urn:ietf:params:jmap:error:limit' && e.limit === 'maxConcurrentUpload',
+  )
+})
+
+test('FileNode calls need the filenode capability in using', () => {
+  assert.deepEqual(capabilitiesFor('FileNode/query'), ['urn:ietf:params:jmap:filenode'])
+})
+
+describe('upload with progress', () => {
+  const session = {
+    capabilities: { 'urn:ietf:params:jmap:core': {} },
+    accounts: {},
+    primaryAccounts: { 'urn:ietf:params:jmap:mail': 'A' },
+    apiUrl: '/api',
+    downloadUrl: '/d',
+    uploadUrl: '/u/{accountId}/',
+    eventSourceUrl: '/e',
+    state: '1',
+    username: 'u',
+  }
+
+  test('goes through progressFetch with the credentials headers, and reports what it sends', async () => {
+    const seen: string[] = []
+    const client = new JmapClient({
+      sessionUrl: 'http://x/s',
+      headers: () => ({ 'x-csrf-token': 'tok' }),
+      accountId: 'Shared',
+      fetch: async () => Response.json(session),
+      progressFetch: async (url, init, onProgress) => {
+        seen.push(url, String((init.headers as Record<string, string>)['x-csrf-token']))
+        onProgress(5, 10)
+        onProgress(10, 10)
+        return Response.json({ accountId: 'Shared', blobId: 'B', type: 'text/plain', size: 10 }, { status: 201 })
+      },
+    })
+    const steps: [number, number][] = []
+    const up = await client.upload(new Blob(['0123456789'], { type: 'text/plain' }), undefined, (sent, total) =>
+      steps.push([sent, total]),
+    )
+    assert.equal(up.blobId, 'B')
+    assert.deepEqual(seen, ['http://x/u/Shared/', 'tok'])
+    assert.deepEqual(steps, [
+      [5, 10],
+      [10, 10],
+    ])
+  })
+
+  test('a refusal through progressFetch is a JmapError with the limit', async () => {
+    const client = new JmapClient({
+      sessionUrl: 'http://x/s',
+      fetch: async () => Response.json(session),
+      progressFetch: async () =>
+        Response.json({ type: 'urn:ietf:params:jmap:error:limit', limit: 'maxSizeUpload' }, { status: 413 }),
+    })
+    await assert.rejects(
+      client.upload(new Blob(['x']), undefined, () => {}),
+      (e: unknown) => e instanceof JmapError && e.status === 413 && e.limit === 'maxSizeUpload',
+    )
+  })
+
+  test('without a progress callback the plain fetch is used', async () => {
+    const urls: string[] = []
+    const client = new JmapClient({
+      sessionUrl: 'http://x/s',
+      fetch: async (url) => {
+        urls.push(url)
+        return url === 'http://x/s'
+          ? Response.json(session)
+          : Response.json({ accountId: 'A', blobId: 'P', type: 'x/y', size: 1 })
+      },
+      progressFetch: async () => {
+        throw new Error('not for plain uploads')
+      },
+    })
+    assert.equal((await client.upload(new Blob(['x']))).blobId, 'P')
+  })
+})
+
+describe('Quota calls and files', () => {
+  const session = (capabilities: Record<string, unknown>) => ({
+    capabilities: { 'urn:ietf:params:jmap:core': { maxCallsInRequest: 4 }, ...capabilities },
+    accounts: {},
+    primaryAccounts: { 'urn:ietf:params:jmap:mail': 'A' },
+    apiUrl: '/api',
+    downloadUrl: '/d',
+    uploadUrl: '/u',
+    eventSourceUrl: '/e',
+    state: '1',
+    username: 'u',
+  })
+  const usingOf = async (capabilities: Record<string, unknown>): Promise<string[]> => {
+    let using: string[] = []
+    const client = new JmapClient({
+      sessionUrl: 'http://x/s',
+      fetch: async (url, init) => {
+        if (url === 'http://x/s') return Response.json(session(capabilities))
+        const body = JSON.parse(String(init?.body)) as { using: string[]; methodCalls: [string, object, string][] }
+        using = body.using
+        return Response.json({ methodResponses: body.methodCalls.map(([, , id]) => ['Quota/get', { list: [] }, id]) })
+      },
+    })
+    await client.call('Quota/get', { ids: null })
+    return using
+  }
+
+  test('a Quota request names the filenode capability when the server has it, so file quotas are answered', async () => {
+    assert.ok(
+      (await usingOf({ 'urn:ietf:params:jmap:filenode': {}, 'urn:ietf:params:jmap:quota': {} })).includes(
+        'urn:ietf:params:jmap:filenode',
+      ),
+    )
+  })
+
+  test('and does not name it when the server has no files', async () => {
+    assert.ok(!(await usingOf({ 'urn:ietf:params:jmap:quota': {} })).includes('urn:ietf:params:jmap:filenode'))
+  })
+})
+
+describe('too many requests at once', () => {
+  const session = {
+    capabilities: { 'urn:ietf:params:jmap:core': { maxCallsInRequest: 4 } },
+    accounts: {},
+    primaryAccounts: { 'urn:ietf:params:jmap:mail': 'A' },
+    apiUrl: '/api',
+    downloadUrl: '/d',
+    uploadUrl: '/u',
+    eventSourceUrl: '/e',
+    state: '1',
+    username: 'u',
+  }
+  const busy = () =>
+    Response.json(
+      {
+        type: 'urn:ietf:params:jmap:error:limit',
+        limit: 'maxConcurrentRequests',
+        detail: 'too many concurrent requests',
+      },
+      { status: 400 },
+    )
+  const clientAnswering = (refusals: number, other?: () => Response) => {
+    let tries = 0
+    const client = new JmapClient({
+      sessionUrl: 'http://x/s',
+      busyBackoffMs: 1,
+      fetch: async (url, init) => {
+        if (url === 'http://x/s') return Response.json(session)
+        tries++
+        if (other !== undefined) return other()
+        if (tries <= refusals) return busy()
+        const body = JSON.parse(String(init?.body)) as { methodCalls: [string, object, string][] }
+        return Response.json({ methodResponses: body.methodCalls.map(([n, , id]) => [n, { ok: true }, id]) })
+      },
+    })
+    return { client, tries: () => tries }
+  }
+
+  test('a request refused for that reason is asked again, and the caller sees only the answer', async () => {
+    const { client, tries } = clientAnswering(2)
+    assert.deepEqual(await client.call('Core/echo', {}), { ok: true })
+    assert.equal(tries(), 3)
+  })
+
+  test("it gives up after a few tries, with the server's own error", async () => {
+    const { client, tries } = clientAnswering(100)
+    await assert.rejects(
+      client.call('Core/echo', {}),
+      (e: unknown) => e instanceof JmapError && e.limit === 'maxConcurrentRequests',
+    )
+    assert.equal(tries(), 5)
+  })
+
+  test('another refusal is not asked again', async () => {
+    const { client, tries } = clientAnswering(0, () => Response.json({ type: 'urn:x', detail: 'no' }, { status: 400 }))
+    await assert.rejects(client.call('Core/echo', {}), /no/)
+    assert.equal(tries(), 1)
+  })
+})

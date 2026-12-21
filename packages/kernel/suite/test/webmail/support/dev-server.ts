@@ -51,13 +51,15 @@ export async function devServer(opts: DevServerOptions = {}): Promise<DevServer>
     },
     log,
   )
-  const fresh = (count: number): JmapFake => {
+  const fresh = (count: number, files = true): JmapFake => {
     const f = new JmapFake({
+      ...(files ? {} : { files: false as const }),
       imageProxy: images,
       users: [
         { username: 'alice@example.com', password: 'alice-password', name: 'Alice Example' },
         { username: 'bob@example.net', password: 'bob-password', name: 'Bob Builder' },
         { username: 'carol@example.org', password: 'carol-password', name: 'Carol Danvers', totp: '123456' },
+        { username: 'dave@example.net', password: 'dave-password', name: 'Dave Lister', filesQuota: 2 * 1024 * 1024 },
       ],
     })
     seed(f, 'alice@example.com', count, Date.parse('2026-11-28T12:00:00Z'))
@@ -81,9 +83,9 @@ export async function devServer(opts: DevServerOptions = {}): Promise<DevServer>
   // Test-only controls for the Playwright run: reset the mailbox, deliver a message, read the outbox.
   async function testHook(path: string, req: Request): Promise<Response> {
     if (path === '/__test/reset') {
-      const { count } = (await req.json()) as { count?: number }
+      const { count, files } = (await req.json()) as { count?: number; files?: boolean }
       fake.close()
-      fake = fresh(count ?? opts.count ?? 60)
+      fake = fresh(count ?? opts.count ?? 60, files)
       return Response.json({ ok: true })
     }
     if (path === '/__test/deliver') {

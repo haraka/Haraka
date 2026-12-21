@@ -13,6 +13,13 @@ export type Route = (
   /** `date` is `YYYY-MM-DD`, empty for today. */
   | { readonly kind: 'calendar'; readonly view: CalendarView; readonly date: string }
   | { readonly kind: 'contacts'; readonly card: Id | null }
+  /** `folder` is null at the top level; ids, never names, so a rename keeps the link. */
+  | {
+      readonly kind: 'files'
+      readonly place: 'folder' | 'trash' | 'shared'
+      readonly folder: Id | null
+      readonly node: Id | null
+    }
 ) & { readonly account?: Id }
 
 export function parseRoute(hash: string): Route {
@@ -33,9 +40,19 @@ function parseParts(parts: readonly string[]): Route {
     return { kind: 'calendar', view, date: /^\d{4}-\d{2}-\d{2}$/.test(parts[2] ?? '') ? (parts[2] as string) : '' }
   }
   if (parts[0] === 'contacts') return { kind: 'contacts', card: parts[1] || null }
+  if (parts[0] === 'files') return filesRoute(parts.slice(1))
   if (parts[0] === 'search') return { kind: 'mail', mailboxId: null, search: parts[1] ?? '', thread }
   if (parts[0] === 'mailbox') return { kind: 'mail', mailboxId: parts[1] || null, search: '', thread }
   return { kind: 'mail', mailboxId: null, search: '', thread: null }
+}
+
+function filesRoute(parts: readonly string[]): Route {
+  const [place, ...rest] = parts
+  const at = (after: readonly string[]): Id | null => (after[0] === 'node' ? after[1] || null : null)
+  if (place === 'folder') return { kind: 'files', place: 'folder', folder: rest[0] || null, node: at(rest.slice(1)) }
+  if (place === 'trash') return { kind: 'files', place: 'trash', folder: null, node: at(rest) }
+  if (place === 'shared') return { kind: 'files', place: 'shared', folder: null, node: null }
+  return { kind: 'files', place: 'folder', folder: null, node: at(parts) }
 }
 
 export function formatRoute(r: Route): string {
@@ -50,6 +67,12 @@ function formatPath(r: Route): string {
   if (r.kind === 'scheduled') return '#/scheduled'
   if (r.kind === 'calendar') return `#/calendar/${r.view}${r.date ? `/${r.date}` : ''}`
   if (r.kind === 'contacts') return r.card ? `#/contacts/${encodeURIComponent(r.card)}` : '#/contacts'
+  if (r.kind === 'files') {
+    const node = r.node === null ? '' : `/node/${encodeURIComponent(r.node)}`
+    if (r.place === 'shared') return '#/files/shared'
+    if (r.place === 'trash') return `#/files/trash${node}`
+    return `#/files${r.folder === null ? '' : `/folder/${encodeURIComponent(r.folder)}`}${node}`
+  }
   const base = r.search
     ? `#/search/${encodeURIComponent(r.search)}`
     : r.mailboxId

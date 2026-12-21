@@ -1,6 +1,6 @@
 import type { JSX } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { CALENDAR_SHORTCUTS, CONTACTS_SHORTCUTS, SHORTCUTS } from '../../src/webmail/keys.ts'
+import { CALENDAR_SHORTCUTS, CONTACTS_SHORTCUTS, FILES_SHORTCUTS, SHORTCUTS } from '../../src/webmail/keys.ts'
 import { useApp, useStore } from './hooks.ts'
 
 export function Dialog({
@@ -50,6 +50,7 @@ export function ShortcutTable(): JSX.Element {
     ['Mail', SHORTCUTS],
     ['Calendar', CALENDAR_SHORTCUTS],
     ['Contacts', CONTACTS_SHORTCUTS],
+    ['Files', FILES_SHORTCUTS],
   ] as const
   return (
     <table class="shortcuts">

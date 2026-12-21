@@ -90,3 +90,15 @@ export function firstDayOfWeek(): number {
 export function weekendDays(): readonly number[] {
   return localeWeek().weekend.map((d) => d % 7)
 }
+
+/** The details pane beside the Files list; off by default. */
+const FILES_PANE_KEY = 'webmail.filesPane'
+
+export function filesPane(): boolean {
+  return localStorage.getItem(FILES_PANE_KEY) === 'right'
+}
+
+export function setFilesPane(on: boolean): void {
+  if (on) localStorage.setItem(FILES_PANE_KEY, 'right')
+  else localStorage.removeItem(FILES_PANE_KEY)
+}
