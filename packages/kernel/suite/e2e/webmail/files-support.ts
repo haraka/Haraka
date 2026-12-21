@@ -17,6 +17,10 @@ export const BOB: User = suite
   ? { username: 'bob@suite.test', password: 'bob-dev-password' }
   : { username: 'bob@example.net', password: 'bob-password' }
 
+export const DAVE: User = suite
+  ? { username: 'dave@suite.test', password: 'dave-dev-password' }
+  : { username: 'dave@example.net', password: 'dave-password' }
+
 const USING = [
   'urn:ietf:params:jmap:core',
   'urn:ietf:params:jmap:filenode',

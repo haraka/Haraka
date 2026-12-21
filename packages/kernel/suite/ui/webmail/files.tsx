@@ -1,6 +1,6 @@
 import type { JSX } from 'preact'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
-import { canAddHere, kindOf, rightsFor, safeText, splitName, truncate } from '../../src/webmail/files.ts'
+import { canAddHere, kindOf, quotaLevel, rightsFor, safeText, splitName, truncate } from '../../src/webmail/files.ts'
 import { formatSize, fullDate, listDate } from '../../src/webmail/format.ts'
 import type { Command } from '../../src/webmail/keys.ts'
 import type { FileNode } from '../../src/webmail/jmap/types.ts'
@@ -712,7 +712,7 @@ export function FilesScreen({ route }: { route: FilesRoute }): JSX.Element {
   const mayMoveSel = selectedNodes.length > 0 && selectedNodes.every((n) => rightsFor(n, folder).mayRename)
   const first = Math.min(total, Math.floor((list.current?.scrollTop ?? 0) / height) + 1)
   const last = Math.min(total, Math.ceil(((list.current?.scrollTop ?? 0) + (list.current?.clientHeight ?? 0)) / height))
-  const pct = quota === null || quota.limit === 0 ? 0 : quota.used / quota.limit
+  const level = quotaLevel(quota)
   const sortAllowed = (property: string): boolean => limits.fileNodeQuerySortOptions.includes(property)
   const detailsNode = detailsId === null ? undefined : files.nodes.get(detailsId)
   const showDetails = route.node !== null || pane
@@ -915,12 +915,12 @@ export function FilesScreen({ route }: { route: FilesRoute }): JSX.Element {
             You are offline. Changes will fail until you are back.
           </div>
         ) : null}
-        {quota !== null && pct >= 1 ? (
+        {level === 'full' ? (
           <div class="files-banner error" role="alert">
             Your storage is full. New files cannot be added.
             {inTrash ? '' : ' Items in the Trash still count.'}
           </div>
-        ) : quota !== null && pct >= 0.9 ? (
+        ) : level === 'near' ? (
           <div class="files-banner warn" role="status">
             Your storage is almost full. Delete files or{' '}
             <button type="button" class="link files-banner-link" onClick={() => go({ place: 'trash' })}>
@@ -1203,8 +1203,10 @@ function FileDetails({
 
 /** "Shared with me": the folders others share, one group per owner. */
 function SharedOverview(): JSX.Element {
-  const { sharing, navigate } = useApp()
-  const accounts = useStore(sharing.store, (s) => s.accounts).filter((a) => a.files.length > 0)
+  const { sharing, navigate, own } = useApp()
+  const accounts = useStore(sharing.store, (s) => s.accounts)
+    .map((a) => ({ ...a, files: a.files.filter((f) => f.isSubscribed !== false) }))
+    .filter((a) => a.files.length > 0)
   return (
     <section class="files-shared-overview" aria-label="Shared with me">
       <h2>Shared with me</h2>
@@ -1215,23 +1217,58 @@ function SharedOverview(): JSX.Element {
           <div key={a.accountId} class="shared-owner" data-account={a.name}>
             <h3>{a.owner?.name || a.name}</h3>
             <ul class="folders">
-              {a.files.map((f) => (
-                <li key={f.id} class="folder">
-                  <button
-                    type="button"
-                    class="folder-link"
-                    onClick={() =>
-                      navigate(
-                        formatRoute({ kind: 'files', place: 'folder', folder: f.id, node: null, account: a.accountId }),
-                      )
-                    }
+              {a.files.map((f) => {
+                const hash = formatRoute({
+                  kind: 'files',
+                  place: 'folder',
+                  folder: f.id,
+                  node: null,
+                  account: a.accountId,
+                })
+                return (
+                  <li
+                    key={f.id}
+                    class="folder"
+                    onContextMenu={contextMenu(f.name, () => [
+                      { label: 'Open', icon: 'folder', run: () => navigate(hash) },
+                      { label: 'Open in new tab', run: () => openInNewTab(hash) },
+                      {
+                        label: 'Copy link',
+                        icon: 'link',
+                        run: () => copyText(linkTo(hash), own.notify.bind(own), 'Link'),
+                      },
+                      '-',
+                      {
+                        label: 'Hide',
+                        run: () =>
+                          sharing
+                            .setSubscribed('files', a.accountId, f.id, false)
+                            .catch((err) => own.notify(errorText(err), true)),
+                      },
+                    ])}
                   >
-                    <Icon name="folder" />
-                    <span class="name">{safeText(f.name)}</span>
-                    <span class="muted">{f.myRights ? levelOfJmap('files', { ...f.myRights }).label : ''}</span>
-                  </button>
-                </li>
-              ))}
+                    <button
+                      type="button"
+                      class="folder-link"
+                      onClick={() =>
+                        navigate(
+                          formatRoute({
+                            kind: 'files',
+                            place: 'folder',
+                            folder: f.id,
+                            node: null,
+                            account: a.accountId,
+                          }),
+                        )
+                      }
+                    >
+                      <Icon name="folder" />
+                      <span class="name">{safeText(f.name)}</span>
+                      <span class="muted">{f.myRights ? levelOfJmap('files', { ...f.myRights }).label : ''}</span>
+                    </button>
+                  </li>
+                )
+              })}
             </ul>
           </div>
         ))

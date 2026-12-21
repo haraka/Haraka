@@ -267,3 +267,13 @@ test('design system: unified control scale, integer headings, no horizontal over
   // Ignore the expected sandbox block on the hostile-HTML test fixture message.
   expect(errors.filter((e) => !e.includes('about:srcdoc'))).toEqual([])
 })
+
+test('the rail offers Files only when the server has the filenode capability', async ({ page, request }) => {
+  await login(page)
+  await expect(page.getByRole('tab', { name: 'Files' })).toBeVisible()
+  const r = await request.post('/__test/reset', { data: { count: 60, files: false } })
+  expect(r.ok()).toBe(true)
+  await login(page)
+  await expect(page.getByRole('tab', { name: 'Contacts' })).toBeVisible()
+  await expect(page.getByRole('tab', { name: 'Files' })).toHaveCount(0)
+})

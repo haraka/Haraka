@@ -90,6 +90,7 @@ export class FakeAccount {
   readonly locked = new Set<string>()
   readonly threadSizes = new Map<string, number>()
   totp: string | undefined
+  filesQuota: number | undefined
   /** JSContact cards (JMAP Contacts) for address suggestions; `c2` has a name and an address too long for one narrow row. */
   readonly cards: Obj[] = [
     { id: 'c1', name: { full: 'Zoe Card' }, emails: { e1: { address: 'zoe@cards.example' } } },
@@ -204,6 +205,8 @@ export interface FakeUser {
   readonly name: string
   /** A fixed second-factor code (s-auth answers `totp-required` without one). */
   readonly totp?: string
+  /** The user's files have a quota of their own, of this many octets (a small one for the near-full screens). */
+  readonly filesQuota?: number
 }
 
 export interface FakeOptions {
@@ -268,19 +271,21 @@ export class JmapFake {
     ])
       this.accounts.set(
         u.username,
-        Object.assign(new FakeAccount(u.username, u.password, u.name, this.#filesOptions(u.username)), {
+        Object.assign(new FakeAccount(u.username, u.password, u.name, this.#filesOptions(u.username, u.filesQuota)), {
           totp: u.totp,
+          filesQuota: u.filesQuota,
         }),
       )
   }
 
-  #filesOptions(username: string): FilesOptions | undefined {
+  #filesOptions(username: string, own?: number): FilesOptions | undefined {
     const files = this.#options.files
     if (files === false) return undefined
     return {
       maxObjectsInGet: this.#options.maxObjectsInGet,
       maxObjectsInSet: this.#options.maxObjectsInSet,
       limit: () => {
+        if (own !== undefined) return own
         if (files?.pool === 'separate') return files.limit ?? 2 ** 30
         if (this.#options.quota === false) return null
         const mail = [...(this.accounts.get(username)?.emails.values() ?? [])].reduce((n, e) => n + e.size, 0)
@@ -634,7 +639,8 @@ export class JmapFake {
         return this.#submissionSet(a, args, created)
       case 'Quota/get': {
         const mail = [...a.emails.values()].reduce((n, e) => n + e.size, 0)
-        const pool = this.#options.files === false || this.#options.files?.pool !== 'separate'
+        const pool =
+          a.filesQuota === undefined && (this.#options.files === false || this.#options.files?.pool !== 'separate')
         const shared = a.files !== undefined && pool
         const quota = {
           id: 'q1',

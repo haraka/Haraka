@@ -9,6 +9,9 @@ test('cacheRule: the service worker keeps the app shell and hashed assets, nothi
   // served at the root, the scope covers JMAP and sign-in: private, never kept
   for (const p of [
     '/jmap/download/a/b/x.eml',
+    '/jmap/download/a/Fb1/report.pdf',
+    '/jmap/upload/a/',
+    '/dav/files/alice/report.pdf',
     '/auth/session',
     '/.well-known/jmap',
     '/jmap/eventsource',

@@ -1,5 +1,6 @@
 import type { JSX } from 'preact'
 import { useState } from 'preact/hooks'
+import { quotaLevel } from '../../src/webmail/files.ts'
 import { formatSize } from '../../src/webmail/format.ts'
 import type { Route } from '../../src/webmail/routes.ts'
 import { errorText } from '../../src/webmail/state/mail.ts'
@@ -101,7 +102,7 @@ export function FilesSidebar({ route, onPick }: { route: Route; onPick: () => vo
       <SharedFiles route={route} />
       {quota !== null ? (
         <div
-          class={`quota${quota.used >= quota.limit * 0.9 ? ' warn' : ''}`}
+          class={`quota${quotaLevel(quota) === 'ok' ? '' : ' warn'}`}
           title={`${formatSize(quota.used)} of ${formatSize(quota.limit)}`}
         >
           <meter

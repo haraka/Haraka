@@ -251,3 +251,10 @@ export function shareRoots(folders: readonly FileNode[]): FileNode[] {
     .filter((f) => f.parentId === null || byId.get(f.parentId)?.myRights?.mayRead !== true)
     .toSorted((a, b) => a.name.localeCompare(b.name))
 }
+
+/** How full the storage is: a warning from 90%, an error when nothing is left. */
+export function quotaLevel(quota: { readonly used: number; readonly limit: number } | null): 'ok' | 'near' | 'full' {
+  if (quota === null || quota.limit <= 0) return 'ok'
+  if (quota.used >= quota.limit) return 'full'
+  return quota.used >= quota.limit * 0.9 ? 'near' : 'ok'
+}

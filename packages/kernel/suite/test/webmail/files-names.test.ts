@@ -6,6 +6,7 @@ import {
   fileQuota,
   folderFilter,
   kindOf,
+  quotaLevel,
   rightsFor,
   safeText,
   shareRoots,
@@ -274,4 +275,14 @@ describe('shareRoots', () => {
   test('the Trash is never a share root', () => {
     assert.deepEqual(shareRoots([dir('t', 'Trash', null, true, 'trash')]), [])
   })
+})
+
+test('quotaLevel: ok below 90%, near from 90%, full at the limit; none without a quota', () => {
+  assert.equal(quotaLevel(null), 'ok')
+  assert.equal(quotaLevel({ used: 5, limit: 0 }), 'ok')
+  assert.equal(quotaLevel({ used: 89, limit: 100 }), 'ok')
+  assert.equal(quotaLevel({ used: 90, limit: 100 }), 'near')
+  assert.equal(quotaLevel({ used: 99, limit: 100 }), 'near')
+  assert.equal(quotaLevel({ used: 100, limit: 100 }), 'full')
+  assert.equal(quotaLevel({ used: 120, limit: 100 }), 'full')
 })

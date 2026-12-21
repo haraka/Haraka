@@ -4358,16 +4358,16 @@ a.button.join-call {
   border: 0;
   border-radius: 50%;
   box-shadow: none;
-  background: var(--bg2);
+  background-color: var(--bg2);
   color: var(--muted);
 }
 
 .files-row:hover .files-pick {
-  background: var(--bg3);
+  background-color: var(--bg3);
 }
 
 .files-row.selected .files-pick {
-  background: var(--accent);
+  background-color: var(--accent);
   color: var(--accent-fg);
 }
 
