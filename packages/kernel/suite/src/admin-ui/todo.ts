@@ -18,6 +18,8 @@ export interface TodoCounts {
   readonly video: number
   /** `video` by page. */
   readonly videoPages: readonly { readonly slug: string; readonly owner: string }[]
+  /** 1 while the blob garbage collection or the Trash sweep fails or has not succeeded for three of its intervals; operators only. */
+  readonly storage?: number
   readonly total: number
 }
 

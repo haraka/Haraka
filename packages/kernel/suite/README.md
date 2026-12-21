@@ -19,7 +19,7 @@ image (`bundle`).
   `junk_classify`, `imip` and `rspamd_learn`, the CLI commands below, and the shared store processes a supervisor
   (`smtp.ini nodes` > 0) starts before its workers. Each service and plugin loads its packages when the config names it.
 - The `store` service (`store.ini`): mail store, blob store, search index, change notifier, groupware store and the
-  sharing service (`sharingServiceRef`, also `haraka`'s `sendRightsRef`) with `store.ini [sharing]`, its share index in
+  sharing service (`sharingServiceRef`, also `haraka`'s `sendRightsRef`) with `store.ini [sharing]`, the file store (`filesServiceRef`, `files.ini`; see `haraka-suite/files`), its share index in
   `sharing.sqlite` on SQLite; Postgres + S3 for a cluster. It publishes `storeDriversExtensionPoint` for plugins
   (`extends: ['haraka']`) adding store drivers. With `nodes` > 0 the supervisor runs the SQLite store processes and the
   hub of the `in-process` notifier once; the workers connect to them (`startSharedStore`). `driver = memory` and
@@ -42,7 +42,7 @@ image (`bundle`).
 
 - `createServer`, `SuiteServerOptions`, `suite`, `SuiteHooks`, `suiteHookTable`, `rspamdLearn`.
 - Subpaths for the packages built on this one (`@haraka/sieve`, `@haraka/postgres`): `haraka-suite/store`,
-  `haraka-suite/auth`, `haraka-suite/deliver`, `haraka-suite/groupware`; `haraka-suite/config`, the shapes of the
+  `haraka-suite/auth`, `haraka-suite/deliver`, `haraka-suite/groupware`, `haraka-suite/files`; `haraka-suite/config`, the shapes of the
   suite's config files. In this README `haraka-suite/<module>` names the module in `src/<module>/`; a module not listed
   here is internal.
 - The `config/services` names of its services: `store`, `deliver`, `lists`, `bulk-events`, `bulk-inject`, `auth`,
@@ -79,6 +79,7 @@ link a bin that another global package owns (EEXIST), so `npm i -g haraka-suite`
 | `store.ini` driver sections | `[sqlite] dir` (`store/accounts`), `fullfsync`; `[fs] dir` (`store/blobs`); `[pack]`; `[search] dir` (`store/search`), `url` (default `[postgres] url`), `schema` (`haraka_search`), `ranking` (`tsvector`; `bm25`); `[postgres] url`, `schema` (`haraka_store`), `pool_max` (10), `channel` (`haraka_store`); `[s3] endpoint`, `bucket`, `region` (`us-east-1`), `access_key_id`, `secret_access_key`, `session_token`, `prefix`, `force_path_style` (false), `spool_dir` |
 | `deliver.ini`               | `[main] concurrency` (32), `direct_local` (false), `max_in_memory` (1MB: messages up to it are held in memory and stored in one RPC; larger ones are streamed from the queue file or spool, and Sieve reads them through that stream), `max_expansion` (10000), `[srs] secret`, `[vacation] unverified` (`inherit`\|`drop`\|`send`), optional `[listener:lmtp]`                                                                                                            |
 | `arc.ini [seal]`            | `enabled` (true), `domain` (unset: nothing is sealed), `authserv_id` (`config/me`), `timeout` (`20s`): the deliver service seals every alias, list and Sieve redirect copy with ARC as `domain`, signed with its first DKIM key (`haraka/mailauth` `createArcSealer`; the `[main]`/`[skip]` keys are the `arc` check's)                                                                                                                                                    |
+| `files.ini`                 | file storage: `[main] enabled` (true), `[limits] max_file_size` (`2GiB`), `max_nodes` (1000000), `[trash] keep` (`30d`), `sweep_interval` (`1h`); see `haraka-suite/files`                                                                                                                                                                                                                                                                                                  |
 | `dav.ini`                   | groupware limits and default collection names (see `haraka-suite/dav`)                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `bulk-events.ini`           | delivery event export (see `haraka/bulk-events`); off unless `bulk-events` is in config/services and a sink is set                                                                                                                                                                                                                                                                                                                                                         |
 | `bulk-inject.ini`           | HTTP injection: limits, `[store]`, `[token:<name>]` sections (see `haraka/bulk-inject`); off unless `bulk-inject` is in config/services                                                                                                                                                                                                                                                                                                                                    |
@@ -623,6 +624,71 @@ dependencies); the RFC examples are in `test/fixtures/rfc-corpus.json`.
   of it).
 - No JMAP Tasks, RFC 9670 sharing or RFC 8607 managed attachments.
 
+## Files (`src/files`, `src/store/files`)
+
+Per-account folders and files. The `FileStore` contract, the name, ETag and HTTP rules every protocol shares, and the
+engine behind them. The WebDAV mount is in `haraka-suite/dav`, the FileNode methods in `haraka-suite/jmap`, the Files
+view in `haraka-suite/webmail`; none of them touches the tables. Guide: `docs/guide/files.md`. Reference:
+`docs/reference/files.md`.
+
+### What it does
+
+- `FileStore` (per account: `get`, `list`, `query`, `resolve`, `walk`, `read`, `apply` of `FileOp` batches, `put`,
+  locks, `changesSince`, `watch`, `usage`, `quota`) and `FilesService` (open, deleteAccount, sweep, close), provided as
+  `filesServiceRef` (`files.service`). Every write is one commit with one token.
+- `FilesEngine` over `FilesTables`: the tree, name uniqueness on the end state of a batch, Trash and restore, copy and
+  move, depth, path and count limits, exclusive write locks, the change log. `createMemoryFilesDriver` runs it in memory; a
+  persistent driver implements `FilesTables`.
+- `FilesView` (`openFiles(actor, account)` of the sharing service): the same interface under the actor's rights.
+  Rights on a folder are the union of the entries on it and on every folder above it, computed per call.
+- `#files/http.ts`: `parseRange`, `ifRangeAllows`, `evaluateConditions`, `downloadHeaders` (the one place that sets
+  `Content-Disposition: attachment`, the sandbox CSP and `nosniff` on a download).
+- `#files/names.ts`: `validateName`, `validatePath`, `normalizeName` (NFC), `foldName`, `isTransientName`,
+  `numberedName`.
+- Blob bytes go through the blob store: a file row names a blob by its SHA-256, so copies share bytes. A write is
+  refused before the commit when a digest does not match.
+- `FilesService.sweep` purges Trash tops older than `files.ini [trash] keep`, then the rows waiting for purge, in
+  batches of `PURGE_BATCH`.
+
+### Public API
+
+- `haraka-suite/files` (`#files`): the types `FileNode`, `VisibleNode`, `FileOp`, `ApplyResult`, `FileStore`,
+  `FilesService`, `FilesQuota`, `FileQuery`, `FilesError` (`FILES_*` codes); the constants of `limits.ts`;
+  `filesConfigShape`.
+- `haraka-suite/store`: `createFilesService`, `createMemoryFilesDriver`, `FilesEngine`, `FilesTables` and its row types.
+- `SharingService.openFiles` and `sharedFolders`; `FilesView`.
+
+### Configuration
+
+`files.ini`: `[main] enabled`, `[limits] max_file_size` and `max_nodes`, `[trash] keep` and `sweep_interval` (see
+`docs/reference/generated/config.md`). The protocols have their own switches: `dav.ini [files] enabled` and
+`jmap.ini [files] enabled`. A domain's **Files** switch is in the directory (`DomainInfo.files`).
+
+### Standards
+
+RFC 4918 and 4331 (what WebDAV needs of it), RFC 4314 rights letters, RFC 9110 (ranges and conditions),
+draft-ietf-jmap-filenode-22 (rules and rights).
+
+### Depends on / used by
+
+- Depends on: `haraka/core`, the blob store, `store` (sharing, notifiers).
+- Used by: `dav`, `jmap`, `webmail`, `mcp`, `store`.
+
+### Tests
+
+```sh
+node --test 'packages/kernel/suite/test/files/**/*.test.ts' 'packages/kernel/suite/test/store/files-*.test.ts'
+```
+
+The contract kits `filesTablesTests`, `filesTests` and `filesViewTests` (`conformance/files`, `conformance/sharing`)
+hold every driver to the same behaviour. `names.ts`, `limits.ts`, `etag.ts` and `http.ts` are on the 100% coverage
+list.
+
+### Limits and gaps
+
+- No file versions, no dead properties, no public links, no sharing of a single file, no symbolic links.
+- A legal hold keeps removed files as hidden rows; there is no export or listing of held files.
+
 ## IMAP (`src/imap`)
 
 The IMAP server: a sans-IO engine (framer, parser, encoder), the session over `haraka-suite/store`, and the `imap` service.
@@ -1163,11 +1229,14 @@ and Sieve filters, and operators run the server, through MCP tools. The `mcp` se
   | `calendar:read`                    | `calendar_list_calendars`, `calendar_list_events` (recurrences expanded), `calendar_free_busy`                                                                                                                    |
   | `calendar:write`                   | `calendar_create_event`, `calendar_update_event`, `calendar_delete_event`                                                                                                                                         |
   | `contacts:read` / `contacts:write` | `contacts_search` / `contacts_create`, `contacts_update`                                                                                                                                                          |
+  | `files:read`                       | `files_list`, `files_get` (details and path), `files_read` (UTF-8 text up to `max_body_chars`; a binary file answers `contentOmitted: "binary"`)                                                                  |
+  | `files:write`                      | `files_write` (a text file; `overwrite` moves the old one to Trash first), `files_trash` (a sharee's goes to the owner's Trash)                                                                                  |
   | `filters:write`                    | `filters_get`, `filters_update` (validated, then activated; a script that can send mail (`redirect`, `vacation`, mailto `notify`, `reject`, `ereject`, also in included personal scripts) also needs `mail:send`) |
 
-  `x:write` implies `x:read`. `mail:send` is separate and unticked on the consent page.
+  `x:write` implies `x:read`. `mail:send`, `files:read` and `files:write` are unticked on the consent page. File tools
+  offer no sharing, rename, move, permanent delete or binary download. File names and text are returned as untrusted.
 
-- Sharing: the mail, calendar and contacts tools take an optional `account` (an id from
+- Sharing: the mail, calendar, contacts and files tools take an optional `account` (an id from
   `mail_list_accounts`: the user's own account and the shared or delegated ones in its JMAP session); JMAP's sharing
   views decide what the user sees and may do there. `mail_save_draft`/`mail_send` accept any `from`: sending as
   another account's address needs `mail:send` and a send right for it (`forbiddenFrom` otherwise).
@@ -1189,9 +1258,10 @@ and Sieve filters, and operators run the server, through MCP tools. The `mcp` se
   event and contact content is returned with `contentTrust: "untrusted"` in `structuredContent` and wrapped in
   `<untrusted-data>` in the text; no tool reads mail content and sends; per-token rate limit; one audit line per call
   (`mcp call tool=… scope=… account=… client=… outcome=… ms=…`, under a `mcp-<hex>` connection id).
-- The consent page asks how much mail history the client may see (7, 30, 90 days, a year, everything; 90 preselected);
+- The consent page asks how much history the client may see (7, 30, 90 days, a year, everything; 90 preselected);
   the grant's `historyDays` becomes `Caller.historyDays`, and tools whose `Tool.history` is set enforce it per call
-  through `Jmap.since`. Callers without it (stdio, grants made before the page asked) are unlimited.
+  through `Jmap.since`: mail by date received, events by end date, files by `created` or `modified` (folders stay listed by
+  name, and a connection with a limit cannot trash a folder). Callers without it (stdio, grants made before the page asked) are unlimited.
 - Users and operators disconnect clients through `haraka-suite/auth`'s grants API (`/api/v1/me/oauth/grants`).
 
 ### Public API

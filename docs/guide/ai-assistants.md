@@ -46,6 +46,7 @@ want to allow, choose how much mail it may see (below), and press **Allow**.
 | Send mail as you (`mail:send`)                          | send a draft or a new message                                                                                 |
 | Calendars (`calendar:read`, `calendar:write`)           | list events, free/busy, create (also with a video call), change and delete events; list, make and change booking pages, list bookings  |
 | Contacts (`contacts:read`, `contacts:write`)            | search, create and change contacts                                                                            |
+| Files (`files:read`, `files:write`)                     | list folders, read file details and the text of small text files, add a text file, move files to Trash; both are off unless you tick them |
 | Mail filters (`filters:write`)                          | read and replace your Sieve filters; filters that forward, auto-reply, notify or reject also need `mail:send` |
 
 Sending is off unless you tick it. Without it the assistant can only save drafts for you to review and send. Clients
@@ -55,9 +56,9 @@ Messages from other people can contain text written to trick an assistant. Harak
 content as untrusted in every answer, and no single tool both reads mail and sends it. Still, grant only what you need.
 What these defaults do and do not prevent: [MCP threat model](../reference/mcp-threat-model.md).
 
-## How much mail an assistant sees
+## How much history an assistant sees
 
-The consent page asks **How much mail can it see?**: the last 7 days, 30 days, 90 days, a year, or everything. 90 days
+The consent page asks **How much history can it see?**: the last 7 days, 30 days, 90 days, a year, or everything. 90 days
 is preselected. The window counts back from each call and also applies to shared accounts the assistant reaches.
 
 - Search returns only mail received inside the window. An earlier `after` is raised to the window start.
@@ -66,6 +67,9 @@ is preselected. The window counts back from each call and also applies to shared
 - Folder lists leave out message counts; a search with `mailbox` and `unread` counts mail inside the window.
 - Calendar events that ended before the window are hidden. Ongoing and future events, and series with an occurrence
   inside the window, stay. Free/busy and contacts are not limited.
+- Files added or changed before the window are hidden: the assistant lists, reads and writes only files whose created
+  or modified time is inside it. Folders stay visible by name. A file outside the window answers as if it did not exist.
+  A file that is uploaded again counts as new. With a limit, the assistant can move files to Trash but not folders.
 - Tool descriptions and search results name the limit, so the assistant does not take the mailbox for empty.
 
 Text quoted inside a message in the window stays visible. An assistant connected before the choice existed has no limit.

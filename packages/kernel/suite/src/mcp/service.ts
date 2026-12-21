@@ -7,6 +7,7 @@ import { mcpConfigShape } from './config.ts'
 import { createMcpHttp, MCP_PATH, RESOURCE_METADATA_PATH } from './http.ts'
 import type { JmapBackend } from './jmap/backend.ts'
 import { bookingTools } from './jmap/booking.ts'
+import { filesTools } from './jmap/files.ts'
 import { mailTools } from './jmap/mail.ts'
 import { calendarTools, contactTools, filterTools } from './jmap/pim.ts'
 import { maskedTools } from './jmap/masked.ts'
@@ -103,6 +104,7 @@ export function mcpServiceFactory(options: McpServiceOptions = {}): ServiceFacto
         ...mailTools(jmap, { confirmSend: cfg.send.confirm }),
         ...calendarTools(jmap),
         ...contactTools(jmap),
+        ...filesTools(jmap),
         ...filterTools(jmap),
         ...maskedTools(jmap),
         ...bookingTools(jmap),
@@ -160,7 +162,7 @@ export function mcpServiceFactory(options: McpServiceOptions = {}): ServiceFacto
           path: MCP_PATH,
           name: 'Haraka MCP',
           scopes: Object.fromEntries(Object.entries(SCOPES).filter(([s]) => offered.has(s as Scope))),
-          sensitive: ['mail:send', 'admin'],
+          sensitive: ['mail:send', 'files:read', 'files:write', 'admin'],
           defaultScopes: cfg.main.default_scopes.filter((s) => offered.has(s as Scope)),
           history: true,
           allowScope,

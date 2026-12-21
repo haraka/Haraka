@@ -120,7 +120,7 @@ test('create an account with a quota, then alias, group, disable, password and a
   await expect(page.getByRole('table', { name: 'Aliases' }).getByText(alias)).toHaveCount(0)
   await page.goto(`/admin/#/accounts/${id}`)
   await page.getByRole('button', { name: 'Delete account' }).click()
-  await expect(page.getByText(`Delete ${name} with all its mail, calendars and contacts?`)).toBeVisible()
+  await expect(page.getByText(`Delete ${name} with all its mail, calendars, contacts and files?`)).toBeVisible()
   await page.getByRole('button', { name: 'Confirm' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Accounts' })).toBeVisible()
   await expect(page.getByRole('table', { name: 'Accounts' })).not.toContainText(name)

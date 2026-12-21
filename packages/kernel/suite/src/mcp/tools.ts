@@ -11,6 +11,8 @@ export const SCOPES = {
   'calendar:write': 'Create, change and delete events',
   'contacts:read': 'Read your contacts',
   'contacts:write': 'Create and change contacts',
+  'files:read': 'Read your files and folders',
+  'files:write': 'Add, change and delete files',
   'filters:write': 'Read and change your mail filters (Sieve)',
   admin: 'Operate the server: queue, accounts, health, DNS',
 } as const
@@ -21,6 +23,7 @@ const IMPLIES: Readonly<Partial<Record<Scope, readonly Scope[]>>> = {
   'mail:write': ['mail:read'],
   'calendar:write': ['calendar:read'],
   'contacts:write': ['contacts:read'],
+  'files:write': ['files:read'],
 }
 
 export const isScope = (s: string): s is Scope => Object.hasOwn(SCOPES, s)
@@ -60,6 +63,7 @@ export interface Caller {
 export const HISTORY_NOTES = {
   mail: (days: number) => `This connection can see mail from the last ${days} days only.`,
   calendar: (days: number) => `This connection cannot see events that ended more than ${days} days ago.`,
+  files: (days: number) => `This connection can see files added or changed in the last ${days} days only.`,
 } as const
 
 export interface ToolLimits {

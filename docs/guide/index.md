@@ -16,7 +16,7 @@ The [guides](guides.md) cover each topic:
 
 - [DNS](README.md#setting-up-dns), [reverse DNS and port 25](README.md#reverse-dns-and-port-25)
 - [Mail clients](README.md#mail-clients), [calendars and contacts](README.md#calendars-and-contacts),
-  [AI assistants](ai-assistants.md), [testing with real clients](real-clients.md)
+  [files](files.md), [AI assistants](ai-assistants.md), [testing with real clients](real-clients.md)
 - [Admin UI and API](README.md#admin), [metrics](../METRICS.md)
 - [Backups](README.md#backups), [durability](README.md#durability-fsync), [cluster](README.md#cluster)
 - [Upgrading v4](upgrading.md), [upgrading from v3](../../packages/kernel/haraka/v3-to-v4.md)

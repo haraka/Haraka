@@ -327,6 +327,8 @@ describe('protocol helpers', () => {
       'mail:read',
       'mail:write',
     ])
+    assert.deepEqual([...expandScopes(['files:write'])].sort(), ['files:read', 'files:write'])
+    assert.deepEqual([...expandScopes(['files:read'])], ['files:read'])
     assert.equal(decodeHeaderValue('=?base64?SGVsbG8sIOS4lueVjA==?='), 'Hello, 世界')
     assert.equal(decodeHeaderValue('plain'), 'plain')
   })

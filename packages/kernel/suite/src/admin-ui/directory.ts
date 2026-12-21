@@ -56,6 +56,8 @@ export interface Domain {
   readonly bookingPages?: boolean
   /** New meetings of accounts whose primary address is here may get a video call. Absent: they may. */
   readonly videoCalls?: boolean
+  /** Accounts whose primary address is here may use file storage (WebDAV, JMAP, webmail). Absent: they may. */
+  readonly files?: boolean
 }
 
 export type MaskedState = 'pending' | 'enabled' | 'disabled' | 'deleted'

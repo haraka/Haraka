@@ -95,7 +95,7 @@ docker compose -f packages/kernel/suite/docker/compose.yaml exec haraka cat /dat
 | 143 / 993 | IMAP (STARTTLS) / IMAPS                                                                   |
 | 4190      | ManageSieve                                                                               |
 | 80        | ACME HTTP-01 challenges; every other request redirects to 443                             |
-| 443       | HTTPS: webmail, JMAP, CalDAV/CardDAV, admin, autoconfig, MTA-STS policy, a static website |
+| 443       | HTTPS: webmail, JMAP, CalDAV/CardDAV, WebDAV files, admin, autoconfig, MTA-STS policy, a static website |
 
 Listeners are `[listener:<name>]` sections in `smtp.ini`, `imap.ini`, `managesieve.ini`, `http.ini`.
 
@@ -239,6 +239,12 @@ Discovery from a bare address needs the SRV and TXT records from [Setting up DNS
 `https://<domain>/.well-known/caldav` and `/.well-known/carddav`. The mail host answers both with a redirect to
 `/dav/`; if your domain's website runs elsewhere, have it redirect both paths to `https://<host>/dav/`. The DNS check
 tests the records and the redirects.
+
+## Files
+
+Every account has folders and files, reachable over WebDAV at `https://<host>/dav/files/<account>/`, in the webmail and
+over JMAP. Use an app password with the `files` scope for a mounted drive. Files share the account's storage quota with
+mail. A domain's page has a **Files** switch. [Files](files.md) has the mount steps, sharing, Trash and limits.
 
 ## Webmail
 
@@ -528,14 +534,33 @@ it accepts fewer messages per second than the queue path ([benchmarks](../BENCHM
 
 ## Backups
 
+Paths below are the quickstart layout. Without it, the defaults are `store/accounts` and `store/blobs` (`store.ini
+[sqlite] dir`, `[fs] dir`).
+
 Stop the server, or back up while it runs in this order:
 
-1. `data/directory.sqlite` and `data/accounts/` (the store databases): use `sqlite3 <file> ".backup <copy>"`.
-2. `data/blobs-pack/` (or `data/blobs/`): message bodies. Copy after step 1; extra blobs are harmless.
+1. The databases, each with `sqlite3 <file> ".backup <copy>"`; a plain `cp` of a live SQLite file is unsafe:
+   - `data/directory.sqlite`: users, domains, aliases, app passwords.
+   - `data/accounts/`: mail, calendars, contacts, files (the folder tree, shares, locks) and the quota counters.
+   - `data/sharing.sqlite`: the share index. `haraka store verify --repair` rebuilds it from the accounts.
+   - `data/lists.sqlite`, `data/suppression.sqlite` and `data/bulk-inject.sqlite`: mailing lists, the suppression
+     list and bulk tokens, present when those services are enabled.
+2. `data/blobs-pack/` (or `data/blobs/`): message bodies and file contents. Copy it after step 1; extra blobs are
+   harmless. `data/blobs-pack/index.sqlite` is the pack catalog: `haraka blob rebuild <dir>` rebuilds it from the
+   segments, so a copy taken while the server runs needs that.
 3. `queue/`: mail not yet delivered.
 4. `config/`: includes the DKIM keys, TLS keys and `auth.ini`'s secret key. Keep it private.
+5. The key files in `data/`: `booking.key` (booking links), `image-proxy.key` (webmail image proxy) and `vapid.json`
+   (without it every browser push subscription stops working).
+6. The retention archive directory (`retention.ini [archive] dir`, default `store/archive`): the held copies and the
+   audit log of legal holds. Losing it loses them.
 
-Restore by putting all four back and starting the server.
+Do not let the blob garbage collection run between steps 1 and 2: it can delete a blob that the older database copy
+still names. It runs daily (`store.ini [gc] interval`, `0` turns it off) and with `haraka store gc`. Finish the two
+copies before the next run, or turn it off while a backup runs.
+
+Restore by putting everything back and starting the server. `haraka store export <login>` writes mail, calendars and
+contacts only; it is not a backup.
 
 ## Cluster
 
@@ -586,11 +611,12 @@ Secrets can come from the environment instead: `url = ${env:DATABASE_URL}`, or o
 - Each node creates or upgrades the database schemas at start; nodes may start together.
 - Automated outbound backoff (a provider's `421` slowing one node's IPs) reaches every node with `outbound.ini
 [shaping] backend = postgres` (or `redis`, for Redis or Valkey) and the same `url` on each.
-- Each node keeps its own `queue/` and delivers the mail it accepted. Back up the database and the bucket instead of
-  `data/`.
+- Each node keeps its own `queue/` and delivers the mail it accepted. Instead of steps 1 and 2 of [Backups](#backups),
+  back up the database with `pg_dump` and the bucket with bucket versioning.
 - Web sessions and ban counters live in the Postgres directory (`auth.ini [kv] backend = auto`); Redis/Valkey is
   optional.
-- Store garbage collection has no command or schedule yet; when it gets one, run it from one node at a time.
+- The blob garbage collection runs once per install, on whichever node's first process claims it (`store.ini [gc]
+  interval`); `haraka store gc` runs it by hand.
 
 ## Migrating from another server
 
