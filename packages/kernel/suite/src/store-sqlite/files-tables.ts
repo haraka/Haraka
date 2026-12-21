@@ -239,24 +239,19 @@ export class SqliteFilesTables implements FilesTables {
 
   search(q: FileQuery, after: FileNodeId | '', limit: number) {
     const where = ['state = 0', 'id <> ?', 'id > ?']
-    const params: SQLInputValue[] = [ROOT_ID, after]
+    const params: SQLInputValue[] = q.scope ? [JSON.stringify(q.scope), ROOT_ID, after] : [ROOT_ID, after]
     narrow(q.filter, where, params)
     const admitted: string[] = []
-    const scopeParams: SQLInputValue[] = []
-    if (q.scope) {
-      admitted.push('id IN (SELECT id FROM sub)')
-      scopeParams.push(JSON.stringify(q.scope))
-    }
+    if (q.scope) admitted.push('id IN (SELECT id FROM sub)')
     if (q.scopeNodes) {
       admitted.push('id IN (SELECT value FROM json_each(?))')
       params.push(JSON.stringify(q.scopeNodes))
     }
     if (admitted.length) where.push(`(${admitted.join(' OR ')})`)
+    params.push(limit)
     const rows = this.#all(
       `${q.scope ? SUBTREE : ''} SELECT * FROM file_node WHERE ${where.join(' AND ')} ORDER BY id LIMIT ?`,
-      ...scopeParams,
       ...params,
-      limit,
     ).map(toNode)
     return { rows, last: rows.length < limit ? null : (rows.at(-1) as FileNodeRow).id }
   }
