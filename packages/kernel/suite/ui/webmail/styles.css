@@ -4450,6 +4450,15 @@ a.button.join-call {
   right: 8px;
 }
 
+.files-row:focus {
+  outline: none;
+}
+
+.files-items:focus-visible {
+  outline: none;
+  box-shadow: inset var(--focus-ring);
+}
+
 .files-row.drop {
   outline: 2px dashed var(--accent);
   outline-offset: -2px;

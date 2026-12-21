@@ -30,12 +30,15 @@ export function UploadTray(): JSX.Element | null {
   const failed = items.filter((i) => i.state === 'error' || i.state === 'refused').length
   const share =
     items.length === 0 ? 0 : items.reduce((n, i) => n + (i.state === 'done' ? 1 : i.progress), 0) / items.length
+  const waiting = items.filter((i) => i.state === 'conflict').length
   const summary =
-    running.length > 0
-      ? `Uploading ${Math.min(done + 1, items.length)} of ${items.length} · ${Math.round(share * 100)}%`
-      : failed > 0
-        ? `${failed} could not be uploaded`
-        : `Uploaded ${done} ${done === 1 ? 'file' : 'files'}`
+    waiting > 0
+      ? `${waiting} ${waiting === 1 ? 'file needs' : 'files need'} your answer`
+      : running.length > 0
+        ? `Uploading ${Math.min(done + 1, items.length)} of ${items.length} · ${Math.round(share * 100)}%`
+        : failed > 0
+          ? `${failed} could not be uploaded`
+          : `Uploaded ${done} ${done === 1 ? 'file' : 'files'}`
   // a polite line for screen readers, at most one change every two seconds
   useEffect(() => {
     const now = Date.now()
