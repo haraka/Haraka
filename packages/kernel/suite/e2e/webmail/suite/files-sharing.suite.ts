@@ -3,12 +3,20 @@ import { Api, ALICE, BOB, EDIT, MANAGE, openFiles, READ, rowNamed, rowsOf, sandb
 
 test.use({ serviceWorkers: 'block' })
 
+const opened: Page[] = []
+
 /** A second signed-in browser: bob next to alice. */
 async function as(browser: Browser, browserName: string, who: typeof BOB, hash: string): Promise<Page> {
   const page = await (await browser.newContext({ serviceWorkers: 'block' })).newPage()
+  opened.push(page)
   await openFiles(page, browserName, hash, who)
   return page
 }
+
+// a page left open keeps following pushes and uses the user's concurrent requests (4) in the tests that come after
+test.afterEach(async () => {
+  for (const page of opened.splice(0)) await page.context().close()
+})
 
 interface World {
   alice: Api

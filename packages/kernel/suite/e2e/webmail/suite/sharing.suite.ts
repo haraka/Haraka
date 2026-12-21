@@ -261,7 +261,18 @@ test('support@ is a shared account alice and bob both use', async ({ page, brows
     rights: { mailbox: 'lrswipkte' },
     send: 'as',
   })
-  const [boxes] = await jmap(BOB, [['Mailbox/get', { accountId: support.account, ids: null }, 'm']])
+  // a group grant is announced to nobody: a user whose account list is cached (an open page, a call a moment ago)
+  // sees it within ACCOUNTS_TTL_MS (10 s, jmap/server.ts)
+  let boxes: Json | undefined
+  await expect
+    .poll(
+      async () => {
+        ;[boxes] = await jmap(BOB, [['Mailbox/get', { accountId: support.account, ids: null }, 'm']])
+        return boxes?.list !== undefined
+      },
+      { timeout: 20_000 },
+    )
+    .toBe(true)
   const inbox = boxes?.list.find((m: Json) => m.role === 'inbox').id
   await put(BOB, support.account, inbox, 'Printer is on fire')
 
