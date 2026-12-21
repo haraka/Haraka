@@ -1,5 +1,30 @@
 # haraka-suite
 
+## 4.0.0-alpha.22
+
+### Patch Changes
+
+- 9034f2c: feat(webmail): add the Files view
+- 31a476b: fix(store): migrate SQLite stores at boot
+- 8e6d084: feat(files): add the files store and view
+- 964fc19: feat(admin): files in the admin UI and MCP
+- 69fb942: feat(auth): app-password scope files
+- b2d876c: fix(webmail): show the mail quota meter
+- 1239a22: feat(store): scheduled GC, file quota pool
+- 6b27e4c: feat(files): sqlite files tables, schema 5
+- f9ee8b1: feat(dav): serve files over WebDAV
+- 043c99f: feat(webmail): join links in calendar events
+- aa6029c: fix(jmap): see a mailbox shared after a file share
+- 5551187: feat(auth): per-domain files switch
+- 7e55fee: feat(jmap): offer FileNode files
+- ad35bec: fix(store): GC move race, held overwrites
+- 4dee098: feat(files): add the file store contract
+- Updated dependencies [4dee098]
+- Updated dependencies [4a0a7fd]
+- Updated dependencies [2cdfd1e]
+- Updated dependencies [5551187]
+  - haraka@4.0.0-alpha.22
+
 ## 4.0.0-alpha.21
 
 ### Patch Changes

@@ -1,6 +1,6 @@
 {
   "name": "haraka-suite",
-  "version": "4.0.0-alpha.21",
+  "version": "4.0.0-alpha.22",
   "description": "Haraka with the mailbox suite: store, local delivery, Sieve, IMAP, POP3, JMAP, CalDAV/CardDAV, webmail, admin UI",
   "type": "module",
   "license": "MIT",
@@ -109,7 +109,7 @@
     "@haraka/utils": "3.0.2",
     "asn1js": "^4.1.0",
     "dompurify": "^3.5.0",
-    "haraka": "4.0.0-alpha.21",
+    "haraka": "4.0.0-alpha.22",
     "jose": "^6.2.18",
     "ldapts": "^9.3.6",
     "pkijs": "^4.0.1",
@@ -129,7 +129,7 @@
     }
   },
   "devDependencies": {
-    "@haraka/postgres": "4.0.0-alpha.4",
+    "@haraka/postgres": "4.0.0-alpha.5",
     "@haraka/testing": "4.0.0-alpha.6",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@playwright/test": "1.62.0",

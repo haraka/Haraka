@@ -1,5 +1,14 @@
 # haraka
 
+## 4.0.0-alpha.22
+
+### Patch Changes
+
+- 4dee098: feat(rights): add the files share kind
+- 4a0a7fd: fix(http): no request timeout; hold 100-continue
+- 2cdfd1e: fix(http): deliver 413 for over-limit bodies
+- 5551187: feat(auth): per-domain files switch
+
 ## 4.0.0-alpha.21
 
 No changes in this release.

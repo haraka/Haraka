@@ -1,6 +1,6 @@
 {
   "name": "@haraka/postgres",
-  "version": "4.0.0-alpha.4",
+  "version": "4.0.0-alpha.5",
   "description": "PostgreSQL and YugabyteDB drivers: queue store, mail store and notifier, search index, shaping backend, suppression list and directory",
   "type": "module",
   "license": "MIT",

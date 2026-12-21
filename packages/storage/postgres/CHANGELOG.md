@@ -1,5 +1,11 @@
 # @haraka/postgres
 
+## 4.0.0-alpha.5
+
+### Patch Changes
+
+- 6b27e4c: feat(files): postgres files tables, schema 5
+
 ## 4.0.0-alpha.4
 
 ### Patch Changes
