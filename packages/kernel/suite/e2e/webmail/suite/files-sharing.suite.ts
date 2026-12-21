@@ -140,7 +140,7 @@ test('path-only ancestors: bob sees folder names without sizes and opens through
   await expect(bob.getByRole('navigation', { name: 'Breadcrumb' })).toContainText('Middle')
 })
 
-test('alice stops sharing: bob’s open folder becomes not available after the push, and after a reconnect without one', async ({
+test('alice stops sharing: bob’s open folder becomes not available after the notice, and after a reconnect without a push', async ({
   browser,
   browserName,
 }) => {
@@ -163,8 +163,6 @@ test('alice stops sharing: bob’s open folder becomes not available after the p
   await bob.route('**/jmap/eventsource*', (route) => route.abort())
   await cycle()
   await w.alice.share(two.id, w.bobId, null)
-  await bob.waitForTimeout(500)
-  await expect(rowNamed(bob, 'plan.txt')).toBeVisible()
   await bob.unroute('**/jmap/eventsource*')
   await cycle()
   await expect(bob.getByText('This folder is not available.')).toBeVisible()

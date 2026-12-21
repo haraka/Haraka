@@ -26,6 +26,14 @@ test('Files is in the rail and opens My files with the seeded tree', async ({ pa
   await expectNames(page, ['2026', 'report.pdf'])
   await expect(rowNamed(page, 'report.pdf')).toContainText('2.0 KB')
   await shot(page, 'list')
+  // the hover actions sit in a column of their own: they never cover the size or the date
+  const row = rowNamed(page, 'report.pdf')
+  await row.hover()
+  await expect(row.locator('.row-actions')).toBeVisible()
+  const actions = (await row.locator('.row-actions').boundingBox()) as { x: number }
+  const modified = (await row.locator('.files-mod').boundingBox()) as { x: number; width: number }
+  expect(modified.x + modified.width).toBeLessThanOrEqual(actions.x)
+  await shot(page, 'list-hover')
 })
 
 test('a folder deep link opens that folder and survives a reload; the breadcrumb goes up; Back returns', async ({

@@ -153,7 +153,7 @@ export class SharingModel {
       this.client.hasCapability(CAPABILITY.contacts) ? list<AddressBook>('AddressBook/get') : [],
     ])
     // after the lists, not beside them: a request of its own more would count against the user's concurrent requests
-    const folders = files ?? (this.client.hasCapability(CAPABILITY.filenode) ? await this.#folders(accountId) : [])
+    const folders = files ?? (this.#mayHaveFiles(accountId) ? await this.#folders(accountId) : [])
     const byName = <T extends { name: string }>(xs: readonly T[]) => xs.toSorted((a, b) => a.name.localeCompare(b.name))
     return {
       accountId,
@@ -165,6 +165,13 @@ export class SharingModel {
       addressBooks: byName(addressBooks),
       files: files ?? shareRoots(folders),
     }
+  }
+
+  /** The server has files and, when it lists the account in the session, the account has them too. */
+  #mayHaveFiles(accountId: Id): boolean {
+    if (!this.client.hasCapability(CAPABILITY.filenode)) return false
+    const caps = this.client.session.accounts[accountId]?.accountCapabilities
+    return caps === undefined || CAPABILITY.filenode in caps
   }
 
   /** Every Directory the user can discover in the account (an account without files answers with an error). */

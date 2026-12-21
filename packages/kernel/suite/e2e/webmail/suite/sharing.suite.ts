@@ -234,7 +234,10 @@ test('alice gives bob delegation; bob sends on her behalf', async ({ page, brows
   await bob.reload()
   await expect(bob.locator('.app[data-status=ready]')).toBeAttached()
   await bob.keyboard.press('c')
-  await expect(bob.getByRole('region', { name: 'Compose' }).getByLabel('From')).toHaveCount(0)
+  // the From menu stays for "New masked address", but alice's address is no longer in it
+  const from = bob.getByRole('region', { name: 'Compose' }).getByLabel('From')
+  await expect(from).toBeVisible()
+  await expect(from.locator('option', { hasText: ALICE.username })).toHaveCount(0)
   await bob.context().close()
 })
 

@@ -35,6 +35,34 @@ async function inInbox(page: Page, subject: string): Promise<void> {
 
 let address = ''
 
+/** The messages these tests send to alice would sit in front of the seeded inbox the other suites read. */
+test.afterAll(async () => {
+  const base = process.env.WEBMAIL_SUITE_URL as string
+  const headers = {
+    authorization: `Basic ${Buffer.from(`${ALICE.username}:${ALICE.password}`).toString('base64')}`,
+    'content-type': 'application/json',
+  }
+  const session = (await (await fetch(`${base}/.well-known/jmap`, { headers })).json()) as {
+    primaryAccounts: Record<string, string>
+  }
+  const accountId = session.primaryAccounts['urn:ietf:params:jmap:mail']
+  const call = async (name: string, args: object): Promise<Record<string, unknown>> => {
+    const res = await fetch(`${base}/jmap/api`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        using: ['urn:ietf:params:jmap:core', 'urn:ietf:params:jmap:mail'],
+        methodCalls: [[name, { accountId, ...args }, 'c']],
+      }),
+    })
+    return (
+      ((await res.json()) as { methodResponses: [string, Record<string, unknown>][] }).methodResponses[0]?.[1] ?? {}
+    )
+  }
+  const { ids } = (await call('Email/query', { filter: { subject: 'masked' } })) as { ids?: string[] }
+  if (ids?.length) await call('Email/set', { destroy: ids })
+})
+
 test('Settings: create a masked address, copy it, disable and enable it', async ({
   page,
   context,

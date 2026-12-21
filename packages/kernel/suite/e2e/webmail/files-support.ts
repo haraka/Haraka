@@ -73,16 +73,23 @@ export class Api {
   }
 
   async call<T = Obj>(method: string, args: Obj, accountId = this.accountId): Promise<T> {
-    const res = await fetch(`${this.#base}/jmap/api`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', cookie: this.#cookie, 'x-csrf-token': this.#csrf },
-      body: JSON.stringify({ using: USING, methodCalls: [[method, { accountId, ...args }, 'a']] }),
-    })
-    const answer = (await res.json()) as { methodResponses?: [string, Obj, string][] }
-    if (answer.methodResponses === undefined) throw new Error(`${method}: ${JSON.stringify(answer)}`)
-    const [name, body] = answer.methodResponses[0] as [string, Obj, string]
-    if (name === 'error') throw new Error(`${method}: ${JSON.stringify(body)}`)
-    return body as T
+    for (let attempt = 1; ; attempt++) {
+      const res = await fetch(`${this.#base}/jmap/api`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', cookie: this.#cookie, 'x-csrf-token': this.#csrf },
+        body: JSON.stringify({ using: USING, methodCalls: [[method, { accountId, ...args }, 'a']] }),
+      })
+      const answer = (await res.json()) as { methodResponses?: [string, Obj, string][]; limit?: string }
+      // the pages a test has open use the user's concurrent requests too: ask again
+      if (answer.limit === 'maxConcurrentRequests' && attempt < 5) {
+        await new Promise((resolve) => setTimeout(resolve, 150 * attempt))
+        continue
+      }
+      if (answer.methodResponses === undefined) throw new Error(`${method}: ${JSON.stringify(answer)}`)
+      const [name, body] = answer.methodResponses[0] as [string, Obj, string]
+      if (name === 'error') throw new Error(`${method}: ${JSON.stringify(body)}`)
+      return body as T
+    }
   }
 
   async upload(data: string | Uint8Array, type = 'application/octet-stream'): Promise<string> {

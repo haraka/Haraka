@@ -4450,6 +4450,37 @@ a.button.join-call {
   right: 8px;
 }
 
+/* a narrow list (the details pane beside it) drops the columns and keeps the second line under the name */
+@container (max-width: 760px) {
+  .files-shared {
+    display: none;
+  }
+}
+
+@container (max-width: 560px) {
+  .files-size,
+  .files-mod,
+  .files-col-size,
+  .files-col-modified {
+    display: none;
+  }
+
+  .files-sub {
+    display: block;
+  }
+}
+
+/* the hover actions have their own column, so they never cover the date */
+@media (min-width: 701px) {
+  .files-row {
+    padding-right: 112px;
+  }
+
+  .files-head {
+    padding-right: 118px;
+  }
+}
+
 .files-row:focus {
   outline: none;
 }
