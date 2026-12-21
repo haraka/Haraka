@@ -126,7 +126,7 @@ export class MemoryFilesTables implements FilesTables {
     const queue = [top]
     for (let row = queue.shift(); row && out.length < limit; row = queue.shift()) {
       out.push(row)
-      queue.push(...(children.get(row.id) ?? []).sort(byCursor))
+      for (const child of (children.get(row.id) ?? []).sort(byCursor)) queue.push(child)
     }
     return out
   }
