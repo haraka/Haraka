@@ -50,6 +50,12 @@ export interface SharingParts {
   destroy(): Promise<void>
 }
 
+/** The files half of a store driver, where it has one: a driver without it runs the other kinds only. */
+export const filesOf = (driver: object): { readonly files?: FilesDriver } => {
+  const { files } = driver as { files?: FilesDriver }
+  return files ? { files } : {}
+}
+
 export const memorySharingHarness: SharingHarness = {
   name: 'memory',
   async open() {
@@ -95,6 +101,7 @@ export function sqliteDirHarness(dir: string): SharingHarness {
         driver,
         blobs: createMemoryBlobStore(),
         groupware: driver.groupware,
+        ...filesOf(driver),
         index,
         destroy: () => driver.close(),
       }

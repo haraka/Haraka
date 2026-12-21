@@ -1,7 +1,7 @@
 import { createMemoryBlobStore } from 'haraka-suite/store'
 import { createPostgresDriver } from '@haraka/postgres/store'
 import { dropSchema, freshSchema } from '../store/postgres.ts'
-import type { SharingHarness } from './world.ts'
+import { filesOf, type SharingHarness } from './world.ts'
 
 /** store-postgres with its groupware half and share index, one fresh schema per open. */
 export function postgresSharingHarness(url: () => Promise<string>): SharingHarness {
@@ -16,6 +16,7 @@ export function postgresSharingHarness(url: () => Promise<string>): SharingHarne
         driver,
         blobs: createMemoryBlobStore(),
         groupware: driver.groupware,
+        ...filesOf(driver),
         index: driver.shareIndex,
         async destroy() {
           await driver.close()
