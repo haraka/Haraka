@@ -66,6 +66,8 @@ export function filesMethodError(err: unknown): never {
       throw new MethodError('stateMismatch', err.message)
     case 'FILES_BUSY':
       throw new MethodError('serverUnavailable', err.message)
+    case 'FILES_TOO_MANY':
+      throw new MethodError('requestTooLarge', err.message)
     default:
       throw err
   }

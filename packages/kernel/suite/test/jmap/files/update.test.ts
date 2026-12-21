@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { type Json } from '../support.ts'
+import type { Json } from '../support.ts'
 import { world } from './kit.ts'
 
 describe('FileNode update, move and rename (FILENODE.md §14.4)', () => {
@@ -62,7 +62,11 @@ describe('FileNode update, move and rename (FILENODE.md §14.4)', () => {
 
   it('U07 sets defaults and the server time for null', async () => {
     const { alice } = await world()
-    const f = await alice.file('f', 'x', null, { mediaType: 'text/html', executable: true, modified: '2020-01-01T00:00:00Z' })
+    const f = await alice.file('f', 'x', null, {
+      mediaType: 'text/html',
+      executable: true,
+      modified: '2020-01-01T00:00:00Z',
+    })
     const r = await alice.set({ update: { [f]: { mediaType: null, executable: null, modified: null } } })
     const n = await alice.node(f)
     assert.deepEqual([n.mediaType, n.executable], ['application/octet-stream', false])
@@ -174,13 +178,14 @@ describe('FileNode update, move and rename (FILENODE.md §14.4)', () => {
   })
 
   it('U20 changes only isSubscribed without touching changed', async () => {
-    const { alice } = await world()
+    const { alice, bob } = await world()
     const d = await alice.dir('d')
-    const before = await alice.node(d)
-    const r = await alice.set({ update: { [d]: { isSubscribed: false } } })
+    await alice.share(d, bob)
+    const before = await bob.node(d, ['changed', 'isSubscribed'], alice.acc)
+    const r = await bob.set({ update: { [d]: { isSubscribed: !before.isSubscribed } } }, alice.acc)
     assert.equal(r.updated[d], null)
-    const after = await alice.node(d)
-    assert.deepEqual([after.isSubscribed, after.changed], [false, before.changed])
+    const after = await bob.node(d, ['changed', 'isSubscribed'], alice.acc)
+    assert.deepEqual([after.isSubscribed, after.changed], [!before.isSubscribed, before.changed])
   })
 
   it('U21 applies a valid update next to a failed one', async () => {

@@ -216,6 +216,9 @@ export function parseUpdate(
   r: Resolution & { readonly defaultSubscribed: boolean },
 ): UpdateSpec {
   const touched = patchedProperties(patch)
+  // a principal id that names a prototype key is no principal
+  if (Object.keys(patch).some((k) => /^shareWith\/(?:__proto__|constructor|prototype)$/.test(k)))
+    throw invalidProperties(['shareWith'])
   const unknown = touched.filter((p) => !FILENODE_PROPERTIES.includes(p))
   if (unknown.length) throw invalidProperties(unknown)
   // an empty `shareWith` stands in for a hidden one, so `shareWith/<id>` patches have a parent to reach into

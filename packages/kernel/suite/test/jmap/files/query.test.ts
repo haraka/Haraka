@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { type Json } from '../support.ts'
+import type { Json } from '../support.ts'
 import { type Who, world } from './kit.ts'
 
 /** top (dir) > mid (dir) > leaf.txt, plus a.txt (10 bytes, text/plain), B.png (3 bytes, image/png) at the top. */
@@ -27,8 +27,16 @@ describe('FileNode query: filter (FILENODE.md §14.9)', () => {
   it('Q02 filters isTopLevel', async () => {
     const { alice } = await world()
     await fixture(alice)
-    assert.deepEqual((await alice.names({ filter: { isTopLevel: true }, sort: [{ property: 'name' }] })), ['a.txt', 'B.png', 'top', 'Trash'])
-    assert.deepEqual((await alice.names({ filter: { isTopLevel: false }, sort: [{ property: 'name' }] })), ['leaf.txt', 'mid'])
+    assert.deepEqual(await alice.names({ filter: { isTopLevel: true }, sort: [{ property: 'name' }] }), [
+      'a.txt',
+      'B.png',
+      'top',
+      'Trash',
+    ])
+    assert.deepEqual(await alice.names({ filter: { isTopLevel: false }, sort: [{ property: 'name' }] }), [
+      'leaf.txt',
+      'mid',
+    ])
   })
 
   it('Q03 filters parentId', async () => {
@@ -40,13 +48,19 @@ describe('FileNode query: filter (FILENODE.md §14.9)', () => {
   it('Q04 filters ancestorId over the whole subtree without the node itself', async () => {
     const { alice } = await world()
     const f = await fixture(alice)
-    assert.deepEqual((await alice.names({ filter: { ancestorId: f.top }, sort: [{ property: 'name' }] })), ['leaf.txt', 'mid'])
+    assert.deepEqual(await alice.names({ filter: { ancestorId: f.top }, sort: [{ property: 'name' }] }), [
+      'leaf.txt',
+      'mid',
+    ])
   })
 
   it('Q05 filters descendantId to the ancestors of a node', async () => {
     const { alice } = await world()
     const f = await fixture(alice)
-    assert.deepEqual((await alice.names({ filter: { descendantId: f.leaf }, sort: [{ property: 'name' }] })), ['mid', 'top'])
+    assert.deepEqual(await alice.names({ filter: { descendantId: f.leaf }, sort: [{ property: 'name' }] }), [
+      'mid',
+      'top',
+    ])
   })
 
   it('Q06 counts depth from the top level', async () => {
@@ -59,13 +73,21 @@ describe('FileNode query: filter (FILENODE.md §14.9)', () => {
   it('Q07 refuses a negative or non-integer depth', async () => {
     const { alice } = await world()
     for (const depth of [-1, 'x'])
-      assert.equal(await alice.fails('FileNode/query', { accountId: alice.acc, depth }), 'invalidArguments', String(depth))
+      assert.equal(
+        await alice.fails('FileNode/query', { accountId: alice.acc, depth }),
+        'invalidArguments',
+        String(depth),
+      )
   })
 
   it('Q08 filters nodeType', async () => {
     const { alice } = await world()
     await fixture(alice)
-    assert.deepEqual(await alice.names({ filter: { nodeType: 'File' }, sort: [{ property: 'name' }] }), ['a.txt', 'B.png', 'leaf.txt'])
+    assert.deepEqual(await alice.names({ filter: { nodeType: 'File' }, sort: [{ property: 'name' }] }), [
+      'a.txt',
+      'B.png',
+      'leaf.txt',
+    ])
     assert.equal((await alice.query({ filter: { nodeType: 'Directory' } })).ids.length, 3)
   })
 
@@ -78,7 +100,10 @@ describe('FileNode query: filter (FILENODE.md §14.9)', () => {
   it('Q10 filters isExecutable false to non-executable Files', async () => {
     const { alice } = await world()
     await fixture(alice)
-    assert.deepEqual(await alice.names({ filter: { isExecutable: false }, sort: [{ property: 'name' }] }), ['a.txt', 'leaf.txt'])
+    assert.deepEqual(await alice.names({ filter: { isExecutable: false }, sort: [{ property: 'name' }] }), [
+      'a.txt',
+      'leaf.txt',
+    ])
   })
 
   it('Q11 finds the Trash by role', async () => {
@@ -105,7 +130,10 @@ describe('FileNode query: filter (FILENODE.md §14.9)', () => {
   it('Q14 applies the same boundaries to modified and accessed', async () => {
     const { alice } = await world()
     const id = await alice.dir('x', null, { modified: '2026-05-05T00:00:00Z', accessed: '2026-06-06T00:00:00Z' })
-    for (const [before, after, at] of [['modifiedBefore', 'modifiedAfter', '2026-05-05T00:00:00Z'], ['accessedBefore', 'accessedAfter', '2026-06-06T00:00:00Z']] as const) {
+    for (const [before, after, at] of [
+      ['modifiedBefore', 'modifiedAfter', '2026-05-05T00:00:00Z'],
+      ['accessedBefore', 'accessedAfter', '2026-06-06T00:00:00Z'],
+    ] as const) {
       assert.equal((await alice.query({ filter: { [before]: at, name: 'x' } })).ids.length, 0, before)
       assert.deepEqual((await alice.query({ filter: { [after]: at, name: 'x' } })).ids, [id], after)
     }
@@ -137,7 +165,8 @@ describe('FileNode query: filter (FILENODE.md §14.9)', () => {
     await alice.dir('a\ud83d\ude00c')
     await alice.dir('[abc]x')
     await alice.file('Report.TXT')
-    const match = async (nameMatch: string) => (await alice.names({ filter: { nameMatch }, sort: [{ property: 'name' }] })).filter((n) => n !== 'Trash')
+    const match = async (nameMatch: string) =>
+      (await alice.names({ filter: { nameMatch }, sort: [{ property: 'name' }] })).filter((n) => n !== 'Trash')
     assert.deepEqual(await match('*.txt'), ['Report.TXT'])
     assert.deepEqual(await match('a?c'), ['abc', 'a\ud83d\ude00c'].toSorted())
     assert.deepEqual(await match('[abc]*'), ['[abc]x'])
@@ -159,17 +188,26 @@ describe('FileNode query: filter (FILENODE.md §14.9)', () => {
 
   it('Q21 has no body condition', async () => {
     const { alice } = await world()
-    assert.equal(await alice.fails('FileNode/query', { accountId: alice.acc, filter: { body: 'x' } }), 'unsupportedFilter')
+    assert.equal(
+      await alice.fails('FileNode/query', { accountId: alice.acc, filter: { body: 'x' } }),
+      'unsupportedFilter',
+    )
   })
 
   it('Q22 refuses an unknown condition', async () => {
     const { alice } = await world()
-    assert.equal(await alice.fails('FileNode/query', { accountId: alice.acc, filter: { colour: 'x' } }), 'unsupportedFilter')
+    assert.equal(
+      await alice.fails('FileNode/query', { accountId: alice.acc, filter: { colour: 'x' } }),
+      'unsupportedFilter',
+    )
   })
 
   it('Q23 refuses a value of the wrong type', async () => {
     const { alice } = await world()
-    assert.equal(await alice.fails('FileNode/query', { accountId: alice.acc, filter: { isTopLevel: 'yes' } }), 'invalidArguments')
+    assert.equal(
+      await alice.fails('FileNode/query', { accountId: alice.acc, filter: { isTopLevel: 'yes' } }),
+      'invalidArguments',
+    )
   })
 
   it('Q24 combines AND, OR and NOT', async () => {
@@ -177,9 +215,18 @@ describe('FileNode query: filter (FILENODE.md §14.9)', () => {
     await fixture(alice)
     const sorted = [{ property: 'name' }]
     const files = { nodeType: 'File' }
-    assert.deepEqual(await alice.names({ filter: { operator: 'AND', conditions: [files, { isTopLevel: true }] }, sort: sorted }), ['a.txt', 'B.png'])
-    assert.deepEqual(await alice.names({ filter: { operator: 'OR', conditions: [{ name: 'top' }, { name: 'mid' }] }, sort: sorted }), ['mid', 'top'])
-    assert.deepEqual(await alice.names({ filter: { operator: 'NOT', conditions: [files, { name: 'top' }] }, sort: sorted }), ['mid', 'Trash'])
+    assert.deepEqual(
+      await alice.names({ filter: { operator: 'AND', conditions: [files, { isTopLevel: true }] }, sort: sorted }),
+      ['a.txt', 'B.png'],
+    )
+    assert.deepEqual(
+      await alice.names({ filter: { operator: 'OR', conditions: [{ name: 'top' }, { name: 'mid' }] }, sort: sorted }),
+      ['mid', 'top'],
+    )
+    assert.deepEqual(
+      await alice.names({ filter: { operator: 'NOT', conditions: [files, { name: 'top' }] }, sort: sorted }),
+      ['mid', 'Trash'],
+    )
   })
 
   it('Q25 refuses a filter nested 17 deep and one with 257 conditions', async () => {
@@ -199,7 +246,10 @@ describe('FileNode query: sort and paging', () => {
     const byId = (await alice.query({ sort: [{ property: 'id' }] })).ids as string[]
     assert.deepEqual(byId, [...byId].sort())
     assert.deepEqual((await alice.names({ sort: [{ property: 'name' }] })).slice(0, 3), ['A', 'b', 'c'])
-    assert.deepEqual((await alice.names({ sort: [{ property: 'name', collation: 'i;unicode-casemap' }] })).slice(0, 3), ['A', 'b', 'c'])
+    assert.deepEqual(
+      (await alice.names({ sort: [{ property: 'name', collation: 'i;unicode-casemap' }] })).slice(0, 3),
+      ['A', 'b', 'c'],
+    )
     assert.ok(ids.length)
   })
 
@@ -207,31 +257,60 @@ describe('FileNode query: sort and paging', () => {
     const { alice } = await world()
     await alice.dir('a')
     await alice.dir('b')
-    assert.deepEqual((await alice.names({ sort: [{ property: 'name', isAscending: false }] })).slice(0, 3), ['Trash', 'b', 'a'])
+    assert.deepEqual((await alice.names({ sort: [{ property: 'name', isAscending: false }] })).slice(0, 3), [
+      'Trash',
+      'b',
+      'a',
+    ])
   })
 
   it('Q28 sorts by tree with each Directory before its descendants', async () => {
     const { alice } = await world()
     await fixture(alice)
-    assert.deepEqual(await alice.names({ sort: [{ property: 'tree' }] }), ['a.txt', 'B.png', 'top', 'mid', 'leaf.txt', 'Trash'])
+    assert.deepEqual(await alice.names({ sort: [{ property: 'tree' }] }), [
+      'a.txt',
+      'B.png',
+      'top',
+      'mid',
+      'leaf.txt',
+      'Trash',
+    ])
   })
 
   it('Q29 keeps kept nodes at their tree position when a filter drops their parent', async () => {
     const { alice } = await world()
     await fixture(alice)
-    assert.deepEqual(await alice.names({ filter: { nodeType: 'File' }, sort: [{ property: 'tree' }] }), ['a.txt', 'B.png', 'leaf.txt'])
+    assert.deepEqual(await alice.names({ filter: { nodeType: 'File' }, sort: [{ property: 'tree' }] }), [
+      'a.txt',
+      'B.png',
+      'leaf.txt',
+    ])
   })
 
   it('Q30 sorts by nodeType then name', async () => {
     const { alice } = await world()
     await fixture(alice)
-    assert.deepEqual(await alice.names({ sort: [{ property: 'nodeType' }, { property: 'name' }] }), ['mid', 'top', 'Trash', 'a.txt', 'B.png', 'leaf.txt'])
+    assert.deepEqual(await alice.names({ sort: [{ property: 'nodeType' }, { property: 'name' }] }), [
+      'mid',
+      'top',
+      'Trash',
+      'a.txt',
+      'B.png',
+      'leaf.txt',
+    ])
   })
 
   it('Q31 sorts Directories before Files by size ascending, then Files by size', async () => {
     const { alice } = await world()
     await fixture(alice)
-    assert.deepEqual((await alice.names({ sort: [{ property: 'size' }, { property: 'name' }] })), ['mid', 'top', 'Trash', 'B.png', 'leaf.txt', 'a.txt'])
+    assert.deepEqual(await alice.names({ sort: [{ property: 'size' }, { property: 'name' }] }), [
+      'mid',
+      'top',
+      'Trash',
+      'B.png',
+      'leaf.txt',
+      'a.txt',
+    ])
   })
 
   it('Q32 sorts size descending with Directories last', async () => {
@@ -244,12 +323,19 @@ describe('FileNode query: sort and paging', () => {
   it('Q33 refuses an unknown sort property and accessed', async () => {
     const { alice } = await world()
     for (const property of ['colour', 'accessed'])
-      assert.equal(await alice.fails('FileNode/query', { accountId: alice.acc, sort: [{ property }] }), 'unsupportedSort', property)
+      assert.equal(
+        await alice.fails('FileNode/query', { accountId: alice.acc, sort: [{ property }] }),
+        'unsupportedSort',
+        property,
+      )
   })
 
   it('Q34 refuses an unknown collation', async () => {
     const { alice } = await world()
-    assert.equal(await alice.fails('FileNode/query', { accountId: alice.acc, sort: [{ property: 'name', collation: 'i;octet' }] }), 'unsupportedSort')
+    assert.equal(
+      await alice.fails('FileNode/query', { accountId: alice.acc, sort: [{ property: 'name', collation: 'i;octet' }] }),
+      'unsupportedSort',
+    )
   })
 
   it('Q35 pages as slices of the full result', async () => {
@@ -289,6 +375,10 @@ describe('FileNode query: sort and paging', () => {
   it('refuses malformed paging arguments', async () => {
     const { alice } = await world()
     for (const bad of [{ position: 'x' }, { limit: -1 }, { sort: 'name' }, { filter: [] }])
-      assert.equal(await alice.fails('FileNode/query', { accountId: alice.acc, ...bad }), 'invalidArguments', JSON.stringify(bad))
+      assert.equal(
+        await alice.fails('FileNode/query', { accountId: alice.acc, ...bad }),
+        'invalidArguments',
+        JSON.stringify(bad),
+      )
   })
 })

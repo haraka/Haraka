@@ -28,7 +28,7 @@ describe('FileNode names (FILENODE.md §14.3)', () => {
   it('N04 refuses control characters', async () => {
     const { alice } = await world()
     for (const code of [0x00, 0x1f, 0x7f, 0x85, 0x2028])
-      assert.equal(await tryName(alice, `a${String.fromCharCode(code)}b`), code === 0x2028 ? 'created' : 'invalidProperties', String(code))
+      assert.equal(await tryName(alice, `a${String.fromCharCode(code)}b`), 'invalidProperties', String(code))
   })
 
   it('N05 refuses a decomposed name and takes the composed one', async () => {

@@ -6,6 +6,7 @@ import type { MethodContext } from '../dispatch.ts'
 import { invalidProperties, MethodError, SetError } from '../errors.ts'
 import { utcDate } from '../mail/headers.ts'
 import { type RightsObject, shareWithChanges, shareWithOf } from '../share.ts'
+import { principalIdOf } from '../standalone.ts'
 import { type AccountResolver, checkState, SetResult, setArgs } from '../standard.ts'
 import { type FileBlob, referenceBlob } from './blob.ts'
 import { filesMethodError, filesSetError } from './errors.ts'
@@ -256,6 +257,7 @@ class SetRun {
     const byLevel = (n: number) => planned.filter((p) => levels.get(p.cid) === n)
     const depth = Math.max(-1, ...planned.map((p) => levels.get(p.cid) as number))
 
+    if (this.#onExists === 'replace') await this.#replaceBlocked(updates, planned)
     // a create below another create has no ops until that one has its id
     await this.#commit(units, ifToken)
     await this.#after(byLevel(0))
@@ -269,12 +271,38 @@ class SetRun {
     return this.#respond(units, updates, planned)
   }
 
+  /**
+   * D22 §3.4 replace check 2: a name held by a node that another update of the call renames or moves is
+   * `alreadyExists`, whether or not that update succeeds.
+   */
+  async #replaceBlocked(updates: readonly UpdatePlan[], creates: readonly CreatePlan[]): Promise<void> {
+    const moving = new Set(updates.filter((u) => u.spec.name !== undefined || u.spec.parent).map((u) => u.id))
+    const check = async (unit: Unit, parent: string, name: string, self: string | null) => {
+      const holder = await this.#view.child(parent as FileNodeId, name, this.#ctx.signal)
+      if (holder && holder.id !== self && moving.has(holder.id))
+        unit.error = new SetError('alreadyExists', 'another update moves the node holding the name', {
+          existingId: holder.id,
+        })
+    }
+    for (const p of creates)
+      if ('id' in p.spec.parent) await check(p.unit, storeParent(p.spec.parent.id), p.spec.name, null)
+    for (const u of updates) {
+      if (u.unit.error || (u.spec.name === undefined && !u.spec.parent)) continue
+      const parent = u.spec.parent ? this.#parentOf(u.spec.parent) : (u.node.parent as string)
+      await check(u.unit, parent, u.spec.name ?? u.node.name, u.id)
+    }
+  }
+
   async #planCreates(create: Record<string, Record<string, unknown>>, resolution: Resolution): Promise<CreatePlan[]> {
     const plans: CreatePlan[] = []
     for (const [cid, sent] of Object.entries(create)) {
       await this.#result.each('create', cid, this.#ctx, async () => {
         const spec = parseCreate(sent, resolution)
         this.#checkParent(spec.parent)
+        // a creator inherits the rights of the parent, and sharing the new directory needs `a` there
+        const under = 'id' in spec.parent && spec.parent.id !== null ? this.#nodes.get(spec.parent.id) : undefined
+        if (spec.shareWith && (under ? !under.myRights.includes('a') : 'id' in spec.parent && !this.#view.isOwner))
+          throw new SetError('forbidden', 'sharing a directory needs mayShare')
         const blob = spec.blobId ? await this.#blob(spec.blobId, spec.size) : null
         const unit = new Unit('create', cid)
         const parentCid = 'ref' in spec.parent ? spec.parent.ref : null
@@ -341,7 +369,10 @@ class SetRun {
       ...storeTimes(blob ? otherTimes : spec.times),
     }
     if (Object.keys(patch).length) ops.push({ op: 'update', id: node.id, patch })
-    if (spec.shareWith) ops.push(...(await this.#aclOps(node, spec.shareWith)))
+    if (spec.shareWith)
+      ops.push(
+        ...(await this.#aclOps(node, spec.shareWith, (await shareWithFor(this.#view, node, this.#ctx.signal)) ?? {})),
+      )
     return ops
   }
 
@@ -349,9 +380,12 @@ class SetRun {
     return storeParent('id' in parent ? parent.id : null) as FileNodeId
   }
 
-  async #aclOps(node: Pick<VisibleNode, 'id'>, wanted: Record<string, Record<string, boolean>>): Promise<FilesAclOp[]> {
-    const current = (await shareWithFor(this.#view, node as VisibleNode, this.#ctx.signal)) ?? {}
-    const changes = shareWithChanges('files', current, wanted, this.#account.owner.principalId)
+  async #aclOps(
+    node: Pick<VisibleNode, 'id'>,
+    wanted: Record<string, Record<string, boolean>>,
+    current: Record<string, RightsObject>,
+  ): Promise<FilesAclOp[]> {
+    const changes = shareWithChanges('files', current, wanted, principalIdOf(this.#account.owner))
     return changes.map((c) => ({
       op: 'acl',
       id: node.id,
@@ -360,7 +394,7 @@ class SetRun {
   }
 
   async #commit(units: readonly Unit[], ifToken?: bigint): Promise<void> {
-    const ready = units.filter((u) => u.error === null && u.ops.length)
+    const ready = units.filter((u) => u.error === null && u.ops.length && !u.results.length)
     const ops = ready.flatMap((u) => u.ops)
     if (!ops.length) return
     let applied: Awaited<ReturnType<FilesView['apply']>>
@@ -399,7 +433,7 @@ class SetRun {
       if (p.spec.type !== 'Directory') continue
       try {
         if (p.spec.shareWith) {
-          const ops = await this.#aclOps(node, p.spec.shareWith)
+          const ops = await this.#aclOps(node, p.spec.shareWith, {})
           const applied = await this.#view.apply(ops, {
             onExists: 'fail',
             origin: originOf(this.#ctx),

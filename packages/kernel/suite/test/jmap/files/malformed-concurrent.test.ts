@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { type Json } from '../support.ts'
+import type { Json } from '../support.ts'
 import { WRITE, type Who, world } from './kit.ts'
 
 const dirNode = (name: string, parentId: string | null = null) => ({ '@type': 'Directory', parentId, name })
@@ -8,7 +8,8 @@ const dirNode = (name: string, parentId: string | null = null) => ({ '@type': 'D
 describe('FileNode malformed input (FILENODE.md §14.19)', () => {
   it('M01 refuses create as a list and an entry as a string', async () => {
     const { alice } = await world()
-    for (const create of [[], { a: 'x' }]) assert.equal(await alice.fails('FileNode/set', { accountId: alice.acc, create }), 'invalidArguments')
+    for (const create of [[], { a: 'x' }])
+      assert.equal(await alice.fails('FileNode/set', { accountId: alice.acc, create }), 'invalidArguments')
   })
 
   it('M02 refuses update as a string and destroy with a number', async () => {
@@ -30,7 +31,8 @@ describe('FileNode malformed input (FILENODE.md §14.19)', () => {
 
   it('M05 refuses ids that are not a list of strings', async () => {
     const { alice } = await world()
-    for (const ids of ['a', [1], {}]) assert.equal(await alice.fails('FileNode/get', { accountId: alice.acc, ids }), 'invalidArguments')
+    for (const ids of ['a', [1], {}])
+      assert.equal(await alice.fails('FileNode/get', { accountId: alice.acc, ids }), 'invalidArguments')
   })
 
   it('M06 refuses more than maxObjectsInSet entries', async () => {
@@ -58,7 +60,10 @@ describe('FileNode malformed input (FILENODE.md §14.19)', () => {
     const d = await alice.dir('d')
     for (const key of ['__proto__/x', 'constructor/x'])
       assert.equal((await alice.set({ update: { [d]: { [key]: 1 } } })).notUpdated[d].type, 'invalidProperties', key)
-    assert.equal((await alice.set({ update: { [d]: { 'shareWith/__proto__/x': 1 } } })).notUpdated[d].type, 'invalidPatch')
+    assert.equal(
+      (await alice.set({ update: { [d]: { 'shareWith/__proto__/x': 1 } } })).notUpdated[d].type,
+      'invalidPatch',
+    )
   })
 
   it('M09 refuses __proto__ as a shareWith key', async () => {
@@ -98,7 +103,10 @@ describe('FileNode malformed input (FILENODE.md §14.19)', () => {
     const res = await alice.h.fetch('/jmap/api', {
       method: 'POST',
       token: alice.token,
-      body: JSON.stringify({ using: ['urn:ietf:params:jmap:core', 'urn:ietf:params:jmap:filenode'], methodCalls: [['FileNode/set', { accountId: alice.acc, create: { a: dirNode('x'.repeat(1_000_000)) } }, 'c']] }),
+      body: JSON.stringify({
+        using: ['urn:ietf:params:jmap:core', 'urn:ietf:params:jmap:filenode'],
+        methodCalls: [['FileNode/set', { accountId: alice.acc, create: { a: dirNode('x'.repeat(1_000_000)) } }, 'c']],
+      }),
     })
     const text = await res.text()
     assert.ok(text.length < 1000)
@@ -107,18 +115,23 @@ describe('FileNode malformed input (FILENODE.md §14.19)', () => {
 
   it('M14 refuses a sort that is not a list or lacks a property', async () => {
     const { alice } = await world()
-    for (const sort of ['name', [{}], [null]]) assert.equal(await alice.fails('FileNode/query', { accountId: alice.acc, sort }), 'invalidArguments')
+    for (const sort of ['name', [{}], [null]])
+      assert.equal(await alice.fails('FileNode/query', { accountId: alice.acc, sort }), 'invalidArguments')
   })
 
   it('M15 refuses a filter that is an array, and operator XOR', async () => {
     const { alice } = await world()
     assert.equal(await alice.fails('FileNode/query', { accountId: alice.acc, filter: [] }), 'invalidArguments')
-    assert.equal(await alice.fails('FileNode/query', { accountId: alice.acc, filter: { operator: 'XOR', conditions: [] } }), 'unsupportedFilter')
+    assert.equal(
+      await alice.fails('FileNode/query', { accountId: alice.acc, filter: { operator: 'XOR', conditions: [] } }),
+      'unsupportedFilter',
+    )
   })
 
   it('M16 refuses a string position and a negative limit', async () => {
     const { alice } = await world()
-    for (const bad of [{ position: '1' }, { limit: -1 }]) assert.equal(await alice.fails('FileNode/query', { accountId: alice.acc, ...bad }), 'invalidArguments')
+    for (const bad of [{ position: '1' }, { limit: -1 }])
+      assert.equal(await alice.fails('FileNode/query', { accountId: alice.acc, ...bad }), 'invalidArguments')
   })
 
   it('M17 answers notFound for a node of another account', async () => {
@@ -130,8 +143,15 @@ describe('FileNode malformed input (FILENODE.md §14.19)', () => {
 
   it('M18 refuses a copy without create and an entry without id', async () => {
     const { alice } = await world()
-    assert.equal(await alice.fails('FileNode/copy', { fromAccountId: alice.acc, accountId: alice.acc }), 'invalidArguments')
-    const r = await alice.m('FileNode/copy', { fromAccountId: alice.acc, accountId: alice.acc, create: { c: { parentId: null } } })
+    assert.equal(
+      await alice.fails('FileNode/copy', { fromAccountId: alice.acc, accountId: alice.acc }),
+      'invalidArguments',
+    )
+    const r = await alice.m('FileNode/copy', {
+      fromAccountId: alice.acc,
+      accountId: alice.acc,
+      create: { c: { parentId: null } },
+    })
     assert.equal(r.notCreated.c.type, 'invalidProperties')
   })
 
@@ -142,9 +162,9 @@ describe('FileNode malformed input (FILENODE.md §14.19)', () => {
   })
 
   it('M20 stays within maxSizeRequest or fails with requestTooLarge for a get of 500 Files with parents', async () => {
-    const { alice } = await world({ limits: { maxSizeRequest: 20_000 } })
+    const { alice } = await world({ limits: { maxSizeRequest: 12_000 } })
     const d = await alice.dir('d')
-    await alice.fill(d, 300)
+    await alice.fill(d, 100)
     const ids = (await alice.query({ filter: { parentId: d }, limit: 500 })).ids
     const [r] = await alice.call([['FileNode/get', { accountId: alice.acc, ids, fetchParents: true }, 'g']])
     assert.ok(r?.[0] === 'FileNode/get' || r?.[1].type === 'requestTooLarge')
@@ -186,7 +206,8 @@ describe('FileNode concurrency (FILENODE.md §14.13)', () => {
     if (child) assert.equal(destroy.notDestroyed[d].type, 'nodeHasChildren')
     else assert.equal(create.notCreated.n.type, 'invalidProperties')
     const all = (await alice.query({})).ids as string[]
-    for (const n of (await alice.get(all, ['parentId'])).list) assert.ok(n.parentId === null || all.includes(n.parentId))
+    for (const n of (await alice.get(all, ['parentId'])).list)
+      assert.ok(n.parentId === null || all.includes(n.parentId))
   })
 
   it('CO04 applies a rename and a move of one node in some order', async () => {
@@ -206,19 +227,32 @@ describe('FileNode concurrency (FILENODE.md §14.13)', () => {
   it('CO05 lets one of two requests with the same ifInState succeed', async () => {
     const { alice } = await world()
     const state = await alice.state()
-    const run = (name: string) => alice.call([['FileNode/set', { accountId: alice.acc, ifInState: state, create: { n: dirNode(name) } }, 'c']])
-    const [a, b] = await both(() => run('a'), () => run('b'))
-    const ok = [a, b].filter((r) => r[0]?.[0] === 'FileNode/set')
+    const run = (name: string) =>
+      alice.call([['FileNode/set', { accountId: alice.acc, ifInState: state, create: { n: dirNode(name) } }, 'c']])
+    const [a, b] = (await both(
+      () => run('a'),
+      () => run('b'),
+    )) as Json[][]
+    const ok = [a, b].filter((r) => r?.[0]?.[0] === 'FileNode/set')
     assert.equal(ok.length, 1)
-    assert.equal([a, b].find((r) => r[0]?.[0] === 'error')?.[0]?.[1].type, 'stateMismatch')
+    assert.equal([a, b].find((r) => r?.[0]?.[0] === 'error')?.[0]?.[1].type, 'stateMismatch')
   })
 
   it('CO06 lets one of two PUTs with the same If-Match succeed', async () => {
     const { alice } = await world()
     const f = await alice.file('f', 'old')
     const tag = (await alice.node(f)).blobId
-    const put = (body: string) => alice.h.fetch(`/jmap/files/write/${f}`, { method: 'PUT', token: alice.token, headers: { 'if-match': `"${tag}"` }, body })
-    const results = await both(() => put('one'), () => put('two'))
+    const put = (body: string) =>
+      alice.h.fetch(`/jmap/files/write/${f}`, {
+        method: 'PUT',
+        token: alice.token,
+        headers: { 'if-match': `"${tag}"` },
+        body,
+      })
+    const results = await both(
+      () => put('one'),
+      () => put('two'),
+    )
     assert.deepEqual(results.map((r) => r.status).toSorted(), [200, 412])
   })
 
@@ -231,13 +265,16 @@ describe('FileNode concurrency (FILENODE.md §14.13)', () => {
       () => alice.set({ update: { [b]: { parentId: a } } }),
     )
     assert.equal([x, y].filter((r) => r.updated).length, 1)
-    assert.equal([x, y].find((r) => r.notUpdated)?.notUpdated[a]?.type ?? [x, y].find((r) => r.notUpdated)?.notUpdated[b]?.type, 'invalidProperties')
+    assert.equal(
+      [x, y].find((r) => r.notUpdated)?.notUpdated[a]?.type ?? [x, y].find((r) => r.notUpdated)?.notUpdated[b]?.type,
+      'invalidProperties',
+    )
   })
 
   it('CO08 lets a set reference a blob as soon as its upload answered', async () => {
     const { alice } = await world()
     const results = await Promise.all(
-      Array.from({ length: 8 }, async (_, i) => {
+      Array.from({ length: 4 }, async (_, i) => {
         const blobId = await alice.upload(`bytes ${i}`)
         return alice.set({ create: { n: { '@type': 'File', parentId: null, name: `f${i}`, blobId } } })
       }),

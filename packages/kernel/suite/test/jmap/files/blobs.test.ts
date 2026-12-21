@@ -3,7 +3,12 @@ import { describe, it } from 'node:test'
 import { type Json, message } from '../support.ts'
 import { READ, WRITE, type Who, world } from './kit.ts'
 
-const post = (who: Who, body: BodyInit, account: string = who.acc, type = 'application/octet-stream') =>
+const post = (
+  who: Who,
+  body: string | Uint8Array | null,
+  account: string = who.acc,
+  type = 'application/octet-stream',
+) =>
   who.h.fetch(`/jmap/upload/${account}/`, { method: 'POST', token: who.token, headers: { 'content-type': type }, body })
 
 describe('FileNode blobs, upload and download (FILENODE.md §14.15)', () => {
@@ -20,17 +25,43 @@ describe('FileNode blobs, upload and download (FILENODE.md §14.15)', () => {
     const id = await alice.make({ '@type': 'File', parentId: null, name: 'big', blobId })
     assert.equal((await alice.node(id)).size, 5000)
     const using = [...alice.h.jmap.capabilities]
-    const [mailbox] = await alice.h.call([['Mailbox/get', { accountId: alice.acc, ids: null }, 'm']], { token: alice.token, using })
+    const [mailbox] = await alice.h.call([['Mailbox/get', { accountId: alice.acc, ids: null }, 'm']], {
+      token: alice.token,
+      using,
+    })
     const inbox = mailbox?.[1].list[0].id
     const [made] = await alice.h.call(
-      [['Email/set', { accountId: alice.acc, create: { e: { mailboxIds: { [inbox]: true }, from: [{ email: 'a@example.com' }], subject: 's', bodyStructure: { type: 'multipart/mixed', subParts: [{ partId: 't', type: 'text/plain' }, { blobId, type: 'application/octet-stream', disposition: 'attachment', name: 'x' }] }, bodyValues: { t: { value: 'hi' } } } } }, 'e']],
+      [
+        [
+          'Email/set',
+          {
+            accountId: alice.acc,
+            create: {
+              e: {
+                mailboxIds: { [inbox]: true },
+                from: [{ email: 'a@example.com' }],
+                subject: 's',
+                bodyStructure: {
+                  type: 'multipart/mixed',
+                  subParts: [
+                    { partId: 't', type: 'text/plain' },
+                    { blobId, type: 'application/octet-stream', disposition: 'attachment', name: 'x' },
+                  ],
+                },
+                bodyValues: { t: { value: 'hi' } },
+              },
+            },
+          },
+          'e',
+        ],
+      ],
       { token: alice.token, using },
     )
     assert.equal(made?.[1].notCreated?.e.type, 'tooLarge')
   })
 
   it('B03 refuses a Content-Length over the cap before the body', async () => {
-    const { alice } = await world({ files: { maxFileSize: 1000 } })
+    const { alice } = await world({ limits: { maxSizeBlob: 100 }, files: { maxFileSize: 1000 } })
     const res = await post(alice, 'x'.repeat(2000))
     assert.equal(res.status, 413)
   })
@@ -46,7 +77,13 @@ describe('FileNode blobs, upload and download (FILENODE.md §14.15)', () => {
       },
     })
     await alice.h
-      .fetch(`/jmap/upload/${alice.acc}/`, { method: 'POST', token: alice.token, body, duplex: 'half', signal: ac.signal } as RequestInit)
+      .fetch(`/jmap/upload/${alice.acc}/`, {
+        method: 'POST',
+        token: alice.token,
+        body,
+        duplex: 'half',
+        signal: ac.signal,
+      } as RequestInit)
       .catch(() => null)
     assert.equal(h.blobCount(), before)
   })
@@ -56,6 +93,9 @@ describe('FileNode blobs, upload and download (FILENODE.md §14.15)', () => {
     const slow = () => {
       let release = () => {}
       const body = new ReadableStream<Uint8Array>({
+        start(c) {
+          c.enqueue(new Uint8Array(1))
+        },
         async pull(c) {
           await new Promise<void>((r) => {
             release = r
@@ -67,7 +107,12 @@ describe('FileNode blobs, upload and download (FILENODE.md §14.15)', () => {
     }
     const open = Array.from({ length: 4 }, slow)
     const pending = open.map((s) =>
-      alice.h.fetch(`/jmap/upload/${alice.acc}/`, { method: 'POST', token: alice.token, body: s.body, duplex: 'half' } as RequestInit),
+      alice.h.fetch(`/jmap/upload/${alice.acc}/`, {
+        method: 'POST',
+        token: alice.token,
+        body: s.body,
+        duplex: 'half',
+      } as RequestInit),
     )
     await new Promise((r) => setTimeout(r, 100))
     const fifth = await post(alice, 'x')
@@ -168,7 +213,10 @@ describe('FileNode blobs, upload and download (FILENODE.md §14.15)', () => {
     const f = await alice.file('r\u00e9sum\u00e9.txt', 'hello', null, { mediaType: 'text/plain' })
     const blobId = (await alice.node(f)).blobId
     const res = await alice.download(blobId, 'r\u00e9sum\u00e9.txt')
-    assert.match(res.headers.get('content-disposition') ?? '', /^attachment; filename=".*"; filename\*=UTF-8''r%C3%A9sum%C3%A9\.txt$/)
+    assert.match(
+      res.headers.get('content-disposition') ?? '',
+      /^attachment; filename=".*"; filename\*=UTF-8''r%C3%A9sum%C3%A9\.txt$/,
+    )
     assert.equal(res.headers.get('x-content-type-options'), 'nosniff')
     assert.equal(res.headers.get('content-security-policy'), "default-src 'none'; sandbox")
     assert.equal(res.headers.get('etag'), `"${blobId}"`)
@@ -186,7 +234,11 @@ describe('FileNode blobs, upload and download (FILENODE.md §14.15)', () => {
   it('B17 answers byte ranges with 206', async () => {
     const { alice } = await world()
     const blobId = (await alice.node(await alice.file('d.bin', '0123456789'))).blobId
-    for (const [range, body, header] of [['bytes=0-3', '0123', 'bytes 0-3/10'], ['bytes=5-', '56789', 'bytes 5-9/10'], ['bytes=-3', '789', 'bytes 7-9/10']] as const) {
+    for (const [range, body, header] of [
+      ['bytes=0-3', '0123', 'bytes 0-3/10'],
+      ['bytes=5-', '56789', 'bytes 5-9/10'],
+      ['bytes=-3', '789', 'bytes 7-9/10'],
+    ] as const) {
       const res = await alice.download(blobId, 'd.bin', alice.acc, { headers: { range } })
       assert.equal(res.status, 206, range)
       assert.equal(res.headers.get('content-range'), header)
@@ -209,9 +261,13 @@ describe('FileNode blobs, upload and download (FILENODE.md §14.15)', () => {
     const blobId = (await alice.node(await alice.file('d.bin', '0123456789'))).blobId
     const same = await alice.download(blobId, 'd.bin', alice.acc, { headers: { 'if-none-match': `"${blobId}"` } })
     assert.equal(same.status, 304)
-    const match = await alice.download(blobId, 'd.bin', alice.acc, { headers: { range: 'bytes=0-1', 'if-range': `"${blobId}"` } })
+    const match = await alice.download(blobId, 'd.bin', alice.acc, {
+      headers: { range: 'bytes=0-1', 'if-range': `"${blobId}"` },
+    })
     assert.equal(match.status, 206)
-    const stale = await alice.download(blobId, 'd.bin', alice.acc, { headers: { range: 'bytes=0-1', 'if-range': '"other"' } })
+    const stale = await alice.download(blobId, 'd.bin', alice.acc, {
+      headers: { range: 'bytes=0-1', 'if-range': '"other"' },
+    })
     assert.equal(stale.status, 200)
   })
 
@@ -244,15 +300,64 @@ describe('FileNode blobs, upload and download (FILENODE.md §14.15)', () => {
 
   it('B23 turns a message part into a real blob of the File', async () => {
     const { alice, h } = await world()
-    const raw = ['From: a@example.org', 'To: alice@example.com', 'Subject: s', 'MIME-Version: 1.0', 'Content-Type: multipart/mixed; boundary=b', '', '--b', 'Content-Type: text/plain', '', 'hi', '--b', 'Content-Type: text/plain; name=n.txt', 'Content-Disposition: attachment; filename=n.txt', 'Content-Transfer-Encoding: base64', '', Buffer.from('decoded part').toString('base64'), '--b--', ''].join('\n')
+    const raw = [
+      'From: a@example.org',
+      'To: alice@example.com',
+      'Subject: s',
+      'MIME-Version: 1.0',
+      'Content-Type: multipart/mixed; boundary=b',
+      '',
+      '--b',
+      'Content-Type: text/plain',
+      '',
+      'hi',
+      '--b',
+      'Content-Type: text/plain; name=n.txt',
+      'Content-Disposition: attachment; filename=n.txt',
+      'Content-Transfer-Encoding: base64',
+      '',
+      Buffer.from('decoded part').toString('base64'),
+      '--b--',
+      '',
+    ].join('\n')
     await h.deliver(raw)
     const using = [...h.jmap.capabilities]
-    const [list] = await h.call([['Email/query', { accountId: alice.acc }, 'q'], ['Email/get', { accountId: alice.acc, '#ids': { resultOf: 'q', name: 'Email/query', path: '/ids' }, properties: ['bodyStructure', 'blobId'] }, 'g']], { token: alice.token, using })
+    const [list] = await h.call(
+      [
+        ['Email/query', { accountId: alice.acc }, 'q'],
+        [
+          'Email/get',
+          {
+            accountId: alice.acc,
+            '#ids': { resultOf: 'q', name: 'Email/query', path: '/ids' },
+            properties: ['bodyStructure', 'blobId'],
+          },
+          'g',
+        ],
+      ],
+      { token: alice.token, using },
+    )
     void list
-    const [, got] = await h.call([['Email/query', { accountId: alice.acc }, 'q'], ['Email/get', { accountId: alice.acc, '#ids': { resultOf: 'q', name: 'Email/query', path: '/ids' }, properties: ['bodyStructure', 'blobId'] }, 'g']], { token: alice.token, using })
+    const [, got] = await h.call(
+      [
+        ['Email/query', { accountId: alice.acc }, 'q'],
+        [
+          'Email/get',
+          {
+            accountId: alice.acc,
+            '#ids': { resultOf: 'q', name: 'Email/query', path: '/ids' },
+            properties: ['bodyStructure', 'blobId'],
+          },
+          'g',
+        ],
+      ],
+      { token: alice.token, using },
+    )
     const email = got?.[1].list[0]
     const part = email.bodyStructure.subParts.find((p: Json) => p.name === 'n.txt')
-    const r = await alice.set({ create: { n: { '@type': 'File', parentId: null, name: 'n.txt', blobId: part.blobId } } })
+    const r = await alice.set({
+      create: { n: { '@type': 'File', parentId: null, name: 'n.txt', blobId: part.blobId } },
+    })
     assert.notEqual(r.created.n.blobId, part.blobId)
     assert.equal(await alice.body(await alice.download(r.created.n.blobId)), 'decoded part')
     assert.ok(message)
@@ -269,10 +374,36 @@ describe('FileNode blobs, upload and download (FILENODE.md §14.15)', () => {
     const { alice } = await world()
     const blobId = (await alice.node(await alice.file('a.txt', 'attach me'))).blobId
     const using = [...alice.h.jmap.capabilities]
-    const [mailbox] = await alice.h.call([['Mailbox/get', { accountId: alice.acc, ids: null }, 'm']], { token: alice.token, using })
+    const [mailbox] = await alice.h.call([['Mailbox/get', { accountId: alice.acc, ids: null }, 'm']], {
+      token: alice.token,
+      using,
+    })
     const inbox = mailbox?.[1].list[0].id
     const [made] = await alice.h.call(
-      [['Email/set', { accountId: alice.acc, create: { e: { mailboxIds: { [inbox]: true }, from: [{ email: 'a@example.com' }], subject: 's', bodyStructure: { type: 'multipart/mixed', subParts: [{ partId: 't', type: 'text/plain' }, { blobId, type: 'text/plain', disposition: 'attachment', name: 'a.txt' }] }, bodyValues: { t: { value: 'hi' } } } } }, 'e']],
+      [
+        [
+          'Email/set',
+          {
+            accountId: alice.acc,
+            create: {
+              e: {
+                mailboxIds: { [inbox]: true },
+                from: [{ email: 'a@example.com' }],
+                subject: 's',
+                bodyStructure: {
+                  type: 'multipart/mixed',
+                  subParts: [
+                    { partId: 't', type: 'text/plain' },
+                    { blobId, type: 'text/plain', disposition: 'attachment', name: 'a.txt' },
+                  ],
+                },
+                bodyValues: { t: { value: 'hi' } },
+              },
+            },
+          },
+          'e',
+        ],
+      ],
       { token: alice.token, using },
     )
     assert.ok(made?.[1].created?.e, JSON.stringify(made))
@@ -285,7 +416,8 @@ describe('FileNode blobs, upload and download (FILENODE.md §14.15)', () => {
     const a = await alice.file('a', 'same', d)
     const b = await alice.file('b', 'same', hidden)
     const blobId = (await alice.node(a)).blobId
-    const lookup = (who: Who, acc: string) => who.m('Blob/lookup', { accountId: acc, typeNames: ['FileNode'], ids: [blobId] })
+    const lookup = (who: Who, acc: string) =>
+      who.m('Blob/lookup', { accountId: acc, typeNames: ['FileNode'], ids: [blobId] })
     assert.deepEqual((await lookup(alice, alice.acc)).list[0].matchedIds.FileNode.toSorted(), [a, b].toSorted())
     await alice.share(d, bob, READ)
     assert.deepEqual((await lookup(bob, alice.acc)).list[0].matchedIds.FileNode, [a])

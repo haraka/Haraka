@@ -148,11 +148,11 @@ class CopyRun {
           else parentId = id
         } else if (Object.hasOwn(sent, 'parentId')) bad.push('parentId')
         const [node] = await this.#source.get([sent.id as FileNodeId], ctx.signal)
-        const name = sent.name === undefined ? node?.name : sent.name
-        if (typeof name !== 'string' || validateName(name, { topLevel: parentId === null && parentCid === null }))
-          bad.push('name')
         if (bad.length) throw invalidProperties([...new Set(bad)])
         if (!node) throw new SetError('notFound', 'no such node')
+        const name = sent.name === undefined ? node.name : sent.name
+        if (typeof name !== 'string' || validateName(name, { topLevel: parentId === null && parentCid === null }))
+          throw invalidProperties(['name'])
         if (node.redacted || !node.myRights.includes('r')) throw new SetError('forbidden', 'the node cannot be read')
         if (parentId !== null) {
           const [parent] = await this.#view.get([parentId as FileNodeId], ctx.signal)
@@ -168,7 +168,8 @@ class CopyRun {
           override: {
             ...(mediaType !== undefined && { mediaType }),
             ...(typeof sent.executable === 'boolean' && { executable: sent.executable }),
-            ...storeTimes(times),
+            // D22 §3.5: the copy keeps the dates of its source unless the client gives others
+            ...storeTimes({ created: node.created, modified: node.modified, accessed: node.accessed, ...times }),
           },
           error: null,
           op: null,

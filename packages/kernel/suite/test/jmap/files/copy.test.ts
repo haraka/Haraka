@@ -1,22 +1,33 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { MAX_SUBTREE_NODES } from '#files'
-import { type Json } from '../support.ts'
+import type { Json } from '../support.ts'
 import { READ, WRITE, type Who, world } from './kit.ts'
 
-const copy = (who: Who, create: Json, more: Record<string, unknown> = {}, from: string = who.acc, to: string = who.acc) =>
-  who.m('FileNode/copy', { fromAccountId: from, accountId: to, create, ...more })
+const copy = (
+  who: Who,
+  create: Json,
+  more: Record<string, unknown> = {},
+  from: string = who.acc,
+  to: string = who.acc,
+) => who.m('FileNode/copy', { fromAccountId: from, accountId: to, create, ...more })
 
 describe('FileNode copy (FILENODE.md §14.8)', () => {
   it('P01 copies a File inside one account with a new id, the same dates and bytes', async () => {
     const { alice } = await world()
-    const src = await alice.file('a.txt', 'bytes', null, { created: '2026-01-01T00:00:00Z', modified: '2026-02-02T00:00:00Z' })
+    const src = await alice.file('a.txt', 'bytes', null, {
+      created: '2026-01-01T00:00:00Z',
+      modified: '2026-02-02T00:00:00Z',
+    })
     const d = await alice.dir('d')
     const r = await copy(alice, { c: { id: src, parentId: d } })
     const made = await alice.node(r.created.c.id)
     const orig = await alice.node(src)
     assert.notEqual(made.id, src)
-    assert.deepEqual([made.created, made.modified, made.accessed, made.blobId], [orig.created, orig.modified, orig.accessed, orig.blobId])
+    assert.deepEqual(
+      [made.created, made.modified, made.accessed, made.blobId],
+      [orig.created, orig.modified, orig.accessed, orig.blobId],
+    )
     assert.notEqual(made.changed, undefined)
     assert.equal(made.shareWith, undefined)
   })
@@ -56,10 +67,13 @@ describe('FileNode copy (FILENODE.md §14.8)', () => {
     const { alice } = await world()
     const src = await alice.file('a')
     const create = Object.fromEntries(
-      [['blobId', 'B'], ['size', 1], ['role', 'trash'], ['shareWith', {}], ['@type', 'File']].map(([k, v], i) => [
-        `c${i}`,
-        { id: src, parentId: null, name: `n${i}`, [k as string]: v },
-      ]),
+      [
+        ['blobId', 'B'],
+        ['size', 1],
+        ['role', 'trash'],
+        ['shareWith', {}],
+        ['@type', 'File'],
+      ].map(([k, v], i) => [`c${i}`, { id: src, parentId: null, name: `n${i}`, [k as string]: v }]),
     )
     const r = await copy(alice, create)
     for (const k of Object.keys(create)) assert.equal(r.notCreated[k].type, 'invalidProperties', k)
@@ -77,7 +91,8 @@ describe('FileNode copy (FILENODE.md §14.8)', () => {
     const d = await alice.dir('d')
     const f = await alice.file('f', 'x'.repeat(100), d)
     await alice.share(d, bob, READ)
-    const used = async (who: Who) => (await who.m('Quota/get', { accountId: who.acc, ids: ['storage'] })).list[0]?.used ?? 0
+    const used = async (who: Who) =>
+      (await who.m('Quota/get', { accountId: who.acc, ids: ['storage'] })).list[0]?.used ?? 0
     const [a0, b0] = [await used(alice), await used(bob)]
     const r = await copy(bob, { c: { id: f, parentId: null } }, {}, alice.acc, bob.acc)
     assert.ok(r.created.c, JSON.stringify(r))
@@ -101,8 +116,8 @@ describe('FileNode copy (FILENODE.md §14.8)', () => {
     const d = await alice.dir('d')
     const f = await alice.file('f')
     await alice.share(d, bob, READ)
-    const r = await copy(bob, { c: { id: f, parentId: null } }, {}, bob.acc, alice.acc).catch(() => null)
-    assert.equal(r, null)
+    const r = await copy(bob, { c: { id: f, parentId: null } }, {}, bob.acc, alice.acc)
+    assert.equal(r.notCreated.c.type, 'notFound')
     const own = await bob.file('mine')
     const into = await copy(bob, { c: { id: own, parentId: d } }, {}, bob.acc, alice.acc)
     assert.equal(into.notCreated.c.type, 'forbidden')
@@ -143,9 +158,24 @@ describe('FileNode copy (FILENODE.md §14.8)', () => {
     const child = await alice.file('f', 'x', top)
     const dest = await alice.dir('dest')
     const responses = await alice.call([
-      ['FileNode/copy', { fromAccountId: alice.acc, accountId: alice.acc, create: { c: { id: top, parentId: dest } }, onSuccessDestroyOriginal: true }, 'k'],
+      [
+        'FileNode/copy',
+        {
+          fromAccountId: alice.acc,
+          accountId: alice.acc,
+          create: { c: { id: top, parentId: dest } },
+          onSuccessDestroyOriginal: true,
+        },
+        'k',
+      ],
     ])
-    assert.deepEqual(responses.map((r) => [r[0], r[2]]), [['FileNode/copy', 'k'], ['FileNode/set', 'k']])
+    assert.deepEqual(
+      responses.map((r) => [r[0], r[2]]),
+      [
+        ['FileNode/copy', 'k'],
+        ['FileNode/set', 'k'],
+      ],
+    )
     assert.deepEqual(responses[1]?.[1].destroyed.toSorted(), [child, top].toSorted())
   })
 
@@ -155,7 +185,16 @@ describe('FileNode copy (FILENODE.md §14.8)', () => {
     const f = await alice.file('f', 'x', d)
     await alice.share(d, bob, { mayRead: true })
     const responses = await bob.call([
-      ['FileNode/copy', { fromAccountId: alice.acc, accountId: bob.acc, create: { c: { id: f, parentId: null } }, onSuccessDestroyOriginal: true }, 'k'],
+      [
+        'FileNode/copy',
+        {
+          fromAccountId: alice.acc,
+          accountId: bob.acc,
+          create: { c: { id: f, parentId: null } },
+          onSuccessDestroyOriginal: true,
+        },
+        'k',
+      ],
     ])
     assert.ok(responses[0]?.[1].created.c)
     assert.equal(responses[1]?.[1].notDestroyed[f].type, 'forbidden')
@@ -167,7 +206,13 @@ describe('FileNode copy (FILENODE.md §14.8)', () => {
     const responses = await alice.call([
       [
         'FileNode/copy',
-        { fromAccountId: alice.acc, accountId: alice.acc, create: { c: { id: f, parentId: null, name: 'g' } }, onSuccessDestroyOriginal: true, destroyFromIfInState: 'f0' },
+        {
+          fromAccountId: alice.acc,
+          accountId: alice.acc,
+          create: { c: { id: f, parentId: null, name: 'g' } },
+          onSuccessDestroyOriginal: true,
+          destroyFromIfInState: 'f0',
+        },
         'k',
       ],
     ])
@@ -179,10 +224,10 @@ describe('FileNode copy (FILENODE.md §14.8)', () => {
     const { alice } = await world()
     const d = await alice.dir('d')
     await alice.fill(d, MAX_SUBTREE_NODES)
-    const before = (await alice.query({ calculateTotal: true })).total
+    const before = await alice.state()
     const r = await copy(alice, { c: { id: d, parentId: null, name: 'd2' } })
     assert.equal(r.notCreated.c.type, 'forbidden')
-    assert.equal((await alice.query({ calculateTotal: true })).total, before)
+    assert.equal(await alice.state(), before)
   })
 
   it('P17 refuses a copy over the quota without a partial subtree', async () => {
@@ -208,7 +253,7 @@ describe('FileNode copy (FILENODE.md §14.8)', () => {
       })
       assert.equal(type, 'stateMismatch')
     }
-    assert.equal((await alice.query({ calculateTotal: true })).total, 3)
+    assert.equal((await alice.query({ calculateTotal: true })).total, 2)
   })
 
   it('P19 answers fromAccountNotFound for an unknown source account', async () => {

@@ -50,7 +50,12 @@ export function testSharing(
   driver: GroupwareDriver,
   notifier: Notifier,
   authenticate: Authenticator,
-  extra: { files?: StoreFilesService; principals?: (base: PrincipalResolver) => PrincipalResolver; shareWithAnyone?: boolean; now?: () => number } = {},
+  extra: {
+    files?: StoreFilesService
+    principals?: (base: PrincipalResolver) => PrincipalResolver
+    shareWithAnyone?: boolean
+    now?: () => number
+  } = {},
 ): { sharing: SharingService; directory: UsersDirectory; principals: PrincipalResolver; authenticate: Authenticator } {
   const directory = usersDirectory()
   const principals = extra.principals ? extra.principals(directory.principals) : directory.principals
@@ -209,7 +214,7 @@ export async function harness(
   const f = opts.files
   const files = f
     ? createFilesService({
-        driver: createMemoryFilesDriver(),
+        driver: createMemoryFilesDriver(opts.now ? { now: opts.now } : {}),
         blobs,
         notifier: filesNotifier,
         ...(f.maxFileSize !== undefined && { maxFileSize: f.maxFileSize }),
@@ -262,7 +267,10 @@ export async function harness(
     ...(opts.now ? { now: opts.now } : {}),
     ...(f
       ? {
-          files: { maxFileSize: f.maxFileSize ?? 2 * 1024 ** 3, maxPendingUpload: f.maxPendingUpload ?? 10 * 1024 ** 3 },
+          files: {
+            maxFileSize: f.maxFileSize ?? 2 * 1024 ** 3,
+            maxPendingUpload: f.maxPendingUpload ?? 10 * 1024 ** 3,
+          },
           ...(f.shareWithAnyone ? { shareWithAnyone: true } : {}),
         }
       : {}),

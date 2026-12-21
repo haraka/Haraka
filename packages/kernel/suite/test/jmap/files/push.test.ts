@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { waitFor } from '@haraka/testing'
-import { type Json } from '../support.ts'
+import type { Json } from '../support.ts'
 import { READ, type Who, world } from './kit.ts'
 
 type Event = { event: string; data: Json }
@@ -54,13 +54,19 @@ describe('FileNode push (FILENODE.md §14.18)', () => {
     const ev = await listen(alice, 'Email')
     await alice.dir('d')
     await new Promise((r) => setTimeout(r, 300))
-    assert.deepEqual(ev.got.filter((e) => e.event === 'state'), [])
+    assert.deepEqual(
+      ev.got.filter((e) => e.event === 'state'),
+      [],
+    )
     await ev.cancel()
   })
 
   it('PU03 sends the same event over a WebSocket', async () => {
     const { alice, h } = await world()
-    const ws = new WebSocket(`${h.url.replace('http', 'ws')}/jmap/ws`, ['jmap'], { headers: { authorization: `Bearer ${alice.token}` } } as never)
+    const ws = new WebSocket(`${h.url.replace('http', 'ws')}/jmap/ws`, {
+      protocols: ['jmap'],
+      headers: { authorization: `Bearer ${alice.token}` },
+    } as never)
     const messages: Json[] = []
     ws.addEventListener('message', (m) => messages.push(JSON.parse(String(m.data))))
     await new Promise((r) => ws.addEventListener('open', r, { once: true }))
@@ -75,7 +81,9 @@ describe('FileNode push (FILENODE.md §14.18)', () => {
   it('PU04 sends one event with the latest state for quick changes', async () => {
     const { alice } = await world()
     const ev = await listen(alice, 'FileNode')
-    const create = Object.fromEntries(Array.from({ length: 5 }, (_, i) => [`n${i}`, { '@type': 'Directory', parentId: null, name: `d${i}` }]))
+    const create = Object.fromEntries(
+      Array.from({ length: 5 }, (_, i) => [`n${i}`, { '@type': 'Directory', parentId: null, name: `d${i}` }]),
+    )
     for (const [k, v] of Object.entries(create)) await alice.set({ create: { [k]: v } })
     await waitFor(() => ev.got.some((e) => e.data.changed?.[alice.acc]?.FileNode === 'f6'), 'the last state')
     assert.ok(ev.got.length < 5)
@@ -83,20 +91,23 @@ describe('FileNode push (FILENODE.md §14.18)', () => {
   })
 
   it('PU05 sends a sharee events for the account only when subscribed', async () => {
-    const { alice, bob } = await world()
+    const { alice, bob } = await world({ groups: { staff: ['bob'] } })
     const d = await alice.dir('d')
-    await alice.share(d, bob, READ)
+    await alice.shareGroup(d, READ)
     const ev = await listen(bob, 'FileNode')
     await alice.dir('e')
     await new Promise((r) => setTimeout(r, 300))
-    assert.equal(ev.got.some((e) => e.data.changed?.[alice.acc]), false)
+    assert.equal(
+      ev.got.some((e) => e.data.changed?.[alice.acc]),
+      false,
+    )
     await ev.cancel()
   })
 
   it('PU06 follows a subscription made while connected', async () => {
-    const { alice, bob } = await world()
+    const { alice, bob } = await world({ groups: { staff: ['bob'] } })
     const d = await alice.dir('d')
-    await alice.share(d, bob, READ)
+    await alice.shareGroup(d, READ)
     const ev = await listen(bob, 'FileNode')
     await bob.set({ update: { [d]: { isSubscribed: true } } }, alice.acc)
     await new Promise((r) => setTimeout(r, 300))

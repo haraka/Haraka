@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { type Json } from '../support.ts'
+import type { Json } from '../support.ts'
 import { type Who, WRITE, world } from './kit.ts'
 
 const objects = async (who: Who, using?: string[]) =>
-  Object.fromEntries(((await who.m('Quota/get', { accountId: who.acc, ids: null }, using)).list as Json[]).map((q) => [q.id, q]))
+  Object.fromEntries(
+    ((await who.m('Quota/get', { accountId: who.acc, ids: null }, using)).list as Json[]).map((q) => [q.id, q]),
+  )
 
 describe('FileNode quota (FILENODE.md §14.17, CORE.md §4.2)', () => {
   it('QU01 lists the pool and the node count with FileNode in types', async () => {
@@ -17,7 +19,11 @@ describe('FileNode quota (FILENODE.md §14.17, CORE.md §4.2)', () => {
 
   it('QU02 leaves FileNode out of the types without the capability in using', async () => {
     const { alice } = await world({ quota: 1000, maxNodes: 50 })
-    const q = await objects(alice, ['urn:ietf:params:jmap:core', 'urn:ietf:params:jmap:quota', 'urn:ietf:params:jmap:mail'])
+    const q = await objects(alice, [
+      'urn:ietf:params:jmap:core',
+      'urn:ietf:params:jmap:quota',
+      'urn:ietf:params:jmap:mail',
+    ])
     assert.deepEqual(q.storage.types, ['Email'])
     assert.equal(q.filenodes, undefined)
   })
@@ -73,7 +79,7 @@ describe('FileNode quota (FILENODE.md §14.17, CORE.md §4.2)', () => {
   })
 
   it('QU09 refuses a create over the octet limit and the node limit', async () => {
-    const { alice } = await world({ quota: 100, maxNodes: 4 })
+    const { alice } = await world({ quota: 100, maxNodes: 3 })
     const blobId = await alice.upload('x'.repeat(200))
     const over = await alice.set({ create: { n: { '@type': 'File', parentId: null, name: 'f', blobId } } })
     assert.equal(over.notCreated.n.type, 'overQuota')
@@ -97,7 +103,10 @@ describe('FileNode quota (FILENODE.md §14.17, CORE.md §4.2)', () => {
     const { alice } = await world({ quota: 100 })
     const old = await alice.file('old', 'x'.repeat(80))
     const blobId = await alice.upload('y'.repeat(90))
-    const r = await alice.set({ destroy: [old], create: { n: { '@type': 'File', parentId: null, name: 'new', blobId } } })
+    const r = await alice.set({
+      destroy: [old],
+      create: { n: { '@type': 'File', parentId: null, name: 'new', blobId } },
+    })
     assert.deepEqual(r.destroyed, [old])
     assert.ok(r.created.n)
   })
@@ -132,6 +141,6 @@ describe('FileNode quota (FILENODE.md §14.17, CORE.md §4.2)', () => {
     const blobId = await bob.upload('x'.repeat(100), 'text/plain', alice.acc)
     await bob.set({ create: { n: { '@type': 'File', parentId: d, name: 'f', blobId } } }, alice.acc)
     assert.equal((await objects(alice)).storage.used, 100)
-    assert.equal((await objects(bob)).storage, undefined)
+    assert.equal((await objects(bob)).storage.used, 0)
   })
 })

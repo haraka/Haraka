@@ -73,7 +73,9 @@ export function reduceChanges(
     const commit =
       last && last.token === row.token
         ? last
-        : (commits[commits.push({ token: row.token, puts: new Set(), removes: new Set(), acl: new Set() }) - 1] as Commit)
+        : (commits[
+            commits.push({ token: row.token, puts: new Set(), removes: new Set(), acl: new Set() }) - 1
+          ] as Commit)
     if (row.node === ROOT_ID) continue
     if (row.op === 'acl') commit.acl.add(row.node)
     else {

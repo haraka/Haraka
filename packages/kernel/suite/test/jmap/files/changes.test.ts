@@ -15,8 +15,13 @@ const put = (token: bigint, node: string, createdToken: bigint): FilesChange => 
   createdToken,
 })
 const remove = (token: bigint, node: string, createdToken: bigint): FilesChange => ({
-  ...put(token, node, createdToken),
   op: 'remove',
+  token,
+  node: id(node),
+  parent: id('root'),
+  name: node,
+  isDir: false,
+  createdToken,
 })
 const acl = (token: bigint, node: string): FilesChange => ({ op: 'acl', token, node: id(node) })
 

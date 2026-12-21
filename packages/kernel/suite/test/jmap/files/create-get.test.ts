@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { type Json } from '../support.ts'
-import { ALL_RIGHTS, type Who, world } from './kit.ts'
+import type { Json } from '../support.ts'
+import { ALL_RIGHTS, world } from './kit.ts'
 
 const isoMs = (s: string) => Date.parse(s)
 
@@ -59,13 +59,20 @@ describe('FileNode create and get (FILENODE.md §14.2)', () => {
   it('C05 refuses a create without @type', async () => {
     const { alice } = await world()
     const r = await alice.set({ create: { x: { parentId: null, name: 'x' } } })
-    assert.deepEqual(r.notCreated.x, { type: 'invalidProperties', description: r.notCreated.x.description, properties: ['@type'] })
+    assert.deepEqual(r.notCreated.x, {
+      type: 'invalidProperties',
+      description: r.notCreated.x.description,
+      properties: ['@type'],
+    })
   })
 
   it('C06 refuses SymLink and unknown types', async () => {
     const { alice } = await world()
     const r = await alice.set({
-      create: { a: { '@type': 'SymLink', parentId: null, name: 'a' }, b: { '@type': 'Foo', parentId: null, name: 'b' } },
+      create: {
+        a: { '@type': 'SymLink', parentId: null, name: 'a' },
+        b: { '@type': 'Foo', parentId: null, name: 'b' },
+      },
     })
     for (const k of ['a', 'b']) assert.equal(r.notCreated[k].type, 'invalidProperties', k)
   })
@@ -106,7 +113,7 @@ describe('FileNode create and get (FILENODE.md §14.2)', () => {
     for (const k of ['a', 'b']) assert.deepEqual(r.notCreated[k].properties, ['blobId'], k)
   })
 
-  it('C10 reports a missing blob and another user\'s upload as blobNotFound', async () => {
+  it("C10 reports a missing blob and another user's upload as blobNotFound", async () => {
     const { alice, bob } = await world()
     const theirs = await bob.upload('x')
     const r = await alice.set({
@@ -138,7 +145,10 @@ describe('FileNode create and get (FILENODE.md §14.2)', () => {
     const blobId = await alice.upload('x')
     const bad = ['text/plain; charset=utf-8', 'nonsense', '']
     const create = Object.fromEntries(
-      ['text/plain', 'x-vendor/odd', ...bad].map((mediaType, i) => [`m${i}`, { '@type': 'File', parentId: null, name: `f${i}`, blobId, mediaType }]),
+      ['text/plain', 'x-vendor/odd', ...bad].map((mediaType, i) => [
+        `m${i}`,
+        { '@type': 'File', parentId: null, name: `f${i}`, blobId, mediaType },
+      ]),
     )
     const r = await alice.set({ create })
     assert.ok(r.created.m0 && r.created.m1)
@@ -148,7 +158,9 @@ describe('FileNode create and get (FILENODE.md §14.2)', () => {
   it('C13 resets a null mediaType to the default on create and update', async () => {
     const { alice } = await world()
     const blobId = await alice.upload('x')
-    const r = await alice.set({ create: { f: { '@type': 'File', parentId: null, name: 'f', blobId, mediaType: null } } })
+    const r = await alice.set({
+      create: { f: { '@type': 'File', parentId: null, name: 'f', blobId, mediaType: null } },
+    })
     assert.equal(r.created.f.mediaType, 'application/octet-stream')
     const id = await alice.make({ '@type': 'File', parentId: null, name: 'g', blobId, mediaType: 'text/plain' })
     await alice.set({ update: { [id]: { mediaType: null } } })
@@ -172,7 +184,9 @@ describe('FileNode create and get (FILENODE.md §14.2)', () => {
       },
     })
     for (const k of ['a', 'b']) assert.deepEqual(r.notCreated[k].properties, ['parentId'], k)
-    const hidden = await bob.set({ create: { c: { '@type': 'Directory', parentId: dir, name: 'c' } } }, alice.acc).catch(() => null)
+    const hidden = await bob
+      .set({ create: { c: { '@type': 'Directory', parentId: dir, name: 'c' } } }, alice.acc)
+      .catch(() => null)
     assert.ok(hidden === null || hidden.notCreated?.c?.type === 'invalidProperties')
   })
 
@@ -223,10 +237,14 @@ describe('FileNode create and get (FILENODE.md §14.2)', () => {
 
   it('C20 returns the three dates as sent', async () => {
     const { alice } = await world()
-    const dates = { created: '2026-01-01T00:00:00Z', modified: '2026-02-02T00:00:00Z', accessed: '2026-03-03T00:00:00.5Z' }
+    const dates = {
+      created: '2026-01-01T00:00:00Z',
+      modified: '2026-02-02T00:00:00Z',
+      accessed: '2026-03-03T00:00:00.5Z',
+    }
     const id = await alice.dir('d', null, dates)
     const n = await alice.node(id)
-    assert.deepEqual([n.created, n.modified, n.accessed], [dates.created, dates.modified, dates.accessed])
+    assert.deepEqual([n.created, n.modified, n.accessed], [dates.created, dates.modified, '2026-03-03T00:00:00.500Z'])
   })
 
   it('C21 returns only the asked properties, always with id and @type', async () => {
@@ -244,7 +262,10 @@ describe('FileNode create and get (FILENODE.md §14.2)', () => {
 
   it('C23 refuses an unknown property name in get', async () => {
     const { alice } = await world()
-    assert.equal(await alice.fails('FileNode/get', { accountId: alice.acc, ids: [], properties: ['colour'] }), 'invalidArguments')
+    assert.equal(
+      await alice.fails('FileNode/get', { accountId: alice.acc, ids: [], properties: ['colour'] }),
+      'invalidArguments',
+    )
   })
 
   it('C24 refuses ids null and too many ids', async () => {
@@ -268,13 +289,24 @@ describe('FileNode create and get (FILENODE.md §14.2)', () => {
     const mid = await alice.dir('mid', top)
     const a = await alice.file('a', 'x', mid)
     const b = await alice.file('b', 'x', mid)
-    const got = await alice.m('FileNode/get', { accountId: alice.acc, ids: [a, b], properties: ['name'], fetchParents: true })
-    assert.deepEqual(got.list.map((n: Json) => n.id), [a, b, mid, top])
+    const got = await alice.m('FileNode/get', {
+      accountId: alice.acc,
+      ids: [a, b],
+      properties: ['name'],
+      fetchParents: true,
+    })
+    assert.deepEqual(
+      got.list.map((n: Json) => n.id),
+      [a, b, mid, top],
+    )
   })
 
   it('C27 refuses a non-boolean fetchParents', async () => {
     const { alice } = await world()
-    assert.equal(await alice.fails('FileNode/get', { accountId: alice.acc, ids: [], fetchParents: 'yes' }), 'invalidArguments')
+    assert.equal(
+      await alice.fails('FileNode/get', { accountId: alice.acc, ids: [], fetchParents: 'yes' }),
+      'invalidArguments',
+    )
   })
 
   it('C28 leaves Directory properties out of a File', async () => {
@@ -299,7 +331,7 @@ describe('FileNode create and get (FILENODE.md §14.2)', () => {
     const cap = (await (await alice.h.fetch('/jmap/session', { token: alice.token })).json()) as Json
     const depth = cap.accounts[alice.acc].accountCapabilities['urn:ietf:params:jmap:filenode'].maxFileNodeDepth
     let parent: string | null = null
-    for (let i = 0; i < depth - 2; i++) parent = await alice.dir(`d${i}`, parent)
+    for (let i = 0; i < depth - 1; i++) parent = await alice.dir(`d${i}`, parent)
     const sub = await alice.dir('sub')
     await alice.dir('subsub', sub)
     const r = await alice.set({ update: { [sub]: { parentId: parent } } })
@@ -312,7 +344,11 @@ describe('FileNode create and get (FILENODE.md §14.2)', () => {
     const drop = await alice.dir('drop')
     await alice.share(drop, bob, { mayRead: true, mayAddChildren: true })
     const r = await bob.set(
-      { create: { x: { '@type': 'Directory', parentId: drop, name: 'x', shareWith: { [carol.pid]: { mayRead: true } } } } },
+      {
+        create: {
+          x: { '@type': 'Directory', parentId: drop, name: 'x', shareWith: { [carol.pid]: { mayRead: true } } },
+        },
+      },
       alice.acc,
     )
     assert.equal(r.notCreated.x.type, 'forbidden')

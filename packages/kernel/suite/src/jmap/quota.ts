@@ -37,7 +37,8 @@ export async function quotas(account: JmapAccount, ctx: MethodContext): Promise<
     return dir ?? store ?? null
   }
   const out: Record<string, unknown>[] = []
-  const storage = limitFrom('STORAGE') ?? pool?.limit ?? null
+  // the pool's limit is the directory's, read by the same service that holds the files
+  const storage = pool ? pool.limit : limitFrom('STORAGE')
   if (storage !== null)
     out.push({
       id: 'storage',
@@ -115,16 +116,22 @@ export function quotaMethods(resolve: AccountResolver): [string, MethodSpec][] {
     )
       throw new MethodError('cannotCalculateChanges')
     // a state from before the account had files lacks the files half: files moved since
-    const changed =
-      (now.mail !== null && since.mail < now.mail) ||
-      (now.files !== null && (since.files === null || since.files < now.files))
+    const mailMoved = now.mail !== null && since.mail < now.mail
+    const filesMoved = now.files !== null && (since.files === null || since.files < now.files)
+    const changed = mailMoved || filesMoved
+    // the pool holds both, the message count only mail, the node count only files
+    const moved = new Set([
+      ...(mailMoved ? ['messages'] : []),
+      ...(filesMoved ? ['filenodes'] : []),
+      ...(changed ? ['storage'] : []),
+    ])
     return {
       accountId: account.id,
       oldState: str(args, 'sinceState'),
       newState: changed ? quotaState(now.mail, now.files) : str(args, 'sinceState'),
       hasMoreChanges: false,
       created: [],
-      updated: changed ? (await quotas(account, ctx)).map((q) => q.id) : [],
+      updated: (await quotas(account, ctx)).map((q) => q.id).filter((id) => moved.has(id as string)),
       destroyed: [],
       updatedProperties: changed ? ['used'] : null,
     }

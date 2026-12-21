@@ -42,11 +42,11 @@ export type Outcome = { ok: Json } | { error: string; body: Json }
 
 /** One signed-in user of a files test: calls as that user and keeps the usual shapes short. */
 export class Who {
-  readonly h: Harness
+  readonly h: FilesHarness
   readonly token: string
   readonly principal: JmapPrincipal
 
-  constructor(h: Harness, token: string, principal: JmapPrincipal) {
+  constructor(h: FilesHarness, token: string, principal: JmapPrincipal) {
     this.h = h
     this.token = token
     this.principal = principal
@@ -108,7 +108,11 @@ export class Who {
     return (await this.get([], ['name'], account)).state
   }
 
-  async upload(content: string | Uint8Array, type = 'application/octet-stream', account: string = this.acc): Promise<string> {
+  async upload(
+    content: string | Uint8Array,
+    type = 'application/octet-stream',
+    account: string = this.acc,
+  ): Promise<string> {
     const res = await this.h.fetch(`/jmap/upload/${account}/`, {
       method: 'POST',
       token: this.token,
@@ -172,8 +176,16 @@ export class Who {
     return this.set({ update: { [dir]: { [`shareWith/${who.pid}`]: rights } } }, account)
   }
 
+  /** Grants the group `staff` the rights on a directory: a group grant does not subscribe its members. */
+  shareGroup(dir: string, rights: Record<string, boolean> = READ, account: string = this.acc): Promise<Json> {
+    return this.set({ update: { [dir]: { [`shareWith/${this.h.groupId('staff')}`]: rights } } }, account)
+  }
+
   download(blobId: string, name = 'f', account: string = this.acc, init: RequestInit = {}) {
-    return this.h.fetch(`/jmap/download/${account}/${blobId}/${encodeURIComponent(name)}`, { token: this.token, ...init })
+    return this.h.fetch(`/jmap/download/${account}/${blobId}/${encodeURIComponent(name)}`, {
+      token: this.token,
+      ...init,
+    })
   }
 
   async body(res: Response): Promise<string> {
@@ -181,9 +193,9 @@ export class Who {
   }
 }
 
-export const aliceOf = (h: Harness) => new Who(h, 'alice-token', ALICE)
-export const bobOf = (h: Harness) => new Who(h, 'bob-token', BOB)
-export const carolOf = (h: Harness) => new Who(h, 'carol-token', CAROL)
+export const aliceOf = (h: FilesHarness) => new Who(h, 'alice-token', ALICE)
+export const bobOf = (h: FilesHarness) => new Who(h, 'bob-token', BOB)
+export const carolOf = (h: FilesHarness) => new Who(h, 'carol-token', CAROL)
 
 export interface WorldOptions {
   readonly now?: () => number

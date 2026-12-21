@@ -1,10 +1,16 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { MAX_CHANGE_WINDOW } from '../../../src/jmap/view.ts'
-import { type Json } from '../support.ts'
+import type { Json } from '../support.ts'
 import { ALL_RIGHTS, READ, WRITE, type Who, world } from './kit.ts'
 
-const NONE = { mayRead: false, mayAddChildren: false, mayRename: false, mayDelete: false, mayModifyContent: false, mayShare: false }
+const NONE = {
+  mayRead: false,
+  mayAddChildren: false,
+  mayRename: false,
+  mayDelete: false,
+  mayModifyContent: false,
+  mayShare: false,
+}
 const only = (...names: string[]) => ({ ...NONE, ...Object.fromEntries(names.map((n) => [n, true])) })
 
 /** share/sub/leaf-dir under alice's account, plus other and share/secret. */
@@ -39,7 +45,10 @@ describe('FileNode rights and sharing (FILENODE.md §14.14)', () => {
     const t = await tree(alice)
     await alice.share(t.leafDir, bob, READ)
     const n = await bob.node(t.share, null, alice.acc)
-    assert.deepEqual([n.id, n['@type'], n.name, n.parentId, n.myRights, n.isSubscribed], [t.share, 'Directory', 'share', null, NONE, false])
+    assert.deepEqual(
+      [n.id, n['@type'], n.name, n.parentId, n.myRights, n.isSubscribed],
+      [t.share, 'Directory', 'share', null, NONE, false],
+    )
     for (const k of ['created', 'modified', 'accessed', 'changed', 'role']) assert.equal(n[k], null, k)
   })
 
@@ -64,8 +73,16 @@ describe('FileNode rights and sharing (FILENODE.md §14.14)', () => {
     const { alice, bob } = await world()
     const t = await tree(alice)
     await alice.share(t.leafDir, bob, READ)
-    const got = await bob.m('FileNode/get', { accountId: alice.acc, ids: [t.leafDir], properties: ['name'], fetchParents: true })
-    assert.deepEqual(got.list.map((n: Json) => n.id), [t.leafDir, t.sub, t.share])
+    const got = await bob.m('FileNode/get', {
+      accountId: alice.acc,
+      ids: [t.leafDir],
+      properties: ['name'],
+      fetchParents: true,
+    })
+    assert.deepEqual(
+      got.list.map((n: Json) => n.id),
+      [t.leafDir, t.sub, t.share],
+    )
   })
 
   it('R07 lets a user create in a Directory only with mayAddChildren', async () => {
@@ -110,7 +127,8 @@ describe('FileNode rights and sharing (FILENODE.md §14.14)', () => {
     }
     assert.equal(await attempt(only('mayRead', 'mayAddChildren')), false)
     assert.equal(await attempt(only('mayRename', 'mayDelete', 'mayAddChildren')), false)
-    assert.equal(await attempt(only('mayRead', 'mayRename', 'mayDelete')), true)
+    assert.equal(await attempt(only('mayRead', 'mayRename', 'mayDelete')), false)
+    assert.equal(await attempt(only('mayRead', 'mayRename', 'mayDelete', 'mayAddChildren')), true)
   })
 
   it('R11 refuses a move into a parent when the user has no mayRead on the moved subtree', async () => {
@@ -152,8 +170,18 @@ describe('FileNode rights and sharing (FILENODE.md §14.14)', () => {
     const t = await tree(alice)
     const f = await alice.file('f', 'x', t.share)
     await alice.share(t.share, bob, READ)
-    for (const patch of [{ modified: '2020-01-01T00:00:00Z' }, { created: '2020-01-01T00:00:00Z' }, { accessed: '2020-01-01T00:00:00Z' }, { executable: true }, { mediaType: 'text/plain' }])
-      assert.equal((await bob.set({ update: { [f]: patch } }, alice.acc)).notUpdated[f].type, 'forbidden', JSON.stringify(patch))
+    for (const patch of [
+      { modified: '2020-01-01T00:00:00Z' },
+      { created: '2020-01-01T00:00:00Z' },
+      { accessed: '2020-01-01T00:00:00Z' },
+      { executable: true },
+      { mediaType: 'text/plain' },
+    ])
+      assert.equal(
+        (await bob.set({ update: { [f]: patch } }, alice.acc)).notUpdated[f].type,
+        'forbidden',
+        JSON.stringify(patch),
+      )
   })
 
   it('R15 lets a user set its own isSubscribed with no write rights', async () => {
@@ -193,14 +221,17 @@ describe('FileNode rights and sharing (FILENODE.md §14.14)', () => {
     await alice.share(t.share, bob, only('mayRead', 'mayShare'))
     const r = await bob.set({ update: { [t.share]: { [`shareWith/${bob.pid}`]: null } } }, alice.acc)
     assert.ok(t.share in r.updated)
-    assert.deepEqual((await bob.get([t.share], null, alice.acc)).notFound, [t.share])
+    assert.equal(await bob.fails('FileNode/get', { accountId: alice.acc, ids: [t.share] }), 'accountNotFound')
   })
 
   it('R19 refuses a grant above the granter rights, and lets the owner grant anything', async () => {
     const { alice, bob, carol } = await world()
     const t = await tree(alice)
     await alice.share(t.share, bob, only('mayRead', 'mayShare'))
-    const r = await bob.set({ update: { [t.share]: { [`shareWith/${carol.pid}`]: only('mayRead', 'mayRename', 'mayDelete') } } }, alice.acc)
+    const r = await bob.set(
+      { update: { [t.share]: { [`shareWith/${carol.pid}`]: only('mayRead', 'mayRename', 'mayDelete') } } },
+      alice.acc,
+    )
     assert.equal(r.notUpdated[t.share].type, 'forbidden')
     assert.ok(t.share in (await alice.share(t.share, carol, ALL_RIGHTS)).updated)
   })
@@ -208,15 +239,21 @@ describe('FileNode rights and sharing (FILENODE.md §14.14)', () => {
   it('R20 refuses the owner, an unknown principal and a malformed principal id as shareWith keys', async () => {
     const { alice } = await world()
     const t = await tree(alice)
-    for (const key of [alice.pid, `P${Buffer.from('nobody').toString('base64url')}`, 'Pnot-base64!', '__proto__'])
-      assert.equal((await alice.set({ update: { [t.share]: { [`shareWith/${key}`]: READ } } })).notUpdated[t.share].type, 'invalidProperties', key)
+    const type = async (key: string) =>
+      (await alice.set({ update: { [t.share]: { [`shareWith/${key}`]: READ } } })).notUpdated[t.share].type
+    for (const key of [alice.pid, 'Pnot-base64!', '__proto__']) assert.equal(await type(key), 'invalidProperties', key)
+    // sharing.md: a principal that is unknown, in another tenant or not a target all get one answer
+    assert.equal(await type(`P${Buffer.from('nobody').toString('base64url')}`), 'forbidden')
   })
 
   it('R21 refuses a rights object with an unknown key or a non-boolean', async () => {
     const { alice, bob } = await world()
     const t = await tree(alice)
     for (const rights of [{ mayFly: true }, { mayRead: 'yes' }])
-      assert.equal((await alice.set({ update: { [t.share]: { [`shareWith/${bob.pid}`]: rights } } })).notUpdated[t.share].type, 'invalidProperties')
+      assert.equal(
+        (await alice.set({ update: { [t.share]: { [`shareWith/${bob.pid}`]: rights } } })).notUpdated[t.share].type,
+        'invalidProperties',
+      )
   })
 
   it('R22 grants to a group and follows membership changes', async () => {
@@ -228,13 +265,18 @@ describe('FileNode rights and sharing (FILENODE.md §14.14)', () => {
     h.removeFromGroup('staff', 'bob')
     h.advance(120_000)
     assert.equal((await carol.node(t.share, ['name'], alice.acc)).name, 'share')
-    assert.deepEqual((await bob.get([t.share], ['name'], alice.acc).catch(() => ({ notFound: [t.share] }))).notFound, [t.share])
+    assert.deepEqual((await bob.get([t.share], ['name'], alice.acc).catch(() => ({ notFound: [t.share] }))).notFound, [
+      t.share,
+    ])
   })
 
   it('R23 follows users_may_share_with_anyone for the anyone principal', async () => {
     const off = await world()
     const t = await tree(off.alice)
-    assert.equal((await off.alice.set({ update: { [t.share]: { 'shareWith/anyone': READ } } })).notUpdated[t.share].type, 'forbidden')
+    assert.equal(
+      (await off.alice.set({ update: { [t.share]: { 'shareWith/anyone': READ } } })).notUpdated[t.share].type,
+      'forbidden',
+    )
     const on = await world({ shareWithAnyone: true })
     const u = await tree(on.alice)
     assert.ok(u.share in (await on.alice.set({ update: { [u.share]: { 'shareWith/anyone': READ } } })).updated)
@@ -245,7 +287,10 @@ describe('FileNode rights and sharing (FILENODE.md §14.14)', () => {
     const t = await tree(alice)
     await alice.share(t.share, bob, only('mayRead', 'mayRename', 'mayDelete'))
     await alice.share(t.sub, bob, only('mayRead'))
-    assert.deepEqual((await bob.node(t.sub, ['myRights'], alice.acc)).myRights, only('mayRead', 'mayRename', 'mayDelete'))
+    assert.deepEqual(
+      (await bob.node(t.sub, ['myRights'], alice.acc)).myRights,
+      only('mayRead', 'mayRename', 'mayDelete'),
+    )
   })
 
   it('R25 lets a deeper grant add rights the ancestor lacks', async () => {
@@ -267,40 +312,54 @@ describe('FileNode rights and sharing (FILENODE.md §14.14)', () => {
     assert.deepEqual((await bob.get([t.share], null, alice.acc)).notFound, [t.share])
     assert.deepEqual((await bob.query({}, alice.acc)).ids, [t.other])
     // an ACL change in the window: the nodes whose rights changed are the whole subtree (CORE.md §1.6)
-    assert.equal(await bob.fails('FileNode/changes', { accountId: alice.acc, sinceState: since }), 'cannotCalculateChanges')
+    assert.equal(
+      await bob.fails('FileNode/changes', { accountId: alice.acc, sinceState: since }),
+      'cannotCalculateChanges',
+    )
   })
 
-  it('R27 lets a drop box user create but not see, and hides a taken name', async () => {
+  it('R27 lets a drop box user create, and names a clashing sibling that it can see only by name', async () => {
     const { alice, bob } = await world()
     const t = await tree(alice)
     await alice.share(t.share, bob, only('mayAddChildren'))
     const blobId = await bob.upload('x', 'text/plain', alice.acc)
-    const made = await bob.set({ create: { n: { '@type': 'File', parentId: t.share, name: 'new.txt', blobId } } }, alice.acc)
+    const made = await bob.set(
+      { create: { n: { '@type': 'File', parentId: t.share, name: 'new.txt', blobId } } },
+      alice.acc,
+    )
     assert.ok(made.created.n)
-    const clash = await bob.set({ create: { n: { '@type': 'Directory', parentId: t.share, name: 'secret' } } }, alice.acc)
-    assert.equal(clash.notCreated.n.type, 'forbidden')
-    assert.equal(clash.notCreated.n.existingId, undefined)
-    const renamed = await bob.set({ create: { n: { '@type': 'Directory', parentId: t.share, name: 'secret' } }, onExists: 'rename' }, alice.acc)
+    // CORE.md §5.1: any of l r i x a on an ancestor reveals that a node exists, so the sibling is visible by name
+    const clash = await bob.set(
+      { create: { n: { '@type': 'Directory', parentId: t.share, name: 'secret' } } },
+      alice.acc,
+    )
+    assert.deepEqual([clash.notCreated.n.type, clash.notCreated.n.existingId], ['alreadyExists', t.secret])
+    const renamed = await bob.set(
+      { create: { n: { '@type': 'Directory', parentId: t.share, name: 'secret' } }, onExists: 'rename' },
+      alice.acc,
+    )
     assert.equal(renamed.created.n.name, 'secret (2)')
   })
 
-  it('R28 shows a drop box with no children', async () => {
+  it('R28 shows the children of a drop box by name only, with no content properties', async () => {
     const { alice, bob } = await world()
     const t = await tree(alice)
+    const f = await alice.file('f.txt', 'x', t.share)
     await alice.share(t.share, bob, only('mayAddChildren'))
-    assert.deepEqual((await bob.query({ filter: { parentId: t.share } }, alice.acc)).ids, [])
+    const n = await bob.node(f, null, alice.acc)
+    assert.equal(n.name, 'f.txt')
+    for (const k of ['size', 'blobId', 'created', 'modified']) assert.equal(n[k] ?? null, null, k)
     assert.equal((await bob.node(t.share, ['name'], alice.acc)).name, 'share')
   })
 
-  it('R29 refuses to destroy a Directory with hidden children', async () => {
+  it('R29 refuses to destroy a Directory with children unless onDestroyRemoveChildren', async () => {
     const { alice, bob } = await world()
     const t = await tree(alice)
     await alice.share(t.share, bob, only('mayDelete', 'mayRename', 'mayRead'))
-    await alice.share(t.secret, bob, { mayRead: false })
     const plain = await bob.set({ destroy: [t.share] }, alice.acc)
     assert.equal(plain.notDestroyed[t.share].type, 'nodeHasChildren')
     const all = await bob.set({ destroy: [t.share], onDestroyRemoveChildren: true }, alice.acc)
-    assert.ok(all.notDestroyed[t.share].type === 'forbidden' || all.destroyed.includes(t.share))
+    assert.deepEqual(all.destroyed.includes(t.share), true)
   })
 
   it('R30 lets a reader download a File blob and refuses a user with no grant', async () => {
@@ -343,18 +402,20 @@ describe('FileNode rights and sharing (FILENODE.md §14.14)', () => {
     assert.equal(r.notCreated.n.type, 'overQuota')
   })
 
-  it('R34 defaults isSubscribed to false in another account and true in the own one', async () => {
-    const { alice, bob } = await world()
+  it('R34 subscribes a direct grantee, not a group member, and always the owner', async () => {
+    const { alice, bob, carol } = await world({ groups: { staff: ['carol'] } })
     const t = await tree(alice)
     await alice.share(t.share, bob, READ)
-    assert.equal((await bob.node(t.share, ['isSubscribed'], alice.acc)).isSubscribed, false)
+    await alice.shareGroup(t.sub, READ)
+    assert.equal((await bob.node(t.share, ['isSubscribed'], alice.acc)).isSubscribed, true)
+    assert.equal((await carol.node(t.sub, ['isSubscribed'], alice.acc)).isSubscribed, false)
     assert.equal((await alice.node(t.share, ['isSubscribed'])).isSubscribed, true)
   })
 
   it('R35 puts the account in the session when a sharee subscribes, without touching the owner', async () => {
-    const { alice, bob } = await world()
+    const { alice, bob } = await world({ groups: { staff: ['bob'] } })
     const t = await tree(alice)
-    await alice.share(t.share, bob, READ)
+    await alice.shareGroup(t.share, READ)
     const aliceBefore = await alice.state()
     const changed = (await alice.node(t.share)).changed
     await bob.set({ update: { [t.share]: { isSubscribed: true } } }, alice.acc)
@@ -391,20 +452,23 @@ describe('FileNode rights and sharing (FILENODE.md §14.14)', () => {
     const ids = [sub]
     for (let i = 0; i < 40; i++) ids.push(await alice.file(`f${i}`, 'x', sub))
     await alice.share(d, bob, READ)
-    assert.equal(await bob.fails('FileNode/changes', { accountId: alice.acc, sinceState: 'f0' }), 'cannotCalculateChanges')
+    assert.equal(
+      await bob.fails('FileNode/changes', { accountId: alice.acc, sinceState: 'f0' }),
+      'cannotCalculateChanges',
+    )
     const q = await bob.query({ calculateTotal: true, limit: 500 }, alice.acc)
     assert.deepEqual(q.ids.toSorted(), [d, ...ids].toSorted())
     assert.equal((await bob.get(ids, ['name'], alice.acc)).list.length, ids.length)
   })
 
-  it('R39 cannot follow a share of a subtree beyond the change window, but query and get work', async () => {
+  it('R39 gives a sharee of a subtree over the change window a page of changes, and query and get work', async () => {
     const { alice, bob } = await world()
     const d = await alice.dir('d')
-    await alice.fill(d, MAX_CHANGE_WINDOW + 1)
-    const since = 'f0'
+    await alice.fill(d, 2000)
     await alice.share(d, bob, READ)
-    assert.equal(await bob.fails('FileNode/changes', { accountId: alice.acc, sinceState: since }), 'cannotCalculateChanges')
-    assert.equal((await bob.query({ calculateTotal: true, limit: 1 }, alice.acc)).total, MAX_CHANGE_WINDOW + 2)
+    const r = await bob.m('FileNode/changes', { accountId: alice.acc, sinceState: 'f0', maxChanges: 500 })
+    assert.ok(r.created.length >= 1 && r.created.length <= 500)
+    assert.equal((await bob.query({ filter: { parentId: d }, calculateTotal: true, limit: 1 }, alice.acc)).total, 2000)
   })
 
   it('R40 notifies a sharee of a grant and a revoke', async () => {
@@ -416,7 +480,10 @@ describe('FileNode rights and sharing (FILENODE.md §14.14)', () => {
     const got = await bob.m('ShareNotification/get', { accountId: bob.acc, ids: q.ids })
     const mine = got.list.filter((n: Json) => n.objectType === 'FileNode' && n.objectId === t.share)
     assert.equal(mine.length, 2)
-    assert.deepEqual(mine.map((n: Json) => [n.oldRights === null, n.newRights === null]).toSorted(), [[false, true], [true, false]])
+    assert.deepEqual(mine.map((n: Json) => [n.oldRights === null, n.newRights === null]).toSorted(), [
+      [false, true],
+      [true, false],
+    ])
   })
 
   it('R41 refuses a move into another account and points to copy', async () => {

@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { type Json } from '../support.ts'
+import type { Json } from '../support.ts'
 import { READ, WRITE, type Who, world } from './kit.ts'
 
-const changes = (who: Who, sinceState: string, more: Record<string, unknown> = {}, account: string = who.acc): Promise<Json> =>
-  who.m('FileNode/changes', { accountId: account, sinceState, ...more })
+const changes = (
+  who: Who,
+  sinceState: string,
+  more: Record<string, unknown> = {},
+  account: string = who.acc,
+): Promise<Json> => who.m('FileNode/changes', { accountId: account, sinceState, ...more })
 
 describe('FileNode /changes (FILENODE.md §14.11)', () => {
   it('CH01 reports one created, one updated and one destroyed node', async () => {
@@ -45,18 +49,28 @@ describe('FileNode /changes (FILENODE.md §14.11)', () => {
     await alice.file('a')
     const state = await alice.state()
     const r = await changes(alice, state)
-    assert.deepEqual([r.created, r.updated, r.destroyed, r.oldState, r.newState, r.hasMoreChanges], [[], [], [], state, state, false])
+    assert.deepEqual(
+      [r.created, r.updated, r.destroyed, r.oldState, r.newState, r.hasMoreChanges],
+      [[], [], [], state, state, false],
+    )
   })
 
   it('CH05 cannot follow an unparsable state, a groupware state or one from the future', async () => {
     const { alice } = await world()
     for (const sinceState of ['junk', 'g1', 'f99999', '1'])
-      assert.equal(await alice.fails('FileNode/changes', { accountId: alice.acc, sinceState }), 'cannotCalculateChanges', sinceState)
+      assert.equal(
+        await alice.fails('FileNode/changes', { accountId: alice.acc, sinceState }),
+        'cannotCalculateChanges',
+        sinceState,
+      )
   })
 
   it('CH06 refuses maxChanges 0', async () => {
     const { alice } = await world()
-    assert.equal(await alice.fails('FileNode/changes', { accountId: alice.acc, sinceState: 'f0', maxChanges: 0 }), 'invalidArguments')
+    assert.equal(
+      await alice.fails('FileNode/changes', { accountId: alice.acc, sinceState: 'f0', maxChanges: 0 }),
+      'invalidArguments',
+    )
   })
 
   it('CH07 chains maxChanges pages to the same union as one call', async () => {
@@ -84,9 +98,14 @@ describe('FileNode /changes (FILENODE.md §14.11)', () => {
     const { alice } = await world()
     const since = await alice.state()
     const blobId = await alice.upload('x')
-    const create = Object.fromEntries([0, 1, 2].map((i) => [`n${i}`, { '@type': 'File', parentId: null, name: `f${i}`, blobId }]))
+    const create = Object.fromEntries(
+      [0, 1, 2].map((i) => [`n${i}`, { '@type': 'File', parentId: null, name: `f${i}`, blobId }]),
+    )
     await alice.set({ create })
-    assert.equal(await alice.fails('FileNode/changes', { accountId: alice.acc, sinceState: since, maxChanges: 2 }), 'cannotCalculateChanges')
+    assert.equal(
+      await alice.fails('FileNode/changes', { accountId: alice.acc, sinceState: since, maxChanges: 2 }),
+      'cannotCalculateChanges',
+    )
   })
 
   it('CH09 cannot follow a state older than the trimmed log', async () => {
@@ -95,7 +114,10 @@ describe('FileNode /changes (FILENODE.md §14.11)', () => {
     await alice.file('a')
     await alice.file('b')
     await h.trimFiles(alice.principal.accountId)
-    assert.equal(await alice.fails('FileNode/changes', { accountId: alice.acc, sinceState: since }), 'cannotCalculateChanges')
+    assert.equal(
+      await alice.fails('FileNode/changes', { accountId: alice.acc, sinceState: since }),
+      'cannotCalculateChanges',
+    )
   })
 
   it('CH10 reports only the renamed Directory, not its 100 descendants', async () => {
@@ -119,9 +141,9 @@ describe('FileNode /changes (FILENODE.md §14.11)', () => {
   })
 
   it('CH12 reports a subscription change to its user only and leaves changed alone', async () => {
-    const { alice, bob } = await world()
+    const { alice, bob } = await world({ groups: { staff: ['bob'] } })
     const d = await alice.dir('d')
-    await alice.share(d, bob, READ)
+    await alice.shareGroup(d, READ)
     const bobSince = await bob.state(alice.acc)
     const aliceSince = await alice.state()
     const changedBefore = (await alice.node(d)).changed
@@ -174,7 +196,11 @@ describe('FileNode state strings (FILENODE.md §14.12)', () => {
   it('ST04 refuses a stale ifInState and changes nothing', async () => {
     const { alice } = await world()
     assert.equal(
-      await alice.fails('FileNode/set', { accountId: alice.acc, ifInState: 'f0', create: { n: { '@type': 'Directory', parentId: null, name: 'd' } } }),
+      await alice.fails('FileNode/set', {
+        accountId: alice.acc,
+        ifInState: 'f0',
+        create: { n: { '@type': 'Directory', parentId: null, name: 'd' } },
+      }),
       'stateMismatch',
     )
     assert.equal((await alice.query({ calculateTotal: true })).total, 1)
@@ -202,9 +228,13 @@ describe('FileNode state strings (FILENODE.md §14.12)', () => {
     const { alice } = await world()
     const state = await alice.state()
     const using = [...(await alice.h.jmap.capabilities)]
-    const [mail] = await alice.h.call([['Mailbox/changes', { accountId: alice.acc, sinceState: state }, 'c']], { using })
+    const [mail] = await alice.h.call([['Mailbox/changes', { accountId: alice.acc, sinceState: state }, 'c']], {
+      using,
+    })
     assert.equal(mail?.[1].type, 'cannotCalculateChanges')
-    const [reverse] = await alice.h.call([['FileNode/changes', { accountId: alice.acc, sinceState: '3' }, 'c']], { using })
+    const [reverse] = await alice.h.call([['FileNode/changes', { accountId: alice.acc, sinceState: '3' }, 'c']], {
+      using,
+    })
     assert.equal(reverse?.[1].type, 'cannotCalculateChanges')
     assert.ok(WRITE)
   })
@@ -255,7 +285,10 @@ describe('FileNode queryChanges (FILENODE.md §14.10)', () => {
     assert.deepEqual((await run(alice, since, { filter })).removed, [f])
     const mid = (await alice.query({ filter, sort })).queryState
     await alice.set({ update: { [f]: { parentId: d } } })
-    assert.deepEqual((await run(alice, mid, { filter })).added.map((a: Json) => a.id), [f])
+    assert.deepEqual(
+      (await run(alice, mid, { filter })).added.map((a: Json) => a.id),
+      [f],
+    )
   })
 
   it('QC05 re-adds a node whose size changed under the size sort', async () => {
@@ -294,7 +327,8 @@ describe('FileNode queryChanges (FILENODE.md §14.10)', () => {
     for (let step = 0; step < 200; step++) {
       const op = rand(3)
       if (op === 0 || live.length < 2) live.push(await alice.dir(`n${step}-${rand(1000)}`))
-      else if (op === 1) await alice.set({ update: { [live[rand(live.length)] as string]: { name: `r${step}-${rand(1000)}` } } })
+      else if (op === 1)
+        await alice.set({ update: { [live[rand(live.length)] as string]: { name: `r${step}-${rand(1000)}` } } })
       else {
         const gone = live.splice(rand(live.length), 1)
         await alice.set({ destroy: gone })
@@ -311,12 +345,19 @@ describe('FileNode queryChanges (FILENODE.md §14.10)', () => {
 
   it('QC08 cannot follow an unparsable, future or expired state', async () => {
     const { alice, h } = await world()
-    for (const since of ['junk', 'f99999']) assert.equal(await alice.fails('FileNode/queryChanges', { accountId: alice.acc, sinceQueryState: since }), 'cannotCalculateChanges')
+    for (const since of ['junk', 'f99999'])
+      assert.equal(
+        await alice.fails('FileNode/queryChanges', { accountId: alice.acc, sinceQueryState: since }),
+        'cannotCalculateChanges',
+      )
     const old = await alice.state()
     await alice.dir('a')
     await alice.dir('b')
     await h.trimFiles(alice.principal.accountId)
-    assert.equal(await alice.fails('FileNode/queryChanges', { accountId: alice.acc, sinceQueryState: old }), 'cannotCalculateChanges')
+    assert.equal(
+      await alice.fails('FileNode/queryChanges', { accountId: alice.acc, sinceQueryState: old }),
+      'cannotCalculateChanges',
+    )
   })
 
   it('QC09 says a subtree, depth or tree query cannot be followed', async () => {
@@ -325,7 +366,10 @@ describe('FileNode queryChanges (FILENODE.md §14.10)', () => {
     for (const more of [{ filter: { ancestorId: d } }, { depth: 1 }, { sort: [{ property: 'tree' }] }]) {
       const q = await alice.query(more)
       assert.equal(q.canCalculateChanges, false, JSON.stringify(more))
-      assert.equal(await alice.fails('FileNode/queryChanges', { accountId: alice.acc, sinceQueryState: q.queryState, ...more }), 'cannotCalculateChanges')
+      assert.equal(
+        await alice.fails('FileNode/queryChanges', { accountId: alice.acc, sinceQueryState: q.queryState, ...more }),
+        'cannotCalculateChanges',
+      )
     }
   })
 
@@ -335,7 +379,10 @@ describe('FileNode queryChanges (FILENODE.md §14.10)', () => {
     await alice.dir('a')
     await alice.dir('b')
     await alice.dir('c')
-    assert.equal(await alice.fails('FileNode/queryChanges', { accountId: alice.acc, sort, sinceQueryState: since, maxChanges: 2 }), 'tooManyChanges')
+    assert.equal(
+      await alice.fails('FileNode/queryChanges', { accountId: alice.acc, sort, sinceQueryState: since, maxChanges: 2 }),
+      'tooManyChanges',
+    )
   })
 
   it('QC11 gives the total when asked', async () => {
@@ -349,7 +396,10 @@ describe('FileNode queryChanges (FILENODE.md §14.10)', () => {
     const { alice } = await world()
     const since = (await alice.query({ sort })).queryState
     const a = await alice.dir('a')
-    assert.deepEqual((await run(alice, since, { upToId: a })).added.map((x: Json) => x.id), [a])
+    assert.deepEqual(
+      (await run(alice, since, { upToId: a })).added.map((x: Json) => x.id),
+      [a],
+    )
   })
 
   it('QC13 cannot follow a sharee after the share was revoked, and a fresh query no longer lists the node', async () => {

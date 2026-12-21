@@ -67,9 +67,9 @@ describe('FileNode session and capability (FILENODE.md §14.1)', () => {
   })
 
   it('S06 lists a shared account in Principal/get but not the session until subscribed (S07)', async () => {
-    const { alice, bob } = await world()
+    const { alice, bob } = await world({ groups: { staff: ['bob', 'carol'] } })
     const dir = await alice.dir('D')
-    await alice.share(dir, bob)
+    await alice.shareGroup(dir)
     assert.equal((await session(bob)).accounts[alice.acc], undefined)
     const principal = await bob.m('Principal/get', { accountId: bob.acc, ids: null })
     const listed = principal.list.flatMap((p: Json) => Object.keys(p.accounts ?? {}))

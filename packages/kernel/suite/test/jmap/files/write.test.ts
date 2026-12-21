@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { describe, it } from 'node:test'
-import { type Json } from '../support.ts'
+import type { Json } from '../support.ts'
 import { READ, type Who, WRITE, world } from './kit.ts'
 
-const put = (who: Who, id: string, body: BodyInit | null, headers: Record<string, string> = {}, method = 'PUT') =>
+const put = (who: Who, id: string, body: string | null, headers: Record<string, string> = {}, method = 'PUT') =>
   who.h.fetch(`/jmap/files/write/${id}`, { method, token: who.token, headers, body })
 const sha256 = (s: string, enc: 'base64' | 'hex' = 'base64') => createHash('sha256').update(s).digest(enc)
 
@@ -79,7 +79,7 @@ describe('FileNode direct write (FILENODE.md §14.16)', () => {
   it('W09 defaults to octet-stream without a Content-Type', async () => {
     const { alice } = await world()
     const f = await alice.file('f', 'x', null, { mediaType: 'text/plain' })
-    const body = (await (await put(alice, f, 'y')).json()) as Json
+    const body = (await (await put(alice, f, Buffer.from('y') as never)).json()) as Json
     assert.equal(body.mediaType, 'application/octet-stream')
   })
 
@@ -160,7 +160,13 @@ describe('FileNode direct write (FILENODE.md §14.16)', () => {
       },
     })
     await alice.h
-      .fetch(`/jmap/files/write/${f}`, { method: 'PUT', token: alice.token, body, duplex: 'half', signal: ac.signal } as RequestInit)
+      .fetch(`/jmap/files/write/${f}`, {
+        method: 'PUT',
+        token: alice.token,
+        body,
+        duplex: 'half',
+        signal: ac.signal,
+      } as RequestInit)
       .catch(() => null)
     assert.equal((await alice.node(f)).blobId, before)
   })
@@ -176,7 +182,10 @@ describe('FileNode direct write (FILENODE.md §14.16)', () => {
   it('W20 refuses a cookie-less request with a wrong token and a method other than PUT', async () => {
     const { alice } = await world()
     const f = await alice.file('f')
-    assert.equal((await alice.h.fetch(`/jmap/files/write/${f}`, { method: 'PUT', token: 'wrong', body: 'x' })).status, 401)
+    assert.equal(
+      (await alice.h.fetch(`/jmap/files/write/${f}`, { method: 'PUT', token: 'wrong', body: 'x' })).status,
+      401,
+    )
     assert.equal((await put(alice, f, null, {}, 'POST')).status, 405)
     assert.ok(WRITE)
   })

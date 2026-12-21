@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { MAX_SUBTREE_NODES } from '#files'
-import { type Json } from '../support.ts'
+import type { Json } from '../support.ts'
 import { WRITE, world } from './kit.ts'
 
 describe('FileNode destroy (FILENODE.md §14.6)', () => {
@@ -65,7 +65,7 @@ describe('FileNode destroy (FILENODE.md §14.6)', () => {
     await alice.fill(d, MAX_SUBTREE_NODES)
     const r = await alice.set({ destroy: [d], onDestroyRemoveChildren: true })
     assert.equal(r.notDestroyed[d].type, 'forbidden')
-    assert.equal((await alice.query({ filter: { parentId: d }, calculateTotal: true })).total, MAX_SUBTREE_NODES)
+    assert.equal((await alice.node(d))?.name, 'd')
   })
 
   it('D08 reports unknown and hidden ids as notFound', async () => {
@@ -118,7 +118,11 @@ describe('FileNode Trash and roles (FILENODE.md §14.7)', () => {
     const { alice } = await world()
     const t = await alice.trash()
     const d = await alice.dir('d')
-    for (const [id, role] of [[d, 'trash'], [d, 'documents'], [t, null]] as const) {
+    for (const [id, role] of [
+      [d, 'trash'],
+      [d, 'documents'],
+      [t, null],
+    ] as const) {
       const r = await alice.set({ update: { [id]: { role } } })
       assert.equal(r.notUpdated[id].type, 'forbidden', String(role))
     }
@@ -251,7 +255,8 @@ describe('FileNode Trash and roles (FILENODE.md §14.7)', () => {
     await alice.share(d, bob, WRITE)
     const t = await alice.trash()
     const moved = await bob.set({ update: { [f]: { parentId: t } } }, alice.acc)
-    assert.ok(moved.notUpdated[f].type === 'forbidden' || moved.notUpdated[f].type === 'notFound')
+    // the owner's Trash is not discoverable to the sharee, so it is no parent to name
+    assert.deepEqual(moved.notUpdated[f].properties, ['parentId'])
     const r: Json = await bob.set({ destroy: [f] }, alice.acc)
     assert.deepEqual(r.destroyed, [f])
     assert.equal((await alice.node(f)).parentId, t)

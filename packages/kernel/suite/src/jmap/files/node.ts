@@ -53,10 +53,11 @@ export function nodeObject(
   if (has('accessed')) out.accessed = date(node.accessed)
   if (has('changed')) out.changed = date(node.changed)
   if (isFile) {
-    if (has('blobId')) out.blobId = node.blob
-    if (has('size')) out.size = node.size
-    if (has('mediaType')) out.mediaType = node.mediaType ?? DEFAULT_MEDIA_TYPE
-    if (has('executable')) out.executable = node.executable
+    // a File listed to a user who may not read it (a drop box) shows its name only
+    if (has('blobId')) out.blobId = hidden ? null : node.blob
+    if (has('size')) out.size = hidden ? null : node.size
+    if (has('mediaType')) out.mediaType = hidden ? null : (node.mediaType ?? DEFAULT_MEDIA_TYPE)
+    if (has('executable')) out.executable = hidden ? null : node.executable
   } else {
     if (has('isSubscribed')) out.isSubscribed = node.isSubscribed
     if (has('myRights')) out.myRights = toJmapRights('files', node.myRights)

@@ -454,7 +454,9 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
   }
   function evictIdle() {
     const before = now() - idleMs
-    for (const [key, account] of accounts) if (account.lastUsed < before && !hub.watching(key)) drop(key, account)
+    // an account holding uploads that no file references yet stays, so a client may take its time (RFC 8620 §6.1)
+    for (const [key, account] of accounts)
+      if (account.lastUsed < before && !hub.watching(key) && account.pendingUploadBytes() === 0) drop(key, account)
     for (const [name, pending] of users)
       void pending.then(
         (u) => {
