@@ -185,8 +185,10 @@ describe('FileNode blobs, upload and download (FILENODE.md §14.15)', () => {
     await h.gc()
     assert.equal(await h.hasBlob(blobId), true)
     await alice.set({ destroy: [f] })
+    // the rows of a destroyed node count as references until the sweep removes them
     await h.gc()
-    clock.now += 3 * 86_400_000
+    assert.equal(await h.hasBlob(blobId), true)
+    await h.sweepFiles(alice.principal.accountId)
     await h.gc()
     assert.equal(await h.hasBlob(blobId), false)
   })

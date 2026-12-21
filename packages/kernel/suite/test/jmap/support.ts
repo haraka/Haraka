@@ -203,11 +203,23 @@ export async function harness(
   opts: { now?: () => number; server?: Partial<JmapServerOptions>; files?: FilesHarnessOptions } = {},
 ): Promise<Harness> {
   const blobs = createMemoryBlobStore(opts.now ? { now: opts.now } : {})
+  // the files service needs the store for its quota pool and the store's GC needs the files service
+  let filesService: StoreFilesService | undefined
   const store = createStoreService({
     driver: createMemoryDriver(),
     blobs,
     notifier: createInProcessNotifier(),
     indexer: messageIndexer,
+    ...(opts.files
+      ? {
+          files: {
+            accounts: (signal) => (filesService as StoreFilesService).accounts(signal),
+            blobs: (account, signal) => (filesService as StoreFilesService).blobs(account, signal),
+            open: (account, signal) => (filesService as StoreFilesService).open(account, signal),
+          },
+        }
+      : {}),
+    ...(opts.now ? { now: opts.now } : {}),
   })
   const gwDriver = createMemoryGroupwareDriver()
   const notifier = createInProcessNotifier()
@@ -236,6 +248,7 @@ export async function harness(
         ensureAccount: (account) => store.ensureAccount(account),
       })
     : undefined
+  filesService = files
   const logs: string[] = []
   const log = createLogger({ sinks: [textSink((l) => logs.push(l))], level: 'debug' }, { scope: 'boot' })
   const queue = memoryQueue()
