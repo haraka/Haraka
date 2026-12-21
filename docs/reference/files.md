@@ -187,27 +187,30 @@ unless `files.ini`, `jmap.ini [files] enabled` or the domain's **Files** switch 
 | --- | --- |
 | `maxFileNodeDepth` | 32 |
 | `maxSizeFileNodeName` | 255 |
-| `forbiddenNameChars` | `<>:"\|?*` and the control characters |
+| `forbiddenNameChars` | `<>:"\|?*` (the name rules above also refuse `/` and control characters) |
 | `supportedNodeTypes` | `Directory`, `File` |
 | `fileNodeQuerySortOptions` | `id`, `name`, `tree`, `nodeType`, `size`, `mediaType`, `created`, `modified` |
 | `mayCreateTopLevelFileNode` | `true` in the user's own account; for a shared account, only with the right on the root |
 | `caseInsensitiveNames` | `true` |
-| `webWriteUrlTemplate` | `<origin>/jmap/files/{id}` |
+| `webWriteUrlTemplate` | `<origin>/jmap/files/write/{id}` |
 | `webUrlTemplate`, `webTrashUrl` | `null` |
 
-Methods: `FileNode/get`, `/changes`, `/set`, `/copy`, `/query`, `/queryChanges`. Query filters and sort follow the draft
-(`parentId`, `isTopLevel`, `hasBlobId`, `name`, `nameMatch`, `type`, `mediaType`, `size`, `createdBefore`, `modifiedAfter`,
-`isSubscribed`, `role`, …). The state string is `f<token>`. A sharee's `/changes` can answer `cannotCalculateChanges`.
-`FileNode/set` and `/copy` take `onExists` (`reject`, `rename`, `replace`) and `onDestroyRemoveChildren`.
+Methods: `FileNode/get`, `/changes`, `/set`, `/copy`, `/query`, `/queryChanges`. Query filters: `isTopLevel`, `parentId`, `ancestorId`, `descendantId`, `nodeType`, `role`, `hasAnyRole`, `blobId`,
+`isExecutable`, `createdBefore` and `createdAfter` (and the same for `modified` and `accessed`), `minSize`, `maxSize`,
+`name`, `nameMatch`, `mediaType`, `mediaTypeMatch` and `text`; sort by the properties above. A query that names
+`ancestorId` or `descendantId` has no `/queryChanges`. The state string is `f<token>`. A sharee's `/changes` can answer `cannotCalculateChanges`.
+`FileNode/set` and `/copy` take `onExists` (`null`, `"rename"` or `"replace"`) and `onDestroyRemoveChildren`.
 
 **Trash.** The draft has no delete. The server keeps one top-level directory with role `trash`; it cannot be renamed,
 moved or destroyed, and no client sets a role. To delete, move a node into it. The vendor property
 `harakamail.com:trashedFrom` (`{ parentId, name, at }`) records where a node came from and is returned only when named in
-`properties`. Restoring moves the node back to `parentId`; the item goes to the top level when that folder is gone, and
-the result says so. The Trash sweep destroys entries older than `files.ini [trash] keep`.
+`properties`. To restore, update `harakamail.com:trashedFrom` to `null`: the node returns to its original folder, or to
+the top level when that folder is gone, and the answer then carries `harakamail.com:restoredToTopLevel: true`. Moving the
+node out of Trash with a plain `parentId` also works. The Trash sweep destroys entries older than
+`files.ini [trash] keep`.
 
 **Blobs.** Content enters through `POST /jmap/upload/<accountId>/` (up to `max_size_upload`) or directly through
-`PUT /jmap/files/{id}` (up to `max_file_size`). The direct write takes `If-Match` with the file's blob id, and
+`PUT /jmap/files/write/{id}` (up to `max_file_size`; an app password with scope `files` works there). The direct write takes `If-Match` with the file's blob id, and
 `Repr-Digest: sha-256` checked against the blob id. Downloads: `GET /jmap/download/<accountId>/<blobId>/<name>`, with
 `Range`, `If-Range` and `HEAD`; the headers are the WebDAV ones. A `blobId` that a node names stays valid while the
 node exists. An upload that no node references is removed after 24 hours.
