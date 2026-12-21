@@ -20,7 +20,8 @@ import {
   viewRange,
   viewTitle,
 } from '../../src/webmail/cal/layout.ts'
-import { joinLink } from '../../src/webmail/cal/join.ts'
+import { joinCall } from '../../src/webmail/cal/join.ts'
+import { clipLines } from '../../src/webmail/cal/link-text.ts'
 import { DAY_MS, localMs, toDate, wallOf } from '../../src/webmail/cal/time.ts'
 import type { CalendarEvent, Participant } from '../../src/webmail/cal/types.ts'
 import type { Command } from '../../src/webmail/keys.ts'
@@ -31,6 +32,7 @@ import { myParticipant, type Partstat, statusWords } from '../../src/webmail/cal
 import { EventDialog, JoinCall, RSVP_CHOICES, ScopeDialog } from './event-dialog.tsx'
 import { type AppContext, useApp, useStore } from './hooks.ts'
 import { Icon } from './icons.tsx'
+import { LinkedText } from './linked-text.tsx'
 import { contextMenu, type MenuItem, shellEdges } from './menu.tsx'
 import { dropdown } from './shell.tsx'
 import { firstDayOfWeek, setWeekStartChoice, weekendDays, weekStartChoice } from './theme.ts'
@@ -724,7 +726,7 @@ function EventPopover({
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null)
   const e = occ.event
   const location = Object.values(e.locations ?? {})[0]?.name
-  const join = joinLink(e)
+  const join = joinCall(e)
   const people = Object.values(e.participants ?? {})
   const [answer, setAnswer] = useState(me?.[1].participationStatus)
   useLayoutEffect(() => {
@@ -776,8 +778,13 @@ function EventPopover({
       </div>
       <h3>{e.title || '(No title)'}</h3>
       <p class="popover-when">{whenWords(occ)}</p>
-      {location ? <p class="muted">{location}</p> : null}
-      {join ? <JoinCall href={join} /> : null}
+      {location ? (
+        <p class="muted popover-location">
+          <LinkedText text={location} />
+        </p>
+      ) : null}
+      {join ? <JoinCall call={join} /> : null}
+      {e.description ? <EventDescription text={withoutVideoLine(e.description)} /> : null}
       {occ.recurring || e.recurrenceRule ? <p class="muted small">Repeats</p> : null}
       {people.length ? (
         <ul class="participants" aria-label="Replies">
@@ -817,6 +824,31 @@ function EventPopover({
           </button>
         ) : null}
       </div>
+    </div>
+  )
+}
+
+const DESCRIPTION_LINES = 6
+const DESCRIPTION_LINES_ALL = 60
+
+/** The first lines of an event's description, with its addresses as links; the rest on request. */
+function EventDescription({ text }: { text: string }): JSX.Element | null {
+  const [more, setMore] = useState(false)
+  const brief = useMemo(() => clipLines(text, DESCRIPTION_LINES), [text])
+  const full = useMemo(() => clipLines(text, DESCRIPTION_LINES_ALL), [text])
+  if (brief.text === '') return null
+  const shown = more ? full : brief
+  return (
+    <div class="popover-description">
+      <p class="small">
+        <LinkedText text={shown.text} />
+        {shown.clipped ? '…' : ''}
+      </p>
+      {full.text !== brief.text ? (
+        <button type="button" class="link small" aria-expanded={more} onClick={() => setMore(!more)}>
+          {more ? 'Show less' : 'Show more'}
+        </button>
+      ) : null}
     </div>
   )
 }

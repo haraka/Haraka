@@ -26,6 +26,7 @@ export default defineConfig({
         'booking.suite.ts',
         'event-video.suite.ts',
         'files-phone.suite.ts',
+        'join-links.suite.ts',
       ],
     })),
   ],
