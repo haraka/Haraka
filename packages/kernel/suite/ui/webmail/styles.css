@@ -4456,7 +4456,7 @@ a.button.join-call {
 
 .files-items:focus-visible {
   outline: none;
-  box-shadow: inset var(--focus-ring);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 
 .files-row.drop {
@@ -4498,7 +4498,7 @@ a.button.join-call {
 
 .files-banner-link {
   height: auto;
-  padding: 0 2px;
+  padding: 0;
   color: inherit;
   text-decoration: underline;
 }
