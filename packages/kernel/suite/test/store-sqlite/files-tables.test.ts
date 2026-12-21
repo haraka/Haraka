@@ -39,6 +39,41 @@ describe('SqliteFilesTables: connections and checks', () => {
     db.close()
   })
 
+  it('resets an account: no row of any table stays and every token it handed out expires', () => {
+    const db = new DatabaseSync(':memory:')
+    db.exec('PRAGMA foreign_keys = ON')
+    for (const m of MIGRATIONS) db.exec(m)
+    const t = new SqliteFilesTables(db)
+    t.putNode(nodeRow({ id: 'root', parent: null, name: '', nameKey: '', role: 'root' }))
+    t.putNode(nodeRow({ id: 'd' }))
+    t.putAcl('d' as FileNodeId, 'u1', 'lr')
+    t.putSubscription({ principal: 'u1', node: 'd' as FileNodeId, subscribed: true })
+    t.putLock({
+      token: 'urn:uuid:1',
+      node: 'd' as FileNodeId,
+      principal: 'p' as never,
+      owner: null,
+      infinite: false,
+      expiresAt: 9,
+      created: 1,
+    })
+    t.addChange({
+      token: 7n,
+      node: 'd' as FileNodeId,
+      parent: null,
+      name: 'd',
+      op: 'put',
+      isDir: true,
+      createdToken: 7n,
+    })
+    t.setAccount({ token: 7n, trimmedBelow: 1n, seeded: true, storage: 5, nodes: 1 })
+    t.reset()
+    for (const table of ['file_node', 'file_acl', 'file_subscription', 'file_lock', 'file_change'])
+      assert.equal(db.prepare(`SELECT count(*) AS n FROM ${table}`).get()?.n, 0, table)
+    assert.deepEqual(t.account(), { token: 8n, trimmedBelow: 9n, seeded: false, storage: 0, nodes: 0 })
+    db.close()
+  })
+
   it('stores an unseeded account row again', () => {
     const db = new DatabaseSync(':memory:')
     for (const m of MIGRATIONS) db.exec(m)

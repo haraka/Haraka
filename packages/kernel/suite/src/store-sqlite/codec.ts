@@ -1,3 +1,4 @@
+import { FilesError, type FilesErrorCode, type FileLock, type FileNodeId } from '#files'
 import { GroupwareError, type GroupwareErrorCode, type InvalidDataReason, UidConflictError } from '#groupware'
 import { StoreError, type StoreErrorCode } from '#store'
 
@@ -93,6 +94,13 @@ export interface WireError {
   /** UidConflictError only. */
   readonly uid?: string
   readonly existing?: UidConflictError['existing']
+  /** FilesError only. */
+  readonly files?: {
+    readonly existingId: FileNodeId | null
+    readonly blocked: FileNodeId | null
+    readonly lock: FileLock | null
+    readonly reason: string | null
+  }
 }
 
 export function toWire(err: unknown): WireError {
@@ -107,11 +115,26 @@ export function toWire(err: unknown): WireError {
     }
   if (err instanceof GroupwareError)
     return { code: err.code, message: err.message, temporary: err.temporary, reason: err.reason }
+  if (err instanceof FilesError)
+    return {
+      code: err.code,
+      message: err.message,
+      temporary: err.temporary,
+      files: { existingId: err.existingId, blocked: err.blocked, lock: err.lock, reason: err.reason },
+    }
   if (err instanceof StoreError) return { code: err.code, message: err.message, temporary: err.temporary }
   return { code: 'STORE_UNAVAILABLE', message: err instanceof Error ? err.message : String(err), temporary: true }
 }
 
-export function fromWire(e: WireError): StoreError | GroupwareError {
+export function fromWire(e: WireError): StoreError | GroupwareError | FilesError {
+  if (e.files)
+    return new FilesError(e.code as FilesErrorCode, e.message, {
+      temporary: e.temporary,
+      ...(e.files.existingId ? { existingId: e.files.existingId } : {}),
+      ...(e.files.blocked ? { blocked: e.files.blocked } : {}),
+      ...(e.files.lock ? { lock: e.files.lock } : {}),
+      ...(e.files.reason ? { reason: e.files.reason } : {}),
+    })
   if (e.existing) return new UidConflictError(e.uid as string, e.existing)
   if (e.code.startsWith('GW_'))
     return new GroupwareError(e.code as GroupwareErrorCode, e.message, {

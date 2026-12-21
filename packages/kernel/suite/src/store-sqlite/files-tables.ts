@@ -434,4 +434,15 @@ export class SqliteFilesTables implements FilesTables {
   trimChanges(before: bigint): number {
     return this.#run('DELETE FROM file_change WHERE token < ?', before)
   }
+
+  /** `FilesDriver.deleteAccount`: every row goes; the counter moves past every token handed out, which expire. */
+  reset(): void {
+    this.atomic(() => {
+      this.#run('DELETE FROM file_change')
+      this.#run('DELETE FROM file_node')
+      this.#run(
+        'UPDATE file_account SET token = token + 1, trimmed_below = token + 2, seeded = 0, storage = 0, nodes = 0',
+      )
+    })
+  }
 }
