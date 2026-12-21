@@ -138,9 +138,6 @@ function limitedBody(req: http.IncomingMessage, { max, idleMs, onFirstRead }: Bo
           clearTimeout(timer)
         }
       },
-      cancel() {
-        req.destroy()
-      },
     },
     { highWaterMark: 0 },
   )
@@ -221,6 +218,32 @@ const drained = (res: http.ServerResponse) =>
     res.on('drain', done)
     res.on('close', done)
   })
+
+/** How much of an unread request body is discarded after the reply, and for how long, before the socket is dropped. */
+const LINGER_BYTES = 1 << 20
+const LINGER_MS = 5000
+
+/**
+ * Closes the connection once the reply is flushed, keeping it open for reading a little longer: closing a socket with
+ * unread input makes the peer's TCP stack reset the connection, and the client loses the reply it was about to read.
+ * The client's remaining body is discarded up to `LINGER_BYTES` and `LINGER_MS`.
+ */
+function closeAfterReply(req: http.IncomingMessage, res: http.ServerResponse): void {
+  res.shouldKeepAlive = false
+  const socket = req.socket
+  socket.destroySoon = () => {
+    socket.end()
+    // the request parser's listener would keep the discarded bytes in `req`
+    socket.removeAllListeners('data')
+    let left = LINGER_BYTES
+    socket.on('data', (chunk: Buffer) => {
+      left -= chunk.length
+      if (left < 0) socket.destroy()
+    })
+    socket.setTimeout(LINGER_MS, () => socket.destroy())
+    socket.resume()
+  }
+}
 
 /** WHATWG Response → node:http response, streaming the body. */
 export async function sendResponse(res: http.ServerResponse, response: Response): Promise<void> {
@@ -348,7 +371,7 @@ export async function startHttp(opts: HttpListenerOptions): Promise<RunningHttp>
       if (mount === undefined) return sendResponse(res, text(404, 'not found\n'))
       const maxBody = mount.maxBodyBytes ?? DEFAULT_MAX_BODY
       if (Number(req.headers['content-length'] ?? 0) > maxBody) {
-        res.shouldKeepAlive = false
+        closeAfterReply(req, res)
         return sendResponse(res, text(413, 'request body too large\n'))
       }
       const request = toRequest(req, client.secure, controller.signal, maxBody, url, {
@@ -357,12 +380,14 @@ export async function startHttp(opts: HttpListenerOptions): Promise<RunningHttp>
       })
       const refused = await opts.authorize(mount, request, client)
       if (refused !== null) return sendResponse(res, refused)
-      return sendResponse(res, await mount.handle(request, controller.signal, client))
+      const response = await mount.handle(request, controller.signal, client)
+      if (!req.complete) closeAfterReply(req, res)
+      return sendResponse(res, response)
     }
     run().catch((err: unknown) => {
       if (err instanceof BodyTooLarge || (err as Error).cause instanceof BodyTooLarge) {
         connLog(socket).info(`${req.method} ${pathOf(req)}: ${(err as Error).message}`)
-        res.shouldKeepAlive = false
+        closeAfterReply(req, res)
         if (!res.headersSent) sendResponse(res, text(413, 'request body too large\n')).catch(() => res.destroy())
         return
       }
