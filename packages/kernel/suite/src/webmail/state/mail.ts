@@ -312,7 +312,7 @@ export class MailModel {
   async loadQuota(): Promise<void> {
     if (!this.client.hasCapability(CAPABILITY.quota)) return
     const res = await this.client.call<GetResponse<Quota>>('Quota/get', { ids: null })
-    const octets = res.list.filter((q) => q.resourceType === 'octets' && q.types.includes('Mail'))
+    const octets = res.list.filter((q) => q.resourceType === 'octets' && q.types.includes('Email'))
     const q = octets.reduce<Quota | undefined>(
       (a, b) => (a === undefined || b.hardLimit - b.used < a.hardLimit - a.used ? b : a),
       undefined,
