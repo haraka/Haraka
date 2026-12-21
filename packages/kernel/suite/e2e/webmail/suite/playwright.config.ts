@@ -20,7 +20,13 @@ export default defineConfig({
     },
     ...PHONES.map((p) => ({
       ...p,
-      testMatch: ['phone.suite.ts', 'masked.suite.ts', 'booking.suite.ts', 'event-video.suite.ts'],
+      testMatch: [
+        'phone.suite.ts',
+        'masked.suite.ts',
+        'booking.suite.ts',
+        'event-video.suite.ts',
+        'join-links.suite.ts',
+      ],
     })),
   ],
 })

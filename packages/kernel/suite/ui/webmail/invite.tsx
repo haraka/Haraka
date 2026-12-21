@@ -15,7 +15,7 @@ import type { CalendarEvent, ParticipantIdentity } from '../../src/webmail/cal/t
 import type { Email } from '../../src/webmail/jmap/types.ts'
 import { formatRoute } from '../../src/webmail/routes.ts'
 import { errorText } from '../../src/webmail/state/mail.ts'
-import { joinLink } from '../../src/webmail/cal/join.ts'
+import { joinCall } from '../../src/webmail/cal/join.ts'
 import { JoinCall, RSVP_CHOICES } from './event-dialog.tsx'
 import { useApp } from './hooks.ts'
 import { Icon } from './icons.tsx'
@@ -93,7 +93,7 @@ function InviteCard({ blobId, from, authenticated }: { blobId: string } & Invite
       setBusy(false)
     }
   }
-  const join = state === 'cancelled' ? null : joinLink(e)
+  const join = state === 'cancelled' ? null : joinCall(e)
   const label = state === 'cancelled' ? 'Cancelled' : state === 'updated' ? 'Updated' : null
   return (
     <section class={`invite ${state}`} aria-label="Invitation">
@@ -115,7 +115,7 @@ function InviteCard({ blobId, from, authenticated }: { blobId: string } & Invite
         {invited && answer !== undefined && answer !== 'needs-action' ? (
           <div>Your reply: {statusWords(answer)}</div>
         ) : null}
-        {join ? <JoinCall href={join} /> : null}
+        {join ? <JoinCall call={join} /> : null}
         <div class="form-foot">
           {invited && state !== 'cancelled' && state !== 'outdated' ? (
             <fieldset class="rsvp" aria-label="Going?">

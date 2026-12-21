@@ -3134,6 +3134,21 @@ time,
   font-size: 13px;
 }
 
+.popover-location,
+.popover-description p {
+  overflow-wrap: anywhere;
+}
+
+.popover-description {
+  margin: 8px 0;
+  max-height: 40vh;
+  overflow-y: auto;
+}
+
+.popover-description p {
+  white-space: pre-wrap;
+}
+
 .popover-head {
   display: flex;
   align-items: center;

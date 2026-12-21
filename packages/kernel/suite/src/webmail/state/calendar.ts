@@ -62,6 +62,8 @@ export const LIST_PROPERTIES = [
   'recurrenceRule',
   'locations',
   'virtualLocations',
+  // the popover shows it and finds a provider's join link in it; its size is the cost of the list
+  'description',
   'participants',
   'status',
   // an invited user (not the organiser) answers Yes / Maybe / No from the event's popover and menu
