@@ -63,6 +63,10 @@ export interface SqliteDriverOptions extends EngineOptions {
    * used idle one closes, and its next call opens it again. Default 256.
    */
   readonly maxOpenAccounts?: number
+  /** One line for the operator: `migrate` reports its progress and a summary here. */
+  readonly log?: (line: string) => void
+  /** `migrate` logs a progress line after this many stores (default 1000). */
+  readonly progressEvery?: number
 }
 
 export interface SqliteDriver extends MailStoreDriver {
@@ -162,6 +166,30 @@ export function migrateDb(db: DatabaseSync): number {
     throw new StoreError('STORE_SCHEMA', `migration from ${found} failed`, { cause: err })
   }
   return found
+}
+
+const SQLITE_MAGIC = 'SQLite format 3\0'
+
+/**
+ * The schema version in the file header (`user_version`, 4 bytes at offset 60) without opening the file; null when it
+ * has no SQLite header. A WAL not yet checkpointed can only hold a newer version than this, never an older one.
+ */
+function peekVersion(file: string): number | null {
+  const fd = fs.openSync(file, 'r')
+  try {
+    const head = Buffer.alloc(64)
+    if (fs.readSync(fd, head, 0, 64, 0) < 64 || head.toString('latin1', 0, 16) !== SQLITE_MAGIC) return null
+    return head.readUInt32BE(60)
+  } finally {
+    fs.closeSync(fd)
+  }
+}
+
+/** A failed migration as one StoreError that names the file. */
+function migrationError(file: string, err: unknown): StoreError {
+  const code = err instanceof StoreError ? err.code : 'STORE_CORRUPT'
+  const reason = (err as Error).message.replaceAll('\n', ' ')
+  return new StoreError(code, `account store ${file}: ${reason}`, { cause: err })
 }
 
 function fsyncDir(dir: string): void {
@@ -456,17 +484,31 @@ export function createSqliteDriver(opts: SqliteDriverOptions): SqliteDriver {
       if (page.length) yield page
     },
     async migrate(signal) {
+      const started = Date.now()
+      const log = opts.log ?? (() => {})
+      const every = opts.progressEvery ?? 1000
       let from = SCHEMA_VERSION
+      let total = 0
+      let migrated = 0
       for await (const { account, file } of files()) {
         signal?.throwIfAborted()
-        if (open.has(account)) continue
-        const db = openAccountDb(file, opts)
+        total++
+        if (open.has(account) || peekVersion(file) === SCHEMA_VERSION) continue
         try {
-          from = Math.min(from, migrateDb(db))
-        } finally {
-          db.close()
+          const db = openAccountDb(file, opts)
+          try {
+            from = Math.min(from, migrateDb(db))
+          } finally {
+            db.close()
+          }
+        } catch (err) {
+          throw migrationError(file, err)
         }
+        migrated++
+        if (migrated % every === 0) log(`${migrated} account stores migrated so far`)
       }
+      if (migrated)
+        log(`migrated ${migrated} of ${total} account stores to schema ${SCHEMA_VERSION} in ${Date.now() - started} ms`)
       return { from, to: SCHEMA_VERSION }
     },
     stats() {
