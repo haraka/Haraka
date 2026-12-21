@@ -28,9 +28,9 @@ export interface BrowserSubscription {
 /**
  * The types the webmail subscribes to. This server moves EmailDelivery only when mail is delivered to the Inbox (RFC
  * 8621 §1.5 leaves the choice to it); Email also changes on every read or move, and iOS needs a notification for every
- * push.
+ * push. CalendarAlert asks for the notification the server pushes when a calendar alert fires.
  */
-export const PUSH_TYPES: readonly string[] = ['EmailDelivery']
+export const PUSH_TYPES: readonly string[] = ['EmailDelivery', 'CalendarAlert']
 
 /** What this browser registered: the PushSubscription id and the push endpoint it was made for. */
 export interface PushRegistration {
@@ -110,11 +110,13 @@ export async function verifyPush(client: JmapClient, id: Id, code: string): Prom
 export type PushAction =
   | { readonly kind: 'verify'; readonly id: Id; readonly code: string }
   | ({ readonly kind: 'notify'; readonly accounts: readonly Id[] } & MailNotice)
+  | ({ readonly kind: 'alert' } & MailNotice)
 
 /**
  * What the service worker does with a push payload: a PushVerification goes to an open page to finish the
  * subscription; a StateChange with new mail names the accounts to look in, and the generic "New mail" notification
- * to show when the worker cannot tell more. Email is still accepted from subscriptions made before PUSH_TYPES.
+ * to show when the worker cannot tell more. Email is still accepted from subscriptions made before PUSH_TYPES. A
+ * CalendarAlert carries its notification, with a webmail route for `url`.
  */
 export function pushAction(payload: string, appUrl: string): PushAction | null {
   let data: unknown
@@ -129,9 +131,19 @@ export function pushAction(payload: string, appUrl: string): PushAction | null {
     pushSubscriptionId?: string
     verificationCode?: string
     changed?: StateChange['changed']
+    title?: unknown
+    body?: unknown
+    tag?: unknown
+    url?: unknown
   }
   if (d['@type'] === 'PushVerification' && d.pushSubscriptionId && d.verificationCode)
     return { kind: 'verify', id: d.pushSubscriptionId, code: d.verificationCode }
+  if (d['@type'] === 'CalendarAlert') {
+    const { title, body, tag, url } = d
+    if (typeof title !== 'string' || typeof body !== 'string' || typeof tag !== 'string') return null
+    if (typeof url !== 'string' || !url.startsWith('#/')) return null
+    return { kind: 'alert', title, body, tag, url: `${appUrl}${url}` }
+  }
   if (d['@type'] !== 'StateChange') return null
   const accounts = Object.entries(d.changed ?? {})
     .filter(([, types]) => 'EmailDelivery' in types || 'Email' in types)

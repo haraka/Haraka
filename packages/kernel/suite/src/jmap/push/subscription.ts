@@ -1,14 +1,17 @@
 import { randomBytes } from 'node:crypto'
 import type { BlockList } from 'node:net'
 import type { AccountId, Logger } from 'haraka/core'
+import type { CalendarAlert } from '#groupware'
 import type { LookupAll } from 'haraka/core/public-net'
 import { type Args, isObject, optStrList } from '../args.ts'
+import type { Due } from '../calendars/alerts.ts'
 import { JmapAccount, newObjectId, type StoredObject } from '../account.ts'
 import type { MethodContext, MethodSpec } from '../dispatch.ts'
 import { invalidProperties, MethodError, SetError } from '../errors.ts'
 import { visible } from '../objects.ts'
 import { CAP } from '../protocol.ts'
 import { applyPatch, checkState, pick, SetResult } from '../standard.ts'
+import { alertNotice } from './alert-notice.ts'
 import { fromBase64url } from './base64url.ts'
 import { checkP256Point } from './ece.ts'
 import type { JmapPrincipal } from '../protocol.ts'
@@ -20,6 +23,8 @@ import { type PushTarget, sendPush } from './webpush.ts'
 export const PUSH_PROPERTIES = ['id', 'deviceClientId', 'verificationCode', 'expires', 'types']
 
 const TYPE = 'PushSubscription'
+/** The subscription type that asks for calendar alerts: not a state type, so the hub never moves it. */
+const ALERT_TYPE = 'CalendarAlert'
 /** Default per-account cap on live PushSubscriptions to prevent outbound HTTP push amplification. */
 export const DEFAULT_MAX_PUSH_SUBSCRIPTIONS = 20
 /** Subscriptions an account may create per hour: each create sends a verification to a URL the client chose. */
@@ -36,6 +41,13 @@ export interface WebPushOptions {
   readonly maxAgeMs: number
   readonly allowHttp: boolean
   readonly now: () => number
+  /** Calendar alerts as notifications; without it none are pushed. */
+  readonly alerts?: {
+    /** Calls `emit` for each alert the user's calendars fire (own account and subscribed shared calendars). */
+    readonly watch: (user: JmapPrincipal, emit: (alert: CalendarAlert, due: Due) => void) => Promise<() => void>
+    /** True for the first caller of a key: an alert reaches the subscriptions once however many nodes or restarts. */
+    readonly claim: (key: string) => Promise<boolean>
+  }
   /** Maximum live subscriptions per account (default 20). */
   readonly maxSubscriptions?: number
   /** Seam for the push service HTTP call; default: public addresses and `allow` only. */
@@ -52,6 +64,8 @@ export function stateChanges(changed: Changed): Changed[] {
   const size = Buffer.byteLength(JSON.stringify({ '@type': 'StateChange', changed }))
   return size < MAX_PUSH_PAYLOAD ? [changed] : Object.entries(changed).map(([id, states]) => ({ [id]: states }))
 }
+
+const wantsAlerts = (types: ReadonlySet<string> | null) => types === null || types.has(ALERT_TYPE)
 
 const iso = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z')
 
@@ -77,6 +91,8 @@ function validKeys(v: unknown): { p256dh: string; auth: string } | null {
 export class WebPush {
   readonly #opts: WebPushOptions
   readonly #active = new Map<AccountId, () => void>()
+  readonly #alerting = new Map<AccountId, () => void>()
+  readonly #queued = new Map<AccountId, Promise<void>>()
   readonly #expiry = new Map<AccountId, NodeJS.Timeout>()
   /** Creation times within the last hour, per account. */
   readonly #created = new Map<AccountId, number[]>()
@@ -99,14 +115,29 @@ export class WebPush {
     return { url: s.url as string, ...(s.keys ? { keys: s.keys as { p256dh: string; auth: string } } : {}) }
   }
 
-  /** Starts or stops the account's hub listener to match its verified subscriptions. */
-  async refresh(account: JmapAccount): Promise<void> {
-    const live = [...(await account.live(TYPE)).values()].filter(
-      (s) => s.verificationCode === s.expectedCode && Date.parse(s.expires as string) > this.#opts.now(),
-    )
+  /**
+   * Starts or stops the account's hub listener and alert watch to match its verified subscriptions. Refreshes of one
+   * account run one after another, so a caller that awaits one sees the listener in place.
+   */
+  refresh(account: JmapAccount): Promise<void> {
+    const run = (this.#queued.get(account.id) ?? Promise.resolve()).then(() => this.#refresh(account))
+    const tail = run.catch(() => {})
+    this.#queued.set(account.id, tail)
+    void tail.then(() => {
+      if (this.#queued.get(account.id) === tail) this.#queued.delete(account.id)
+    })
+    return run
+  }
+
+  async #refresh(account: JmapAccount): Promise<void> {
+    const live = await this.#live(account)
     const running = this.#active.get(account.id)
     clearTimeout(this.#expiry.get(account.id))
     this.#expiry.delete(account.id)
+    this.#alertWatch(
+      account,
+      live.some((s) => wantsAlerts(s.types === null ? null : new Set(s.types as string[]))),
+    )
     if (!live.length) {
       running?.()
       this.#active.delete(account.id)
@@ -128,33 +159,86 @@ export class WebPush {
     this.#active.set(account.id, stop)
   }
 
+  async #live(account: JmapAccount): Promise<StoredObject[]> {
+    return [...(await account.live(TYPE)).values()].filter(
+      (s) => s.verificationCode === s.expectedCode && Date.parse(s.expires as string) > this.#opts.now(),
+    )
+  }
+
+  #alertWatch(account: JmapAccount, wanted: boolean): void {
+    const alerts = this.#opts.alerts
+    const running = this.#alerting.get(account.id)
+    if (!alerts || wanted === (running !== undefined)) return
+    if (!wanted) {
+      running?.()
+      this.#alerting.delete(account.id)
+      return
+    }
+    // set before the watch is awaited: a refresh meanwhile sees it running
+    const placeholder = () => {}
+    this.#alerting.set(account.id, placeholder)
+    const user = account.access?.principal ?? account.owner
+    alerts
+      .watch(user, (alert, due) => {
+        this.#pushAlert(account, user, alert, due).catch((err) =>
+          this.#opts.log.warn('calendar alert push failed', err as Error),
+        )
+      })
+      .then(
+        (stop) => {
+          if (this.#alerting.get(account.id) === placeholder) this.#alerting.set(account.id, stop)
+          else stop()
+        },
+        (err) => {
+          if (this.#alerting.get(account.id) === placeholder) this.#alerting.delete(account.id)
+          this.#opts.log.warn('calendar alert watch failed', err as Error)
+        },
+      )
+  }
+
+  /** One notification per alert to each endpoint that asked for alerts, unless the user does not want this one. */
+  async #pushAlert(account: JmapAccount, user: JmapPrincipal, alert: CalendarAlert, due: Due): Promise<void> {
+    const notice = alertNotice(alert, due, user)
+    if (!notice) return
+    const key = `calendar-alert:${user.username}:${alert.accountId}:${alert.calendarEventId}:${alert.alertId}:${alert.recurrenceId ?? ''}:${due.at}`
+    if (!(await (this.#opts.alerts as NonNullable<WebPushOptions['alerts']>).claim(key))) return
+    await this.#fanOut(account, (types) => (wantsAlerts(types) ? [notice] : []))
+  }
+
   async #deliver(account: JmapAccount, changed: Changed) {
-    const now = this.#opts.now()
-    const subs = [...(await account.live(TYPE)).values()]
-    const gone = new Set<string>()
-    for (const [url, shared] of Map.groupBy(
-      subs.filter((s) => s.verificationCode === s.expectedCode && Date.parse(s.expires as string) > now),
-      (s) => s.url as string,
-    )) {
-      // a browser registration (its endpoint) gets one push per change however many subscriptions name it
-      const types = shared.some((s) => s.types === null) ? null : new Set(shared.flatMap((s) => s.types as string[]))
+    await this.#fanOut(account, (types) => {
       const filtered: Changed = {}
       for (const [id, states] of Object.entries(changed)) {
         const kept = Object.fromEntries(Object.entries(states).filter(([t]) => types === null || types.has(t)))
         if (Object.keys(kept).length) filtered[id] = kept
       }
-      if (!Object.keys(filtered).length) continue
+      return Object.keys(filtered).length
+        ? stateChanges(filtered).map((part) => ({ '@type': 'StateChange', changed: part }))
+        : []
+    })
+  }
+
+  /**
+   * Sends each endpoint the messages `messages` makes for the types its subscriptions ask for (null: all). A browser
+   * registration (its endpoint) gets one push per message however many subscriptions name it; one endpoint's failure
+   * does not keep the others from theirs, and a gone endpoint loses its subscriptions.
+   */
+  async #fanOut(account: JmapAccount, messages: (types: ReadonlySet<string> | null) => unknown[]) {
+    const gone = new Set<string>()
+    for (const [url, shared] of Map.groupBy(await this.#live(account), (s) => s.url as string)) {
+      const types = shared.some((s) => s.types === null) ? null : new Set(shared.flatMap((s) => s.types as string[]))
+      const out = messages(types)
+      if (!out.length) continue
       const newest = shared.reduce((a, b) => (b.createdAt > a.createdAt ? b : a))
       try {
-        for (const part of stateChanges(filtered)) {
-          const result = await this.#send(this.#target(newest), { '@type': 'StateChange', changed: part })
+        for (const message of out) {
+          const result = await this.#send(this.#target(newest), message)
           if (result.gone) {
             gone.add(url)
             break
           }
         }
       } catch (err) {
-        // one endpoint's failure must not keep the others from their messages
         this.#opts.log.warn(`web push to ${new URL(url).host} failed`, err as Error)
       }
     }
@@ -182,6 +266,8 @@ export class WebPush {
   close(): void {
     for (const stop of this.#active.values()) stop()
     this.#active.clear()
+    for (const stop of this.#alerting.values()) stop()
+    this.#alerting.clear()
     for (const timer of this.#expiry.values()) clearTimeout(timer)
     this.#expiry.clear()
   }

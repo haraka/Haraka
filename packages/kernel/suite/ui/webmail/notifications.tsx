@@ -4,6 +4,7 @@ import type { JmapClient } from '../../src/webmail/jmap/client.ts'
 import { type PushRegistration, needsHomeScreen, registerPush, vapidKey, verifyPush } from '../../src/webmail/push.ts'
 import { errorText } from '../../src/webmail/state/mail.ts'
 import { useApp } from './hooks.ts'
+import { onReturn } from './page-return.ts'
 
 const DEVICE_KEY = 'webmail.device'
 
@@ -58,12 +59,25 @@ export function refreshPush(client: JmapClient): () => void {
     )
   }
   navigator.serviceWorker.addEventListener('message', onMessage)
-  if (Notification.permission === 'granted' && vapidKey(client) !== null)
+  let syncing = false
+  const sync = (): void => {
+    if (syncing || Notification.permission !== 'granted' || vapidKey(client) === null) return
+    syncing = true
     navigator.serviceWorker.ready
       .then((reg) => reg.pushManager.getSubscription())
       .then((browser) => browser && register(client, browser))
       .catch(() => {})
-  return () => navigator.serviceWorker.removeEventListener('message', onMessage)
+      .finally(() => {
+        syncing = false
+      })
+  }
+  sync()
+  // a home-screen app resumes without a load
+  const stop = onReturn(sync)
+  return () => {
+    navigator.serviceWorker.removeEventListener('message', onMessage)
+    stop()
+  }
 }
 
 function keyBytes(base64url: string): Uint8Array<ArrayBuffer> {
@@ -114,7 +128,8 @@ export function Notifications(): JSX.Element {
       {supported && key !== null ? (
         <>
           <p>
-            Get a notification when new mail arrives, even when the webmail is closed. Selecting it opens the message.
+            Get a notification when new mail arrives or a calendar alert goes off, even when the webmail is closed.
+            Selecting it opens the message or the event's day.
           </p>
           <div class="form-foot">
             <button type="button" class="primary" disabled={permission === 'denied'} onClick={() => enable()}>

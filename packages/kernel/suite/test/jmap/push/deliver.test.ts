@@ -166,4 +166,160 @@ describe('Web Push delivery', () => {
       await h.close()
     }
   })
+
+  describe('calendar alerts', () => {
+    const alert = {
+      '@type': 'CalendarAlert',
+      accountId: ALICE.accountId,
+      calendarEventId: 'E1',
+      uid: 'u1',
+      recurrenceId: null,
+      alertId: 'a1',
+    } as const
+    const due = {
+      at: Date.parse('2030-01-01T10:00:00Z'),
+      alert,
+      event: { title: 'Standup', start: '2030-01-01T10:10:00', timeZone: 'Etc/UTC' },
+    }
+    const sub = (url: string, types: string[] | null) => ({
+      deviceClientId: url,
+      url,
+      keys: null,
+      expires: '2999-01-01T00:00:00Z',
+      types,
+      verificationCode: 'v',
+      expectedCode: 'v',
+    })
+
+    /** A node: its WebPush over the account's subscriptions, the claims it shares, and what its push service got. */
+    async function node(
+      h: Awaited<ReturnType<typeof harness>>,
+      claimed: Set<string>,
+      fail: (url: string) => number | 'throw',
+    ) {
+      const account = new JmapAccount(await h.account(), ALICE)
+      const sent: { url: string; payload: Record<string, unknown> }[] = []
+      let fire: (a: typeof alert, d: typeof due) => void = () => {}
+      const push = new WebPush({
+        subscribe: async () => () => {},
+        log: createLogger({ sinks: [textSink(() => {})] }, { scope: 'boot' }),
+        maxAgeMs: 86_400_000,
+        allowHttp: false,
+        now: Date.now,
+        alerts: {
+          watch: async (_user, emit) => {
+            fire = emit as typeof fire
+            return () => {}
+          },
+          claim: async (key) => !claimed.has(key) && !!claimed.add(key),
+        },
+        fetch: async (input, init) => {
+          const url = String(input)
+          const how = fail(url)
+          if (how === 'throw') throw new Error('push service down')
+          if (how === 201) sent.push({ url, payload: JSON.parse(new TextDecoder().decode(init?.body as Uint8Array)) })
+          return new Response(null, { status: how })
+        },
+      })
+      return { account, push, sent, fire: () => fire(alert, due) }
+    }
+
+    it('goes on past a failing endpoint, drops a gone one, and sends only to subscriptions that want alerts', async () => {
+      const h = await harness()
+      try {
+        const n = await node(h, new Set(), (url) =>
+          url.endsWith('/down') ? 'throw' : url.endsWith('/gone') ? 410 : 201,
+        )
+        await n.account.updateObjects(
+          'PushSubscription',
+          () =>
+            new Map([
+              ['a', sub('https://push.example/down', null)],
+              ['b', sub('https://push.example/gone', ['CalendarAlert'])],
+              ['c', sub('https://push.example/ok', ['EmailDelivery', 'CalendarAlert'])],
+              ['d', sub('https://push.example/mail', ['EmailDelivery'])],
+            ]),
+        )
+        await n.push.refresh(n.account)
+        n.fire()
+        await waitFor(async () => (await n.account.live('PushSubscription')).size === 3, 'the gone endpoint dropped')
+        await waitFor(() => n.sent.length === 1, 'the notification')
+        assert.deepEqual(n.sent, [
+          {
+            url: 'https://push.example/ok',
+            payload: {
+              '@type': 'CalendarAlert',
+              title: 'Standup',
+              body: 'Starts in 10 minutes (10:10 AM Etc/UTC)',
+              tag: 'alert-E1-a1',
+              url: '#/calendar/day/2030-01-01',
+            },
+          },
+        ])
+        n.push.close()
+      } finally {
+        await h.close()
+      }
+    })
+
+    it('sends an alert once when two nodes see it', async () => {
+      const h = await harness()
+      try {
+        const claimed = new Set<string>()
+        const nodes = await Promise.all([node(h, claimed, () => 201), node(h, claimed, () => 201)])
+        await nodes[0]?.account.updateObjects(
+          'PushSubscription',
+          () => new Map([['a', sub('https://push.example/ok', null)]]),
+        )
+        for (const n of nodes) await n.push.refresh(n.account)
+        for (const n of nodes) n.fire()
+        await waitFor(() => nodes.some((n) => n.sent.length), 'the notification')
+        await new Promise((r) => setTimeout(r, 100))
+        assert.equal(nodes.flatMap((n) => n.sent).length, 1)
+        for (const n of nodes) n.push.close()
+      } finally {
+        await h.close()
+      }
+    })
+
+    it('retries a failed alert watch on the next refresh, and stops one that was ready after its subscription went', async () => {
+      const h = await harness()
+      try {
+        const account = new JmapAccount(await h.account(), ALICE)
+        const warnings: string[] = []
+        let attempts = 0
+        let stopped = 0
+        let finish: (stop: () => void) => void = () => {}
+        const push = new WebPush({
+          subscribe: async () => () => {},
+          log: createLogger({ sinks: [textSink((l) => warnings.push(l))] }, { scope: 'boot' }),
+          maxAgeMs: 86_400_000,
+          allowHttp: false,
+          now: Date.now,
+          alerts: {
+            watch: async () => {
+              attempts++
+              if (attempts === 1) throw new Error('no access')
+              return new Promise((resolve) => {
+                finish = resolve
+              })
+            },
+            claim: async () => true,
+          },
+        })
+        await account.updateObjects('PushSubscription', () => new Map([['a', sub('https://push.example/ok', null)]]))
+        await push.refresh(account)
+        await waitFor(() => warnings.some((w) => w.includes('calendar alert watch failed')), 'the failure logged')
+        await push.refresh(account)
+        assert.equal(attempts, 2)
+        await account.updateObjects('PushSubscription', () => new Map([['a', null]]))
+        await push.refresh(account)
+        finish(() => stopped++)
+        await waitFor(() => stopped === 1, 'the late watch stopped')
+        push.close()
+      } finally {
+        await h.close()
+      }
+    })
+  })
 })

@@ -3,7 +3,7 @@ import type { GroupwareView } from '#store'
 import type { JmapAccount } from '../account.ts'
 import { isObject } from '../args.ts'
 import { isView } from '../share.ts'
-import { eventsOf, type StoredEvent } from './event.ts'
+import { type EventJson, eventsOf, type StoredEvent } from './event.ts'
 import { withPerUser } from './events.ts'
 import type { Groupware } from './gw.ts'
 
@@ -12,9 +12,18 @@ const DAY = 24 * HOUR
 
 type Alarm = { readonly at: number; readonly recurrenceId: string | null; readonly alertId: string }
 
-interface Due {
+/** An alert and what it fires for: the trigger time and the event (or occurrence override) that carries it. */
+export interface Due {
   readonly at: number
   readonly alert: CalendarAlert
+  readonly event: EventJson
+}
+
+export interface WatchOptions {
+  /** Alerts that triggered up to this long before the watch started also fire (a restart's gap). */
+  readonly catchUpMs?: number
+  /** Delays the first read so many watches started together do not read together. */
+  readonly delayMs?: number
 }
 
 /**
@@ -58,6 +67,7 @@ export class CalendarAlerts {
             recurrenceId: a.recurrenceId,
             alertId: a.alertId,
           },
+          event: e.event,
         })
       }
     }
@@ -100,8 +110,13 @@ export class CalendarAlerts {
   }
 
   /** Calls `emit` for each alert that triggers from now on; returns the stop function. */
-  watch(account: JmapAccount, emit: (alert: CalendarAlert) => void, onError: (err: Error) => void): () => void {
-    let from = this.#now()
+  watch(
+    account: JmapAccount,
+    emit: (alert: CalendarAlert, due: Due) => void,
+    onError: (err: Error) => void,
+    opts: WatchOptions = {},
+  ): () => void {
+    let from = this.#now() - (opts.catchUpMs ?? 0)
     let timer: NodeJS.Timeout | undefined
     let stopped = false
     let running: Promise<void> = Promise.resolve()
@@ -112,7 +127,7 @@ export class CalendarAlerts {
       // one read serves both: the alerts due by now (the clock may be fractional, so before now + 1) and the next one
       const due = await this.#due(account, from, now + 1 + DAY)
       from = now + 1
-      for (const d of due) if (d.at < from && !stopped) emit(d.alert)
+      for (const d of due) if (d.at < from && !stopped) emit(d.alert, d)
       const next = due.find((d) => d.at >= from)
       if (!stopped) timer = setTimeout(arm, Math.max(0, Math.min((next?.at ?? from + HOUR) - this.#now(), HOUR)))
     }
@@ -120,7 +135,10 @@ export class CalendarAlerts {
       running = running.then(tick).catch(onError)
     }
     const unwatch = this.#gw.watch(account, arm)
-    arm()
+    if (opts.delayMs) {
+      timer = setTimeout(arm, opts.delayMs)
+      timer.unref()
+    } else arm()
     return () => {
       stopped = true
       clearTimeout(timer)

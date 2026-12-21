@@ -178,7 +178,7 @@ test('installable app: manifest, service worker, offline start, notification opt
   await expect(page.getByRole('button', { name: 'Turn on notifications' })).toBeVisible()
 })
 
-test('a push names the new message; a second push for it adds none; an unreadable account gets the generic text', async ({
+test('a push names the new message; a second push for it adds none; an unreadable account gets the generic text; a calendar alert push replaces its tag', async ({
   playwright,
   baseURL,
 }) => {
@@ -250,6 +250,31 @@ test('a push names the new message; a second push for it adds none; an unreadabl
       })
     // the worker handles pushes in turn, so the second push is done
     expect((await shown()).filter((n) => n.tag !== 'new-mail')).toEqual([first])
+
+    // a calendar alert carries its notification; a second push under the tag replaces the first
+    const alert = (body: string) =>
+      cdp.send('ServiceWorker.deliverPushMessage', {
+        origin: new URL(page.url()).origin,
+        registrationId,
+        data: JSON.stringify({
+          '@type': 'CalendarAlert',
+          title: 'Standup',
+          body,
+          tag: 'alert-E1-a1',
+          url: '#/calendar/day/2030-01-01',
+        }),
+      })
+    const alerts = async () => (await shown()).filter((n) => n.tag === 'alert-E1-a1')
+    await alert('Starts in 10 minutes (3:30 PM America/Toronto)')
+    await expect.poll(alerts).toMatchObject([
+      {
+        title: 'Standup',
+        body: 'Starts in 10 minutes (3:30 PM America/Toronto)',
+        url: expect.stringMatching(/\/webmail\/#\/calendar\/day\/2030-01-01$/),
+      },
+    ])
+    await alert('Starts now (3:30 PM America/Toronto)')
+    await expect.poll(async () => (await alerts()).map((n) => n.body)).toEqual(['Starts now (3:30 PM America/Toronto)'])
   } finally {
     await browser.close()
   }

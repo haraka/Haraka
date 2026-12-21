@@ -14,6 +14,7 @@ import {
 import { type ItipApplied, itipAppliedRef, planChange, type Scheduler, sendPlan, withRecordedStatuses } from '#dav'
 import { schema } from '@haraka/config/schema'
 import type { HarakaService, HttpMount, ServiceFactory } from 'haraka'
+import { firstProcess } from 'haraka/extension'
 import { submissionFilterRef } from 'haraka/core/submission'
 import { dkimKeyStoreRef } from 'haraka/outbound'
 import { queueStoreRef } from 'haraka/queue'
@@ -187,6 +188,7 @@ export function jmapServiceFactory(options: JmapServiceOptions = {}): ServiceFac
       : undefined
     const server = createJmapServer({
       now,
+      kv,
       store: storeService,
       ...(filesOn
         ? {
@@ -347,8 +349,21 @@ export function jmapServiceFactory(options: JmapServiceOptions = {}): ServiceFac
             log,
           })
         : undefined
+    /** After a restart, a user's push channels run again without the webmail opened first. */
+    const resumePush = async () => {
+      const admin = ctx.services.find(directoryServiceRef)?.admin
+      for (let after: string | null | undefined; admin && after !== null && !ctx.signal?.aborted; ) {
+        const page = await admin.listPrincipals({ limit: 500, ...(after && { after }) }, ctx.signal)
+        await server.resumePush(page.items.flatMap((p) => principalFromDirectory(p) ?? []))
+        after = page.next
+      }
+    }
     const service: HarakaService & { readonly jmap: typeof server } = {
       name: 'jmap',
+      async start() {
+        // one process scans for the install; another node that also watches a user sends nothing the kv has claimed
+        if (firstProcess()) void resumePush().catch((err) => log.warn('resuming web push failed', err as Error))
+      },
       http: [
         mount(PATHS.wellKnown, 'user'),
         mount(PATHS.session, 'user'),

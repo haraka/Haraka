@@ -186,6 +186,8 @@ export interface Harness {
   readonly jmap: JmapServer
   readonly http: Server
   readonly url: string
+  /** Stops the JMAP server and starts another over the same stores, as a restart does. */
+  restart(server?: Partial<JmapServerOptions>): Promise<void>
   readonly logs: string[]
   readonly queue: ReturnType<typeof memoryQueue>
   readonly sharing: SharingService
@@ -272,31 +274,42 @@ export async function harness(
     },
   )
   for (const p of [ALICE, BOB]) shared.directory.register(p)
-  const jmap = createJmapServer({
-    store,
-    log,
-    queue: () => queue,
-    hostname: 'test.example',
-    groupware,
-    expander: recurrenceExpander,
-    ...(opts.now ? { now: opts.now } : {}),
-    ...(f
-      ? {
-          files: {
-            maxFileSize: f.maxFileSize ?? 2 * 1024 ** 3,
-            maxPendingUpload: f.maxPendingUpload ?? 10 * 1024 ** 3,
-          },
-          ...(f.shareWithAnyone ? { shareWithAnyone: true } : {}),
-        }
-      : {}),
-    ...opts.server,
-    authenticate: shared.authenticate,
-    sharing: shared.sharing,
-    principals: shared.principals,
-  })
-  const http = serveJmap(jmap)
-  await new Promise<void>((r) => http.listen(0, '127.0.0.1', r))
-  const url = `http://127.0.0.1:${(http.address() as AddressInfo).port}`
+  const serve = async (extra: Partial<JmapServerOptions>) => {
+    const jmap = createJmapServer({
+      store,
+      log,
+      queue: () => queue,
+      hostname: 'test.example',
+      groupware,
+      expander: recurrenceExpander,
+      ...(opts.now ? { now: opts.now } : {}),
+      ...(f
+        ? {
+            files: {
+              maxFileSize: f.maxFileSize ?? 2 * 1024 ** 3,
+              maxPendingUpload: f.maxPendingUpload ?? 10 * 1024 ** 3,
+            },
+            ...(f.shareWithAnyone ? { shareWithAnyone: true } : {}),
+          }
+        : {}),
+      ...opts.server,
+      ...extra,
+      authenticate: shared.authenticate,
+      sharing: shared.sharing,
+      principals: shared.principals,
+    })
+    const http = serveJmap(jmap)
+    await new Promise<void>((r) => http.listen(0, '127.0.0.1', r))
+    return { jmap, http, url: `http://127.0.0.1:${(http.address() as AddressInfo).port}` }
+  }
+  const stopServing = async () => {
+    await running.jmap.close()
+    // close() waits for every connection, so drop the keep-alive ones first
+    const closed = new Promise((r) => running.http.close(r))
+    running.http.closeAllConnections()
+    await closed
+  }
+  let running = await serve({})
   const stores = new Map<AccountId, AccountStore>()
   const account = async (id: AccountId = ALICE.accountId) => {
     let s = stores.get(id)
@@ -309,7 +322,7 @@ export async function harness(
   }
   const fetchJ = (path: string, init: RequestInit & { token?: string } = {}) => {
     const { token = 'alice-token', ...rest } = init
-    return fetch(`${url}${path}`, {
+    return fetch(`${running.url}${path}`, {
       ...rest,
       headers: { authorization: `Bearer ${token}`, ...((rest.headers as Record<string, string>) ?? {}) },
     })
@@ -320,9 +333,19 @@ export async function harness(
     filesNotifier,
     files,
     groupware,
-    jmap,
-    http,
-    url,
+    get jmap() {
+      return running.jmap
+    },
+    get http() {
+      return running.http
+    },
+    get url() {
+      return running.url
+    },
+    async restart(server = {}) {
+      await stopServing()
+      running = await serve(server)
+    },
     logs,
     queue,
     sharing: shared.sharing,
@@ -352,11 +375,7 @@ export async function harness(
     },
     account,
     close: track(async () => {
-      await jmap.close()
-      // close() waits for every connection, so drop the keep-alive ones first
-      const closed = new Promise((r) => http.close(r))
-      http.closeAllConnections()
-      await closed
+      await stopServing()
       for (const s of stores.values()) await s.close()
       await files?.close()
       await filesNotifier.close()
