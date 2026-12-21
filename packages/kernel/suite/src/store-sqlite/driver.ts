@@ -355,7 +355,7 @@ export function createSqliteDriver(opts: SqliteDriverOptions): SqliteDriver {
     accounts: (signal) => mailDriver.accounts(signal),
   }
 
-  const filesEngine = new FilesEngine()
+  const filesEngine = new FilesEngine(opts.now ? { now: opts.now } : {})
   const filesOpen = (account: AccountId): Open => {
     try {
       check(account)

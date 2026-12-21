@@ -1268,7 +1268,7 @@ export function createPostgresDriver(opts: PostgresDriverOptions = {}): Postgres
   return {
     name: 'postgres',
     groupware: postgresGroupwareDriver(pool, { pageSize, retries }),
-    files: postgresFilesDriver(pool, { pageSize, retries }),
+    files: postgresFilesDriver(pool, { pageSize, retries, now }),
     shareIndex: postgresShareIndex(pool, retries),
     capabilities: { acl: true, metadata: true, queryKeys: SQL_QUERY_KEYS, sortInDriver: true, saveDate: true },
     async open(account, signal, o) {
