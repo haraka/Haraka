@@ -13,7 +13,7 @@ export const mcpConfigShape = {
     public_url: 'string=',
     /** Scopes this server offers; tools of other scopes do not exist here. */
     scopes:
-      'list=mail:read,mail:write,mail:send,calendar:read,calendar:write,contacts:read,contacts:write,filters:write,admin',
+      'list=mail:read,mail:write,mail:send,calendar:read,calendar:write,contacts:read,contacts:write,filters:write,files:read,files:write,admin',
     /** Scopes a client is asked for first (the 401 challenge, RFC 9728 scopes_supported); more by step-up. */
     default_scopes: 'list=mail:read,mail:write,calendar:read,contacts:read',
     /** Browser origins allowed to call /mcp besides this server's own (e.g. http://localhost:6274 for the MCP Inspector). */

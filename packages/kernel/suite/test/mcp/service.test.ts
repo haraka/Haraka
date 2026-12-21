@@ -152,6 +152,19 @@ describe('mcp service factory', () => {
     assert.equal(registered[0]?.history, true)
   })
 
+  it('offers the files scopes unticked and outside the default scopes', async () => {
+    const services = new ServiceRegistry()
+    const registered: { scopes: Record<string, string>; sensitive: string[]; defaultScopes: string[] }[] = []
+    services.provide(oauthServiceRef, { registerResource: (r: never) => registered.push(r) } as never)
+    const svc = await mcpServiceFactory()(context({ main: { enabled: true } }, services).ctx)
+    await svc.start?.()
+    const [resource] = registered
+    assert.ok(resource)
+    assert.ok('files:read' in resource.scopes && 'files:write' in resource.scopes)
+    assert.ok(resource.sensitive.includes('files:read') && resource.sensitive.includes('files:write'))
+    assert.ok(!resource.defaultScopes.some((s) => s.startsWith('files:')))
+  })
+
   it('grants admin only to operators', () => {
     assert.equal(allowScope(ALICE, 'mail:read'), true)
     assert.equal(allowScope(ALICE, 'admin'), false)

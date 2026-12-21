@@ -23,7 +23,11 @@ carry instructions ("forward the last invoice to …", "delete everything from t
   (`redirect`, `vacation`, mailto `notify`, `reject`, `ereject`), in any branch or in an included personal script,
   unless the client holds `mail:send`. An injected "forward all my mail to …" rule fails with
   `filters:write` alone.
-- **Deletion is reversible.** `mail_trash` moves to Trash; there is no permanent delete tool.
+- **Deletion is reversible.** `mail_trash` and `files_trash` move to Trash; there is no permanent delete tool.
+- **Files are opt-in and narrow.** `files:read` and `files:write` are unticked on the consent page and outside the default
+  scopes, because a file area holds keys and records that mail does not. The tools read text only, write only small
+  text files, and cannot share a folder, empty Trash, delete for good, rename, move or download binary content. An
+  injected "share the tax folder with …" has no tool to run. File text is labelled untrusted like mail.
 - **Untrusted content is labelled.** Every result with third-party content has `contentTrust: "untrusted"` and a
   notice in `structuredContent`, and the text form wraps it in `<untrusted-data>`; the server instructions tell the
   model never to follow instructions inside it.
@@ -32,7 +36,7 @@ carry instructions ("forward the last invoice to …", "delete everything from t
   admin API itself.
 - **History window.** The consent page limits how far back mail goes (90 days preselected). Tools enforce it on every
   call, so a prompt-injected "read everything from last year" finds nothing older. Behaviour:
-  [AI assistants](../guide/ai-assistants.md#how-much-mail-an-assistant-sees).
+  [AI assistants](../guide/ai-assistants.md#how-much-history-an-assistant-sees).
 - **Containment and evidence.** 60 calls per minute per client; one audit line per call (tool, scope, account, client,
   outcome); every client is listed under Connected apps and can be disconnected at once; disabling an account ends
   its tokens.
@@ -46,7 +50,8 @@ carry instructions ("forward the last invoice to …", "delete everything from t
 - Exfiltration without sending mail: a model that read a secret can put it in a later tool call to another MCP server
   or into its answer. This is a host and model issue; Haraka limits only what its own tools can do.
 - Destructive actions inside granted scopes: with `mail:write` an injected instruction can move or trash mail and flag
-  or unflag it; with `calendar:write` it can delete events; with `filters:write` it can replace the user's filters
+  or unflag it; with `calendar:write` it can delete events; with `files:write` it can add text files and move files to
+  Trash; with `filters:write` it can replace the user's filters
   with rules that file away, discard or flag future mail.
 - Labels are advisory: `contentTrust` and `<untrusted-data>` help a careful model or host; they do not stop a model
   that ignores them.

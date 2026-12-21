@@ -160,7 +160,7 @@ export function mcpServiceFactory(options: McpServiceOptions = {}): ServiceFacto
           path: MCP_PATH,
           name: 'Haraka MCP',
           scopes: Object.fromEntries(Object.entries(SCOPES).filter(([s]) => offered.has(s as Scope))),
-          sensitive: ['mail:send', 'admin'],
+          sensitive: ['mail:send', 'files:read', 'files:write', 'admin'],
           defaultScopes: cfg.main.default_scopes.filter((s) => offered.has(s as Scope)),
           history: true,
           allowScope,

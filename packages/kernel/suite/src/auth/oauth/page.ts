@@ -98,10 +98,10 @@ export function consentPage(nonce: string, v: ConsentView): string {
     )
     .join('')
   const history = v.history
-    ? `<p><label>How much mail can it see?<select name="history">${HISTORY_CHOICES.map(
+    ? `<p><label>How much history can it see?<select name="history">${HISTORY_CHOICES.map(
         (c) => `<option value="${c.value}"${c.value === DEFAULT_HISTORY ? ' selected' : ''}>${c.label}</option>`,
       ).join('')}</select></label>
-<small>Calendar events that ended before that stay hidden too.</small></p>`
+<small>Mail by date received, files by date added or changed, events by end date.</small></p>`
     : ''
   return shell(
     'Authorize',

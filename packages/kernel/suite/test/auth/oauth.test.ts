@@ -765,7 +765,7 @@ describe('OAuth 2.1 authorization server', () => {
       const clientId = await register()
       const cookie = await login('alice@example.com', 'alice-password')
       const c = await consent(authorizeUrl(clientId, pkce().challenge, AT_HISTORY), cookie)
-      assert.match(c.html, /How much mail can it see\?/)
+      assert.match(c.html, /How much history can it see\?/)
       const options = [...c.html.matchAll(/<option value="([^"]+)"( selected)?>([^<]+)</g)].map((m) => [
         m[1],
         !!m[2],
