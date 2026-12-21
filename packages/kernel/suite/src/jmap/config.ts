@@ -38,6 +38,11 @@ export const jmapConfigShape = {
     /** Offer the JMAP calendars capability. */
     enabled: 'bool=true',
   },
+  /** draft-ietf-jmap-filenode-22 (experimental); needs the files service. */
+  files: {
+    /** Offer the JMAP FileNode capability. */
+    enabled: 'bool=true',
+  },
   /** Public booking pages at `/book/<slug>` (served by the webmail); need `[calendars]` and the key-value service. */
   booking: {
     /** Offer the `BookingPage` capability and answer booking pages. */

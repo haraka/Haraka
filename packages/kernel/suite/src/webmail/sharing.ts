@@ -36,6 +36,11 @@ export const SHARE_LEVELS: Readonly<Record<ShareKind, readonly ShareLevel[]>> = 
     level('write', 'Can edit', PRESETS.addressbook.write),
     level('manage', 'Can edit and share', PRESETS.addressbook.manage),
   ],
+  files: [
+    level('read', 'Can view', PRESETS.files.read),
+    level('write', 'Can edit', PRESETS.files.write),
+    level('manage', 'Can edit and share', PRESETS.files.manage),
+  ],
 }
 
 /** The JMAP rights object of a level, as `shareWith` takes it. */
@@ -79,7 +84,7 @@ export interface ShareNotification {
   readonly id: Id
   readonly created: string
   readonly changedBy: { readonly name: string; readonly email: string | null }
-  readonly objectType: 'Mailbox' | 'Calendar' | 'AddressBook'
+  readonly objectType: 'Mailbox' | 'Calendar' | 'AddressBook' | 'FileNode'
   readonly objectAccountId: Id
   readonly objectId: Id
   readonly oldRights: JmapRightsObject | null
@@ -91,12 +96,14 @@ export const OBJECT_KIND: Readonly<Record<ShareNotification['objectType'], Share
   Mailbox: 'mailbox',
   Calendar: 'calendar',
   AddressBook: 'addressbook',
+  FileNode: 'files',
 }
 
 const NOUN: Readonly<Record<ShareKind, string>> = {
   mailbox: 'folder',
   calendar: 'calendar',
   addressbook: 'address book',
+  files: 'folder',
 }
 
 /** "Alice shared the folder Projects with you (Can view)", "…stopped sharing…", "…changed your access to…". */

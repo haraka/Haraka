@@ -13,7 +13,7 @@ import {
   SEND_LABELS,
   type SeenMode,
   type SendRight,
-  type ShareKind,
+  type TemplateKind,
   shareRights,
   shareProblem,
 } from '../../src/admin-ui/sharing.ts'
@@ -24,7 +24,7 @@ import { Card, ConfirmButton, EmptyState, ErrorText, Loading, Table } from './wi
 type Draft = {
   grantee: string | null
   label: string
-  rights: Partial<Record<ShareKind, string>>
+  rights: Partial<Record<TemplateKind, string>>
   send: SendRight | null
 }
 

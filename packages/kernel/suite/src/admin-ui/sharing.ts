@@ -1,9 +1,9 @@
-import { normalizeRights, PRESETS, type Rights, type ShareKind } from 'haraka/core/rights'
+import { normalizeRights, PRESETS, type Rights, type TemplateKind } from 'haraka/core/rights'
 import { ApiError, type ApiClient, seg } from './api.ts'
 import type { Principal } from './directory.ts'
 import { describeError } from './format.ts'
 
-export type { ShareKind }
+export type { TemplateKind }
 export type SendRight = 'as' | 'on-behalf'
 export type SeenMode = 'per-user' | 'shared'
 
@@ -11,7 +11,7 @@ export type SeenMode = 'per-user' | 'shared'
 export interface AccountShare {
   /** A principal id or `anyone`. */
   readonly grantee: string
-  readonly rights: { readonly [K in ShareKind]?: Rights }
+  readonly rights: { readonly [K in TemplateKind]?: Rights }
   readonly send: SendRight | null
   /** The login, `$group` or `anyone`; null for a deleted principal. */
   readonly name?: string | null
@@ -38,9 +38,9 @@ export class SharingApi {
     this.#api.put(`/accounts/${seg(account)}/sharing-settings`, { seen })
 }
 
-export const KINDS: readonly ShareKind[] = ['mailbox', 'calendar', 'addressbook']
+export const KINDS: readonly TemplateKind[] = ['mailbox', 'calendar', 'addressbook']
 
-export const KIND_LABELS: Readonly<Record<ShareKind, string>> = {
+export const KIND_LABELS: Readonly<Record<TemplateKind, string>> = {
   mailbox: 'Mail',
   calendar: 'Calendars',
   addressbook: 'Contacts',
@@ -56,7 +56,7 @@ export interface Level {
 const level = (id: string, label: string, rights: Rights): Level => ({ id, label, rights })
 
 /** The choices an admin picks from, in plain words, weakest first. */
-export const LEVELS: Readonly<Record<ShareKind, readonly Level[]>> = {
+export const LEVELS: Readonly<Record<TemplateKind, readonly Level[]>> = {
   mailbox: [
     level('none', 'No access', ''),
     level('read', 'Can read', PRESETS.mailbox.read),
@@ -79,7 +79,7 @@ export const LEVELS: Readonly<Record<ShareKind, readonly Level[]>> = {
 }
 
 /** The level whose rights equal `rights`, or a `custom` level carrying them. */
-export function levelOf(kind: ShareKind, rights: Rights | undefined): Level {
+export function levelOf(kind: TemplateKind, rights: Rights | undefined): Level {
   const r = normalizeRights(kind, rights ?? '')
   return LEVELS[kind].find((l) => l.rights === r) ?? level('custom', `Custom (${r})`, r)
 }
@@ -106,8 +106,8 @@ export function shareProblem(err: unknown, who: string): string {
 }
 
 /** The rights to send for the chosen levels; kinds at `none` are left out (that removes their entries). */
-export function shareRights(levels: Readonly<Partial<Record<ShareKind, Rights>>>): AccountShare['rights'] {
-  const out: Partial<Record<ShareKind, Rights>> = {}
+export function shareRights(levels: Readonly<Partial<Record<TemplateKind, Rights>>>): AccountShare['rights'] {
+  const out: Partial<Record<TemplateKind, Rights>> = {}
   for (const k of KINDS) {
     const r = normalizeRights(k, levels[k] ?? '')
     if (r !== '') out[k] = r

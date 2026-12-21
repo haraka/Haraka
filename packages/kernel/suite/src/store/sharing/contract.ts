@@ -1,5 +1,6 @@
 import type {
   AccountId,
+  BlobId,
   Cancellable,
   Grantee,
   MailboxId,
@@ -7,10 +8,24 @@ import type {
   PrincipalId,
   Rights,
   ShareKind,
+  TemplateKind,
   TenantId,
 } from 'haraka/core'
 import type { SendPermission, SendRight } from 'haraka/core/submission'
 import { createServiceRef } from 'haraka/core'
+import type {
+  ApplyOptions,
+  ApplyResult,
+  CopyOp,
+  FileNodeId,
+  FileOp,
+  FilesOrigin,
+  FilesToken,
+  FileStore,
+  Page,
+  Resolved,
+  VisibleNode,
+} from '#files'
 import type {
   Collection,
   CollectionId,
@@ -107,7 +122,7 @@ export interface Actor {
  */
 export interface AccountShare {
   readonly grantee: Grantee
-  readonly rights: { readonly [K in ShareKind]?: Rights }
+  readonly rights: { readonly [K in TemplateKind]?: Rights }
   readonly send: SendRight | null
 }
 
@@ -252,6 +267,69 @@ export interface GroupwareView extends GroupwareStore {
   /** The actor's per-user data for these objects (the owner's are in the objects). */
   perUser(ids: readonly ObjectId[], signal?: Cancellable): Promise<ReadonlyMap<ObjectId, PerUserEvent>>
   setPerUser(id: ObjectId, data: PerUserEvent | null, origin: GroupwareOrigin, signal?: Cancellable): Promise<SyncToken>
+}
+
+/** An ACL change in the same batch as other file ops (JMAP /set renames and shares in one commit). Needs `a`; `checkGrant` applies. */
+export type FilesAclOp = {
+  readonly op: 'acl'
+  readonly id: FileNodeId
+  readonly entry: AclEntry | { readonly identifier: string; readonly rights: null }
+}
+
+/**
+ * One account's files as an actor sees them: the `FileStore` API with the rights of CORE.md §5.2 enforced on every call,
+ * so no adapter checks one. Rights of a directory are the union of the entries naming the actor on it and on every
+ * ancestor; a file has its parent's. The reads return `VisibleNode`s and leave out what the actor cannot discover; an
+ * ancestor of a share is returned `redacted`. `root` and `trashRoot` answer FILES_NO_NODE for a non-owner without a right
+ * there. Permanent `destroy`, `restore`, role changes and everything in the owner's Trash are the owner's; a sharee's
+ * `trash` and `destroy` move to the owner's Trash.
+ */
+export interface FilesView extends FileStore {
+  readonly actor: Actor
+  readonly owner: SharingPrincipal
+  readonly isOwner: boolean
+  root(signal?: Cancellable): Promise<VisibleNode>
+  trashRoot(signal?: Cancellable): Promise<VisibleNode>
+  get(ids: readonly FileNodeId[], signal?: Cancellable): Promise<readonly VisibleNode[]>
+  child(parent: FileNodeId, name: string, signal?: Cancellable): Promise<VisibleNode | null>
+  list(
+    parent: FileNodeId,
+    page: { readonly after?: string; readonly limit: number },
+    signal?: Cancellable,
+  ): Promise<Page<VisibleNode>>
+  resolve(from: FileNodeId, segments: readonly string[], signal?: Cancellable): Promise<Resolved<VisibleNode>>
+  ancestors(id: FileNodeId, signal?: Cancellable): Promise<readonly VisibleNode[]>
+  nodesByBlob(blob: BlobId, limit: number, signal?: Cancellable): Promise<readonly VisibleNode[]>
+  apply(ops: readonly (FileOp | FilesAclOp)[], opts: ApplyOptions): Promise<ApplyResult>
+  /** '' when the actor knows nothing about the node (it answers as missing everywhere). */
+  myRights(id: FileNodeId, signal?: Cancellable): Promise<Rights>
+  /** Needs `a`. */
+  getAcl(dir: FileNodeId, signal?: Cancellable): Promise<readonly AclEntry[]>
+  setAcl(
+    dir: FileNodeId,
+    entry: AclEntry | { readonly identifier: string; readonly rights: null },
+    origin: FilesOrigin,
+    signal?: Cancellable,
+  ): Promise<FilesToken>
+  /** The actor's own subscription: JMAP `isSubscribed`, the webmail's "Shared with me" list. */
+  setSubscribed(dir: FileNodeId, subscribed: boolean, signal?: Cancellable): Promise<void>
+  /** Directories the actor reaches here through ACLs (the tops of its shares), with its rights and subscription. */
+  shares(signal?: Cancellable): Promise<readonly SharedFolder[]>
+  /**
+   * Copies nodes of `source`, another account's view, into this account in one commit: `r` on the source nodes (subtrees
+   * the actor may not read are skipped), `i` on the targets. Blobs are shared, not copied. A move across accounts is
+   * `copyFrom` and then `destroy` on the source; it is not atomic.
+   */
+  copyFrom(source: FilesView, items: readonly CopyOp[], opts: ApplyOptions): Promise<ApplyResult>
+}
+
+export interface SharedFolder {
+  readonly account: AccountId
+  readonly owner: SharingPrincipal
+  readonly node: FileNodeId
+  readonly name: string
+  readonly rights: Rights
+  readonly subscribed: boolean
 }
 
 /** A change to the actor's access, kept in the grantee's own account: the source of JMAP ShareNotification (RFC 9670 §3). */

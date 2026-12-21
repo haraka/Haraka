@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { AccountId, Cancellable, Grantee, PrincipalId, Rights, ShareKind } from 'haraka/core'
+import type { AccountId, Cancellable, Grantee, PrincipalId, Rights, ShareKind, TemplateKind } from 'haraka/core'
 import { hasAnyRight, hasRights, KNOWN_RIGHTS, normalizeRights, unionRights } from 'haraka/core'
 import { GroupwareError, type GroupwareService, recurrenceExpander, type RecurrenceExpander } from '#groupware'
 import type { StoreService } from '../account-store.ts'
@@ -46,7 +46,7 @@ export interface SharingServiceOptions {
   readonly othersWrite?: OthersWrite
 }
 
-const KINDS: readonly ShareKind[] = ['mailbox', 'calendar', 'addressbook']
+const KINDS: readonly TemplateKind[] = ['mailbox', 'calendar', 'addressbook']
 /** Rights that make an account read-only for JMAP `isReadOnly` (DESIGN §3 "Listing"). */
 const READ_ONLY = 'lrs0'
 
@@ -79,7 +79,7 @@ export function createSharingService(opts: SharingServiceOptions): SharingServic
   const applyTemplate = async (
     ctx: Ctx,
     grantee: Grantee,
-    kind: ShareKind,
+    kind: TemplateKind,
     rights: Rights | null,
     signal?: Cancellable,
   ) => {
@@ -227,7 +227,7 @@ export function createSharingService(opts: SharingServiceOptions): SharingServic
           kinds: KINDS,
           subscribed: true,
           send: null,
-          mayCreate: { mailbox: true, calendar: true, addressbook: true },
+          mayCreate: { mailbox: true, calendar: true, addressbook: true, files: true },
           readOnly: false,
         })
       if (!config.enabled) return out
@@ -256,6 +256,7 @@ export function createSharingService(opts: SharingServiceOptions): SharingServic
           mailbox: core.template('mailbox', shares, ctx).includes('k'),
           calendar: core.template('calendar', shares, ctx).includes('k'),
           addressbook: core.template('addressbook', shares, ctx).includes('k'),
+          files: false,
         }
         const send = core.sendRight(shares, ctx)
         if (!kinds.length && !send && !Object.values(mayCreate).some(Boolean)) continue

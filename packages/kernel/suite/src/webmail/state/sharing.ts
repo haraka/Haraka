@@ -44,6 +44,7 @@ const TYPE: Readonly<Record<ShareKind, string>> = {
   mailbox: 'Mailbox',
   calendar: 'Calendar',
   addressbook: 'AddressBook',
+  files: 'FileNode',
 }
 
 const MAILBOX_PROPERTIES = [

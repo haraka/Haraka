@@ -28,6 +28,7 @@ const OBJECT_TYPE: Readonly<Record<ShareKind, string>> = {
   mailbox: 'Mailbox',
   calendar: 'Calendar',
   addressbook: 'AddressBook',
+  files: 'FileNode',
 }
 
 /** RFC 9670 §3: rights are the JMAP view of the letters when the event was written. */

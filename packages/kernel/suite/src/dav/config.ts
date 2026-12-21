@@ -34,6 +34,11 @@ export const davConfigShape = {
     /** Name of the address book a new account gets. */
     default_name: 'string=Contacts',
   },
+  /** `/dav/files`: WebDAV access to the account's files. */
+  files: {
+    /** Serve `/dav/files`; needs the files service. */
+    enabled: 'bool=true',
+  },
   scheduling: {
     /** Send iTIP by mail (RFC 6047) for external attendees and organizers. */
     imip: 'bool=true',

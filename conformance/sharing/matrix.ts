@@ -163,6 +163,43 @@ export const ENFORCEMENT_MATRIX: readonly MatrixRow[] = [
   { id: 'dav.freebusy', protocol: 'dav', kind: 'calendar', operation: 'outbox POST VFREEBUSY for the owner counts its events', requires: '0', refused: 'not counted' },
 ]
 
+/**
+ * The Files rows (CORE.md Appendix A). A directory's rights apply to the files in it. Kept apart from `ENFORCEMENT_MATRIX` until
+ * the WebDAV and JMAP adapters have operations for them: those suites require one per row of the main table.
+ */
+// biome-ignore format: one row per line reads as the table it is
+export const FILES_MATRIX: readonly MatrixRow[] = [
+  // JMAP FileNode, in the owner's account
+  { id: 'jmap.filenode.get', protocol: 'jmap', kind: 'files', operation: 'FileNode/get returns the directory', requires: 'l', refused: 'notFound' },
+  { id: 'jmap.filenode.get.content', protocol: 'jmap', kind: 'files', operation: 'FileNode/get returns its properties (null without r)', requires: 'r', setup: 'l', refused: 'properties null' },
+  { id: 'jmap.filenode.query', protocol: 'jmap', kind: 'files', operation: 'FileNode/query with parentId lists its children', requires: 'l', refused: 'no ids' },
+  { id: 'jmap.filenode.blob', protocol: 'jmap', kind: 'files', operation: 'download the blob of a file in it', requires: 'r', setup: 'l', refused: '404', hidden: '404' },
+  { id: 'jmap.filenode.create', protocol: 'jmap', kind: 'files', operation: 'FileNode/set create with parentId it', requires: 'i', setup: 'l', refused: 'forbidden', hidden: 'invalidProperties' },
+  { id: 'jmap.filenode.content', protocol: 'jmap', kind: 'files', operation: 'FileNode/set blobId of a file in it', requires: 'w', setup: 'lr', refused: 'forbidden', hidden: 'notFound' },
+  { id: 'jmap.filenode.rename', protocol: 'jmap', kind: 'files', operation: 'FileNode/set name of a file in it', requires: 'x', setup: 'lr', refused: 'forbidden', hidden: 'notFound' },
+  { id: 'jmap.filenode.move.in', protocol: 'jmap', kind: 'files', operation: 'FileNode/set parentId it on an own node', requires: 'i', setup: 'l', refused: 'forbidden', hidden: 'invalidProperties' },
+  { id: 'jmap.filenode.move.out', protocol: 'jmap', kind: 'files', operation: 'FileNode/set parentId on a file in it, to an own directory', requires: 'x', setup: 'lr', refused: 'forbidden', hidden: 'notFound' },
+  { id: 'jmap.filenode.destroy', protocol: 'jmap', kind: 'files', operation: 'FileNode/set destroy of a file in it (goes to the owner\'s Trash)', requires: 'x', setup: 'lr', refused: 'forbidden', hidden: 'notFound' },
+  { id: 'jmap.filenode.copy.from', protocol: 'jmap', kind: 'files', operation: 'FileNode/copy of a file in it into an own account', requires: 'r', setup: 'l', refused: 'forbidden', hidden: 'notFound' },
+  { id: 'jmap.filenode.copy.into', protocol: 'jmap', kind: 'files', operation: 'FileNode/copy from an own account into it', requires: 'i', setup: 'l', refused: 'forbidden', hidden: 'invalidProperties' },
+  { id: 'jmap.filenode.sharewith.get', protocol: 'jmap', kind: 'files', operation: 'FileNode/get shareWith is not null', requires: 'a', setup: 'l', refused: 'shareWith null', hidden: 'notFound' },
+  { id: 'jmap.filenode.sharewith.set', protocol: 'jmap', kind: 'files', operation: 'FileNode/set shareWith { colleague: mayRead }', requires: 'a', setup: 'lr', refused: 'forbidden', hidden: 'notFound' },
+  { id: 'jmap.filenode.sharewith.beyond', protocol: 'jmap', kind: 'files', operation: 'FileNode/set shareWith { colleague: mayModifyContent }', requires: 'aw', setup: 'l', refused: 'forbidden', hidden: 'forbidden' },
+  // WebDAV, below /dav/files/<own account>/Shared with me/<name> (owner's account, the sharee's rights)
+  { id: 'dav.files.list', protocol: 'dav', kind: 'files', operation: 'PROPFIND Depth 1 on it', requires: 'l', refused: NEED, hidden: '404' },
+  { id: 'dav.files.get', protocol: 'dav', kind: 'files', operation: 'GET a file in it', requires: 'r', setup: 'l', refused: NEED, hidden: '404' },
+  { id: 'dav.files.put.new', protocol: 'dav', kind: 'files', operation: 'PUT a new file in it', requires: 'i', setup: 'lr', refused: NEED },
+  { id: 'dav.files.put.update', protocol: 'dav', kind: 'files', operation: 'PUT over a file in it', requires: 'w', setup: 'lr', refused: NEED },
+  { id: 'dav.files.mkcol', protocol: 'dav', kind: 'files', operation: 'MKCOL in it', requires: 'i', setup: 'l', refused: NEED },
+  { id: 'dav.files.delete', protocol: 'dav', kind: 'files', operation: 'DELETE a file in it (goes to the owner\'s Trash)', requires: 'x', setup: 'lr', refused: NEED },
+  { id: 'dav.files.move.out', protocol: 'dav', kind: 'files', operation: 'MOVE a file in it to an own directory', requires: 'x', setup: 'lr', refused: NEED },
+  { id: 'dav.files.move.in', protocol: 'dav', kind: 'files', operation: 'MOVE an own file into it', requires: 'i', setup: 'l', refused: NEED },
+  { id: 'dav.files.copy.from', protocol: 'dav', kind: 'files', operation: 'COPY a file in it to an own directory', requires: 'r', setup: 'l', refused: NEED, hidden: '404' },
+  { id: 'dav.files.copy.into', protocol: 'dav', kind: 'files', operation: 'COPY an own file into it', requires: 'i', setup: 'l', refused: NEED },
+  { id: 'dav.files.proppatch', protocol: 'dav', kind: 'files', operation: 'PROPPATCH a dead property of a file in it', requires: 'w', setup: 'lr', refused: NEED },
+  { id: 'dav.files.lock', protocol: 'dav', kind: 'files', operation: 'LOCK a file in it', requires: 'w', setup: 'lr', refused: NEED },
+]
+
 export type MatrixActor =
   | 'owner'
   | 'grantee'
