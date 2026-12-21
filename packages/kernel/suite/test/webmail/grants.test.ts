@@ -14,6 +14,7 @@ test('scopes in plain words; last used as a relative time', () => {
     'Change calendars',
     'x:other',
   ])
+  assert.deepEqual(scopeWords(['files:read', 'files:write']), ['Read files', 'Change files'])
   const now = Date.parse('2026-11-30T12:00:00Z')
   assert.equal(lastUsed('2026-11-30T09:00:00Z', now, 'en'), 'today')
   assert.equal(lastUsed('2026-11-29T09:00:00Z', now, 'en'), 'yesterday')

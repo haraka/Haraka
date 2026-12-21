@@ -55,7 +55,7 @@ async function admin(method: string, path: string, body?: unknown): Promise<Reco
 
 describe('sharing levels', () => {
   it('maps plain-word levels to JMAP rights and back, for every kind', () => {
-    for (const kind of ['mailbox', 'calendar', 'addressbook'] as const)
+    for (const kind of ['mailbox', 'calendar', 'addressbook', 'files'] as const)
       for (const l of SHARE_LEVELS[kind]) assert.equal(levelOfJmap(kind, jmapRightsOf(kind, l.rights)).id, l.id)
     assert.equal(levelOfJmap('mailbox', { mayReadItems: true, maySetKeywords: true }).id, 'custom')
     assert.equal(levelOfLetters('calendar', 'lrs01').label, 'Can view and respond to invitations')
@@ -101,6 +101,17 @@ describe('sharing levels', () => {
       }),
       'Ann shared the address book Work with you (Can view)',
     )
+    assert.equal(
+      notificationText({
+        ...n,
+        objectType: 'FileNode',
+        name: 'Plans',
+        changedBy: { name: 'Ann', email: 'a@x' },
+        newRights: jmapRightsOf('files', PRESETS.files.write),
+      }),
+      'Ann shared the folder Plans with you (Can edit)',
+    )
+    assert.equal(levelOfJmap('files', { mayRead: true, mayShare: true }).id, 'custom')
     assert.equal(principalLabel({ id: 'p', type: 'individual', name: 'a@x', email: 'a@x' }, 'p'), 'a@x')
     assert.equal(principalLabel({ id: 'p', type: 'group', name: 'Team', email: null }, 'p'), 'Team')
     assert.equal(principalLabel({ id: 'p', type: 'group', name: '', email: null }, 'p'), 'p')
@@ -337,5 +348,63 @@ describe('sharing against the suite server', () => {
       await mail.start()
       assert.ok(mail.state.identities.some((i) => i.email === 'support@suite.test' && i.accountId === acct.accountId))
     }
+  })
+})
+
+describe('files sharing against the suite server', () => {
+  it("a shared folder is a root in bob's Shared with me; its ancestors are not; hiding and showing it", async () => {
+    const a = new SharingModel(client(ALICE))
+    const mkdir = async (parentId: string | null, name: string): Promise<string> => {
+      const r = await a.client.call<SetResponse<{ id: string }>>('FileNode/set', {
+        create: { d: { '@type': 'Directory', parentId, name } },
+      })
+      return String(r.created?.d?.id)
+    }
+    const top = await mkdir(null, `Top ${Date.now()}`)
+    const middle = await mkdir(top, 'Middle')
+    const leaf = await mkdir(middle, 'Leaf')
+    const [bob] = await a.findPrincipals('bob')
+    await a.share('files', a.client.ownAccountId, leaf, bob?.id as string, jmapRightsOf('files', PRESETS.files.read))
+    const levels = await a.shareWith('files', a.client.ownAccountId, leaf)
+    assert.deepEqual(
+      shareEntries('files', levels, new Map([[bob?.id as string, bob as NonNullable<typeof bob>]])).map(
+        (e) => e.level.label,
+      ),
+      ['Can view'],
+    )
+
+    const b = new SharingModel(client(BOB))
+    await b.load()
+    const shared = b.state.accounts.find((x) => x.name === ALICE.username)
+    assert.ok(shared)
+    assert.deepEqual(
+      shared.files.map((f) => f.name),
+      ['Leaf'],
+      'only the folder shared is a root, not the folders on the way to it',
+    )
+    assert.equal(shared.files[0]?.myRights?.mayRead, true)
+    assert.equal(shared.files[0]?.myRights?.mayAddChildren, false)
+    await assert.rejects(
+      b.share('files', shared.accountId, leaf, bob?.id as string, jmapRightsOf('files', PRESETS.files.read)),
+      /./,
+      'a reader cannot share',
+    )
+    // a push naming FileNode reloads the roots; one that names only mail does not look at files
+    const second = await mkdir(top, 'Second')
+    await a.share('files', a.client.ownAccountId, second, bob?.id as string, jmapRightsOf('files', PRESETS.files.read))
+    await b.applyChange({ '@type': 'StateChange', changed: { [shared.accountId]: { Email: 'z' } } })
+    assert.deepEqual(
+      b.account(shared.accountId)?.files.map((f) => f.name),
+      ['Leaf'],
+    )
+    await b.applyChange({ '@type': 'StateChange', changed: { [shared.accountId]: { FileNode: 'z' } } })
+    assert.deepEqual(
+      b.account(shared.accountId)?.files.map((f) => f.name),
+      ['Leaf', 'Second'],
+    )
+    await b.setSubscribed('files', shared.accountId, leaf, false)
+    assert.equal(b.account(shared.accountId)?.files.find((f) => f.id === leaf)?.isSubscribed, false)
+    await b.setSubscribed('files', shared.accountId, leaf, true)
+    assert.equal(b.account(shared.accountId)?.files.find((f) => f.id === leaf)?.isSubscribed, true)
   })
 })

@@ -133,7 +133,14 @@ export class SharingModel {
     }
   }
 
-  async #loadAccount(accountId: Id, name: string, owner: Principal | null, inSession: boolean): Promise<SharedAccount> {
+  /** `files`: the folders already known, when no change to files is the reason for loading again. */
+  async #loadAccount(
+    accountId: Id,
+    name: string,
+    owner: Principal | null,
+    inSession: boolean,
+    files?: readonly FileNode[],
+  ): Promise<SharedAccount> {
     // an account answers for the kinds it shares; the others are accountNotSupportedByMethod (RFC 8620 §3.6.2)
     const list = <T>(method: string, args: Record<string, unknown> = {}) =>
       this.client
@@ -144,7 +151,7 @@ export class SharingModel {
       list<Mailbox>('Mailbox/get', { properties: MAILBOX_PROPERTIES }),
       this.client.hasCapability(CAPABILITY.calendars) ? list<Calendar>('Calendar/get') : [],
       this.client.hasCapability(CAPABILITY.contacts) ? list<AddressBook>('AddressBook/get') : [],
-      this.client.hasCapability(CAPABILITY.filenode) ? this.#folders(accountId) : [],
+      files !== undefined ? files : this.client.hasCapability(CAPABILITY.filenode) ? this.#folders(accountId) : [],
     ])
     const byName = <T extends { name: string }>(xs: readonly T[]) => xs.toSorted((a, b) => a.name.localeCompare(b.name))
     return {
@@ -155,7 +162,7 @@ export class SharingModel {
       mailboxes: mailboxes.toSorted((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name)),
       calendars: byName(calendars),
       addressBooks: byName(addressBooks),
-      files: shareRoots(folders),
+      files: files ?? shareRoots(folders),
     }
   }
 
@@ -305,10 +312,19 @@ export class SharingModel {
     const changed = this.state.accounts.filter((a) => a.accountId !== own && a.accountId in change.changed)
     if (changed.length === 0) return
     const fresh = new Map(
-      (await Promise.all(changed.map((a) => this.#loadAccount(a.accountId, a.name, a.owner, a.inSession)))).map((a) => [
-        a.accountId,
-        a,
-      ]),
+      (
+        await Promise.all(
+          changed.map((a) =>
+            this.#loadAccount(
+              a.accountId,
+              a.name,
+              a.owner,
+              a.inSession,
+              'FileNode' in (change.changed[a.accountId] ?? {}) ? undefined : a.files,
+            ),
+          ),
+        )
+      ).map((a) => [a.accountId, a]),
     )
     this.store.set((s) => ({ accounts: s.accounts.map((a) => fresh.get(a.accountId) ?? a) }))
   }
