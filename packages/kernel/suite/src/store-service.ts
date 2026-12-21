@@ -6,14 +6,17 @@ import { clockServiceRef, HarakaError, type HookKernel, importOptional, type Log
 import { messageIndexer } from '@haraka/message-index'
 import { directoryPrincipals, directoryServiceRef } from '#auth'
 import { davConfigShape } from '#dav/config'
+import { filesConfigShape, filesServiceRef } from '#files'
 import { groupwareParser, groupwareServiceRef, indexWindow } from '#groupware'
 import {
   type BlobStore,
   type ChangeBeacon,
   createSearchIndexer,
   createGroupwareService,
+  createFilesService,
   createInProcessNotifier,
   createMemoryBlobStore,
+  createMemoryFilesDriver,
   createMemoryDriver,
   createMemoryGroupwareDriver,
   createMemoryShareIndex,
@@ -21,8 +24,10 @@ import {
   createStoreService,
   DEFAULT_GROUPWARE_DEFAULTS,
   DEFAULT_MAILBOXES,
+  type FilesDriver,
   type GroupwareDriver,
   isAccessKey,
+  isFilesBeaconAccount,
   isGroupwareBeaconAccount,
   type MailStoreDriver,
   type Notifier,
@@ -233,7 +238,12 @@ function sharedIndexer(procs: StoreProcesses, dir: string, log: Logger, shards: 
   return {
     onPublish: (beacon: ChangeBeacon) => {
       // the hub also carries groupware and sharing access channels, which have no mail to index
-      if (!isGroupwareBeaconAccount(beacon.account) && !isAccessKey(beacon.account)) indexer.kick(beacon.account)
+      if (
+        !isGroupwareBeaconAccount(beacon.account) &&
+        !isFilesBeaconAccount(beacon.account) &&
+        !isAccessKey(beacon.account)
+      )
+        indexer.kick(beacon.account)
     },
     async close() {
       await indexer.close()
@@ -339,6 +349,8 @@ export async function storeService(
   const closers: (() => Promise<unknown> | undefined)[] = []
   let driver: MailStoreDriver
   let groupwareDriver: GroupwareDriver
+  // a driver without a files half leaves files out: DAV, JMAP and the webmail then offer none
+  let filesDriver: FilesDriver | undefined
   // the share index: sharing.sqlite beside the SQLite accounts, Postgres tables, else in this process
   let shareIndex: ShareIndexDriver | undefined
   // With processes.count === 0, store-sqlite runs the pack's segment fsyncs in its own commit rounds; with count > 0,
@@ -350,6 +362,7 @@ export async function storeService(
       case 'memory':
         driver = createMemoryDriver({ pageSize })
         groupwareDriver = createMemoryGroupwareDriver()
+        filesDriver = createMemoryFilesDriver()
         break
       case 'sqlite':
         shareIndex = createSqliteShareIndex(path.join(dir(cfg.sqlite.dir), '..', 'sharing.sqlite'))
@@ -362,6 +375,7 @@ export async function storeService(
           })
           driver = client
           groupwareDriver = client.groupware
+          filesDriver = (client as { files?: FilesDriver }).files
           shardedBlobs = client.blobs
           closers.push(() => client.close())
           break
@@ -376,6 +390,7 @@ export async function storeService(
           })
           driver = sqlite
           groupwareDriver = sqlite.groupware
+          filesDriver = (sqlite as { files?: FilesDriver }).files
           syncFile = (file) => sqlite.syncFile(file)
           closers.push(() => sqlite.close())
           break
@@ -385,6 +400,7 @@ export async function storeService(
           const client = procs.client()
           driver = client
           groupwareDriver = client.groupware
+          filesDriver = (client as { files?: FilesDriver }).files
           shardedBlobs = client.blobs
           closers.push(async () => {
             await client.close()
@@ -409,6 +425,7 @@ export async function storeService(
         await pg.migrate()
         driver = pg
         groupwareDriver = pg.groupware
+        filesDriver = (pg as { files?: FilesDriver }).files
         shareIndex = pg.shareIndex
         break
       }
@@ -422,6 +439,7 @@ export async function storeService(
             `store.ini driver ${cfg.main.driver} has no groupware driver: calendars and contacts stay in memory`,
           )
         groupwareDriver = groupware ?? createMemoryGroupwareDriver()
+        filesDriver = (custom as { files?: FilesDriver }).files
       }
     }
     const blobs: BlobStore =
@@ -539,6 +557,24 @@ export async function storeService(
       ...gwSettings,
       ...(retention ? { hold: retention.retention.hold } : {}),
     })
+    const filesCfg = (await ctx.config.load('files.ini', schema(filesConfigShape))).current().value
+    const files =
+      filesCfg.main.enabled && filesDriver
+        ? createFilesService({
+            driver: filesDriver,
+            blobs,
+            // files beacons carry their own account key on the shared notifier
+            notifier,
+            onPublishError: publishFailed,
+            ensureAccount: (account, signal) => service.ensureAccount(account, signal),
+            maxFileSize: filesCfg.limits.max_file_size,
+            maxNodes: filesCfg.limits.max_nodes,
+            trashKeep: filesCfg.trash.keep,
+          })
+        : undefined
+    if (files) closers.push(() => files.close())
+    if (filesCfg.main.enabled && !filesDriver)
+      ctx.log.warn(`store.ini driver ${cfg.main.driver} has no files driver: files are not offered`)
     if (retention) {
       retention.retention.attach({ store: service, driver, groupware: groupwareDriver })
       closers.push(() => retention.retention.stop())
@@ -547,6 +583,7 @@ export async function storeService(
     const sharing = createSharingService({
       store: service,
       groupware,
+      ...(files ? { files } : {}),
       othersWrite: renamingForgedAuthResults(() => authserv.own()),
       // the directory may be composed after the store: looked up on every call
       principals: directoryPrincipals(() => ctx.services.find(directoryServiceRef)),
@@ -582,6 +619,7 @@ export async function storeService(
       provides: [
         { ref: storeServiceRef, impl: service },
         { ref: groupwareServiceRef, impl: groupware },
+        ...(files ? [{ ref: filesServiceRef, impl: files }] : []),
         { ref: sharingServiceRef, impl: sharing },
         { ref: sendRightsRef, impl: sharing },
       ],
