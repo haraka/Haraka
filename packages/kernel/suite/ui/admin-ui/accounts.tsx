@@ -280,7 +280,7 @@ function QuotaFields({ quota }: { quota?: Quota | undefined }): JSX.Element {
     <fieldset>
       <legend>Quota (empty = unlimited)</legend>
       <label>
-        Storage
+        Storage (mail, calendars, contacts and files)
         <input
           name="storage"
           placeholder="e.g. 2 GB"
@@ -425,13 +425,13 @@ export function AccountDetail({ id }: { id: string }): JSX.Element {
       </Card>
       <Card title="Delete">
         <p class="muted">
-          Deletes its mail, calendars, contacts, Sieve scripts, shares and credentials for good. Disable the account to
-          keep them. A legal hold blocks deletion.
+          Deletes its mail, calendars, contacts, files, Sieve scripts, shares and credentials for good. Disable the
+          account to keep them. A legal hold blocks deletion.
         </p>
         <ErrorText error={del.error} />
         <ConfirmButton
           label="Delete account"
-          confirm={`Delete ${principal.name} with all its mail, calendars and contacts? This cannot be undone.`}
+          confirm={`Delete ${principal.name} with all its mail, calendars, contacts and files? This cannot be undone.`}
           onConfirm={() =>
             del.run(async () => {
               await session.directory.deletePrincipal(principal.id)

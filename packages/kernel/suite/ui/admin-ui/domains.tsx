@@ -204,7 +204,24 @@ export function DomainDetail({
         <BookingPagesCard domain={domain.data} manage={manage} onSaved={domain.reload} />
       ) : null}
       {domain.data?.kind === 'local' ? (
-        <VideoCallsCard domain={domain.data} manage={manage} onSaved={domain.reload} />
+        <SwitchCard
+          domain={domain.data}
+          manage={manage}
+          onSaved={domain.reload}
+          field="videoCalls"
+          title="Video calls"
+          label="Video calls on new meetings"
+        />
+      ) : null}
+      {domain.data?.kind === 'local' ? (
+        <SwitchCard
+          domain={domain.data}
+          manage={manage}
+          onSaved={domain.reload}
+          field="files"
+          title="Files"
+          label="File storage for accounts of this domain"
+        />
       ) : null}
       <DkimCard domain={name} manage={manage} onChange={records.reload} />
       <PublishCard domain={name} onPublished={showReport} />
@@ -381,40 +398,48 @@ function BookingPagesCard({
   )
 }
 
-/** Whether new meetings of accounts whose primary address is here get a video call by default (`DomainInfo.videoCalls`). */
-function VideoCallsCard({
+type DomainSwitch = 'videoCalls' | 'files'
+
+/** A checkbox for a domain setting that is on unless the directory says `false`; saving it on removes the setting. */
+function SwitchCard({
   domain,
   manage,
   onSaved,
+  field,
+  title,
+  label,
 }: {
   domain: Domain
   manage: boolean
   onSaved: () => void
+  field: DomainSwitch
+  title: string
+  label: string
 }): JSX.Element {
   const { session, notify } = useApp()
   const action = useAction()
-  const [allowed, setAllowed] = useState(domain.videoCalls !== false)
+  const [allowed, setAllowed] = useState(domain[field] !== false)
   const save = (e: Event) => {
     e.preventDefault()
     void action.run(async () => {
-      await session.directory.putDomain({ ...domain, videoCalls: allowed ? undefined : false })
-      notify(`Saved the video call setting of ${domain.name}`)
+      await session.directory.putDomain({ ...domain, [field]: allowed ? undefined : false })
+      notify(`Saved the ${title.toLowerCase()} setting of ${domain.name}`)
       onSaved()
     })
   }
   return (
-    <Card title="Video calls">
+    <Card title={title}>
       <ErrorText error={action.error} />
       <form class="form" onSubmit={save}>
         <label class="check">
           <input
             type="checkbox"
-            name="videoCalls"
+            name={field}
             checked={allowed}
             disabled={!manage}
             onChange={(e) => setAllowed(e.currentTarget.checked)}
           />{' '}
-          Video calls on new meetings
+          {label}
         </label>
         {manage ? (
           <button class="primary" type="submit" disabled={action.busy}>
