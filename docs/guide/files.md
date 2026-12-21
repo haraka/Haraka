@@ -32,8 +32,9 @@ webmail under Settings, with the scope `files`: it opens the file mounts and not
 computer cannot read mail. A password with scope `http` or no scope also works. Use one app password per computer. A
 TOTP account cannot use its normal password over WebDAV, so it needs one.
 
-Your URL is `https://<host>/dav/files/<account>/`. `<account>` is an id the server gives you. The webmail shows the
-complete URL in Files → **Connect with WebDAV**, with a copy button.
+Your URL is `https://<host>/dav/files/<account>/`. `<account>` is an id the server gives you. **My account** in the
+admin UI (`https://<host>/admin/`) shows the complete address with a copy button. The address `https://<host>/dav/files/`
+also works: it holds one folder, named by that id.
 
 Mounting needs HTTPS. Windows and Office refuse a password over plain HTTP, and the server does the same unless it
 runs with `allow_insecure` for development.

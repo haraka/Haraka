@@ -68,3 +68,19 @@ test('the dashboard lists the store jobs', async ({ page }) => {
   await expect(card.getByRole('listitem').filter({ hasText: 'Trash sweep' })).toBeVisible()
   expect(errors).toEqual([])
 })
+
+test('My account shows the WebDAV address of its files', async ({ browser }) => {
+  const page = await (await browser.newContext()).newPage()
+  const errors = watchErrors(page)
+  const { directory } = await operatorApi()
+  const worker = (await directory.principals({ search: USER.username })).items[0]
+  await signIn(page, USER.username, USER.password)
+  await page.goto('/admin/#/me')
+  const card = page.getByRole('region', { name: 'Files', exact: true })
+  await expect(card).toContainText(
+    `${new URL(page.url()).origin}/dav/files/${encodeURIComponent(worker?.account as string)}/`,
+  )
+  await expect(card.getByRole('button', { name: 'Copy the WebDAV address' })).toBeVisible()
+  expect(errors).toEqual([])
+  await page.context().close()
+})

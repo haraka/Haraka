@@ -44,6 +44,7 @@ export function Me(): JSX.Element {
           </dl>
         </div>
       ) : null}
+      {me?.account ? <FilesAddress account={me.account} /> : null}
       <ChangePassword creds={creds} />
       <TwoStep creds={creds} guard={guard} />
       <Passkeys creds={creds} guard={guard} />
@@ -55,6 +56,21 @@ export function Me(): JSX.Element {
       <ConnectedApps list={() => session.me.grants()} revoke={(id) => session.me.revokeGrant(id)} />
       <SignOutEverywhere />
     </Page>
+  )
+}
+
+/** Where this account's files mount over WebDAV (`/dav/files/<account>/`, on the host that serves this page). */
+function FilesAddress({ account }: { account: string }): JSX.Element {
+  const address = `${location.origin}/dav/files/${encodeURIComponent(account)}/`
+  return (
+    <Card title="Files">
+      <p class="muted">
+        Mount your files in Finder, Explorer or rclone with this address, your email address and an app password.
+      </p>
+      <p>
+        <span class="mono break">{address}</span> <CopyButton text={address} label="the WebDAV address" />
+      </p>
+    </Card>
   )
 }
 

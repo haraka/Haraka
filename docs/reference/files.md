@@ -120,8 +120,8 @@ Mount: `/dav/files/<account>/`, beside the CalDAV and CardDAV mount `/dav/`. `<a
 | `/dav/files/<account>/Trash/` | Trash, a real top-level folder |
 | `/dav/files/<account>/Shared with me/<folder> (<owner>)/…` | a folder another user shared, run against the owner's account under the sharee's rights |
 
-**Authentication.** Basic (an app password with scope `files`, `http` or none) and Bearer. A cookie session gets 403 on every
-method except OPTIONS. There is no CORS. Basic needs TLS or a loopback peer. The 401 challenge names the realm and
+**Authentication.** Basic (the account password, or an app password with scope `files`, `http` or none) and Bearer. A cookie
+session gets 403 on every method except OPTIONS. There is no CORS. Basic needs TLS or a loopback peer. The 401 challenge names the realm and
 `charset="UTF-8"`. Wrong passwords share the throttle of the other HTTP logins.
 
 **Class.** `DAV: 1, 2, 3`, `MS-Author-Via: DAV`. OPTIONS is answered before authentication and does not reveal whether a
@@ -137,8 +137,9 @@ path exists.
 | `DELETE` | Moves to Trash (204). Inside Trash it destroys. Debris names are destroyed. A locked descendant or one the user may not delete gives a 207 naming it, and nothing is deleted. |
 | `COPY`, `MOVE` | `Destination` must be on the same host under `/dav/files/` (502 otherwise). `Overwrite` `T` or `F`. COPY: Depth `infinity` or `0`. One commit for the whole tree: all or nothing. Blobs are shared, so a copy moves no bytes. MOVE inside an account keeps the node id and ETag. Trash, account roots and mount roots cannot be moved or deleted. |
 | `LOCK`, `UNLOCK` | Exclusive write locks only; a shared lock request gets 501. A LOCK on an unmapped name creates an empty file (201). Depth `0` or `infinity`. |
+| `REPORT` | `sync-collection` only (RFC 6578), level 1, Depth 0: the changes below a folder since a sync token. An unknown or expired token: 403 `DAV:valid-sync-token`. A long answer ends with the 507 element. |
 
-Other methods (`REPORT`, `POST`, `PATCH`, `SEARCH`, `MKCALENDAR`): 405 with `Allow`.
+Other methods (`POST`, `PATCH`, `SEARCH`, `MKCALENDAR`): 405 with `Allow`.
 
 **Properties.** All live properties are read-only, except the Windows times above. There are no dead properties.
 
@@ -151,27 +152,28 @@ Other methods (`REPORT`, `POST`, `PATCH`, `SEARCH`, `MKCALENDAR`): 405 with `All
 | `supportedlock`, `lockdiscovery` | exclusive write |
 | `quota-used-bytes`, `quota-available-bytes` | the account's pool: the same on every resource. `available` is left out without a quota limit |
 | `current-user-privilege-set` | from the user's rights |
-| `iscollection`, `Win32CreationTime`, `Win32LastModifiedTime`, `Win32LastAccessTime` | for Microsoft clients |
+| `iscollection`, `Win32CreationTime`, `Win32LastModifiedTime` | for Microsoft clients |
+| `sync-token`, `supported-report-set` | folders only; not in `allprop` |
 
-Unsupported properties (Apple, ownCloud, Nextcloud, Fastmail `sha1hex`) answer 404 inside a 207.
+Unsupported properties (Apple, ownCloud, Nextcloud, Fastmail `sha1hex`, `Win32LastAccessTime`) answer 404 inside a 207.
 
 **Locks.** A lock belongs to the user that took it and is valid from any of their sessions. Tokens are
-`urn:uuid:<v4>`. Locks are stored: a restart keeps them. The timeout is the requested one, within 30 seconds and 24
-hours; the default is 1 hour. A write to a locked node by JMAP, the webmail or MCP succeeds only for the lock's owner;
+`urn:uuid:<v4>`. Locks are stored: a restart keeps them. The timeout is the requested one, at most `dav.ini [files] lock_timeout` (1 hour by default, also the default timeout). A write to a locked node by JMAP, the webmail or MCP succeeds only for the lock's owner;
 others get `forbidden`. A request that needs a token and lacks it gets 423 `DAV:lock-token-submitted`.
 
 **Downloads.** Every GET sends `Content-Disposition: attachment`, `Content-Security-Policy: default-src 'none'; sandbox`,
 `X-Content-Type-Options: nosniff`, `Cross-Origin-Resource-Policy: same-origin`, `Cache-Control: private, no-cache` and
 `Accept-Ranges: bytes`. JMAP downloads send the same headers from the same function (`downloadHeaders`).
 
-**Limits.** The mount's body size is `max_file_size`. The listener sets no request timeout for it. An `Expect:
-100-continue` is answered only after authentication, rights and quota are checked.
+**Limits.** The mount's body size is `files.ini [limits] max_file_size`. The listener sets no request timeout for it, and `http.ini body_idle_timeout` drops an upload that stalls. A user runs at most `max_concurrent_transfers` uploads at once (503 with `Retry-After`). An `Expect: 100-continue` is answered only after authentication, rights and quota are checked.
 
-**Conditions in error bodies.** `DAV:propfind-finite-depth`, `DAV:lock-token-submitted`, `DAV:no-conflicting-lock`,
-`DAV:cannot-modify-protected-property`, `DAV:quota-not-exceeded`, `DAV:need-privileges`, `DAV:valid-sync-token`.
+**Conditions in error bodies.** `DAV:propfind-finite-depth`, `DAV:lock-token-submitted`, `DAV:lock-token-matches-request-uri`,
+`DAV:no-conflicting-lock`, `DAV:cannot-modify-protected-property`, `DAV:quota-not-exceeded`, `DAV:need-privileges`,
+`DAV:valid-sync-token`, `DAV:number-of-matches-within-limits`, and in the namespace `https://harakamail.com/ns/files`
+`invalid-name`, `path-too-long`, `too-many-nodes` and `too-many-locks`.
 
-**Not supported.** Dead properties, shared locks, `REPORT` (including `sync-collection` and `DAV:acl` methods),
-`/.well-known/webdav`, and sharing changes (made in JMAP or the webmail).
+**Not supported.** Dead properties, shared locks, other reports, the RFC 3744 ACL methods, `/.well-known/webdav`, and
+sharing changes (made in JMAP or the webmail). A user whose domain has Files switched off gets 403.
 
 ## JMAP
 
