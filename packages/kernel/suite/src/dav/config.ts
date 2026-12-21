@@ -38,6 +38,12 @@ export const davConfigShape = {
   files: {
     /** Serve `/dav/files`; needs the files service. */
     enabled: 'bool=true',
+    /** Members one Depth 1 PROPFIND lists; beyond it the answer ends with 507 DAV:number-of-matches-within-limits. */
+    max_propfind_members: 'int=10000',
+    /** The default and the longest lifetime of a WebDAV lock; Office renews it about every three minutes. */
+    lock_timeout: 'duration=1h',
+    /** Uploads one user runs at once; another one is 503 with Retry-After. */
+    max_concurrent_transfers: 'int=16',
   },
   scheduling: {
     /** Send iTIP by mail (RFC 6047) for external attendees and organizers. */

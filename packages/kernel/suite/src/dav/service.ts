@@ -1,4 +1,14 @@
-import { type DirectoryBackend, directoryBasic, directoryServiceRef, type Principal, webAuthServiceRef } from '#auth'
+import {
+  type DirectoryBackend,
+  directoryBasic,
+  directoryServiceRef,
+  FILES_SERVICE,
+  type Principal,
+  requireFilesScope,
+  webAuthServiceRef,
+} from '#auth'
+import { filesConfigShape, filesServiceRef } from '#files'
+import { ownerDomain } from '../booking/registry.ts'
 import { schema } from '@haraka/config/schema'
 import {
   type AccountId,
@@ -27,8 +37,10 @@ import type { HttpClient, HttpMount, ServiceFactory } from 'haraka'
 import { davConfigShape } from './config.ts'
 import type { DirectoryEntry } from './directory-book.ts'
 import { MAX_XML_BODY } from './common.ts'
+import { createFilesHandler } from './files/handler.ts'
 import { createDavHandler, type DavAuthenticator } from './handler.ts'
 import { DAV_PREFIX, WELL_KNOWN_PATHS } from './paths.ts'
+import { FILES_PREFIX } from './files/paths.ts'
 import type { DavPrincipal } from './resource.ts'
 import { createScheduler, itipAppliedRef } from './scheduling/scheduler.ts'
 
@@ -95,8 +107,9 @@ export function directoryDavAuthenticator(
   directory: DirectoryBackend,
   allowInsecure: () => boolean,
   log: Logger,
+  service?: string,
 ): DavAuthenticator {
-  const basic = directoryBasic(directory, log)
+  const basic = directoryBasic(directory, log, service)
   return async (request, client, signal) => {
     const peer = client && { ip: client.ip, secure: client.secure || allowInsecure() }
     return fromPrincipal(await basic(request.headers.get('authorization'), peer, signal))
@@ -113,23 +126,40 @@ export const davService: DavServiceFactory =
   async (ctx) => {
     const config = await ctx.config.load('dav.ini', schema(davConfigShape))
     const current = () => config.current().value
-    const authenticate: DavAuthenticator = async (request, client, signal) => {
-      const web = ctx.services.find(webAuthServiceRef)
-      if (web) {
-        const secure = client?.secure !== false || current().main.allow_insecure
-        const verified = await web.verifyRequest(request, { ...(client && { ip: client.ip }), secure }, signal, {
-          appPasswords: true,
-        })
-        return verified.ok ? fromPrincipal(verified.principal) : verified
+    const authenticator =
+      (forFiles: boolean): DavAuthenticator =>
+      async (request, client, signal) => {
+        const web = ctx.services.find(webAuthServiceRef)
+        if (web) {
+          const secure = client?.secure !== false || current().main.allow_insecure
+          const info = { ...(client && { ip: client.ip }), secure }
+          const verified = forFiles
+            ? await requireFilesScope(web, request, info, signal)
+            : await web.verifyRequest(request, info, signal, { appPasswords: true })
+          if (!verified.ok) return verified
+          // native clients never send the webmail cookie; refusing it here removes cross-site requests to file bytes
+          if (forFiles && verified.via === 'cookie') return { ok: false, response: new Response(null, { status: 403 }) }
+          return fromPrincipal(verified.principal)
+        }
+        const directory = ctx.services.find(directoryServiceRef)
+        if (directory)
+          return directoryDavAuthenticator(
+            directory,
+            () => current().main.allow_insecure,
+            ctx.log,
+            forFiles ? FILES_SERVICE : undefined,
+          )(request, client, signal)
+        return fromPrincipal(null)
       }
-      const directory = ctx.services.find(directoryServiceRef)
-      if (directory)
-        return directoryDavAuthenticator(directory, () => current().main.allow_insecure, ctx.log)(
-          request,
-          client,
-          signal,
-        )
-      return fromPrincipal(null)
+    const authenticate = authenticator(false)
+    /** The files mount: no cookies, and not for a user whose domain switched files off. */
+    const authenticateFiles: DavAuthenticator = async (request, client, signal) => {
+      const auth = await authenticator(true)(request, client, signal)
+      if (!auth.ok) return auth
+      const domain = await ctx.services
+        .find(directoryServiceRef)
+        ?.domain(ownerDomain({ emails: auth.principal.emails, username: auth.principal.name }), signal)
+      return domain?.files === false ? { ok: false, response: new Response(null, { status: 403 }) } : auth
     }
     // the directory book switch is the sharing config's; unknown store.ini keys are ignored here
     const store = await ctx.config.load('store.ini', schema({ sharing: storeConfigShape.sharing }))
@@ -191,6 +221,27 @@ export const davService: DavServiceFactory =
       expander: options.expander ?? recurrenceExpander,
       now,
     })
+    const filesConfig = await ctx.config.load('files.ini', schema(filesConfigShape))
+    const files = createFilesHandler({
+      sharing: () => ctx.services.get(sharingServiceRef),
+      authenticate: authenticateFiles,
+      config: current,
+      log: ctx.log.child({ origin: 'dav' }),
+      now,
+      directoryPrincipal: async (id, signal) =>
+        (await ctx.services.find(directoryServiceRef)?.principal(id, signal)) ?? null,
+    })
+    const filesMount: HttpMount = {
+      prefix: FILES_PREFIX,
+      auth: 'user',
+      get maxBodyBytes() {
+        return filesConfig.current().value.limits.max_file_size
+      },
+      handle: async (request: Request, signal: Cancellable, client?: HttpClient) =>
+        ctx.services.find(filesServiceRef) && current().files.enabled
+          ? files(request, signal, client)
+          : new Response(null, { status: 404 }),
+    }
     const dav: HttpMount = {
       prefix: DAV_PREFIX,
       auth: 'user',
@@ -201,7 +252,7 @@ export const davService: DavServiceFactory =
     }
     return {
       name: 'dav',
-      http: [dav, ...wellKnownMounts()],
+      http: [filesMount, dav, ...wellKnownMounts()],
       provides: [{ ref: imipServiceRef as ServiceRef<unknown>, impl: options.imip ?? scheduler }],
       health: () => [
         {
