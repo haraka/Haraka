@@ -112,6 +112,30 @@ export function directoryKit(name: string, target: KitTarget): void {
       }
     })
 
+    test('domains: the files switch is stored per local domain (absent, refused, allowed)', async () => {
+      const fresh = await target.open()
+      try {
+        const d = new SqlDirectory({ db: fresh, ...fastHash })
+        const put = (name: string, kind: 'local' | 'relay', files?: boolean) =>
+          d.admin.upsertDomain({
+            name: name as DomainName,
+            tenant: null,
+            kind,
+            ...(files === undefined ? {} : { files }),
+          })
+        await put('drive.example', 'local', false)
+        assert.equal((await d.domain('drive.example'))?.files, false)
+        await put('drive.example', 'local', true)
+        assert.equal((await d.domain('drive.example'))?.files, true)
+        await put('drive.example', 'local')
+        assert.deepEqual(await d.domain('drive.example'), { name: 'drive.example', tenant: null, kind: 'local' })
+        await put('relay.example', 'relay', false)
+        assert.equal((await d.domain('relay.example'))?.files, undefined)
+      } finally {
+        await fresh.close()
+      }
+    })
+
     test('domains: subaddress separators are stored per domain (absent, empty, set) and validated', async () => {
       const fresh = await target.open()
       try {
@@ -693,4 +717,28 @@ export async function v6UpgradeChecks(db: SqlDb): Promise<void> {
   if (legacy) assert.equal(await kv.get('booking:slug:harakamail.test:meet-with-matt'), '["acc-matt","b1"]')
   for (const step of SCHEMA_V7) assert.equal(typeof step === 'string' ? await db.run(step) : await step(db), undefined)
   assert.deepEqual(await keys(), expected)
+}
+
+/**
+ * A v7 directory (before the per-domain files switch) on an empty `db` upgrades in place: each domain keeps its row
+ * and reads as allowing files until the switch is set.
+ */
+export async function v7UpgradeChecks(db: SqlDb): Promise<void> {
+  await db.run('CREATE TABLE schema_version (version INTEGER NOT NULL)')
+  for (const s of [...SCHEMA_V1, ...SCHEMA_V2, ...SCHEMA_V3, ...SCHEMA_V4, ...SCHEMA_V5, ...SCHEMA_V6]) await db.run(s)
+  await db.run('INSERT INTO schema_version (version) VALUES (7)')
+  await db.run(
+    "INSERT INTO domains (name, tenant, kind, video_calls, created_at) VALUES ('old.example', NULL, 'local', 0, 1)",
+  )
+  assert.deepEqual(await migrate(db), { from: 7, to: SCHEMA_VERSION })
+  assert.ok(SCHEMA_VERSION > 7)
+  const dir = new SqlDirectory({ db, ...fastHash })
+  assert.deepEqual(await dir.domain('old.example'), {
+    name: 'old.example',
+    tenant: null,
+    kind: 'local',
+    videoCalls: false,
+  })
+  await dir.admin.upsertDomain({ name: 'old.example' as DomainName, tenant: null, kind: 'local', files: false })
+  assert.equal((await dir.domain('old.example'))?.files, false)
 }

@@ -147,6 +147,9 @@ async function bookingAddressesPerDomain(db: SqlDb): Promise<void> {
   }
 }
 
+/** v8: whether a domain's accounts may use file storage; NULL: they may. */
+export const SCHEMA_V8: readonly string[] = ['ALTER TABLE domains ADD COLUMN files_enabled INTEGER']
+
 export type MigrationStep = string | ((db: SqlDb) => Promise<void>)
 
 export const SCHEMA_V7: readonly MigrationStep[] = [bookingAddressesPerDomain]
@@ -159,5 +162,6 @@ export const MIGRATIONS: readonly (readonly MigrationStep[])[] = [
   SCHEMA_V5,
   SCHEMA_V6,
   SCHEMA_V7,
+  SCHEMA_V8,
 ]
 export const SCHEMA_VERSION = MIGRATIONS.length

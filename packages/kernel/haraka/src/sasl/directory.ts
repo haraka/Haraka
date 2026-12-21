@@ -51,6 +51,8 @@ export interface DomainInfo {
   readonly bookingPages?: boolean
   /** Whether new meetings of accounts whose primary address is here get a video call by default. Absent: they do. */
   readonly videoCalls?: boolean
+  /** Whether accounts whose primary address is here may use file storage (WebDAV, JMAP, webmail). Absent: they may. */
+  readonly files?: boolean
 }
 
 /** A masked address's state, as Fastmail's MaskedEmail JMAP extension names it. */
