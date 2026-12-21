@@ -27,3 +27,12 @@ behind a load balancer.
 
 - Options: a multi-container test in CI; a manual run on EC2 (`bench/ec2` can start the instances).
 - Decides: Matt, later.
+
+### Files beyond version 1
+
+Left out of the first release of [Files](guide/files.md): file versions, resumable and S3 multipart uploads (the largest
+file is 5 GiB), public links, sharing a single file, listing and exporting files held under a legal hold, age policies for
+files, and a separate files quota.
+
+- Options: build each as its own piece of work; keep the limits and say so.
+- Decides: Matt, later.
