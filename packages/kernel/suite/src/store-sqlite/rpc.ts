@@ -5,6 +5,7 @@ import net from 'node:net'
 import { setTimeout as sleep } from 'node:timers/promises'
 import type { AccountId, BlobId, Cancellable, MailboxId, PrincipalId, ThreadId } from 'haraka/core'
 import { type MessageIndex, messageIndexer } from '@haraka/message-index'
+import type { EngineApplyResult, FilesAccountDriver, FilesDriver } from '#store'
 import {
   type AccountDriver,
   type AccountOpenOptions,
@@ -14,6 +15,7 @@ import {
   bytesStream,
   type DriverCapabilities,
   type Flag,
+  filesError,
   type GroupwareAccountDriver,
   type GroupwareDriver,
   groupwareError,
@@ -77,6 +79,65 @@ const GW_CALLS = [
   'sharingRows',
   'putSharing',
 ] as const
+
+/** FilesAccountDriver methods, sent as `files.<method>`. Rows and ids only: file bytes go through the blob store. */
+const FILES_STREAMS = new Set(['blobs'])
+const FILES_CALLS = [
+  'root',
+  'trashRoot',
+  'get',
+  'child',
+  'list',
+  'resolve',
+  'ancestors',
+  'nodesByBlob',
+  'query',
+  'usage',
+  'token',
+  'changesSince',
+  'apply',
+  'checkPut',
+  'put',
+  'lock',
+  'refreshLock',
+  'unlock',
+  'locksOn',
+  'locksRootedAt',
+  'trimTombstones',
+  'verify',
+  'aclChain',
+  'aclFor',
+  'subscriptions',
+  'setSubscription',
+  'purge',
+  'expiredTrash',
+] as const
+const FILES_ALLOWED = new Set<string>([...FILES_CALLS, ...FILES_STREAMS])
+const FILES = 'files.'
+
+/** `apply`'s `forced` errors and the errors in its results are `FilesError` objects: they travel as `WireError`s. */
+function forcedToWire(p: readonly unknown[]): readonly unknown[] {
+  const forced = p[3]
+  if (!(forced instanceof Map)) return p
+  return [...p.slice(0, 3), new Map([...forced].map(([i, e]) => [i, toWire(e)]))]
+}
+
+function forcedFromWire(p: readonly unknown[]): readonly unknown[] {
+  const forced = p[3]
+  if (!(forced instanceof Map)) return p
+  return [...p.slice(0, 3), new Map([...forced].map(([i, e]) => [i, fromWire(e as WireError)]))]
+}
+
+const resultToWire = (r: EngineApplyResult) => ({
+  ...r,
+  results: r.results.map((x) => (x.ok ? x : { ok: false, error: toWire(x.error) })),
+})
+
+const resultFromWire = (r: EngineApplyResult) => ({
+  ...r,
+  results: r.results.map((x) => (x.ok ? x : { ok: false, error: fromWire(x.error as unknown as WireError) })),
+})
+
 const ACCOUNT_ALLOWED = new Set<string>([...CALLS, ...STREAMS])
 const GW_ALLOWED = new Set<string>([...GW_CALLS, ...GW_STREAMS])
 const DRIVER_ALLOWED = new Set<string>(['createAccount', 'deleteAccount', 'migrate', 'syncFile', 'checkpointFile'])
@@ -234,18 +295,27 @@ interface WireRawMeta {
  * never makes the store process buffer a mailbox or large attachment.
  */
 export function serveDriver(
-  driver: MailStoreDriver & { readonly groupware?: GroupwareDriver },
+  driver: MailStoreDriver & { readonly groupware?: GroupwareDriver; readonly files?: FilesDriver },
   socketPath: string,
   opts: ServeDriverOptions = {},
 ): Promise<net.Server> {
   const accounts = new Map<AccountId, AccountDriver>()
   const gwAccounts = new Map<AccountId, GroupwareAccountDriver>()
+  const filesAccounts = new Map<AccountId, FilesAccountDriver>()
   const threads = new ThreadAssigner()
   const groupware = async (id: AccountId, defaults: Parameters<GroupwareDriver['open']>[1] = null) => {
     let d = gwAccounts.get(id)
     if (!d || defaults) {
       d = await (driver.groupware as GroupwareDriver).open(id, defaults)
       gwAccounts.set(id, d)
+    }
+    return d
+  }
+  const files = async (id: AccountId, seed = false) => {
+    let d = filesAccounts.get(id)
+    if (!d || seed) {
+      d = await (driver.files as FilesDriver).open(id, seed)
+      filesAccounts.set(id, d)
     }
     return d
   }
@@ -404,6 +474,35 @@ export function serveDriver(
           }
           return send({ id: req.id, ok: await fn(...req.p) })
         }
+        if (req.a === null && req.m.startsWith(FILES)) {
+          const f = driver.files as FilesDriver
+          if (req.m === 'files.accounts') {
+            streams.set(req.id, f.accounts()[Symbol.asyncIterator]())
+            return pull(req.id)
+          }
+          const acct = req.p[0] as AccountId
+          if (req.m === 'files.open') {
+            await files(acct, req.p[1] === true)
+            return send({ id: req.id, ok: null })
+          }
+          if (req.m !== 'files.deleteAccount') throw new StoreError('STORE_UNAVAILABLE', `unknown RPC method ${req.m}`)
+          filesAccounts.delete(acct)
+          await f.deleteAccount(acct)
+          return send({ id: req.id, ok: null })
+        }
+        if (req.a !== null && req.m.startsWith(FILES)) {
+          const m = req.m.slice(FILES.length)
+          if (!FILES_ALLOWED.has(m)) throw new StoreError('STORE_UNAVAILABLE', `unknown RPC method ${req.m}`)
+          const d = (await files(req.a)) as unknown as Record<string, (...a: unknown[]) => unknown>
+          const fn = d[m] as (...a: unknown[]) => unknown
+          if (FILES_STREAMS.has(m)) {
+            streams.set(req.id, (fn(...req.p) as AsyncIterable<unknown>)[Symbol.asyncIterator]())
+            return pull(req.id)
+          }
+          if (m === 'apply')
+            return send({ id: req.id, ok: resultToWire((await fn(...forcedFromWire(req.p))) as EngineApplyResult) })
+          return send({ id: req.id, ok: await fn(...req.p) })
+        }
         if (req.a === null) {
           if (req.m === 'accounts') {
             streams.set(req.id, driver.accounts()[Symbol.asyncIterator]())
@@ -418,6 +517,7 @@ export function serveDriver(
           if (req.m === 'deleteAccount') {
             for (const key of accounts.keys()) if (scopeOf(key).account === req.p[0]) accounts.delete(key)
             gwAccounts.delete(req.p[0] as AccountId)
+            filesAccounts.delete(req.p[0] as AccountId)
           }
           return send({
             id: req.id,
@@ -700,13 +800,16 @@ async function* stream(conn: Connection, a: AccountId | null, m: string, p: read
   }
 }
 
-async function* gwStream<T>(pages: AsyncIterable<T>): AsyncGenerator<T> {
+async function* failing<T>(pages: AsyncIterable<T>, fail: (err: unknown) => unknown): AsyncGenerator<T> {
   try {
     yield* pages
   } catch (err) {
-    throw groupwareError(err)
+    throw fail(err)
   }
 }
+
+const gwStream = <T>(pages: AsyncIterable<T>) => failing(pages, groupwareError)
+const filesStream = <T>(pages: AsyncIterable<T>) => failing(pages, filesError)
 
 /** Pulls raw binary chunks from a store-process blob stream; rejects before returning if the blob is missing. */
 async function blobGetStream(
@@ -776,6 +879,8 @@ export interface StoreClient extends MailStoreDriver {
   checkpointFile(file: string): Promise<void>
   /** `SqliteDriver.groupware` in the store process owning each account. */
   readonly groupware: GroupwareDriver
+  /** `SqliteDriver.files` in the store process owning each account. */
+  readonly files: FilesDriver
   /** Sharded `BlobStore` routed to the store process owning each account (present when `blobs: true`). */
   readonly blobs?: BlobStore
 }
@@ -851,6 +956,40 @@ export function createStoreClient(opts: StoreClientOptions): StoreClient {
       call(connFor(account), null, 'gw.deleteAccount', [account], signal).catch(gwFailure),
     async *accounts(signal) {
       for (const conn of conns) yield* gwStream(stream(conn, null, 'gw.accounts', [], signal))
+    },
+  }
+
+  const filesFailure = (err: unknown) => {
+    throw filesError(err)
+  }
+  const filesAccountDriver = (account: AccountId): FilesAccountDriver => {
+    const conn = connFor(account)
+    const d: Record<string, unknown> = { account }
+    for (const m of FILES_CALLS)
+      d[m] = async (...p: unknown[]) => {
+        const reply = await call(
+          conn,
+          account,
+          `${FILES}${m}`,
+          m === 'apply' ? forcedToWire(args(p)) : args(p),
+          signalOf(p),
+        ).catch(filesFailure)
+        return m === 'apply' ? resultFromWire(reply as EngineApplyResult) : reply
+      }
+    for (const m of FILES_STREAMS)
+      d[m] = (...p: unknown[]) => filesStream(stream(conn, account, `${FILES}${m}`, args(p), signalOf(p)))
+    return d as unknown as FilesAccountDriver
+  }
+  const files: FilesDriver = {
+    name: opts.name ?? 'sqlite',
+    async open(account, seed, signal) {
+      await call(connFor(account), null, 'files.open', [account, seed], signal).catch(filesFailure)
+      return filesAccountDriver(account)
+    },
+    deleteAccount: (account, signal) =>
+      call(connFor(account), null, 'files.deleteAccount', [account], signal).catch(filesFailure),
+    async *accounts(signal) {
+      for (const conn of conns) yield* filesStream(stream(conn, null, 'files.accounts', [], signal))
     },
   }
 
@@ -1020,6 +1159,7 @@ export function createStoreClient(opts: StoreClientOptions): StoreClient {
     name: opts.name ?? 'sqlite',
     capabilities: opts.capabilities,
     groupware,
+    files,
     ...(blobs ? { blobs } : {}),
     async open(account, signal, o) {
       const key = scopeKey(account, o)

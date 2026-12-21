@@ -1,24 +1,31 @@
-import type { BlobId, PrincipalId } from 'haraka/core'
+import type { AccountId, BlobId, PrincipalId } from 'haraka/core'
 import {
   type FileCondition,
   type FileFilter,
+  FilesError,
   type FileNodeId,
   type FileQuery,
   type NodeRole,
   ROOT_ID,
 } from 'haraka-suite/files'
-import type {
-  AsyncFilesTables,
-  FileAclRow,
-  FileChangeRow,
-  FileLockRow,
-  FileNodeRow,
-  FilesAccountRow,
-  FileSubscriptionRow,
-  NodeState,
+import {
+  type AsyncFilesTables,
+  type FileAclRow,
+  type FileChangeRow,
+  type FileLockRow,
+  type FileNodeRow,
+  type FilesAccountRow,
+  type FilesDriver,
+  FilesEngine,
+  type FilesRunner,
+  type FileSubscriptionRow,
+  type NodeState,
+  engineFilesDriver,
+  filesError,
+  runFilesAsync,
 } from 'haraka-suite/store'
 import type pg from 'pg'
-import { row, rows } from './sql.ts'
+import { type Db, query, row, rows, transaction } from './sql.ts'
 
 type Row = Record<string, unknown>
 
@@ -443,5 +450,90 @@ export class PostgresFilesTables implements AsyncFilesTables {
   async trimChanges(before: bigint): Promise<number> {
     const r = await this.tx.query('DELETE FROM file_changes WHERE fid = $1 AND token < $2', [this.fid, before])
     return r.rowCount as number
+  }
+}
+
+export interface PostgresFilesOptions {
+  readonly pageSize: number
+  readonly retries: number
+}
+
+/**
+ * The files engine over Postgres: each call is one transaction; a write first locks the account's `file_accounts`
+ * row, so writes of one account serialise and token order is commit order. Readers get one REPEATABLE READ snapshot.
+ */
+export function postgresFilesDriver(pool: Db, opts: PostgresFilesOptions): FilesDriver {
+  const engine = new FilesEngine()
+  const runner =
+    (fid: bigint): FilesRunner =>
+    (step, mode, signal) =>
+      transaction(
+        pool,
+        { retries: opts.retries, readOnly: mode === 'read' },
+        async (tx) => {
+          if (mode === 'write') await tx.query('SELECT 1 FROM file_accounts WHERE fid = $1 FOR UPDATE', [fid])
+          return runFilesAsync(step(), new PostgresFilesTables(tx, fid))
+        },
+        signal,
+      ).catch((err: unknown) => {
+        throw filesError(err)
+      })
+  const fidOf = async (account: AccountId, create: boolean, signal?: AbortSignal) => {
+    try {
+      if (create)
+        await query(pool, 'INSERT INTO file_accounts (name) VALUES ($1) ON CONFLICT DO NOTHING', [account], signal)
+      const [r] = await query<{ fid: bigint }>(pool, 'SELECT fid FROM file_accounts WHERE name = $1', [account], signal)
+      return r?.fid ?? null
+    } catch (err) {
+      throw filesError(err)
+    }
+  }
+  return {
+    name: 'postgres',
+    async open(account, seed, signal) {
+      const fid = await fidOf(account, seed, signal)
+      if (fid === null) throw new FilesError('FILES_NO_NODE', `account ${account} does not exist`)
+      const run = runner(fid)
+      if (seed) await run(() => engine.seed(), 'write', signal)
+      return engineFilesDriver(account, engine, run, opts.pageSize)
+    },
+    async deleteAccount(account, signal) {
+      await transaction(
+        pool,
+        { retries: opts.retries },
+        async (tx) => {
+          const r = await row<{ fid: bigint }>(tx, 'SELECT fid FROM file_accounts WHERE name = $1 FOR UPDATE', [
+            account,
+          ])
+          if (!r) return
+          await tx.query('DELETE FROM file_changes WHERE fid = $1', [r.fid])
+          await tx.query('DELETE FROM file_nodes WHERE fid = $1', [r.fid])
+          // the counter moves past every token handed out, so they all expire
+          await tx.query(
+            'UPDATE file_accounts SET token = token + 1, trimmed_below = token + 2, seeded = false, storage = 0, nodes = 0 WHERE fid = $1',
+            [r.fid],
+          )
+        },
+        signal,
+      ).catch((err: unknown) => {
+        throw filesError(err)
+      })
+    },
+    async *accounts(signal) {
+      let after = ''
+      for (;;) {
+        const page = await query<{ name: AccountId }>(
+          pool,
+          'SELECT name FROM file_accounts WHERE seeded AND name > $1 ORDER BY name LIMIT $2',
+          [after, opts.pageSize],
+          signal,
+        ).catch((err: unknown) => {
+          throw filesError(err)
+        })
+        if (page.length) yield page.map((r) => r.name)
+        if (page.length < opts.pageSize) return
+        after = (page.at(-1) as { name: AccountId }).name
+      }
+    },
   }
 }

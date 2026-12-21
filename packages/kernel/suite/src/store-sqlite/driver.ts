@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { type AccountId, retryBusy } from 'haraka/core'
+import { FilesError } from '#files'
 import { GroupwareError } from '#groupware'
 import {
   type AccountDriver,
@@ -10,7 +11,13 @@ import {
   type DriverCapabilities,
   type EngineOptions,
   engineDriver,
+  engineFilesDriver,
   engineGroupwareDriver,
+  FilesEngine,
+  type FilesDriver,
+  type FilesRunner,
+  filesError,
+  runFilesSync,
   GroupwareEngine,
   type GroupwareDriver,
   type GroupwareRunner,
@@ -24,6 +31,7 @@ import {
   type VerifyReport,
 } from '#store'
 import { CommitRounds, GroupCommit, type GroupCommitStats } from './group-commit.ts'
+import { SqliteFilesTables } from './files-tables.ts'
 import { SqliteGroupwareTables } from './groupware-tables.ts'
 import { MIGRATIONS, SCHEMA_VERSION } from './schema.ts'
 import { SqliteTables } from './tables.ts'
@@ -72,6 +80,8 @@ export interface SqliteDriver extends MailStoreDriver {
   checkpointFile(file: string): Promise<void>
   /** Calendars and contacts in the same account files, committed in the same groups as mail. */
   readonly groupware: GroupwareDriver
+  /** The file tree in the same account files, committed in the same groups as mail. */
+  readonly files: FilesDriver
 }
 
 export const SQLITE_CAPABILITIES: DriverCapabilities = {
@@ -115,6 +125,7 @@ interface Open {
   readonly gc: GroupCommit
   readonly engine: StoreEngine
   readonly gw: SqliteGroupwareTables
+  readonly ft: SqliteFilesTables
   connected: boolean
   disconnect(): void
   reconnect(): void
@@ -226,10 +237,12 @@ export function createSqliteDriver(opts: SqliteDriverOptions): SqliteDriver {
     )
     const tables = new SqliteTables(db)
     const gw = new SqliteGroupwareTables(db)
+    const ft = new SqliteFilesTables(db)
     const entry: Open = {
       gc,
       engine: new StoreEngine(account, tables, opts),
       gw,
+      ft,
       connected: true,
       disconnect() {
         entry.connected = false
@@ -241,6 +254,7 @@ export function createSqliteDriver(opts: SqliteDriverOptions): SqliteDriver {
         gc.reconnect(next)
         tables.reconnect(next)
         gw.reconnect(next)
+        ft.reconnect(next)
         entry.connected = true
       },
       async close() {
@@ -341,6 +355,43 @@ export function createSqliteDriver(opts: SqliteDriverOptions): SqliteDriver {
     accounts: (signal) => mailDriver.accounts(signal),
   }
 
+  const filesEngine = new FilesEngine()
+  const filesOpen = (account: AccountId): Open => {
+    try {
+      check(account)
+      return get(account)
+    } catch (err) {
+      if (err instanceof StoreError && err.code === 'STORE_NO_MAILBOX')
+        throw new FilesError('FILES_NO_NODE', `account ${account} does not exist`)
+      throw filesError(err)
+    }
+  }
+  const filesRunner =
+    (account: AccountId, o: Open): FilesRunner =>
+    (step, mode, signal) =>
+      (mode === 'read'
+        ? use(account, o).gc.read(() => runFilesSync(step(), o.ft), signal)
+        : use(account, o).gc.run(() => o.ft.atomic(() => runFilesSync(step(), o.ft)), signal)
+      ).catch((err: unknown) => {
+        throw filesError(err)
+      })
+  const filesDriver: FilesDriver = {
+    name: 'sqlite',
+    async open(account, seed, signal) {
+      signal?.throwIfAborted()
+      const run = filesRunner(account, filesOpen(account))
+      if (seed) await run(() => filesEngine.seed(), 'write')
+      return engineFilesDriver(account, filesEngine, run, pageSize)
+    },
+    async deleteAccount(account, signal) {
+      signal?.throwIfAborted()
+      if (!fs.existsSync(accountFile(opts.dir, account))) return
+      const o = filesOpen(account)
+      await o.gc.run(() => o.ft.reset())
+    },
+    accounts: (signal) => mailDriver.accounts(signal),
+  }
+
   const checkpointed = new Map<string, DatabaseSync>()
   const checkpointFile = async (file: string) => {
     let db = checkpointed.get(file)
@@ -435,6 +486,7 @@ export function createSqliteDriver(opts: SqliteDriverOptions): SqliteDriver {
         : fsyncFile(file),
     checkpointFile,
     groupware,
+    files: filesDriver,
     async close() {
       for (const account of [...open.keys()]) await close(account)
       for (const db of checkpointed.values()) db.close()
