@@ -396,12 +396,10 @@ export function filesView(core: SharingCore, ctx: Ctx, access: FilesAccess): Fil
       if (r.changes.some((c) => c.op === 'acl')) return { status: 'expired', oldest: r.token, token: r.token }
       const shares = await shareRoots(signal)
       const changes: FilesChange[] = []
-      for (const c of r.changes) {
-        if (c.op === 'acl') continue
-        const seen = (await infoOf(c.node, shares, signal)) !== null
+      for (const c of r.changes as readonly Extract<FilesChange, { readonly op: 'put' | 'remove' }>[]) {
         // a node that left the actor's sight was removed from a directory it saw: that row tells it
-        if (c.op === 'put' ? seen : c.parent !== null && (await infoOf(c.parent, shares, signal)) !== null)
-          changes.push(c)
+        const where = c.op === 'put' ? c.node : (c.parent as FileNodeId)
+        if (await infoOf(where, shares, signal)) changes.push(c)
       }
       return { ...r, changes }
     },

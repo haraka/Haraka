@@ -280,6 +280,7 @@ describe('queries that are not by parent', () => {
     const ids = (filter: Parameters<FilesEngine['query']>[0]['filter']) =>
       w.run(() => w.engine.query({ filter, sort: [], depth: null }, { position: 0, limit: null })).total
     assert.equal(ids({ operator: 'OR', conditions: [{ parentId: id('root') }] }), 2)
+    assert.equal(ids({ operator: 'OR', conditions: [{ parentId: id('nope') }] }), 0)
     assert.equal(ids({ operator: 'NOT', conditions: [{ parentId: id('root') }] }), 0)
     assert.equal(ids({ operator: 'AND', conditions: [{ nodeType: 'file' }, { isTopLevel: false }] }), 0)
   })

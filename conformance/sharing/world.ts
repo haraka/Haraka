@@ -135,6 +135,8 @@ export async function openWorld(
   config: Partial<SharingConfig> = {},
   hold?: LegalHold,
   othersWrite?: OthersWrite,
+  /** Wraps the files service the sharing service gets, to fail it in a way a test needs. */
+  wrapFiles?: (files: StoreFilesService) => StoreFilesService,
 ): Promise<World> {
   const parts = await h.open()
   const notifier = createInProcessNotifier()
@@ -177,7 +179,7 @@ export async function openWorld(
     sharing: createSharingService({
       store,
       groupware,
-      ...(files ? { files } : {}),
+      ...(files ? { files: wrapFiles ? wrapFiles(files) : files } : {}),
       driver: groupwareSharingDriver({
         groupware: parts.groupware,
         index: parts.index,

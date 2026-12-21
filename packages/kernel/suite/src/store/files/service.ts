@@ -316,7 +316,6 @@ export function createFilesService(opts: FilesServiceOptions): StoreFilesService
             lim.storage === null
               ? Number.POSITIVE_INFINITY
               : lim.storage - (await d.usage(signal)).bytes + (held?.size ?? 0)
-          if (o.size !== undefined && o.size > room) throw fail('FILES_OVER_QUOTA', 'the storage quota is full')
           const writer = blobs.writer(signal)
           const digest = o.sha256 === undefined ? null : createHash('sha256')
           let total = 0

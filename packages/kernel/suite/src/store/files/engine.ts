@@ -1289,9 +1289,10 @@ export class FilesEngine {
       const page: FileNodeRow[] = yield* t.scan(after, CHUNK)
       for (const row of page)
         if (row.state === 0 && row.type === 'directory') for (const e of yield* t.acl(row.id)) out.push(e)
-      if (page.length < CHUNK) return out
+      if (page.length < CHUNK) break
       after = (page.at(-1) as FileNodeRow).id
     }
+    return out
   }
 
   *aclFor(grantees: readonly string[]): Step<FileAclRow[]> {

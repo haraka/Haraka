@@ -887,4 +887,47 @@ export function filesViewTests(h: SharingHarness): void {
       )
     })
   })
+
+  describe(`${h.name} files view: without files`, () => {
+    it('offers no files without a files service or with sharing off, and lets a failing store out', async () => {
+      const bare: SharingHarness = {
+        name: h.name,
+        async open() {
+          const { files: _files, ...rest } = await h.open()
+          return rest
+        },
+      }
+      const without = await openWorld(bare)
+      try {
+        await assert.rejects(without.sharing.openFiles(await without.actor('alice'), ALICE), code('FILES_NO_NODE'))
+        assert.deepEqual(await without.sharing.sharedFolders(await without.actor('bob')), [])
+      } finally {
+        await without.close()
+      }
+      const off = await openWorld(h, { enabled: false })
+      try {
+        assert.deepEqual(await off.sharing.sharedFolders(await off.actor('bob')), [])
+      } finally {
+        await off.close()
+      }
+      const broken = await openWorld(h, {}, undefined, undefined, (files) => ({
+        ...files,
+        openAccess: async (account, signal) => {
+          if (account === ALICE && broken.now < 0) throw new Error('disk')
+          return files.openAccess(account, signal)
+        },
+      }))
+      try {
+        const t = tools(broken)
+        const owner = await t.open('alice')
+        const docs = await t.dir(owner, (await owner.root()).id, 'Docs')
+        await t.share(owner, docs.id, 'bob', 'lr')
+        assert.equal((await broken.sharing.sharedFolders(await broken.actor('bob'))).length, 1)
+        broken.now = -1
+        await assert.rejects(broken.sharing.sharedFolders(await broken.actor('bob')), /disk/)
+      } finally {
+        await broken.close()
+      }
+    })
+  })
 }
