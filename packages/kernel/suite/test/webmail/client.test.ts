@@ -478,3 +478,43 @@ describe('upload with progress', () => {
     assert.equal((await client.upload(new Blob(['x']))).blobId, 'P')
   })
 })
+
+describe('Quota calls and files', () => {
+  const session = (capabilities: Record<string, unknown>) => ({
+    capabilities: { 'urn:ietf:params:jmap:core': { maxCallsInRequest: 4 }, ...capabilities },
+    accounts: {},
+    primaryAccounts: { 'urn:ietf:params:jmap:mail': 'A' },
+    apiUrl: '/api',
+    downloadUrl: '/d',
+    uploadUrl: '/u',
+    eventSourceUrl: '/e',
+    state: '1',
+    username: 'u',
+  })
+  const usingOf = async (capabilities: Record<string, unknown>): Promise<string[]> => {
+    let using: string[] = []
+    const client = new JmapClient({
+      sessionUrl: 'http://x/s',
+      fetch: async (url, init) => {
+        if (url === 'http://x/s') return Response.json(session(capabilities))
+        const body = JSON.parse(String(init?.body)) as { using: string[]; methodCalls: [string, object, string][] }
+        using = body.using
+        return Response.json({ methodResponses: body.methodCalls.map(([, , id]) => ['Quota/get', { list: [] }, id]) })
+      },
+    })
+    await client.call('Quota/get', { ids: null })
+    return using
+  }
+
+  test('a Quota request names the filenode capability when the server has it, so file quotas are answered', async () => {
+    assert.ok(
+      (await usingOf({ 'urn:ietf:params:jmap:filenode': {}, 'urn:ietf:params:jmap:quota': {} })).includes(
+        'urn:ietf:params:jmap:filenode',
+      ),
+    )
+  })
+
+  test('and does not name it when the server has no files', async () => {
+    assert.ok(!(await usingOf({ 'urn:ietf:params:jmap:quota': {} })).includes('urn:ietf:params:jmap:filenode'))
+  })
+})

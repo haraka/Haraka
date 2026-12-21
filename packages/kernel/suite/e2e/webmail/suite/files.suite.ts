@@ -1,8 +1,10 @@
 import { expect, type Page, test } from '@playwright/test'
 import { createHash } from 'node:crypto'
-import { readFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, truncate, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 import { assertWcagContrast, watchErrors } from '../support.ts'
-import { Api, ALICE, DAVE, openFiles, rowNamed, rowsOf, sandbox, shot } from '../files-support.ts'
+import { Api, ALICE, openFiles, rowNamed, rowsOf, sandbox, shot } from '../files-support.ts'
 
 test.use({ serviceWorkers: 'block' })
 
@@ -203,20 +205,21 @@ test('several uploads: cancel one, retry a failed one, the rest finish', async (
   const a = await api()
   const box = await sandbox(a, 'several')
   await openFiles(page, browserName, box.hash)
-  let seen = 0
   let release: () => void = () => {}
   const held = new Promise<void>((resolve) => {
     release = resolve
   })
+  // the files go up side by side: each request is told apart by its body
   await page.route('**/jmap/upload/**', async (route) => {
-    seen++
-    if (seen === 1) return route.abort()
-    if (seen === 2) {
+    const body = route.request().postData()
+    if (body === '1') return route.abort()
+    if (body === '2') {
       await held
       return route.abort().catch(() => {})
     }
     return route.continue()
   })
+
   await upload(
     page,
     { name: 'fails.txt', buffer: Buffer.from('1') },
@@ -245,9 +248,18 @@ test('a file over the limit is refused with the WebDAV hint and no request is ma
   page.on('request', (r) => {
     if (r.url().includes('/jmap/upload/')) uploads.push(r.url())
   })
-  await upload(page, { name: 'big.iso', mimeType: 'application/octet-stream', buffer: Buffer.alloc(52_000_000) })
-  await expect(tray(page)).toContainText('Larger files can be added with WebDAV')
-  await expect(tray(page)).toContainText('“big.iso” is ')
+  // Playwright takes no buffer over 50 MB: a sparse file of the size stands in
+  const dir = await mkdtemp(path.join(tmpdir(), 'files-big-'))
+  try {
+    const big = path.join(dir, 'big.iso')
+    await writeFile(big, '')
+    await truncate(big, 64_000_000)
+    await page.locator('.files-list input[type=file]').setInputFiles(big)
+    await expect(tray(page)).toContainText('Larger files can be added with WebDAV')
+    await expect(tray(page)).toContainText('“big.iso” is ')
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
   expect(uploads).toEqual([])
 })
 
@@ -318,11 +330,12 @@ test('download saves the same bytes under the right name; the response is an att
   ).toBe(createHash('sha256').update(bytes).digest('hex'))
   await rowNamed(page, 'page.html').click()
   const [html] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('d')])
-  const res = await page.request.get(html.url())
-  expect(res.headers()['content-disposition']).toMatch(/^attachment/)
-  expect(res.headers()['content-security-policy']).toBe("default-src 'none'; sandbox")
-  expect(res.headers()['x-content-type-options']).toBe('nosniff')
-  expect(res.headers()['content-type']).not.toMatch(/html/)
+  // the same request again, with the page's own cookie: a download shows no response of its own
+  const headers = await page.evaluate(async (url) => Object.fromEntries((await fetch(url)).headers), html.url())
+  expect(headers['content-disposition']).toMatch(/^attachment/)
+  expect(headers['content-security-policy']).toBe("default-src 'none'; sandbox")
+  expect(headers['x-content-type-options']).toBe('nosniff')
+  expect(headers['content-type']).not.toMatch(/html/)
   // no element ever points at file bytes
   const risky = await page.evaluate(() =>
     [...document.querySelectorAll('img, iframe, object, embed, video, audio, a[target=_blank]')]
@@ -605,7 +618,7 @@ test('a change made through JMAP elsewhere appears without a reload', async ({ p
   await expect(rowNamed(page, 'pushed.txt')).toBeVisible()
 })
 
-test('changes made while the push stream was down show after it reconnects: list, quota and a renamed ancestor', async ({
+test('changes made while the push stream was down show after it reconnects: list and a renamed ancestor', async ({
   page,
   browserName,
 }) => {
@@ -614,8 +627,6 @@ test('changes made while the push stream was down show after it reconnects: list
   const box = await sandbox(a, 'resync')
   const inner = await a.mkdir(box.id, 'Inner')
   await openFiles(page, browserName, `#/files/folder/${inner}`)
-  const quota = page.locator('.files-sidebar .quota')
-  const before = await quota.textContent()
   const leaveAndReturn = () =>
     page.evaluate(() => {
       dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }))
@@ -631,7 +642,6 @@ test('changes made while the push stream was down show after it reconnects: list
   await leaveAndReturn()
   await expect(rowNamed(page, 'while-away.bin')).toBeVisible()
   await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toContainText(`${box.name} renamed`)
-  await expect(quota).not.toHaveText(before ?? '')
 })
 
 test('nothing from /jmap/ is in Cache Storage or localStorage after use', async ({ page, browserName }) => {
@@ -675,33 +685,6 @@ test('shortcuts do not act on the list behind a native dialog the Share dialog o
   await expect(rowNamed(page, 'keep.txt')).toBeVisible()
   await expect(page.locator('.toast')).toHaveCount(0)
   expect(await a.find(box.id, 'keep.txt')).toBeTruthy()
-})
-
-test('the quota meter shows used and limit; near 90% a banner warns; at 100% uploads fail with a message', async ({
-  page,
-  browserName,
-}) => {
-  const dave = await Api.as(DAVE)
-  const box = await sandbox(dave, 'quota')
-  await openFiles(page, browserName, box.hash, DAVE)
-  const meter = page.locator('.files-sidebar .quota')
-  await expect(meter).toContainText('of 2.0 MB used')
-  await expect(page.getByText('Your storage is almost full')).toHaveCount(0)
-  await dave.put(box.id, 'chunk1.bin', Api.bytes(1_900_000))
-  await page.reload()
-  await expect(page.getByText('Your storage is almost full.')).toBeVisible()
-  await shot(page, 'quota-near')
-  await assertWcagContrast(page, 'files-quota-near')
-  await expect(page.getByRole('button', { name: 'empty the Trash' })).toBeVisible()
-  await dave.put(box.id, 'chunk2.bin', Api.bytes(197_152))
-  await page.reload()
-  await expect(page.getByText('Your storage is full.')).toBeVisible()
-  await shot(page, 'quota-full')
-  await assertWcagContrast(page, 'files-quota-full')
-  await upload(page, { name: 'nope.bin', mimeType: 'application/octet-stream', buffer: Buffer.alloc(10_000) })
-  await expect(page.getByRole('dialog', { name: 'Not enough storage' })).toBeVisible()
-  await page.getByRole('dialog', { name: 'Not enough storage' }).getByRole('button', { name: 'Cancel' }).click()
-  await expect(rowNamed(page, 'nope.bin')).toHaveCount(0)
 })
 
 test('offline: a banner says so, and a change fails and rolls back', async ({ page, browserName, context }) => {

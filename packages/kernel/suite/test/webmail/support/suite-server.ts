@@ -93,6 +93,8 @@ async function start(root: string, files: Readonly<Record<string, string>>): Pro
     `${await readFile(path.join(dir, 'dav.ini'), 'utf8')}\n[scheduling]\nimip=false\n`,
   )
   await writeFile(path.join(dir, 'log.ini'), '[main]\nlevel=warn\n')
+  // a file over 60 MB is refused by the browser, which the Files e2e tests without sending that much
+  await writeFile(path.join(dir, 'files.ini'), '[limits]\nmax_file_size=60MB\n')
   // group changes the sharing tests make apply at once instead of after the 60 s membership cache
   await writeFile(
     path.join(dir, 'store.ini'),

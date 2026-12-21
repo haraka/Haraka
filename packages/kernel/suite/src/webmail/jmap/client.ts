@@ -315,6 +315,8 @@ export class JmapClient {
     const using = new Set<string>([CAPABILITY.core])
     const methodCalls: Invocation[] = calls.map((c) => {
       for (const u of capabilitiesFor(c.method)) using.add(u)
+      // quotas of files are left out of a Quota answer unless the request names the filenode capability (RFC 9425 §4.1)
+      if (c.method.startsWith('Quota/') && this.hasCapability(CAPABILITY.filenode)) using.add(CAPABILITY.filenode)
       const args = c.method.startsWith('Core/') || 'accountId' in c.args ? c.args : { accountId, ...c.args }
       return [c.method, args, c.id]
     })

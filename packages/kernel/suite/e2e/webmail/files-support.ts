@@ -17,9 +17,7 @@ export const BOB: User = suite
   ? { username: 'bob@suite.test', password: 'bob-dev-password' }
   : { username: 'bob@example.net', password: 'bob-password' }
 
-export const DAVE: User = suite
-  ? { username: 'dave@suite.test', password: 'dave-dev-password' }
-  : { username: 'dave@example.net', password: 'dave-password' }
+const OPERATOR: User = { username: 'admin@suite.test', password: 'admin-dev-password' }
 
 const USING = [
   'urn:ietf:params:jmap:core',
@@ -159,6 +157,36 @@ export class Api {
     }
     return out
   }
+}
+
+/**
+ * A user whose storage is 2 MiB, for the near-full screens: made through the admin API on the suite, a fixed user of
+ * the fake otherwise.
+ */
+export async function smallUser(): Promise<User> {
+  if (!suite) return { username: 'dave@example.net', password: 'dave-password' }
+  const login = await fetch(`${baseUrl()}/auth/login`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(OPERATOR),
+  })
+  const { csrfToken } = (await login.json()) as { csrfToken: string }
+  // the session cookie is Secure, which a plain fetch to http://127.0.0.1 would not send back
+  const cookie = (login.headers.get('set-cookie') ?? '').split(';')[0] as string
+  const username = `small${Date.now().toString(36)}@suite.test`
+  const password = 'plain-user-password-1'
+  const res = await fetch(`${baseUrl()}/api/v1/directory/principals`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', cookie, 'x-csrf-token': csrfToken },
+    body: JSON.stringify({
+      name: username,
+      emails: [username],
+      password,
+      quota: { storage: 2 * 1024 * 1024, messages: null, mailboxes: null },
+    }),
+  })
+  if (res.status !== 201) throw new Error(`creating ${username}: ${res.status} ${await res.text()}`)
+  return { username, password }
 }
 
 let seq = 0
