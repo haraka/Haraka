@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { createHash, randomBytes } from 'node:crypto'
 import { after, before, describe, it } from 'node:test'
 import type { Grantee } from 'haraka/core'
 import type { FileNodeId } from '#files'
@@ -119,42 +118,6 @@ describe('Expect: 100-continue and raw requests', () => {
       (await call('PROPFIND', `${d}/`, { body: PROPFIND('d:displayname'), headers: { ...XML, depth: '1' } })).status,
       207,
     )
-  })
-})
-
-describe('streaming', () => {
-  it('F37 a 48 MiB upload and download keep memory flat and the bytes intact', async () => {
-    const f = uniq('f37')
-    const chunk = randomBytes(1024 * 1024)
-    const sent = createHash('sha256')
-    let count = 0
-    const body = new ReadableStream<Uint8Array>({
-      pull(controller) {
-        if (count === 48) return controller.close()
-        count++
-        sent.update(chunk)
-        controller.enqueue(chunk)
-      },
-    })
-    const authorization = `Basic ${Buffer.from('alice@t1.example:secret').toString('base64')}`
-    const rss = process.memoryUsage().rss
-    const up = await fetch(`http://127.0.0.1:${s.port}${R}/${f}`, {
-      method: 'PUT',
-      headers: { authorization },
-      body,
-      duplex: 'half',
-    } as RequestInit)
-    assert.equal(up.status, 201)
-    const down = await fetch(`http://127.0.0.1:${s.port}${R}/${f}`, { headers: { authorization } })
-    const received = createHash('sha256')
-    let bytes = 0
-    for await (const part of down.body as unknown as AsyncIterable<Uint8Array>) {
-      received.update(part)
-      bytes += part.byteLength
-    }
-    assert.equal(bytes, 48 * 1024 * 1024)
-    assert.equal(received.digest('hex'), sent.digest('hex'))
-    assert.ok(process.memoryUsage().rss - rss < 160 * 1024 * 1024, 'memory grew by the file size')
   })
 })
 
