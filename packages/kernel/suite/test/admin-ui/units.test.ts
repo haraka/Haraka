@@ -27,6 +27,7 @@ import {
 } from '../../src/admin-ui/bulk.ts'
 import { allowanceText, limitsText, overrideFromForm, overrideScope, warmupText } from '../../src/admin-ui/outbound.ts'
 import { qrPath } from '../../src/admin-ui/qr.ts'
+import { jobFailing, jobText, StorageApi, usageRows } from '../../src/admin-ui/storage.ts'
 import {
   addressText,
   changeValue,
@@ -951,4 +952,94 @@ test('kindsPage: pages of several kinds at once, until each kind is done', async
   const second = await kindsPage(principals, ['group', 'list'], 2, first.next ?? undefined)
   assert.deepEqual([second.items.map((x) => x.id), second.next], [['g2'], null])
   assert.deepEqual(asked, ['group:', 'list:', 'group:g'])
+})
+
+test("the storage client reads an account's usage and the store jobs from their routes", async () => {
+  const seen: string[] = []
+  const api = new StorageApi(
+    new ApiClient({
+      base: '/api/v1',
+      csrf: () => null,
+      fetch: async (input) => {
+        seen.push(input)
+        return Response.json(
+          input.endsWith('/maintenance')
+            ? {
+                gc: { lastRunAt: 1, lastOkAt: 1, lastError: null },
+                sweep: { lastRunAt: null, lastOkAt: null, lastError: null },
+              }
+            : { used: 1, limit: null, mail: { bytes: 1, messages: 1 }, files: { bytes: 0, nodes: 0 }, maxNodes: null },
+        )
+      },
+    }),
+  )
+  assert.equal((await api.usage('p/1')).used, 1)
+  assert.equal((await api.maintenance()).gc.lastOkAt, 1)
+  assert.deepEqual(seen, ['/api/v1/store/usage/p%2F1', '/api/v1/store/maintenance'])
+})
+
+test('usage rows: the pool against its limit, then mail and files, each in a size and a count', () => {
+  const usage = {
+    used: 1.5 * 1024 ** 3,
+    limit: 5 * 1024 ** 3,
+    mail: { bytes: 300 * 1024 ** 2, messages: 12_000 },
+    files: { bytes: 1.2 * 1024 ** 3, nodes: 340 },
+    maxNodes: 1_000_000,
+  }
+  assert.deepEqual(usageRows(usage), [
+    { label: 'Used', value: '1.5 GB of 5 GB' },
+    { label: 'Mail, calendars and contacts', value: '300 MB, 12,000 messages' },
+    { label: 'Files', value: '1.2 GB, 340 items of 1,000,000' },
+  ])
+  assert.deepEqual(
+    usageRows({
+      ...usage,
+      limit: null,
+      maxNodes: null,
+      mail: { bytes: 0, messages: 1 },
+      files: { bytes: 0, nodes: 1 },
+    }),
+    [
+      { label: 'Used', value: '1.5 GB (no limit)' },
+      { label: 'Mail, calendars and contacts', value: '0 B, 1 message' },
+      { label: 'Files', value: '0 B, 1 item' },
+    ],
+  )
+})
+
+test('a store job reads as never run, ran, or failed with its last success', () => {
+  const now = Date.UTC(2026, 11, 21, 12)
+  const hours = (h: number) => now - h * 3_600_000
+  const never = { lastRunAt: null, lastOkAt: null, lastError: null }
+  assert.equal(jobText(never, now), 'Has not run yet')
+  assert.equal(jobFailing(never), false)
+  const ok = { lastRunAt: hours(3), lastOkAt: hours(3), lastError: null }
+  assert.equal(jobText(ok, now), 'Ran 3 h ago')
+  assert.equal(jobFailing(ok), false)
+  const failing = { lastRunAt: hours(1), lastOkAt: hours(25), lastError: 'blob store unreachable' }
+  assert.equal(jobText(failing, now), 'Failed 1 h ago: blob store unreachable (last succeeded 1 d ago)')
+  assert.equal(jobFailing(failing), true)
+  assert.equal(
+    jobText({ lastRunAt: hours(1), lastOkAt: null, lastError: 'disk full' }, now),
+    'Failed 1 h ago: disk full (never succeeded)',
+  )
+})
+
+test('the dashboard banner names failing storage cleanup without a link', () => {
+  const none = {
+    lists: 0,
+    heldLists: [],
+    dns: 0,
+    certificates: 0,
+    blocklists: 0,
+    password: 0,
+    video: 0,
+    videoPages: [],
+    total: 0,
+  }
+  assert.deepEqual(attention(none), [])
+  assert.deepEqual(attention({ ...none, storage: 0 }), [])
+  assert.deepEqual(attention({ ...none, storage: 1, total: 1 }), [
+    { label: 'Storage cleanup is failing', href: null, detail: 'See Storage below.' },
+  ])
 })

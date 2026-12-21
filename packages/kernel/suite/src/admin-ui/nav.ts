@@ -134,5 +134,7 @@ export function attention(todo: TodoCounts): AttentionRow[] {
             detail: video.map((p) => `${p.slug} (${p.owner})`).join(', '),
           },
         ]
-  return [...lists, ...others, ...asking]
+  const failing =
+    (todo.storage ?? 0) > 0 ? [{ label: 'Storage cleanup is failing', href: null, detail: 'See Storage below.' }] : []
+  return [...lists, ...others, ...failing, ...asking]
 }

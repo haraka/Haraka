@@ -11,6 +11,7 @@ import { RetentionApi } from './retention.ts'
 import type { RuntimeConfig } from './runtime-config.ts'
 import { ServerApi } from './server-api.ts'
 import { SharingApi } from './sharing.ts'
+import { StorageApi } from './storage.ts'
 import { SuppressionApi } from './suppression.ts'
 import { Store } from './store.ts'
 import { TodoApi } from './todo.ts'
@@ -44,6 +45,7 @@ export class AdminSession {
   readonly retention: RetentionApi
   readonly suppression: SuppressionApi
   readonly outbound: OutboundApi
+  readonly storage: StorageApi
   readonly todo: TodoApi
   readonly store = new Store<SessionState>({
     status: 'loading',
@@ -72,6 +74,7 @@ export class AdminSession {
     this.retention = new RetentionApi(this.api)
     this.suppression = new SuppressionApi(this.api)
     this.outbound = new OutboundApi(this.api)
+    this.storage = new StorageApi(this.api)
     this.todo = new TodoApi(this.api)
   }
 
