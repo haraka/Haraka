@@ -679,20 +679,32 @@ export function createStoreService(opts: StoreServiceOptions): StoreService {
       // Every referenced id is held at once, about 100 bytes each: tens of millions of blobs need gigabytes. A bounded
       // sort-merge over per-account sorted pages is the fix when an install gets there.
       const referenced = new Set<BlobId>()
-      for await (const page of driver.accounts(signal)) {
-        for (const id of page) {
-          const d = await driver.open(id, signal)
-          try {
-            for await (const blobsPage of d.blobs(signal)) for (const b of blobsPage) referenced.add(b)
-          } finally {
-            await d.close()
+      const mark = async (wanted?: ReadonlySet<BlobId>) => {
+        const add = (page: readonly BlobId[]) => {
+          for (const b of page) if (!wanted || wanted.has(b)) referenced.add(b)
+        }
+        for await (const page of driver.accounts(signal)) {
+          for (const id of page) {
+            const d = await driver.open(id, signal)
+            try {
+              for await (const blobsPage of d.blobs(signal)) add(blobsPage)
+            } finally {
+              await d.close()
+            }
           }
         }
+        if (opts.files)
+          for await (const page of opts.files.accounts(signal))
+            for (const id of page) for await (const blobsPage of opts.files.blobs(id, signal)) add(blobsPage)
       }
-      if (opts.files)
-        for await (const page of opts.files.accounts(signal))
-          for (const id of page)
-            for await (const blobsPage of opts.files.blobs(id, signal)) for (const b of blobsPage) referenced.add(b)
+      await mark()
+      // The accounts are read one after another. A message or file that moves between accounts while that goes on (a
+      // row in an account already read, the old row removed before its account is read) leaves an old blob named by
+      // no read, and copying by reference does not renew a blob's age. A blob no read named is therefore read for
+      // again, after the first pass ended: a second move would have to fall into this pass's window too.
+      const unnamed = new Set<BlobId>()
+      for await (const page of blobs.list(signal)) for (const id of page) if (!referenced.has(id)) unnamed.add(id)
+      if (unnamed.size > 0) await mark(unnamed)
       if (o?.dryRun) return unreferenced(blobs, referenced, signal)
       return blobs.sweep((id) => referenced.has(id), { graceMs: opts.gcGraceMs ?? DEFAULT_GC_GRACE_MS }, signal)
     },
