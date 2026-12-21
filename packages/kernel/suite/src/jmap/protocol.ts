@@ -43,11 +43,17 @@ export const CAP = {
   contacts: 'urn:ietf:params:jmap:contacts',
   mdn: 'urn:ietf:params:jmap:mdn',
   vapid: 'urn:ietf:params:jmap:webpush-vapid',
+  filenode: 'urn:ietf:params:jmap:filenode',
+  /** Vendor marker for the draft revision; only listed in `capabilities`, no method needs it in `using`. */
+  filenodeDraft: 'https://harakamail.com/jmap/filenode-draft',
 } as const
 
 /** RFC 8620 §2 core capability limits. */
 export interface CoreLimits {
+  /** The largest blob upload; with files on, the larger of `maxSizeBlob` and `max_file_size`. */
   readonly maxSizeUpload: number
+  /** The largest blob a request holds in memory (attachments, Blob/upload, contact media, Sieve scripts). */
+  readonly maxSizeBlob: number
   readonly maxConcurrentUpload: number
   readonly maxSizeRequest: number
   readonly maxConcurrentRequests: number
@@ -58,6 +64,7 @@ export interface CoreLimits {
 
 export const DEFAULT_LIMITS: CoreLimits = {
   maxSizeUpload: 50_000_000,
+  maxSizeBlob: 50_000_000,
   maxConcurrentUpload: 4,
   maxSizeRequest: 10_000_000,
   maxConcurrentRequests: 4,

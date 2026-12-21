@@ -74,6 +74,8 @@ export type SetErrorType =
   | 'addressBookHasContents'
   /** draft-ietf-jmap-calendars §4.3, §5.9 */
   | 'calendarHasEvent'
+  /** draft-ietf-jmap-filenode-22 §3.4 */
+  | 'nodeHasChildren'
   | 'noSupportedScheduleMethods'
   /**
    * RFC 8620 §3.6.2's method-level type for one object: its write lost to concurrent writes and may work if tried

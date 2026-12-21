@@ -75,7 +75,7 @@ export interface ShareNotificationObject {
   readonly id: string
   readonly created: string
   readonly changedBy: { readonly name: string; readonly email: string | null; readonly principalId: string | null }
-  readonly objectType: 'Mailbox' | 'Calendar' | 'AddressBook'
+  readonly objectType: 'Mailbox' | 'Calendar' | 'AddressBook' | 'FileNode'
   readonly objectAccountId: string
   readonly objectId: string
   readonly oldRights: { readonly [right: string]: boolean } | null
