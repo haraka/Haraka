@@ -17,6 +17,7 @@ import {
   isPrivate,
   isWithin,
   type MailboxInfo,
+  type FilesDriver,
   type GroupwareDriver,
   type MailStoreDriver,
   matchesQuery,
@@ -47,6 +48,7 @@ import {
   withoutSeen,
 } from 'haraka-suite/store'
 import pg from 'pg'
+import { postgresFilesDriver } from './files.ts'
 import { postgresGroupwareDriver } from './groupware.ts'
 import { postgresShareIndex } from './share-index.ts'
 import { compileQuery, inSet, SQL_QUERY_KEYS } from './query.ts'
@@ -194,6 +196,8 @@ function gaps(present: readonly number[], uidNext: number, within?: UidSet): Uid
 export interface PostgresDriver extends MailStoreDriver {
   /** Calendars and contacts in the same schema and pool. */
   readonly groupware: GroupwareDriver
+  /** The file tree in the same schema and pool. */
+  readonly files: FilesDriver
   /** The installation's share index (docs/reference/sharing.md §3), in the same schema and pool. */
   readonly shareIndex: ShareIndexDriver
 }
@@ -1264,6 +1268,7 @@ export function createPostgresDriver(opts: PostgresDriverOptions = {}): Postgres
   return {
     name: 'postgres',
     groupware: postgresGroupwareDriver(pool, { pageSize, retries }),
+    files: postgresFilesDriver(pool, { pageSize, retries, now }),
     shareIndex: postgresShareIndex(pool, retries),
     capabilities: { acl: true, metadata: true, queryKeys: SQL_QUERY_KEYS, sortInDriver: true, saveDate: true },
     async open(account, signal, o) {

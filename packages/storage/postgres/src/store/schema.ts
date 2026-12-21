@@ -215,7 +215,105 @@ export const V3_TO_V4 = `
 ALTER TABLE mailboxes ADD COLUMN recent_uid bigint NOT NULL DEFAULT 0;
 `
 
-export const MIGRATIONS: readonly string[] = [SCHEMA_V1, V1_TO_V2, V2_TO_V3, V3_TO_V4]
+/**
+ * Files, keyed by their own account row as the groupware tables are: an account with files needs no mail account.
+ * Bytes live in the blob store; a row names a blob by id. The migration creates no rows: the first
+ * `FilesService.open` creates the account row, the root and Trash.
+ */
+export const V4_TO_V5 = `
+CREATE TABLE file_accounts (
+  fid bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  name text COLLATE "C" NOT NULL UNIQUE,
+  token bigint NOT NULL DEFAULT 0,
+  trimmed_below bigint NOT NULL DEFAULT 1,
+  seeded boolean NOT NULL DEFAULT false,
+  storage bigint NOT NULL DEFAULT 0,
+  nodes bigint NOT NULL DEFAULT 0
+);
+CREATE TABLE file_nodes (
+  fid bigint NOT NULL REFERENCES file_accounts ON DELETE CASCADE,
+  id text COLLATE "C" NOT NULL,
+  parent text COLLATE "C",
+  name text COLLATE "C" NOT NULL,
+  name_key text COLLATE "C" NOT NULL,
+  type smallint NOT NULL,
+  role text,
+  blob text COLLATE "C",
+  size bigint NOT NULL,
+  media_type text,
+  executable boolean NOT NULL DEFAULT false,
+  created bigint NOT NULL,
+  modified bigint NOT NULL,
+  accessed bigint NOT NULL,
+  changed bigint NOT NULL,
+  modseq bigint NOT NULL,
+  created_token bigint NOT NULL,
+  sync_token bigint NOT NULL,
+  state smallint NOT NULL DEFAULT 0,
+  trashed_at bigint,
+  restore_parent text COLLATE "C",
+  restore_name text COLLATE "C",
+  PRIMARY KEY (fid, id),
+  CHECK ((type = 1) = (blob IS NOT NULL)),
+  CHECK (type = 1 OR size = 0),
+  CHECK ((parent IS NULL) = (id = 'root')),
+  CHECK (state IN (0, 1, 2))
+);
+CREATE UNIQUE INDEX file_nodes_sibling ON file_nodes (fid, parent, name_key) WHERE state = 0;
+CREATE UNIQUE INDEX file_nodes_role ON file_nodes (fid, role) WHERE role IS NOT NULL AND state = 0;
+CREATE INDEX file_nodes_parent ON file_nodes (fid, parent);
+CREATE INDEX file_nodes_blob ON file_nodes (fid, blob) WHERE blob IS NOT NULL;
+CREATE INDEX file_nodes_state ON file_nodes (fid, state) WHERE state <> 0;
+CREATE INDEX file_nodes_trashed ON file_nodes (fid, trashed_at) WHERE trashed_at IS NOT NULL;
+CREATE TABLE file_acl (
+  fid bigint NOT NULL,
+  node text COLLATE "C" NOT NULL,
+  grantee text COLLATE "C" NOT NULL,
+  rights text NOT NULL,
+  PRIMARY KEY (fid, node, grantee),
+  FOREIGN KEY (fid, node) REFERENCES file_nodes ON DELETE CASCADE
+);
+CREATE INDEX file_acl_grantee ON file_acl (fid, grantee);
+CREATE TABLE file_subscriptions (
+  fid bigint NOT NULL,
+  principal text COLLATE "C" NOT NULL,
+  node text COLLATE "C" NOT NULL,
+  subscribed boolean NOT NULL,
+  PRIMARY KEY (fid, principal, node),
+  FOREIGN KEY (fid, node) REFERENCES file_nodes ON DELETE CASCADE
+);
+CREATE INDEX file_subscriptions_node ON file_subscriptions (fid, node);
+CREATE TABLE file_locks (
+  fid bigint NOT NULL,
+  token text COLLATE "C" NOT NULL,
+  node text COLLATE "C" NOT NULL,
+  principal text COLLATE "C" NOT NULL,
+  owner text,
+  infinite boolean NOT NULL,
+  expires bigint NOT NULL,
+  created bigint NOT NULL,
+  PRIMARY KEY (fid, token),
+  FOREIGN KEY (fid, node) REFERENCES file_nodes ON DELETE CASCADE
+);
+CREATE INDEX file_locks_node ON file_locks (fid, node);
+CREATE INDEX file_locks_expires ON file_locks (fid, expires);
+CREATE TABLE file_changes (
+  fid bigint NOT NULL REFERENCES file_accounts ON DELETE CASCADE,
+  token bigint NOT NULL,
+  seq bigint GENERATED ALWAYS AS IDENTITY,
+  node text COLLATE "C" NOT NULL,
+  parent text COLLATE "C",
+  name text COLLATE "C" NOT NULL,
+  op text NOT NULL,
+  is_dir boolean NOT NULL,
+  created_token bigint NOT NULL,
+  PRIMARY KEY (fid, token, seq)
+);
+CREATE INDEX file_changes_parent ON file_changes (fid, parent, token);
+CREATE INDEX file_changes_node ON file_changes (fid, node, token);
+`
+
+export const MIGRATIONS: readonly string[] = [SCHEMA_V1, V1_TO_V2, V2_TO_V3, V3_TO_V4, V4_TO_V5]
 
 export const SCHEMA_VERSION = MIGRATIONS.length
 

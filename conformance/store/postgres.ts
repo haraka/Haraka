@@ -7,6 +7,7 @@ import { createPostgresDriver, SCHEMA_VERSION } from '@haraka/postgres/store'
 import pg from 'pg'
 import { docker, runDetached } from '../lib/docker.ts'
 import { buildFixtureIndex } from './fixture-index.ts'
+import { event } from './groupware-fixture.ts'
 import type { StoreHarness, StoreInstance } from './kit.ts'
 import { UPGRADE_DATASET } from './upgrade-kit.ts'
 import { testImage } from '../lib/test-images.ts'
@@ -129,17 +130,83 @@ function instance(url: string, schema: string, blobs: BlobStore, pageSize?: numb
   }
 }
 
-/** Writes UPGRADE_DATASET with the frozen v1 DDL and v1's row format into `schema`. */
-export async function writeV1(url: string, schema: string, blobs: BlobStore): Promise<void> {
+/** What the version 4 fixture holds besides the upgrade dataset: a calendar with one event, and a sharing row. */
+export const V4_EXTRAS = {
+  calendar: { id: 'C1', name: 'default', displayName: 'Calendar' },
+  event: { id: 'O1', name: 'meeting.ics', uid: 'meeting@example.com' },
+  sharingKey: 'cal/C1/acl',
+}
+
+async function writeV4Extras(client: pg.Client): Promise<void> {
+  const x = V4_EXTRAS
+  const ev = event({ uid: x.event.uid, summary: 'Meeting' })
+  const { rows } = await client.query(
+    `INSERT INTO gw_accounts (name, token, seeded, storage) VALUES ($1, 2, true, $2) RETURNING gid`,
+    [UPGRADE_DATASET.account, ev.bytes.length],
+  )
+  const gid = rows[0].gid as string
+  await client.query(
+    'INSERT INTO gw_collections (gid, id, kind, name, props, sync_token, created_token) VALUES ($1, $2, $3, $4, $5, 2, 1)',
+    [
+      gid,
+      x.calendar.id,
+      'calendar',
+      x.calendar.name,
+      JSON.stringify({
+        role: 'default',
+        displayName: x.calendar.displayName,
+        description: null,
+        color: null,
+        sortOrder: 0,
+        isSubscribed: true,
+        isVisible: true,
+        timeZone: null,
+        components: ['VEVENT'],
+        includeInAvailability: 'all',
+        defaultAlertsWithTime: null,
+        defaultAlertsWithoutTime: null,
+        deadProperties: {},
+      }),
+    ],
+  )
+  await client.query(
+    `INSERT INTO gw_objects (gid, id, collection, name, uid, component, floating, span_start, window_start, window_end,
+       etag, schedule_tag, content_type, data, parsed, modseq, created_token)
+     VALUES ($1, $2, $3, $4, $5, 'VEVENT', false, $6, $7, $8, '"e1"', NULL, 'text/calendar', $9, $10, 2, 2)`,
+    [
+      gid,
+      x.event.id,
+      x.calendar.id,
+      x.event.name,
+      x.event.uid,
+      ev.parsed.index.start,
+      ev.parsed.index.window.start,
+      ev.parsed.index.window.end,
+      Buffer.from(ev.bytes),
+      JSON.stringify(ev.parsed),
+    ],
+  )
+  await client.query('INSERT INTO gw_sharing (gid, key, value) VALUES ($1, $2, $3)', [
+    gid,
+    x.sharingKey,
+    '{"bob":"lr"}',
+  ])
+}
+
+/**
+ * Writes UPGRADE_DATASET with a frozen DDL (`schema-v<version>.sql`) and its row format into `schema`; version 4 adds
+ * V4_EXTRAS.
+ */
+export async function writeFrozen(url: string, schema: string, blobs: BlobStore, version: 1 | 4): Promise<void> {
   const d = UPGRADE_DATASET
   const client = new pg.Client({ connectionString: url })
   await client.connect()
   try {
     await client.query(`CREATE SCHEMA ${schema}`)
     await client.query(`SET search_path = ${schema}`)
-    await client.query(fs.readFileSync(path.join(FROZEN, 'schema-v1.sql'), 'utf8'))
+    await client.query(fs.readFileSync(path.join(FROZEN, `schema-v${version}.sql`), 'utf8'))
     await client.query('CREATE TABLE schema_version (version integer NOT NULL)')
-    await client.query('INSERT INTO schema_version VALUES (1)')
+    await client.query('INSERT INTO schema_version VALUES ($1)', [version])
     const messages = d.mailboxes.flatMap((mb) => mb.messages)
     const { rows } = await client.query(
       `INSERT INTO accounts (name, modseq, uid_validity, trimmed_below, next_mailbox, storage, messages)
@@ -187,6 +254,7 @@ export async function writeV1(url: string, schema: string, blobs: BlobStore): Pr
       }
     }
     for (const name of d.subscriptions) await client.query('INSERT INTO subscriptions VALUES ($1, $2)', [aid, name])
+    if (version === 4) await writeV4Extras(client)
   } finally {
     await client.end()
   }
@@ -209,7 +277,16 @@ export function postgresHarness(url: () => Promise<string>): StoreHarness {
         async create() {
           const schema = freshSchema()
           const blobs = createMemoryBlobStore()
-          await writeV1(await url(), schema, blobs)
+          await writeFrozen(await url(), schema, blobs, 1)
+          return instance(await url(), schema, blobs)
+        },
+      },
+      {
+        version: 4,
+        async create() {
+          const schema = freshSchema()
+          const blobs = createMemoryBlobStore()
+          await writeFrozen(await url(), schema, blobs, 4)
           return instance(await url(), schema, blobs)
         },
       },

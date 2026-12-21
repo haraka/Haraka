@@ -224,7 +224,95 @@ CREATE TABLE gw_sharing (
 ) WITHOUT ROWID;
 `
 
+/**
+ * Files (docs/reference/files.md): the tree, ACLs, locks and change log of an account, in the account's file. Bytes
+ * live in the blob store; a row names a blob by id. The migration creates empty tables and the unseeded counter row:
+ * the first `FilesService.open` creates the root and Trash, so upgrading a large install touches no data.
+ */
+export const V4_TO_V5 = `
+CREATE TABLE file_account (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  token INTEGER NOT NULL,
+  trimmed_below INTEGER NOT NULL,
+  seeded INTEGER NOT NULL,
+  storage INTEGER NOT NULL,
+  nodes INTEGER NOT NULL
+);
+INSERT INTO file_account VALUES (1, 0, 1, 0, 0, 0);
+CREATE TABLE file_node (
+  id TEXT PRIMARY KEY,
+  parent TEXT,
+  name TEXT NOT NULL,
+  name_key TEXT NOT NULL,
+  type INTEGER NOT NULL,
+  role TEXT,
+  blob TEXT,
+  size INTEGER NOT NULL,
+  media_type TEXT,
+  executable INTEGER NOT NULL DEFAULT 0,
+  created INTEGER NOT NULL,
+  modified INTEGER NOT NULL,
+  accessed INTEGER NOT NULL,
+  changed INTEGER NOT NULL,
+  modseq INTEGER NOT NULL,
+  created_token INTEGER NOT NULL,
+  sync_token INTEGER NOT NULL,
+  state INTEGER NOT NULL DEFAULT 0,
+  trashed_at INTEGER,
+  restore_parent TEXT,
+  restore_name TEXT,
+  CHECK ((type = 1) = (blob IS NOT NULL)),
+  CHECK (type = 1 OR size = 0),
+  CHECK ((parent IS NULL) = (id = 'root')),
+  CHECK (state IN (0, 1, 2))
+);
+CREATE UNIQUE INDEX file_node_sibling ON file_node (parent, name_key) WHERE state = 0;
+CREATE UNIQUE INDEX file_node_role ON file_node (role) WHERE role IS NOT NULL AND state = 0;
+CREATE INDEX file_node_parent ON file_node (parent);
+CREATE INDEX file_node_blob ON file_node (blob) WHERE blob IS NOT NULL;
+CREATE INDEX file_node_state ON file_node (state) WHERE state <> 0;
+CREATE INDEX file_node_trashed ON file_node (trashed_at) WHERE trashed_at IS NOT NULL;
+CREATE TABLE file_acl (
+  node TEXT NOT NULL REFERENCES file_node(id) ON DELETE CASCADE,
+  grantee TEXT NOT NULL,
+  rights TEXT NOT NULL,
+  PRIMARY KEY (node, grantee)
+) WITHOUT ROWID;
+CREATE INDEX file_acl_grantee ON file_acl (grantee);
+CREATE TABLE file_subscription (
+  principal TEXT NOT NULL,
+  node TEXT NOT NULL REFERENCES file_node(id) ON DELETE CASCADE,
+  subscribed INTEGER NOT NULL,
+  PRIMARY KEY (principal, node)
+) WITHOUT ROWID;
+CREATE INDEX file_subscription_node ON file_subscription (node);
+CREATE TABLE file_lock (
+  token TEXT PRIMARY KEY,
+  node TEXT NOT NULL REFERENCES file_node(id) ON DELETE CASCADE,
+  principal TEXT NOT NULL,
+  owner TEXT,
+  infinite INTEGER NOT NULL,
+  expires INTEGER NOT NULL,
+  created INTEGER NOT NULL
+);
+CREATE INDEX file_lock_node ON file_lock (node);
+CREATE INDEX file_lock_expires ON file_lock (expires);
+CREATE TABLE file_change (
+  pos INTEGER PRIMARY KEY AUTOINCREMENT,
+  token INTEGER NOT NULL,
+  node TEXT NOT NULL,
+  parent TEXT,
+  name TEXT NOT NULL,
+  op TEXT NOT NULL,
+  is_dir INTEGER NOT NULL,
+  created_token INTEGER NOT NULL
+);
+CREATE INDEX file_change_token ON file_change (token);
+CREATE INDEX file_change_parent ON file_change (parent, token);
+CREATE INDEX file_change_node ON file_change (node, token);
+`
+
 /** `MIGRATIONS[n]` takes a store from version n to n + 1; version 0 is an empty file. */
-export const MIGRATIONS: readonly string[] = [SCHEMA_V1, V1_TO_V2, V2_TO_V3, V3_TO_V4]
+export const MIGRATIONS: readonly string[] = [SCHEMA_V1, V1_TO_V2, V2_TO_V3, V3_TO_V4, V4_TO_V5]
 
 export const SCHEMA_VERSION = MIGRATIONS.length
