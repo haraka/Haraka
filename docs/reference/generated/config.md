@@ -842,6 +842,9 @@ Keys from [`davConfigShape`](../../../packages/kernel/suite/src/dav/config.ts).
 | `[calendar] default_timezone` | `string` | empty | IANA zone for the default calendar and floating times; empty = UTC. |
 | `[addressbook] default_name` | `string` | `Contacts` | Name of the address book a new account gets. |
 | `[files] enabled` | `bool` | `true` | Serve `/dav/files`; needs the files service. |
+| `[files] max_propfind_members` | `int` | `10000` | Members one Depth 1 PROPFIND lists; beyond it the answer ends with 507 DAV:number-of-matches-within-limits. |
+| `[files] lock_timeout` | `duration` | `1h` | The default and the longest lifetime of a WebDAV lock; Office renews it about every three minutes. |
+| `[files] max_concurrent_transfers` | `int` | `16` | Uploads one user runs at once; another one is 503 with Retry-After. |
 | `[scheduling] imip` | `bool` | `true` | Send iTIP by mail (RFC 6047) for external attendees and organizers. |
 | `[scheduling] inbound` | `off` \| `updates` \| `all` | `updates` | Incoming iTIP mail: `updates` applies REPLY/CANCEL/REQUEST to events already in a calendar and leaves new invitations for the user; `all` also adds new invitations as needs-action; `off` applies nothing. |
 | `[scheduling] require_aligned` | `bool` | `true` | Apply incoming iTIP only from mail whose From is DMARC/DKIM-aligned (RFC 6047 §5). |
