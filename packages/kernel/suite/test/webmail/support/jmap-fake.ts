@@ -622,7 +622,7 @@ export class JmapFake {
           hardLimit: this.#options.quota || 2 ** 30,
           scope: 'account',
           name: 'Mail storage',
-          types: ['Mail'],
+          types: ['Email'],
           warnLimit: null,
           softLimit: null,
           description: null,
