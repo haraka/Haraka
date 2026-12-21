@@ -388,3 +388,93 @@ test('setResponseError: the first refusal of a /set, with the properties it name
   assert.deepEqual([err.type, err.message], ['invalidProperties', 'bad (name, color)'])
   assert.equal(setResponseError({ ...base, notDestroyed: { y: { type: 'notFound' } } })?.message, 'notFound')
 })
+
+test('a problem keeps the limit it names, as an upload refusal does', async () => {
+  const client = new JmapClient({
+    sessionUrl: 'http://x/s',
+    fetch: async () =>
+      Response.json(
+        { type: 'urn:ietf:params:jmap:error:limit', limit: 'maxConcurrentUpload', detail: 'too many' },
+        { status: 400 },
+      ),
+  })
+  await assert.rejects(
+    client.connect(),
+    (e: unknown) =>
+      e instanceof JmapError && e.type === 'urn:ietf:params:jmap:error:limit' && e.limit === 'maxConcurrentUpload',
+  )
+})
+
+test('FileNode calls need the filenode capability in using', () => {
+  assert.deepEqual(capabilitiesFor('FileNode/query'), ['urn:ietf:params:jmap:filenode'])
+})
+
+describe('upload with progress', () => {
+  const session = {
+    capabilities: { 'urn:ietf:params:jmap:core': {} },
+    accounts: {},
+    primaryAccounts: { 'urn:ietf:params:jmap:mail': 'A' },
+    apiUrl: '/api',
+    downloadUrl: '/d',
+    uploadUrl: '/u/{accountId}/',
+    eventSourceUrl: '/e',
+    state: '1',
+    username: 'u',
+  }
+
+  test('goes through progressFetch with the credentials headers, and reports what it sends', async () => {
+    const seen: string[] = []
+    const client = new JmapClient({
+      sessionUrl: 'http://x/s',
+      headers: () => ({ 'x-csrf-token': 'tok' }),
+      accountId: 'Shared',
+      fetch: async () => Response.json(session),
+      progressFetch: async (url, init, onProgress) => {
+        seen.push(url, String((init.headers as Record<string, string>)['x-csrf-token']))
+        onProgress(5, 10)
+        onProgress(10, 10)
+        return Response.json({ accountId: 'Shared', blobId: 'B', type: 'text/plain', size: 10 }, { status: 201 })
+      },
+    })
+    const steps: [number, number][] = []
+    const up = await client.upload(new Blob(['0123456789'], { type: 'text/plain' }), undefined, (sent, total) =>
+      steps.push([sent, total]),
+    )
+    assert.equal(up.blobId, 'B')
+    assert.deepEqual(seen, ['http://x/u/Shared/', 'tok'])
+    assert.deepEqual(steps, [
+      [5, 10],
+      [10, 10],
+    ])
+  })
+
+  test('a refusal through progressFetch is a JmapError with the limit', async () => {
+    const client = new JmapClient({
+      sessionUrl: 'http://x/s',
+      fetch: async () => Response.json(session),
+      progressFetch: async () =>
+        Response.json({ type: 'urn:ietf:params:jmap:error:limit', limit: 'maxSizeUpload' }, { status: 413 }),
+    })
+    await assert.rejects(
+      client.upload(new Blob(['x']), undefined, () => {}),
+      (e: unknown) => e instanceof JmapError && e.status === 413 && e.limit === 'maxSizeUpload',
+    )
+  })
+
+  test('without a progress callback the plain fetch is used', async () => {
+    const urls: string[] = []
+    const client = new JmapClient({
+      sessionUrl: 'http://x/s',
+      fetch: async (url) => {
+        urls.push(url)
+        return url === 'http://x/s'
+          ? Response.json(session)
+          : Response.json({ accountId: 'A', blobId: 'P', type: 'x/y', size: 1 })
+      },
+      progressFetch: async () => {
+        throw new Error('not for plain uploads')
+      },
+    })
+    assert.equal((await client.upload(new Blob(['x']))).blobId, 'P')
+  })
+})

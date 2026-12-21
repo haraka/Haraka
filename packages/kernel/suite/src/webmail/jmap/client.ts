@@ -24,7 +24,18 @@ export interface JmapClientOptions {
   readonly onUnauthenticated?: () => void
   /** The account calls go to when they name none; default: the primary mail account. */
   readonly accountId?: Id
+  /**
+   * An upload that reports how much it has sent: `fetch` has no upload progress, so the app passes an
+   * XMLHttpRequest wrapper. Used only by an `upload` that asks for progress.
+   */
+  readonly progressFetch?: ProgressFetch
 }
+
+export type ProgressFetch = (
+  input: string,
+  init: RequestInit & { readonly body: Blob },
+  onProgress: (sent: number, total: number) => void,
+) => Promise<Response>
 
 /**
  * A request-level problem (RFC 8620 §3.6.1, `type` = the problem URN or `http`), a method-level error
@@ -34,12 +45,15 @@ export class JmapError extends Error {
   readonly type: string
   readonly status: number | undefined
   readonly method: string | undefined
-  constructor(type: string, message: string, opts: { status?: number; method?: string } = {}) {
+  /** The limit a `urn:ietf:params:jmap:error:limit` problem names (RFC 8620 §3.6.1), e.g. `maxConcurrentUpload`. */
+  readonly limit: string | undefined
+  constructor(type: string, message: string, opts: { status?: number; method?: string; limit?: string } = {}) {
     super(message)
     this.name = 'JmapError'
     this.type = type
     this.status = opts.status
     this.method = opts.method
+    this.limit = opts.limit
   }
 }
 
@@ -68,6 +82,7 @@ const USING: Readonly<Record<string, readonly string[]>> = {
   EmailSubmission: [CAPABILITY.mail, CAPABILITY.submission],
   VacationResponse: [CAPABILITY.mail, CAPABILITY.vacation],
   Quota: [CAPABILITY.quota],
+  FileNode: [CAPABILITY.filenode],
   SieveScript: [CAPABILITY.sieve],
   ContactCard: [CAPABILITY.contacts],
   AddressBook: [CAPABILITY.contacts],
@@ -233,10 +248,10 @@ export class JmapClient {
     return this.#session
   }
 
-  async #http(url: string, init: RequestInit): Promise<Response> {
+  async #http(url: string, init: RequestInit, send = this.#fetch): Promise<Response> {
     let res: Response
     try {
-      res = await this.#fetch(url, {
+      res = await send(url, {
         ...init,
         credentials: 'same-origin',
         headers: { ...init.headers, ...this.#options.headers?.() },
@@ -328,15 +343,24 @@ export class JmapClient {
     if (body.sessionState !== undefined && body.sessionState !== this.#session?.state) this.connect().catch(() => {})
   }
 
-  async upload(blob: Blob, signal?: AbortSignal): Promise<UploadResponse> {
+  /** Uploads `blob` (RFC 8620 §6.1). `onProgress` asks for the upload to report its progress (see `progressFetch`). */
+  async upload(
+    blob: Blob,
+    signal?: AbortSignal,
+    onProgress?: (sent: number, total: number) => void,
+  ): Promise<UploadResponse> {
     if (this.#session === undefined) await this.connect(signal)
     const url = expandTemplate(this.session.uploadUrl, { accountId: this.accountId })
-    const res = await this.#http(url, {
-      method: 'POST',
-      headers: { 'content-type': blob.type || 'application/octet-stream' },
-      body: blob,
-      signal,
-    })
+    const progress = this.#options.progressFetch
+    const send =
+      onProgress === undefined || progress === undefined
+        ? undefined
+        : (input: string, init?: RequestInit) => progress(input, { ...init, body: blob }, onProgress)
+    const res = await this.#http(
+      url,
+      { method: 'POST', headers: { 'content-type': blob.type || 'application/octet-stream' }, body: blob, signal },
+      send,
+    )
     return (await res.json()) as UploadResponse
   }
 
@@ -477,9 +501,12 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
 async function problem(res: Response): Promise<JmapError> {
   const text = await res.text()
   try {
-    const p = JSON.parse(text) as { type?: string; detail?: string; title?: string }
+    const p = JSON.parse(text) as { type?: string; detail?: string; title?: string; limit?: string }
     if (typeof p.type === 'string')
-      return new JmapError(p.type, p.detail ?? p.title ?? `HTTP ${res.status}`, { status: res.status })
+      return new JmapError(p.type, p.detail ?? p.title ?? `HTTP ${res.status}`, {
+        status: res.status,
+        ...(typeof p.limit === 'string' ? { limit: p.limit } : {}),
+      })
   } catch {
     // not a problem-details body (RFC 7807); fall through to the status line
   }

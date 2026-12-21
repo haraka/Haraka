@@ -40,6 +40,16 @@ export type Command =
   | 'agendaView'
   | 'newEvent'
   | 'newContact'
+  | 'goFiles'
+  | 'up'
+  | 'details'
+  | 'download'
+  | 'rename'
+  | 'copy'
+  | 'newFolder'
+  | 'upload'
+  | 'share'
+  | 'restore'
 
 export interface KeyInput {
   readonly key: string
@@ -75,7 +85,7 @@ export const SHORTCUTS: readonly (readonly [keys: string, command: Command, labe
   ['c', 'compose', 'Compose'],
   ['Ctrl+Enter', 'send', 'Send (in compose)'],
   ['g i / g d / g s / g a / g t', 'goInbox', 'Go to Inbox, Drafts, Sent, Archive, Trash'],
-  ['g c / g p', 'goCalendar', 'Go to Calendar, Contacts'],
+  ['g c / g p / g f', 'goCalendar', 'Go to Calendar, Contacts, Files'],
   ['?', 'help', 'Show shortcuts'],
 ]
 
@@ -96,8 +106,59 @@ export const CONTACTS_SHORTCUTS: readonly (readonly [keys: string, command: Comm
   ['/', 'search', 'Search contacts'],
 ]
 
+export const FILES_SHORTCUTS: readonly (readonly [keys: string, command: Command, label: string])[] = [
+  ['j / ↓, k / ↑', 'next', 'Move down, up'],
+  ['Shift+↓ / Shift+↑', 'extendDown', 'Extend the selection'],
+  ['x', 'select', 'Select the item'],
+  ['* a / Ctrl+A', 'selectAll', 'Select all'],
+  ['o / Enter', 'open', 'Open a folder, download a file'],
+  ['u', 'up', 'Up one folder'],
+  ['Esc', 'back', 'Clear the selection, close the details'],
+  ['i', 'details', 'Show or hide the details'],
+  ['d', 'download', 'Download'],
+  ['r / F2', 'rename', 'Rename'],
+  ['m', 'move', 'Move to…'],
+  ['Shift+C', 'copy', 'Copy to…'],
+  ['c', 'newFolder', 'New folder'],
+  ['Shift+U', 'upload', 'Upload files'],
+  ['s', 'share', 'Share the folder'],
+  ['# / Delete', 'delete', 'Delete'],
+  ['Shift+R', 'restore', 'Restore from Trash'],
+  ['z', 'undo', 'Undo'],
+  ['/', 'search', 'Filter this folder'],
+  ['g t', 'goTrash', 'Go to Trash'],
+  ['?', 'help', 'Show shortcuts'],
+]
+
 /** Which screen the keys are for: each has its own single-key commands; `g` and `?` work everywhere. */
-export type KeyMode = 'mail' | 'calendar' | 'contacts'
+export type KeyMode = 'mail' | 'calendar' | 'contacts' | 'files'
+
+const FILES: Readonly<Record<string, Command>> = {
+  j: 'next',
+  ArrowDown: 'next',
+  k: 'prev',
+  ArrowUp: 'prev',
+  x: 'select',
+  o: 'open',
+  Enter: 'open',
+  u: 'up',
+  Escape: 'back',
+  i: 'details',
+  d: 'download',
+  r: 'rename',
+  F2: 'rename',
+  m: 'move',
+  C: 'copy',
+  c: 'newFolder',
+  U: 'upload',
+  s: 'share',
+  '#': 'delete',
+  Delete: 'delete',
+  R: 'restore',
+  z: 'undo',
+  '/': 'search',
+  '?': 'help',
+}
 
 const CALENDAR: Readonly<Record<string, Command>> = {
   t: 'today',
@@ -165,6 +226,7 @@ const AFTER_G: Readonly<Record<string, Command>> = {
   t: 'goTrash',
   c: 'goCalendar',
   p: 'goContacts',
+  f: 'goFiles',
 }
 
 /** Turns key presses into commands; holds the `g` and `*` prefixes for one following key. */
@@ -173,18 +235,21 @@ export class KeyMap {
 
   command(ev: KeyInput, mode: KeyMode = 'mail'): Command | null {
     if ((ev.ctrlKey || ev.metaKey) && ev.key === 'Enter') return mode === 'mail' ? 'send' : null
+    if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && ev.key.toLowerCase() === 'a' && mode === 'files' && !ev.inField)
+      return 'selectAll'
     if (ev.ctrlKey || ev.metaKey || ev.altKey) return null
     if (ev.inField) return ev.key === 'Escape' ? 'back' : null
-    if (ev.shiftKey && mode === 'mail' && (ev.key === 'ArrowDown' || ev.key === 'ArrowUp'))
+    if (ev.shiftKey && (mode === 'mail' || mode === 'files') && (ev.key === 'ArrowDown' || ev.key === 'ArrowUp'))
       return ev.key === 'ArrowDown' ? 'extendDown' : 'extendUp'
     const prefix = this.#prefix
     this.#prefix = null
     if (prefix === 'g') return AFTER_G[ev.key] ?? null
     if (prefix === '*') return ev.key === 'a' ? 'selectAll' : null
-    if (ev.key === 'g' || (ev.key === '*' && mode === 'mail')) {
+    if (ev.key === 'g' || (ev.key === '*' && (mode === 'mail' || mode === 'files'))) {
       this.#prefix = ev.key
       return null
     }
-    return ({ mail: SINGLE, calendar: CALENDAR, contacts: CONTACTS }[mode][ev.key] ?? null) as Command | null
+    return ({ mail: SINGLE, calendar: CALENDAR, contacts: CONTACTS, files: FILES }[mode][ev.key] ??
+      null) as Command | null
   }
 }
