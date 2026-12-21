@@ -28,6 +28,7 @@ import type { FileAclRow, FileSubscriptionRow } from '../core/files-tables.ts'
 import { isResyncBeacon } from '../beacon.ts'
 import type { BlobStore } from '../blob.ts'
 import type { ChangeBeacon } from '../changes.ts'
+import type { LegalHold } from '../hold.ts'
 import type { Notifier } from '../notifier.ts'
 import { filesError } from './driver.ts'
 import type {
@@ -62,6 +63,11 @@ export interface FilesServiceOptions {
     account: AccountId,
     signal?: Cancellable,
   ) => Promise<{ readonly used: number; readonly limit: number | null }>
+  /**
+   * Legal hold: a held account's removed rows stay as hidden rows. The sweep hides expired Trash entries but deletes
+   * no row, so their blobs stay referenced; it deletes them once the hold is released.
+   */
+  readonly hold?: Pick<LegalHold, 'held'>
   /** Runs before every `open`: store-sqlite keeps files in the mail account's file, which must exist first. */
   readonly ensureAccount?: (account: AccountId, signal?: Cancellable) => Promise<void>
   /** A beacon that failed to publish after its commit; the write that made the change still resolves. */
@@ -439,7 +445,8 @@ export function createFilesService(opts: FilesServiceOptions): StoreFilesService
       }
       let purged = 0
       let freedBytes = 0
-      for (;;) {
+      // asked before each batch: a hold placed during a long sweep stops it
+      while (!(await opts.hold?.held(account, signal))) {
         const r = await d.purge(PURGE_BATCH, signal)
         if (r.purged === 0) break
         purged += r.purged

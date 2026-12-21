@@ -527,6 +527,7 @@ Keys from [`storeShape`](../../../packages/kernel/suite/src/store-service.ts), [
 | `[processes] socket_dir` | `path` | unset | The store processes' unix sockets; default `sockets` beside `[sqlite] dir`. |
 | `[limits] page_size` | `int` | `500` | Rows per driver statement and per STORE page. |
 | `[limits] group_commit_window` | `duration` | `2ms` | store-sqlite: the longest a commit group waits for more calls. |
+| `[gc] interval` | `duration` (≥ 0) | `1d` | How often the blob GC runs, once per install: it removes blobs no message or file names and no upload still needs (they are kept 48 hours). 0 turns it off; `haraka store gc` runs it by hand. |
 | `[sharing] enabled` | `bool` | `true` | False: every protocol sees only the actor's own account, as before sharing. |
 | `[sharing] membership_ttl` | `duration` | `60s` | How long a session trusts the group memberships it read. |
 | `[sharing] max_grants` | `int` | `100` | Entries per object ACL (jmap-mail-sharing §3.5). |

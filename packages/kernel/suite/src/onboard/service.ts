@@ -31,6 +31,7 @@ import { type Onboarding, type OnboardRoutesOptions, onboardMount } from './rout
 import { hasGeneratedPassword } from './generated-password.ts'
 import { heldPostsRef, todoMount } from './todo.ts'
 import { bookingEngineRef } from '../booking/engine.ts'
+import { storeMaintenanceRef } from '../store-maintenance.ts'
 import { queueSystemMail, systemMessageId } from '../system-mail.ts'
 
 export interface OnboardServiceOptions {
@@ -360,6 +361,7 @@ export function onboardService(opts: OnboardServiceOptions = {}): ServiceFactory
       verify,
       held: () => ctx.services.find(heldPostsRef),
       video: () => ctx.services.find(bookingEngineRef),
+      maintenance: () => ctx.services.find(storeMaintenanceRef),
       blocklists: async () => (cfg().dnsbl.enabled ? (await blocklists.alerting()).length : 0),
       ...(acme ? { acme } : {}),
       ...(directory ? { directory } : {}),

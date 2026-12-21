@@ -190,8 +190,14 @@ export interface StoreService {
   deleteAccount(account: AccountId, signal?: Cancellable): Promise<void>
   /** `haraka store verify`: blobs vs hashes, indexes vs blobs, UID/MODSEQ/quota/change-log invariants. */
   verify(account: AccountId | null, signal?: Cancellable): Promise<VerifyReport>
-  /** Removes blobs no account references (mark and sweep, safe against concurrent appends). */
-  gc(signal?: Cancellable): Promise<{ readonly removed: number; readonly bytes: number }>
+  /**
+   * Removes blobs no mail or file row references and no append or upload still needs (mark and sweep, grace period).
+   * `dryRun` counts the unreferenced blobs of any age and removes none.
+   */
+  gc(
+    signal?: Cancellable,
+    opts?: { readonly dryRun?: boolean },
+  ): Promise<{ readonly removed: number; readonly bytes: number }>
   close(): Promise<void>
 }
 

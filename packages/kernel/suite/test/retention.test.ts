@@ -159,7 +159,7 @@ describe('retention in the suite', () => {
     assert.deepEqual(await cli(['store', 'export', '-c', root]), {
       code: 2,
       out:
-        'usage: haraka store verify [--repair] [account...] | orphans [--delete [--yes]] | retention [--dry-run] | ' +
+        'usage: haraka store verify [--repair] [account...] | orphans [--delete [--yes]] | gc [--dry-run] | retention [--dry-run] | ' +
         'export <login> [-c <dir>]\n',
     })
   })
