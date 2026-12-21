@@ -456,7 +456,7 @@ export class PostgresFilesTables implements AsyncFilesTables {
 export interface PostgresFilesOptions {
   readonly pageSize: number
   readonly retries: number
-  readonly now?: () => number
+  readonly now: () => number
 }
 
 /**
@@ -464,7 +464,7 @@ export interface PostgresFilesOptions {
  * row, so writes of one account serialise and token order is commit order. Readers get one REPEATABLE READ snapshot.
  */
 export function postgresFilesDriver(pool: Db, opts: PostgresFilesOptions): FilesDriver {
-  const engine = new FilesEngine(opts.now ? { now: opts.now } : {})
+  const engine = new FilesEngine({ now: opts.now })
   const runner =
     (fid: bigint): FilesRunner =>
     (step, mode, signal) =>

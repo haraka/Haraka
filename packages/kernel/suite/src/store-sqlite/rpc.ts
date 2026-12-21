@@ -5,6 +5,7 @@ import net from 'node:net'
 import { setTimeout as sleep } from 'node:timers/promises'
 import type { AccountId, BlobId, Cancellable, MailboxId, PrincipalId, ThreadId } from 'haraka/core'
 import { type MessageIndex, messageIndexer } from '@haraka/message-index'
+import type { FilesError } from '#files'
 import type { EngineApplyResult, FilesAccountDriver, FilesDriver } from '#store'
 import {
   type AccountDriver,
@@ -122,10 +123,9 @@ function forcedToWire(p: readonly unknown[]): readonly unknown[] {
   return [...p.slice(0, 3), new Map([...forced].map(([i, e]) => [i, toWire(e)]))]
 }
 
-function forcedFromWire(p: readonly unknown[]): readonly unknown[] {
-  const forced = p[3]
-  if (!(forced instanceof Map)) return p
-  return [...p.slice(0, 3), new Map([...forced].map(([i, e]) => [i, fromWire(e as WireError)]))]
+function forcedFromWire(forced: unknown): ReadonlyMap<number, FilesError> | undefined {
+  if (!(forced instanceof Map)) return undefined
+  return new Map([...forced].map(([i, e]) => [i as number, fromWire(e as WireError) as FilesError]))
 }
 
 const resultToWire = (r: EngineApplyResult) => ({
@@ -499,8 +499,11 @@ export function serveDriver(
             streams.set(req.id, (fn(...req.p) as AsyncIterable<unknown>)[Symbol.asyncIterator]())
             return pull(req.id)
           }
-          if (m === 'apply')
-            return send({ id: req.id, ok: resultToWire((await fn(...forcedFromWire(req.p))) as EngineApplyResult) })
+          if (m === 'apply') {
+            const [ops, applyOpts, limits, forced] = req.p
+            const applied = (await fn(ops, applyOpts, limits, forcedFromWire(forced))) as EngineApplyResult
+            return send({ id: req.id, ok: resultToWire(applied) })
+          }
           return send({ id: req.id, ok: await fn(...req.p) })
         }
         if (req.a === null) {
