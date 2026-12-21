@@ -20,7 +20,8 @@ export const defaultProperties = (node: Pick<FileNode, 'type'>): readonly string
 ]
 
 /** A node id as JMAP shows it: the account's top level has no parent. */
-export const jmapParent = (parent: string | null): string | null => (parent === null || parent === ROOT_ID ? null : parent)
+export const jmapParent = (parent: string | null): string | null =>
+  parent === null || parent === ROOT_ID ? null : parent
 
 /** The store's id of a JMAP `parentId`: null is the root row. */
 export const storeParent = (parentId: string | null): string => parentId ?? ROOT_ID

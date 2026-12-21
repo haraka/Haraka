@@ -3,13 +3,7 @@ import { JMAP_RIGHTS } from 'haraka/core'
 import { isObject } from '../args.ts'
 import { invalidProperties, SetError } from '../errors.ts'
 import { applyPatch, patchedProperties } from '../standard.ts'
-import {
-  DEFAULT_MEDIA_TYPE,
-  DIRECTORY_PROPERTIES,
-  FILE_PROPERTIES,
-  FILENODE_PROPERTIES,
-  TRASHED_FROM,
-} from './node.ts'
+import { DEFAULT_MEDIA_TYPE, DIRECTORY_PROPERTIES, FILE_PROPERTIES, FILENODE_PROPERTIES, TRASHED_FROM } from './node.ts'
 
 /** D22 §14.5: the registered roles. Only `trash` exists, and the server manages it. */
 const REGISTERED_ROLES = ['root', 'trash', 'home', 'temp', 'documents', 'downloads', 'music', 'pictures', 'videos']
@@ -135,7 +129,10 @@ export function parseCreate(obj: Readonly<Record<string, unknown>>, r: Resolutio
   const parent = Object.hasOwn(obj, 'parentId') ? parentOf(obj.parentId, r) : null
   if (parent === null) bad.push('parentId')
   const name = obj.name
-  if (typeof name !== 'string' || validateName(name, { topLevel: parent !== null && 'id' in parent && parent.id === null }))
+  if (
+    typeof name !== 'string' ||
+    validateName(name, { topLevel: parent !== null && 'id' in parent && parent.id === null })
+  )
     bad.push('name')
   let blobId: string | null = null
   let size: number | null = null
@@ -203,7 +200,8 @@ export interface UpdateSpec {
   readonly restore?: true
 }
 
-export const isEmptyUpdate = (u: UpdateSpec): boolean => Object.keys(u).every((k) => k === 'times') && !Object.keys(u.times).length
+export const isEmptyUpdate = (u: UpdateSpec): boolean =>
+  Object.keys(u).every((k) => k === 'times') && !Object.keys(u.times).length
 
 const sameJson = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
 
@@ -223,7 +221,6 @@ export function parseUpdate(
   // an empty `shareWith` stands in for a hidden one, so `shareWith/<id>` patches have a parent to reach into
   const next = applyPatch({ ...current, shareWith: current.shareWith ?? {} }, patch)
   const isFile = current['@type'] === 'File'
-  const mine = new Set(isFile ? FILE_PROPERTIES : DIRECTORY_PROPERTIES)
   const theirs = new Set(isFile ? DIRECTORY_PROPERTIES : FILE_PROPERTIES)
   const bad: string[] = []
   const out: {

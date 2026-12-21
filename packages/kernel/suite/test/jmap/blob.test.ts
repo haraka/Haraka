@@ -74,7 +74,10 @@ describe('blobs over HTTP (RFC 8620 §6)', () => {
     assert.equal(res.status, 200)
     assert.equal(res.headers.get('content-type'), 'application/x-test')
     assert.equal(res.headers.get('content-length'), '12')
-    assert.equal(res.headers.get('content-disposition'), "attachment; filename*=UTF-8''Gr%C3%BC%C3%9Fe%20%281%29.txt")
+    assert.equal(
+      res.headers.get('content-disposition'),
+      `attachment; filename="Gr__e (1).txt"; filename*=UTF-8''Gr%C3%BC%C3%9Fe%20%281%29.txt`,
+    )
     assert.equal(await res.text(), 'hello upload')
     const plain = await h.fetch(`/jmap/download/${A}/${up.blobId}/x`)
     assert.equal(plain.headers.get('content-type'), 'text/plain')

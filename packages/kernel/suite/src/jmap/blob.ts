@@ -19,6 +19,8 @@ export interface ResolvedBlob {
   readonly size: number
   readonly type: string
   open(signal?: Cancellable): Promise<ReadableStream<Uint8Array>>
+  /** Octets `start` to `end` as a stream (a download's Range). */
+  openRange(start: number, end: number, signal?: Cancellable): Promise<ReadableStream<Uint8Array>>
   /** Octets `start` to `end`, copied. */
   read(start: number, end: number, signal?: Cancellable): Promise<Uint8Array>
 }
@@ -36,8 +38,23 @@ export async function resolveBlob(
   ctx: Pick<MethodContext, 'signal'>,
 ): Promise<ResolvedBlob | null> {
   const now = account.now()
-  const store = account.store
   const colon = blobId.indexOf(':')
+  if (account.hasMail) {
+    const mail = await resolveMailBlob(account, blobId, colon, now, ctx)
+    if (mail || colon > 0) return mail
+  }
+  return resolveFileBlob(account, blobId, ctx)
+}
+
+/** An upload of this account, a message of it, or `<message blob>:<partId>`. */
+async function resolveMailBlob(
+  account: JmapAccount,
+  blobId: string,
+  colon: number,
+  now: number,
+  ctx: Pick<MethodContext, 'signal'>,
+): Promise<ResolvedBlob | null> {
+  const store = account.store
   if (colon > 0) {
     const rec = emailsByBlob(account, blobId.slice(0, colon))[0]
     if (!rec) return null
@@ -53,25 +70,60 @@ export async function resolveBlob(
         { blob: index.blob, start: part.body.start, end: part.body.end, decode: true, encoding: part.transferEncoding },
         signal,
       )
+    // decoded octets have no stored offsets: the part is read from its start
+    const read = async (start: number, end: number, signal?: Cancellable) => readRange(await open(signal), start, end)
     return {
       id: blobId,
       size: jmap.size,
       type: jmap.type,
       open,
-      // decoded octets have no stored offsets: the part is read from its start
-      read: async (start, end, signal) => readRange(await open(signal), start, end),
+      openRange: async (start, end, signal) => bytesStream(await read(start, end, signal)),
+      read,
     }
   }
   const upload = account.uploads.get(blobId)
   if (upload && upload.expires < now) account.uploads.delete(blobId)
   const size = upload && upload.expires >= now ? upload.size : emailsByBlob(account, blobId)[0]?.size
   if (size === undefined) return null
+  const raw = (start: number, end: number, signal?: Cancellable) =>
+    store.openPart({ blob: blobId as BlobId, start, end }, signal)
   return {
     id: blobId,
     size,
     type: upload?.type ?? 'message/rfc822',
-    open: (signal) => store.openPart({ blob: blobId as BlobId, start: 0, end: size }, signal),
-    read: async (start, end, signal) => readAll(await store.openPart({ blob: blobId as BlobId, start, end }, signal)),
+    open: (signal) => raw(0, size, signal),
+    openRange: raw,
+    read: async (start, end, signal) => readAll(await raw(start, end, signal)),
+  }
+}
+
+const bytesStream = (bytes: Uint8Array): ReadableStream<Uint8Array> =>
+  new ReadableStream({
+    start(c) {
+      c.enqueue(bytes)
+      c.close()
+    },
+  })
+
+/** The blob of a file this user can read in the account (FILENODE.md §7.4 rule 2). */
+async function resolveFileBlob(
+  account: JmapAccount,
+  blobId: string,
+  ctx: Pick<MethodContext, 'signal'>,
+): Promise<ResolvedBlob | null> {
+  const view = await account.filesOrNull(ctx.signal)
+  if (!view) return null
+  const [node] = await view.nodesByBlob(blobId as BlobId, 1, ctx.signal)
+  if (!node) return null
+  const slice = async (start: number, end: number, signal?: Cancellable) =>
+    (await view.read(node.id, { start, end }, signal)).stream
+  return {
+    id: blobId,
+    size: node.size,
+    type: node.mediaType ?? 'application/octet-stream',
+    open: (signal) => slice(0, node.size, signal),
+    openRange: slice,
+    read: async (start, end, signal) => readAll(await slice(start, end, signal)),
   }
 }
 
@@ -100,7 +152,7 @@ export async function storeUpload(
   signal?: Cancellable,
 ): Promise<BlobWriteResult> {
   const now = account.now()
-  const writer = account.store.blobWriter(signal)
+  const writer = await account.blobWriter(signal)
   let size = 0
   try {
     for await (const chunk of body) {
@@ -123,12 +175,12 @@ const MAX_DATA_SOURCES = 1000
 /** RFC 9404 §4.2 request properties; the digests are those the session's supportedDigestAlgorithms lists. */
 const BLOB_PROPERTIES = ['data', 'data:asText', 'data:asBase64', 'size', 'digest:sha', 'digest:sha-256']
 
-const tooLarge = () => new SetError('tooLarge', 'the upload is over maxSizeUpload')
+const tooLarge = () => new SetError('tooLarge', 'the upload is over maxSizeBlob')
 
 const isUint = (v: unknown) => v === undefined || v === null || (Number.isSafeInteger(v) && (v as number) >= 0)
 
 /**
- * The Blob/upload work of one request (every call in it), each part bounded by `maxSizeUpload`: the octets its
+ * The Blob/upload work of one request (every call in it), each part bounded by `maxSizeBlob`: the octets its
  * creates make, and the message parts it decodes. A part is decoded once per request, however many sources take
  * ranges of it.
  */
@@ -185,14 +237,21 @@ async function sourceBytes(
   return Buffer.from(part.subarray(start, end))
 }
 
+/** The data types `Blob/lookup` accepts: each needs its own capability in `using`. */
+const lookupTypes = (ctx: MethodContext, filesOn: boolean): string[] => [
+  ...(ctx.using.has(CAP.mail) ? ['Email', 'Thread', 'Mailbox'] : []),
+  ...(filesOn && ctx.using.has(CAP.filenode) ? ['FileNode'] : []),
+]
+
 /** RFC 9404 Blob/upload, Blob/get, Blob/lookup. */
 export function blobMethods(
   resolve: AccountResolver,
-  limits: { readonly maxSizeUpload: number },
+  limits: { readonly maxSizeBlob: number },
+  filesOn = false,
 ): [string, MethodSpec][] {
   const synced = async (ctx: MethodContext, args: Args) => {
     const account = await resolve(ctx, str(args, 'accountId'))
-    await account.view.sync(ctx.signal)
+    if (account.hasMail) await account.view.sync(ctx.signal)
     return account
   }
 
@@ -202,7 +261,7 @@ export function blobMethods(
     if (!isObject(create)) throw new MethodError('invalidArguments', 'create must be an object')
     const result = new SetResult()
     const budget = ctx.perRequest<UploadBudget>(UPLOAD_BUDGET, () => ({
-      max: limits.maxSizeUpload,
+      max: limits.maxSizeBlob,
       created: 0,
       decoded: 0,
       parts: new Map(),
@@ -220,7 +279,7 @@ export function blobMethods(
           chunks.push(chunk)
         }
         const type = typeof obj.type === 'string' ? obj.type : 'application/octet-stream'
-        const made = await storeUpload(account, chunks, type, limits.maxSizeUpload, ctx.signal)
+        const made = await storeUpload(account, chunks, type, limits.maxSizeBlob, ctx.signal)
         ctx.createdIds.set(cid, made.id)
         result.created[cid] = { id: made.id, type, size: made.size }
       })
@@ -285,11 +344,11 @@ export function blobMethods(
     // a repeated type name or blob id is answered once
     const typeNames = [...new Set(optStrList(args, 'typeNames') ?? [])]
     for (const t of typeNames)
-      if (!['Email', 'Thread', 'Mailbox'].includes(t) || !ctx.using.has(CAP.mail))
-        throw new MethodError('unknownDataType', `cannot look up ${t}`)
+      if (!lookupTypes(ctx, filesOn).includes(t)) throw new MethodError('unknownDataType', `cannot look up ${t}`)
     const ids = [...new Set(optStrList(args, 'ids') ?? [])]
     const list: Record<string, unknown>[] = []
     const notFound: string[] = []
+    const view = typeNames.includes('FileNode') ? await account.filesOrNull(ctx.signal) : null
     for (const raw of ids) {
       const id = ctx.resolveId(raw)
       if (!(await resolveBlob(account, id, ctx))) {
@@ -297,7 +356,7 @@ export function blobMethods(
         continue
       }
       const base = id.includes(':') ? id.slice(0, id.indexOf(':')) : id
-      const recs = emailsByBlob(account, base)
+      const recs = account.hasMail ? emailsByBlob(account, base) : []
       const matchedIds: Record<string, string[]> = {}
       for (const t of typeNames)
         matchedIds[t] =
@@ -305,7 +364,12 @@ export function blobMethods(
             ? recs.map((r) => r.id)
             : t === 'Thread'
               ? [...new Set(recs.map((r) => r.threadId))]
-              : [...new Set(recs.flatMap((r) => r.copies.map((c) => c.mailbox)))]
+              : t === 'Mailbox'
+                ? [...new Set(recs.flatMap((r) => r.copies.map((c) => c.mailbox)))]
+                : // a file's blob is its own; a directory has none
+                  (view && !id.includes(':') ? await view.nodesByBlob(id as BlobId, 500, ctx.signal) : []).map(
+                    (n) => n.id,
+                  )
       list.push({ id, matchedIds })
     }
     return { accountId: account.id, list, notFound }

@@ -48,9 +48,27 @@ export async function nodeChanges(
   const limit = Math.min(WINDOW, (maxChanges ?? WINDOW) * 2 + 2)
   const read = await asMethod(() => view.changesSince({ account: true }, since, limit, signal))
   if (read.status === 'expired') throw cannot('the change log was trimmed')
+  return reduceChanges(read, { since, sinceState, maxChanges, isOwner: view.isOwner })
+}
+
+/**
+ * The lists of one read of the log: per node the last commit decides whether it exists, and a node created after
+ * `since` is `created` (or in no list if it is gone again). Only whole commits are reported; a read that was cut
+ * (`more`) drops its last commit, which may be partial.
+ */
+export function reduceChanges(
+  read: { readonly changes: readonly FilesChange[]; readonly more: boolean; readonly token: FilesToken },
+  from: {
+    readonly since: FilesToken
+    readonly sinceState: string
+    readonly maxChanges: number | null
+    readonly isOwner: boolean
+  },
+): NodeChanges {
+  const { since, sinceState, maxChanges } = from
   const created = new Set<string>()
   const commits: Commit[] = []
-  for (const row of read.changes as readonly FilesChange[]) {
+  for (const row of read.changes) {
     const last = commits.at(-1)
     const commit =
       last && last.token === row.token
@@ -63,7 +81,6 @@ export async function nodeChanges(
       if (row.createdToken > since) created.add(row.node)
     }
   }
-  // the last commit of a cut read may be partial
   if (read.more) commits.pop()
   const taken: Commit[] = []
   const touched = new Set<string>()
@@ -78,10 +95,10 @@ export async function nodeChanges(
     taken.push(c)
     for (const id of next) touched.add(id)
   }
-  if (read.more && !taken.length) throw cannot('one commit changed more than the window')
+  if (!taken.length && read.more) throw cannot('one commit changed more than the window')
   const alive = new Map<string, boolean>()
   for (const c of taken) {
-    if (c.acl.size && !view.isOwner) throw cannot('rights changed')
+    if (c.acl.size && !from.isOwner) throw cannot('rights changed')
     for (const id of c.acl) if (!alive.has(id)) alive.set(id, true)
     for (const id of c.removes) alive.set(id, false)
     for (const id of c.puts) alive.set(id, true)
@@ -92,9 +109,8 @@ export async function nodeChanges(
     if (exists) (isNew ? out.created : out.updated).push(id)
     else if (!isNew) out.destroyed.push(id)
   }
-  const stoppedEarly = more
-  const newToken = stoppedEarly ? (taken.at(-1) as Commit).token : read.token
-  return { oldState: sinceState, newState: filesState(newToken), hasMoreChanges: stoppedEarly, ...out }
+  const newToken = more ? (taken.at(-1) as Commit).token : read.token
+  return { oldState: sinceState, newState: filesState(newToken), hasMoreChanges: more, ...out }
 }
 
 /** FileNode/changes (D22 §3.3). */

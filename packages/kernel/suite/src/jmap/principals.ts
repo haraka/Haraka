@@ -116,7 +116,7 @@ export function principalMethods(shared: SharingContext, calendars: Groupware | 
           : {}),
       },
       accounts: accessible.length
-        ? Object.fromEntries(accessible.map((a) => [a.account, shared.sessionAccount(a, ctx.principal)]))
+        ? Object.fromEntries(accessible.map((a) => [a.account, shared.sessionAccount(a, ctx.principal, ctx.base)]))
         : null,
     }
   }

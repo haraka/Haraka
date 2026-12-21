@@ -116,7 +116,14 @@ export type FileNodeCreate = FileNodeCreateFile | FileNodeCreateDirectory
 export type FileNodePatch = Readonly<Record<string, unknown>>
 
 export const FILENODE_COMMON_PROPERTIES = [
-  '@type', 'id', 'parentId', 'name', 'created', 'modified', 'accessed', 'changed',
+  '@type',
+  'id',
+  'parentId',
+  'name',
+  'created',
+  'modified',
+  'accessed',
+  'changed',
 ] as const
 export const FILENODE_FILE_PROPERTIES = ['blobId', 'size', 'mediaType', 'executable'] as const
 export const FILENODE_DIRECTORY_PROPERTIES = ['isSubscribed', 'myRights', 'shareWith', 'role'] as const
@@ -271,8 +278,7 @@ export interface FileNodeFilterOperator {
 
 export type FileNodeFilter = FileNodeFilterCondition | FileNodeFilterOperator
 
-export type FileNodeSortProperty =
-  | 'id' | 'name' | 'tree' | 'nodeType' | 'size' | 'mediaType' | 'created' | 'modified'
+export type FileNodeSortProperty = 'id' | 'name' | 'tree' | 'nodeType' | 'size' | 'mediaType' | 'created' | 'modified'
 
 export interface FileNodeComparator {
   readonly property: FileNodeSortProperty

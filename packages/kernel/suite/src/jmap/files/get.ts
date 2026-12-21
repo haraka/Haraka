@@ -26,8 +26,8 @@ export function fileNodeGet(resolve: AccountResolver) {
       const listed = new Set(nodes.map((n) => n.id))
       const parents: VisibleNode[] = []
       if (fetchParents)
+        // nearest first, each ancestor once, after every requested node
         for (const node of nodes)
-          // nearest first, each ancestor once, after every requested node
           for (const a of (await view.ancestors(node.id, ctx.signal)).toReversed()) {
             if (a.id === node.id || a.id === ROOT_ID || listed.has(a.id)) continue
             listed.add(a.id)
@@ -35,7 +35,11 @@ export function fileNodeGet(resolve: AccountResolver) {
           }
       const list: Record<string, unknown>[] = []
       for (const node of [...nodes, ...parents])
-        list.push(nodeObject(node, wanted, { shareWith: wanted && !wanted.has('shareWith') ? null : await shareWithFor(view, node, ctx.signal) }))
+        list.push(
+          nodeObject(node, wanted, {
+            shareWith: wanted && !wanted.has('shareWith') ? null : await shareWithFor(view, node, ctx.signal),
+          }),
+        )
       ctx.spend(JSON.stringify(list).length)
       return {
         accountId: account.id,

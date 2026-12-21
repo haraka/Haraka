@@ -140,7 +140,7 @@ export function fileNodeSet(deps: SetDeps) {
     const oldState = filesState(startToken)
     checkState(ifInState, oldState)
     const run = new SetRun(deps, account, view, ctx, onExists, removeChildren)
-    return run.execute(create, update, destroy, ifInState === null ? undefined : startToken, oldState)
+    return run.execute(create, update, destroy, ifInState === null ? undefined : startToken)
   }
 }
 
@@ -182,13 +182,14 @@ class SetRun {
   #checkParent(parent: ParentRef): void {
     if ('ref' in parent || parent.id === null) return
     const node = this.#nodes.get(parent.id)
-    if (!node || node.type !== 'directory') throw invalidProperties(['parentId'], 'no such directory')
+    if (node?.type !== 'directory') throw invalidProperties(['parentId'], 'no such directory')
   }
 
   async #blob(id: string, size: number | null): Promise<FileBlob> {
     const blob = await referenceBlob(this.#account, this.#view, this.#ctx.resolveId(id), this.#ctx)
     if (!blob) throw new SetError('blobNotFound', `blob ${id} not found`, { notFound: [id] })
-    if (blob.size > this.#deps.maxFileSize) throw new SetError('tooLarge', `a file is at most ${this.#deps.maxFileSize} bytes`)
+    if (blob.size > this.#deps.maxFileSize)
+      throw new SetError('tooLarge', `a file is at most ${this.#deps.maxFileSize} bytes`)
     if (size !== null && size !== blob.size) throw invalidProperties(['size'], 'size differs from the blob')
     return blob
   }
@@ -198,7 +199,6 @@ class SetRun {
     update: Record<string, Record<string, unknown>>,
     destroy: readonly string[],
     ifToken: bigint | undefined,
-    oldState: string,
   ): Promise<Record<string, unknown>> {
     const ctx = this.#ctx
     const result = this.#result
@@ -220,10 +220,7 @@ class SetRun {
     for (const id of destroyIds) {
       const node = this.#nodes.get(id)
       if (!node) result.notDestroyed[id] = new SetError('notFound').toJSON()
-      else
-        units.push(
-          new Unit('destroy', id, [{ op: 'destroy', id: node.id, recursive: this.#removeChildren }]),
-        )
+      else units.push(new Unit('destroy', id, [{ op: 'destroy', id: node.id, recursive: this.#removeChildren }]))
     }
 
     const updates: UpdatePlan[] = []
@@ -269,13 +266,10 @@ class SetRun {
       await this.#after(batch)
     }
     await this.#subscriptions(updates)
-    return this.#respond(units, updates, planned, oldState)
+    return this.#respond(units, updates, planned)
   }
 
-  async #planCreates(
-    create: Record<string, Record<string, unknown>>,
-    resolution: Resolution,
-  ): Promise<CreatePlan[]> {
+  async #planCreates(create: Record<string, Record<string, unknown>>, resolution: Resolution): Promise<CreatePlan[]> {
     const plans: CreatePlan[] = []
     for (const [cid, sent] of Object.entries(create)) {
       await this.#result.each('create', cid, this.#ctx, async () => {
@@ -286,7 +280,8 @@ class SetRun {
         const parentCid = 'ref' in spec.parent ? spec.parent.ref : null
         if (blob) unit.blobId = spec.blobId
         plans.push({ unit, cid, spec, sent, blob, parentCid })
-        if (parentCid === null) unit.ops = [this.#createOp(spec, blob, storeParent((spec.parent as { id: string | null }).id))]
+        if (parentCid === null)
+          unit.ops = [this.#createOp(spec, blob, storeParent((spec.parent as { id: string | null }).id))]
       })
     }
     return plans
@@ -294,8 +289,7 @@ class SetRun {
 
   #createOp(spec: CreateSpec, blob: FileBlob | null, parent: string): FileOp {
     const times = storeTimes(spec.times)
-    if (spec.type === 'Directory')
-      return { op: 'mkdir', parent: parent as FileNodeId, name: spec.name, ...times }
+    if (spec.type === 'Directory') return { op: 'mkdir', parent: parent as FileNodeId, name: spec.name, ...times }
     const ref: BlobRef = { id: (blob as FileBlob).id, size: (blob as FileBlob).size }
     return {
       op: 'create',
@@ -355,10 +349,7 @@ class SetRun {
     return storeParent('id' in parent ? parent.id : null) as FileNodeId
   }
 
-  async #aclOps(
-    node: Pick<VisibleNode, 'id'>,
-    wanted: Record<string, Record<string, boolean>>,
-  ): Promise<FilesAclOp[]> {
+  async #aclOps(node: Pick<VisibleNode, 'id'>, wanted: Record<string, Record<string, boolean>>): Promise<FilesAclOp[]> {
     const current = (await shareWithFor(this.#view, node as VisibleNode, this.#ctx.signal)) ?? {}
     const changes = shareWithChanges('files', current, wanted, this.#account.owner.principalId)
     return changes.map((c) => ({
@@ -452,7 +443,6 @@ class SetRun {
     units: readonly Unit[],
     updates: readonly UpdatePlan[],
     creates: readonly CreatePlan[],
-    oldState: string,
   ): Promise<Record<string, unknown>> {
     const result = this.#result
     const ctx = this.#ctx
@@ -480,7 +470,7 @@ class SetRun {
       }
       const node = fresh.get((p.unit.node as FileNode).id) as VisibleNode
       ctx.createdIds.set(p.cid, node.id)
-      result.created[p.cid] = await this.#createdObject(node, p)
+      result.created[p.cid] = await createdObject(this.#view, node, p.sent, ctx.signal)
     }
     for (const u of updates) {
       if (u.unit.error) {
@@ -494,18 +484,11 @@ class SetRun {
     return result.toJSON(this.#account.id, this.#first === null ? newState : filesState(this.#first), newState)
   }
 
-  async #createdObject(node: VisibleNode, p: CreatePlan): Promise<Record<string, unknown>> {
-    const full = nodeObject(node, null, { shareWith: await shareWithFor(this.#view, node, this.#ctx.signal) })
-    const out: Record<string, unknown> = { id: node.id }
-    for (const [k, v] of Object.entries(full)) {
-      if (k === 'id' || k === '@type' || k === 'parentId') continue
-      if (Object.hasOwn(p.sent, k) && sameJson(p.sent[k], v)) continue
-      out[k] = v
-    }
-    return out
-  }
-
-  #updatedObject(after: VisibleNode | undefined, u: UpdatePlan, results: readonly OpResult[]): Record<string, unknown> | null {
+  #updatedObject(
+    after: VisibleNode | undefined,
+    u: UpdatePlan,
+    results: readonly OpResult[],
+  ): Record<string, unknown> | null {
     if (!after) return null
     const out: Record<string, unknown> = {}
     if (after.changed !== u.node.changed) out.changed = utcDate(after.changed)
@@ -522,6 +505,23 @@ class SetRun {
     }
     return Object.keys(out).length ? out : null
   }
+}
+
+/** A `created` entry: the id and every property the client did not send, or sent and the server changed. */
+export async function createdObject(
+  view: FilesView,
+  node: VisibleNode,
+  sent: Readonly<Record<string, unknown>>,
+  signal: MethodContext['signal'],
+): Promise<Record<string, unknown>> {
+  const full = nodeObject(node, null, { shareWith: await shareWithFor(view, node, signal) })
+  const out: Record<string, unknown> = { id: node.id }
+  for (const [k, v] of Object.entries(full)) {
+    if (k === 'id' || k === '@type' || k === 'parentId') continue
+    if (Object.hasOwn(sent, k) && sameJson(sent[k], v)) continue
+    out[k] = v
+  }
+  return out
 }
 
 const asSetError = (err: unknown, kind: Unit['kind']): SetError =>

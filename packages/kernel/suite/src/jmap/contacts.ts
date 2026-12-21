@@ -613,8 +613,8 @@ export function contactMethods(resolve: AccountResolver, gw: Groupware): [string
         throw invalidProperties(['media'], 'a photo must be an image')
       if (m.uri !== undefined) continue
       embedded += blob.size
-      if (embedded > ctx.limits.maxSizeUpload)
-        throw new SetError('tooLarge', `the media are over ${ctx.limits.maxSizeUpload} bytes`)
+      if (embedded > ctx.limits.maxSizeBlob)
+        throw new SetError('tooLarge', `the media are over ${ctx.limits.maxSizeBlob} bytes`)
       // CardDAV clients cannot fetch JMAP blobs: the vCard carries the bytes (RFC 9610 §3)
       const bytes = await readAll(await blob.open(ctx.signal))
       const type = typeof m.mediaType === 'string' ? m.mediaType : blob.type

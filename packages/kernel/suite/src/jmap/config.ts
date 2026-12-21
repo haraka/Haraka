@@ -16,7 +16,7 @@ export const jmapConfigShape = {
     allow_insecure: 'bool=false',
   },
   limits: {
-    /** maxSizeUpload: the largest blob upload. */
+    /** The largest blob a request holds in memory (attachments, Blob/upload, contact media, Sieve scripts); with files, an upload may be up to `files.ini [limits] max_file_size`. */
     max_size_upload: 'bytes=50MB',
     /** maxConcurrentUpload per account. */
     max_concurrent_upload: 'int=4',
@@ -42,6 +42,8 @@ export const jmapConfigShape = {
   files: {
     /** Offer the JMAP FileNode capability. */
     enabled: 'bool=true',
+    /** Octets an account may hold in uploads that no file references yet; more is refused with 413. */
+    max_pending_upload: 'bytes=10GB',
   },
   /** Public booking pages at `/book/<slug>` (served by the webmail); need `[calendars]` and the key-value service. */
   booking: {

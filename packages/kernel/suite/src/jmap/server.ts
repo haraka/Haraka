@@ -32,6 +32,9 @@ import { JMAP_SHARING_CAPABILITIES, jmapPrincipalId } from './sharing.ts'
 import { principalIdOf, standaloneSharing } from './standalone.ts'
 import type { Authenticator, JmapClient } from './auth.ts'
 import { blobBytes, blobMethods, resolveBlob, storeUpload, UploadTooLarge } from './blob.ts'
+import { fileNodeAccountCapability, fileNodeMethods, sessionFileCapabilities, WRITE_PATH } from './files/index.ts'
+import { type WriteTarget, writeContent } from './files/write.ts'
+import { downloadHeaders, evaluateConditions, type FileNodeId, ifRangeAllows, parseRange, rangeHeaders } from '#files'
 import { dispatch, type MethodContext, type MethodSpec, parseRequest } from './dispatch.ts'
 import { MethodError, type MethodErrorType, RequestError } from './errors.ts'
 import { emailMethods } from './mail/email.ts'
@@ -150,6 +153,8 @@ export interface JmapServerOptions {
   /** `store.ini [sharing] users_may_share_with_anyone`: the `anyone` principal's `mayShareWith`. */
   readonly shareWithAnyone?: boolean
   readonly now?: () => number
+  /** JMAP FileNode (`jmap.ini [files] enabled`); needs a `sharing` service that opens files. Without it files are not offered. */
+  readonly files?: JmapFilesOptions
   /** The webmail's remote-image proxy, for `ImageProxy/sign`; read on each call, as the webmail may start later. */
   readonly imageProxy?: () => ImageProxy | undefined
   /** Whose Authentication-Results a reader trusts; default this server as `hostname`. */
@@ -167,6 +172,15 @@ export interface JmapServerOptions {
     /** Video calls on ordinary events (`harakamail.com:video`); the session tells the webmail whether they are on. */
     readonly meetings?: EventVideo
   }
+}
+
+export interface JmapFilesOptions {
+  /** `files.ini [limits] max_file_size`. */
+  readonly maxFileSize: number
+  /** `jmap.ini [files] max_pending_upload`: octets an account holds in uploads no file references yet. */
+  readonly maxPendingUpload: number
+  /** Whether the owner's domain offers files (`DomainInfo.files !== false`). */
+  readonly allowed?: (owner: JmapPrincipal, signal?: Cancellable) => Promise<boolean>
 }
 
 /** How long a user's account list is trusted when no access change was announced (group memberships). */
@@ -212,14 +226,16 @@ export const PATHS = {
   download: '/jmap/download',
   eventSource: '/jmap/eventsource',
   ws: '/jmap/ws',
+  filesWrite: WRITE_PATH,
 } as const
 
 const JSON_TYPE = 'application/json; charset=utf-8'
 
 const CORS = {
   'access-control-allow-origin': '*',
-  'access-control-allow-methods': 'GET, POST, OPTIONS',
-  'access-control-allow-headers': 'Authorization, Content-Type, Accept, Last-Event-ID',
+  'access-control-allow-methods': 'GET, HEAD, POST, PUT, OPTIONS',
+  'access-control-allow-headers':
+    'Authorization, Content-Type, Accept, Last-Event-ID, Range, If-Range, If-Match, If-None-Match, Repr-Digest, Want-Repr-Digest',
   'access-control-max-age': '86400',
 }
 
@@ -269,27 +285,6 @@ function acquire(counts: Map<string, number>, key: string, limit: number): (() =
   }
 }
 
-/** WHATWG MIME Sniffing §4.6 JavaScript MIME type essences. */
-const JAVASCRIPT_TYPE = /^(?:application|text)\/(?:x-)?(?:ecma|java)script(?:1\.[0-5])?$|^text\/(?:jscript|livescript)$/
-
-/**
- * Downloads are message and upload bytes on this origin, the webmail's and the admin UI's. Under `nosniff` a script
- * runs only with a JavaScript type, which `script-src 'self'` would let in: such a type is served as octet-stream. The
- * sandbox CSP keeps an HTML or SVG download that is opened as a page from running scripts or reaching this origin.
- */
-function downloadHeaders(type: string): Record<string, string> {
-  const essence = (type.split(';')[0] as string).trim().toLowerCase()
-  return {
-    'content-type': JAVASCRIPT_TYPE.test(essence) ? 'application/octet-stream' : type,
-    'content-security-policy': "default-src 'none'; sandbox",
-    'x-content-type-options': 'nosniff',
-  }
-}
-
-/** RFC 6266 filename for Content-Disposition. */
-const disposition = (name: string) =>
-  `attachment; filename*=UTF-8''${encodeURIComponent(name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}`
-
 export interface JmapServer {
   readonly methods: ReadonlyMap<string, MethodSpec>
   readonly capabilities: ReadonlySet<string>
@@ -312,7 +307,17 @@ export interface JmapServer {
 }
 
 export function createJmapServer(opts: JmapServerOptions): JmapServer {
-  const limits: CoreLimits = { ...DEFAULT_LIMITS, ...opts.limits }
+  // `maxSizeUpload` bounds a streamed upload; what a request holds in memory has its own bound
+  const maxSizeBlob = opts.limits?.maxSizeBlob ?? opts.limits?.maxSizeUpload ?? DEFAULT_LIMITS.maxSizeBlob
+  const limits: CoreLimits = {
+    ...DEFAULT_LIMITS,
+    ...opts.limits,
+    maxSizeBlob,
+    maxSizeUpload: opts.files
+      ? Math.max(maxSizeBlob, opts.files.maxFileSize)
+      : (opts.limits?.maxSizeUpload ?? DEFAULT_LIMITS.maxSizeUpload),
+  }
+  const filesOn = opts.files !== undefined
   const now = opts.now ?? Date.now
   /** Open accounts by `viewKey(user, account)`: each user sees an account through its own sharing views. */
   const accounts = new Map<string, JmapAccount>()
@@ -387,6 +392,8 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
   const calendarLimits: CalendarLimits = { ...DEFAULT_CALENDAR_LIMITS, ...opts.calendarLimits }
 
   const users = new Map<string, Promise<UserState>>()
+  /** Whether the owner's domain offers files, per account the user may list (filled with the account list). */
+  const filesAllowed = new WeakMap<AccessibleAccount, boolean>()
 
   /** The user's sharing actor, watching its access channel (grants to it, its groups, anyone) from the first use. */
   function userState(principal: JmapPrincipal, signal?: Cancellable): Promise<UserState> {
@@ -426,6 +433,12 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
     if (state.accounts && now() - state.at < ACCOUNTS_TTL_MS) return state.accounts
     const generation = state.generation
     const list = await sharing.accounts(state.actor, signal)
+    for (const a of list)
+      filesAllowed.set(
+        a,
+        filesOn &&
+          ((await opts.files?.allowed?.(a.namespace === 'personal' ? principal : jmapUserOf(a.owner), signal)) ?? true),
+      )
     if (generation === state.generation) {
       state.accounts = list
       state.at = now()
@@ -489,6 +502,7 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
             actor,
             listed,
             groupware: (signal) => sharing.openGroupware(actor, id, signal),
+            ...(filesAllowed.get(listed) && { files: (signal?: Cancellable) => sharing.openFiles(actor, id, signal) }),
             subscriptionsChanged: () => void userState(principal).then(accessChanged),
           },
           id,
@@ -531,7 +545,8 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
     own,
     principals,
     shareWithAnyone: opts.shareWithAnyone ?? false,
-    sessionAccount: (account: AccessibleAccount, self: JmapPrincipal) => sessionAccount(account, self),
+    sessionAccount: (account: AccessibleAccount, self: JmapPrincipal, base: string) =>
+      sessionAccount(account, self, base),
   }
 
   const sieveScripts = opts.sieveScripts ?? metadataScriptStore(opts.store)
@@ -569,7 +584,8 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
     ...vacationMethods(own),
     ...webmailMethods(own, opts.imageProxy ?? (() => undefined), { now }),
     ...maskedEmailMethods(own, masked),
-    ...blobMethods(resolve, limits),
+    ...blobMethods(resolve, limits, filesOn),
+    ...(filesOn && opts.files ? fileNodeMethods({ resolve, now, maxFileSize: opts.files.maxFileSize }) : []),
     ...quotaMethods(resolve),
     ...(groupware ? contactMethods(resolve, groupware) : []),
     ...(groupware && calendarsOn
@@ -583,7 +599,7 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
       methodError: (type, description) => new MethodError(type as MethodErrorType, description),
       async upload(ctx: SieveMethodContext, bytes: Uint8Array) {
         const account = await openAccount((ctx as MethodContext).principal)
-        return (await storeUpload(account, [bytes], 'application/sieve', limits.maxSizeUpload, ctx.signal)).id
+        return (await storeUpload(account, [bytes], 'application/sieve', limits.maxSizeBlob, ctx.signal)).id
       },
       async download(ctx: SieveMethodContext, blobId: string) {
         const account = await openAccount((ctx as MethodContext).principal)
@@ -596,7 +612,12 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
     ...delegationMethods(shared),
   ])
   const capabilities = new Set<string>([
-    ...Object.values(CAP).filter((c) => (c !== CAP.vapid || opts.vapid) && (c !== CAP.contacts || groupware)),
+    ...Object.values(CAP).filter(
+      (c) =>
+        (c !== CAP.vapid || opts.vapid) &&
+        (c !== CAP.contacts || groupware) &&
+        (filesOn || (c !== CAP.filenode && c !== CAP.filenodeDraft)),
+    ),
     JMAP_SIEVE_CAPABILITY,
     ...(calendarsOn ? [...CALENDAR_CAPABILITIES, AVAILABILITY_CAPABILITY] : []),
     JMAP_SHARING_CAPABILITIES.principals,
@@ -618,7 +639,7 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
     maxMailboxesPerEmail: null,
     maxMailboxDepth: null,
     maxSizeMailboxName: 1024,
-    maxSizeAttachmentsPerEmail: limits.maxSizeUpload,
+    maxSizeAttachmentsPerEmail: limits.maxSizeBlob,
     emailQuerySortOptions: [
       'receivedAt',
       'size',
@@ -635,30 +656,38 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
     maxDelayedSend: MAX_DELAYED_SEND,
     submissionExtensions: { FUTURERELEASE: [String(MAX_DELAYED_SEND)] },
   }
-  const BLOB_ACCOUNT = {
-    maxSizeBlobSet: limits.maxSizeUpload,
+  const BLOB_ACCOUNT = (files: boolean, mail: boolean) => ({
+    maxSizeBlobSet: limits.maxSizeBlob,
     maxDataSources: 64,
-    supportedTypeNames: ['Email', 'Thread', 'Mailbox'],
+    supportedTypeNames: [...(mail ? ['Email', 'Thread', 'Mailbox'] : []), ...(files ? ['FileNode'] : [])],
     supportedDigestAlgorithms: ['sha', 'sha-256'],
-  }
+  })
 
   /**
    * RFC 8620 §2 Account for one accessible account: the own account has everything; another's has mail,
    * submission, contacts and calendars only for what the user reaches there, quota read-only, never vacation or Sieve.
    * Every account names its owner (RFC 9670 §1.5.2) for Principal/get in the user's own account.
    */
-  function sessionAccount(a: AccessibleAccount, self: JmapPrincipal) {
+  function sessionAccount(a: AccessibleAccount, self: JmapPrincipal, base: string) {
     const isOwn = a.namespace === 'personal'
     const mail = isOwn || a.kinds.includes('mailbox') || a.mayCreate.mailbox
     const contacts = groupware !== null && (isOwn || a.kinds.includes('addressbook') || a.mayCreate.addressbook)
     const calendars = calendarsOn && (isOwn || a.kinds.includes('calendar') || a.mayCreate.calendar)
+    const files = filesAllowed.get(a) === true && (isOwn || a.kinds.includes('files') || a.mayCreate.files)
     const accountCapabilities: Record<string, unknown> = {
       ...(mail
         ? {
             [CAP.mail]: { ...MAIL_ACCOUNT, mayCreateTopLevelMailbox: isOwn || a.mayCreate.mailbox },
             [JMAP_SHARING_CAPABILITIES.mailShare]: {},
-            [CAP.blob]: BLOB_ACCOUNT,
-            [CAP.quota]: {},
+          }
+        : {}),
+      ...(mail || files ? { [CAP.blob]: BLOB_ACCOUNT(files, mail), [CAP.quota]: {} } : {}),
+      ...(files
+        ? {
+            [CAP.filenode]: fileNodeAccountCapability({
+              mayCreateTopLevel: isOwn || a.mayCreate.files,
+              base,
+            }),
           }
         : {}),
       ...(isOwn || a.send ? { [CAP.submission]: SUBMISSION_ACCOUNT } : {}),
@@ -711,9 +740,10 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
     const id = principal.accountId
     const listed = (await accessible(principal, signal)).filter((a) => a.namespace === 'personal' || a.subscribed)
     const wsBase = base.replace(/^http/, 'ws')
+    const { maxSizeBlob: _memory, ...coreLimits } = limits
     const body = {
       capabilities: {
-        [CAP.core]: { ...limits, collationAlgorithms: COLLATIONS },
+        [CAP.core]: { ...coreLimits, collationAlgorithms: COLLATIONS },
         [CAP.mail]: {},
         [CAP.submission]: {},
         [CAP.vacation]: {},
@@ -725,6 +755,7 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
         [JMAP_SIEVE_CAPABILITY]: sieveCaps.session,
         ...calendarCapabilities(false),
         ...(opts.vapid ? { [CAP.vapid]: { applicationServerKey: toBase64url(opts.vapid.publicKey) } } : {}),
+        ...(filesOn ? sessionFileCapabilities() : {}),
         [JMAP_SHARING_CAPABILITIES.principals]: {},
         [JMAP_SHARING_CAPABILITIES.mailShare]: {},
         [DELEGATION_CAPABILITY]: {},
@@ -742,7 +773,7 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
             }
           : {}),
       },
-      accounts: Object.fromEntries(listed.map((a) => [a.account, sessionAccount(a, principal)])),
+      accounts: Object.fromEntries(listed.map((a) => [a.account, sessionAccount(a, principal, base)])),
       primaryAccounts: Object.fromEntries(
         [
           CAP.mail,
@@ -762,6 +793,7 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
           .filter((c) => c !== CAP.contacts || groupware)
           .concat(calendarsOn ? [...CALENDAR_CAPABILITIES, AVAILABILITY_CAPABILITY] : [])
           .concat(bookingOn ? [BOOKING_CAPABILITY] : [])
+          .concat(filesOn ? [CAP.filenode] : [])
           .map((c) => [c, id]),
       ),
       username: principal.username,
@@ -844,12 +876,19 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
     }
   }
 
-  /** An account the user reaches mail in, for the upload and download endpoints; null answers 404. */
-  async function mailAccount(principal: JmapPrincipal, accountId: string, signal?: Cancellable) {
+  /**
+   * An account the user reaches mail or files in, for the upload and download endpoints; null answers 404. An upload
+   * into another's account needs a right to add content there.
+   */
+  async function blobAccount(principal: JmapPrincipal, accountId: string, upload: boolean, signal?: Cancellable) {
     const id = accountId as AccountId
     if (id !== principal.accountId && !(await accessible(principal, signal)).some((a) => a.account === id)) return null
     const account = await openAccount(principal, id)
-    return account.hasMail ? account : null
+    if (account.hasMail) return account
+    const view = await account.filesOrNull(signal)
+    if (!view) return null
+    if (!upload || view.isOwner) return account
+    return (await view.shares(signal)).some((s) => s.rights.includes('i')) ? account : null
   }
 
   /**
@@ -902,17 +941,30 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
 
   async function upload(request: Request, principal: JmapPrincipal, accountId: string, signal: Cancellable) {
     if (request.method !== 'POST') return problem(405, 'about:blank', 'POST only')
-    const account = await mailAccount(principal, accountId, signal)
+    const account = await blobAccount(principal, accountId, true, signal)
     if (!account) return problem(404, 'about:blank', 'no such account')
     const release = acquire(uploadsInFlight, principal.username, limits.maxConcurrentUpload)
     if (!release)
       return problem(400, 'urn:ietf:params:jmap:error:limit', 'too many concurrent uploads', {
         limit: 'maxConcurrentUpload',
       })
+    const tooMuchPending = () =>
+      problem(413, 'urn:ietf:params:jmap:error:limit', 'too many unreferenced uploads', { limit: 'maxPendingUpload' })
     try {
+      const announced = Number(request.headers.get('content-length') ?? 0)
+      if (announced > limits.maxSizeUpload)
+        return problem(413, 'urn:ietf:params:jmap:error:limit', `upload is over ${limits.maxSizeUpload} bytes`, {
+          limit: 'maxSizeUpload',
+        })
+      const pending = opts.files ? account.pendingUploadBytes() : 0
+      if (opts.files && pending + announced > opts.files.maxPendingUpload) return tooMuchPending()
       const type = request.headers.get('content-type') ?? 'application/octet-stream'
       const body = (request.body ?? []) as AsyncIterable<Uint8Array>
       const result = await storeUpload(account, body, type, limits.maxSizeUpload, signal)
+      if (opts.files && pending + result.size > opts.files.maxPendingUpload) {
+        account.uploads.delete(result.id)
+        return tooMuchPending()
+      }
       return json({ accountId, blobId: result.id, type, size: result.size }, 201)
     } catch (err) {
       if (err instanceof UploadTooLarge)
@@ -923,25 +975,63 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
     }
   }
 
+  /** Direct HTTP Write: node ids are unique across the server, so the account is whichever of the user's holds the id. */
+  async function writeFile(request: Request, principal: JmapPrincipal, id: string, signal: Cancellable) {
+    let target: WriteTarget | null = null
+    for (const listed of await accessible(principal, signal)) {
+      if (!filesAllowed.get(listed) || !(listed.namespace === 'personal' || listed.kinds.includes('files'))) continue
+      const view = await (await openAccount(principal, listed.account)).filesOrNull(signal)
+      const [node] = (await view?.get([id as FileNodeId], signal)) ?? []
+      if (view && node) {
+        target = { view, node }
+        break
+      }
+    }
+    const response = await writeContent(request, target, {
+      now,
+      origin: { protocol: 'jmap', principal: principal.principalId ?? null, session: null },
+      signal,
+    })
+    for (const [k, v] of Object.entries(CORS)) response.headers.set(k, v)
+    return response
+  }
+
   async function download(request: Request, principal: JmapPrincipal, rest: string[], signal: Cancellable) {
     const decoded = rest.map(safeDecode)
     if (decoded.some((s) => s === null)) return problem(400, 'about:blank', 'invalid percent-encoding')
     const [accountId, blobId, name] = decoded as (string | undefined)[]
-    const account = accountId && blobId ? await mailAccount(principal, accountId, signal) : null
+    const account = accountId && blobId ? await blobAccount(principal, accountId, false, signal) : null
     if (!account || !blobId) return problem(404, 'about:blank', 'not found')
-    await account.view.sync(signal)
+    if (account.hasMail) await account.view.sync(signal)
     const blob = await resolveBlob(account, blobId, { signal })
     if (!blob) return problem(404, 'about:blank', 'not found')
     const accept = new URL(request.url).searchParams.get('accept') || blob.type
-    return new Response(await blob.open(signal), {
-      headers: {
-        ...downloadHeaders(accept),
-        'content-length': String(blob.size),
-        'content-disposition': disposition(name ?? 'download'),
-        'cache-control': 'private, immutable, max-age=31536000',
-        ...CORS,
-      },
-    })
+    const headers = {
+      ...downloadHeaders({ name: name ?? 'download', mediaType: accept, etag: blob.id, modified: null }),
+      // a blob id names its bytes for ever
+      'cache-control': 'private, immutable, max-age=31536000',
+      ...CORS,
+    }
+    const h = (n: string) => request.headers.get(n)
+    const conditions = evaluateConditions(
+      request.method,
+      { ifMatch: h('if-match'), ifNoneMatch: h('if-none-match'), ifModifiedSince: null, ifUnmodifiedSince: null },
+      { etag: blob.id, modified: 0 },
+    )
+    if (conditions === 'not-modified') return new Response(null, { status: 304, headers })
+    if (conditions === 'precondition-failed') return new Response(null, { status: 412, headers })
+    const wanted = ifRangeAllows(h('if-range'), { etag: blob.id, modified: 0 })
+      ? parseRange(h('range'), blob.size)
+      : ({ kind: 'full' } as const)
+    const sized = { ...headers, ...rangeHeaders(wanted, blob.size) }
+    if (wanted.kind === 'unsatisfiable') return new Response(null, { status: 416, headers: sized })
+    const body =
+      request.method === 'HEAD'
+        ? null
+        : wanted.kind === 'partial'
+          ? await blob.openRange(wanted.range.start, wanted.range.end, signal)
+          : await blob.open(signal)
+    return new Response(body, { status: wanted.kind === 'partial' ? 206 : 200, headers: sized })
   }
 
   /**
@@ -1147,8 +1237,17 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
         if (accountId === null) return problem(400, 'about:blank', 'invalid percent-encoding')
         return await upload(request, principal, accountId, signal)
       }
-      if (path.startsWith(`${PATHS.download}/`))
+      if (path.startsWith(`${PATHS.download}/`)) {
+        if (request.method !== 'GET' && request.method !== 'HEAD')
+          return problem(405, 'about:blank', 'GET or HEAD only')
         return await download(request, principal, path.slice(PATHS.download.length + 1).split('/'), signal)
+      }
+      if (path.startsWith(`${PATHS.filesWrite}/`)) {
+        const id = safeDecode(path.slice(PATHS.filesWrite.length + 1))
+        if (id === null) return problem(400, 'about:blank', 'invalid percent-encoding')
+        if (!opts.files) return problem(404, 'about:blank', 'not found')
+        return await writeFile(request, principal, id, signal)
+      }
       if (path === PATHS.eventSource || path === `${PATHS.eventSource}/`)
         return await eventSource(request, principal, log, signal, client)
       if (path === PATHS.ws) return problem(426, 'about:blank', 'WebSocket upgrade required', {})
