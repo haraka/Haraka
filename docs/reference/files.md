@@ -212,7 +212,7 @@ the result says so. The Trash sweep destroys entries older than `files.ini [tras
 `Range`, `If-Range` and `HEAD`; the headers are the WebDAV ones. A `blobId` that a node names stays valid while the
 node exists. An upload that no node references is removed after 24 hours.
 
-**Quota** (RFC 9425). Two objects per account: `storage` (`octets`, the pool: mail, calendars, contacts and files;
+**Quota** (RFC 9425). Two objects per account: `storage` (`octets`, the pool of mail and files;
 `types` `Email` and `FileNode`) and `filenodes` (`count`, the live nodes against `max_nodes`). The `Quota` state also
 moves when a file changes. A write that would exceed either is `overQuota`; a direct write answers 507.
 
@@ -233,15 +233,17 @@ and the [MCP threat model](mcp-threat-model.md).
 
 ## Quota
 
-Files, mail, calendars and contacts share the account's `quota.storage`. Used space is the sum of the three counters in
-the account's database: mail, calendars and contacts, and live file rows (Trash included; rows held back by a legal
-hold or waiting for purge are not counted).
+Files and mail share the account's `quota.storage` (the directory's Storage limit). Used space is the mail bytes plus the
+live file rows (Trash included; rows held back by a legal hold or waiting for purge are not counted). Calendars and
+contacts are limited to what the limit leaves after both.
 
 - Mail delivery ignores the file counter, so files never cause a mail bounce.
 - A file write is refused when mail and files together would exceed the limit, in the same transaction that writes
   it. The HTTP layer also refuses early from `Content-Length`.
 - `max_nodes` is checked in the same transaction.
 - Without a quota limit, no space check applies.
+- The admin API reports one account at `GET /api/v1/store/usage/<principal id>`: `used`, `limit`, `mail`
+  (`bytes`, `messages`), `files` (`bytes`, `nodes`) and `maxNodes`.
 
 ## Blob lifetime and garbage collection
 
@@ -255,8 +257,14 @@ share one blob, and a copy adds a row, not bytes.
 | Copy | new row | shared |
 | Purge (Trash expiry, destroy) | row deleted | unreferenced; removed by a later garbage collection after the grace period |
 
-Garbage collection treats every blob named by a file row of any state (live, trashed, waiting for purge, held) as
-referenced. The grace period is 48 hours, longer than the 24-hour lifetime of a JMAP upload.
+Garbage collection treats every blob named by a message or by a file row of any state (live, trashed, waiting for
+purge, held) as referenced. A blob is kept for 48 hours after it was stored, longer than the 24-hour lifetime of a
+JMAP upload.
+
+The collection runs once per install, every `store.ini [gc] interval` (daily by default; `0` turns it off), and on
+demand with `haraka store gc [--dry-run]`. The Trash sweep runs every `files.ini [trash] sweep_interval`. Their last
+runs are at `GET /api/v1/store/maintenance`; the admin UI shows them on the dashboard, and counts a job that failed or
+has not succeeded within three intervals as something to do.
 
 ## Legal hold
 

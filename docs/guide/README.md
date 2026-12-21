@@ -555,8 +555,9 @@ Stop the server, or back up while it runs in this order:
 6. The retention archive directory (`retention.ini [archive] dir`, default `store/archive`): the held copies and the
    audit log of legal holds. Losing it loses them.
 
-Do not run store garbage collection between steps 1 and 2: it can delete a blob that the older database copy still
-names.
+Do not let the blob garbage collection run between steps 1 and 2: it can delete a blob that the older database copy
+still names. It runs daily (`store.ini [gc] interval`, `0` turns it off) and with `haraka store gc`. Finish the two
+copies before the next run, or turn it off while a backup runs.
 
 Restore by putting everything back and starting the server. `haraka store export <login>` writes mail, calendars and
 contacts only; it is not a backup.
@@ -614,7 +615,8 @@ Secrets can come from the environment instead: `url = ${env:DATABASE_URL}`, or o
   back up the database with `pg_dump` and the bucket with bucket versioning.
 - Web sessions and ban counters live in the Postgres directory (`auth.ini [kv] backend = auto`); Redis/Valkey is
   optional.
-- Store garbage collection has no command or schedule yet; when it gets one, run it from one node at a time.
+- The blob garbage collection runs once per install, on whichever node's first process claims it (`store.ini [gc]
+  interval`); `haraka store gc` runs it by hand.
 
 ## Migrating from another server
 

@@ -133,8 +133,9 @@ original folder, so **Restore** puts it back. If that folder is gone, it goes to
   `.~lock.*#`, `*.tmp`, `*.swp`) is deleted for good, not trashed.
 - A file you replace by saving over it is not kept. There are no versions.
 
-Disk space comes back later: the bytes of a purged file are removed by the next blob garbage collection, after a
-grace period.
+Disk space comes back later: the bytes of a purged file are removed by the next blob garbage collection, which runs
+daily (`store.ini [gc] interval`) or on demand with `haraka store gc`. A blob is kept for 48 hours after the last
+thing named it.
 
 ## Sharing
 
@@ -157,8 +158,8 @@ a person or a group.
 
 ## Storage and quota
 
-Files, mail, calendars and contacts share **one** quota, the account's Storage limit. The admin sets it under
-Accounts → the account → Quota.
+Files and mail share **one** quota, the account's Storage limit. The admin sets it under Accounts → the account →
+Quota. Calendars and contacts must fit in what mail and files leave.
 
 - Files never make mail bounce. Mail delivery ignores the space files use.
 - An upload is refused when mail and files together would exceed the quota. WebDAV answers `507 Insufficient
@@ -197,7 +198,8 @@ Use it for programs. The [reference](../reference/files.md#jmap) lists what is s
 ## Backups and garbage collection
 
 File bytes live in the blob store and the folder tree in the account databases, so the normal
-[backup](README.md#backups) covers files. Run no garbage collection between the two backup steps.
+[backup](README.md#backups) covers files. Keep the blob garbage collection from running between the two backup steps
+(see there).
 
 ## Security
 
