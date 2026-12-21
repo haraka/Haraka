@@ -966,6 +966,7 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
           accessLog: httpCfg.main.access_log,
           maxConnections: httpCfg.main.max_connections,
           maxConnectionsPerIp: httpCfg.main.max_connections_per_ip,
+          timeouts: httpTimeouts(httpCfg.main),
           redirect: {
             // the https listener opens later; with `port = 0` only it knows its port
             get port() {
@@ -1055,6 +1056,7 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
           accessLog: httpCfg.main.access_log,
           maxConnections: httpCfg.main.max_connections,
           maxConnectionsPerIp: httpCfg.main.max_connections_per_ip,
+          timeouts: httpTimeouts(httpCfg.main),
           proxies: proxyTrust(httpCfg.main.trusted_proxies, httpCfg.main.proxy_header),
         })
       }
@@ -1157,7 +1159,16 @@ export const builtinPlugins = async (
 ]
 
 /** The http.ini keys of the HTTP and redirect listeners. */
-const HTTP_LISTENER_KEYS = { main: ['enabled', 'host', 'port', 'tls'], redirect: ['enabled', 'port'] } as const
+const HTTP_LISTENER_KEYS = {
+  main: ['enabled', 'host', 'port', 'tls', 'request_timeout', 'headers_timeout', 'body_idle_timeout'],
+  redirect: ['enabled', 'port'],
+} as const
+
+const httpTimeouts = (main: { request_timeout: number; headers_timeout: number; body_idle_timeout: number }) => ({
+  requestMs: main.request_timeout,
+  headersMs: main.headers_timeout,
+  bodyIdleMs: main.body_idle_timeout,
+})
 
 /** `host:port`, an IPv6 host in brackets (`[::]:25`). */
 export const endpoint = (host: string, port: number) => (host.includes(':') ? `[${host}]:${port}` : `${host}:${port}`)
