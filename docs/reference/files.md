@@ -120,7 +120,7 @@ Mount: `/dav/files/<account>/`, beside the CalDAV and CardDAV mount `/dav/`. `<a
 | `/dav/files/<account>/Trash/` | Trash, a real top-level folder |
 | `/dav/files/<account>/Shared with me/<folder> (<owner>)/…` | a folder another user shared, run against the owner's account under the sharee's rights |
 
-**Authentication.** Basic (an app password with scope `http` or none) and Bearer. A cookie session gets 403 on every
+**Authentication.** Basic (an app password with scope `files`, `http` or none) and Bearer. A cookie session gets 403 on every
 method except OPTIONS. There is no CORS. Basic needs TLS or a loopback peer. The 401 challenge names the realm and
 `charset="UTF-8"`. Wrong passwords share the throttle of the other HTTP logins.
 

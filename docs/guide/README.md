@@ -243,7 +243,7 @@ tests the records and the redirects.
 ## Files
 
 Every account has folders and files, reachable over WebDAV at `https://<host>/dav/files/<account>/`, in the webmail and
-over JMAP. Use an app password with the `http` scope for a mounted drive. Files share the account's storage quota with
+over JMAP. Use an app password with the `files` scope for a mounted drive. Files share the account's storage quota with
 mail. A domain's page has a **Files** switch. [Files](files.md) has the mount steps, sharing, Trash and limits.
 
 ## Webmail

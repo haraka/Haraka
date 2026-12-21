@@ -28,8 +28,9 @@ Every key is in the [configuration reference](../reference/generated/config.md#f
 ## Mount the files
 
 Use the account's full email address as the user name, and an **app password** as the password. Create one in the
-webmail under Settings. Use one app password per computer. A TOTP account cannot use its normal password over WebDAV, so
-it needs one.
+webmail under Settings, with the scope `files`: it opens the file mounts and nothing else, so a drive saved on a
+computer cannot read mail. A password with scope `http` or no scope also works. Use one app password per computer. A
+TOTP account cannot use its normal password over WebDAV, so it needs one.
 
 Your URL is `https://<host>/dav/files/<account>/`. `<account>` is an id the server gives you. The webmail shows the
 complete URL in Files → **Connect with WebDAV**, with a copy button.
