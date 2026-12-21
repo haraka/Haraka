@@ -2,4 +2,4 @@
 haraka-suite: patch
 ---
 
-feat(admin): files switch and storage use
+feat(admin): files in the admin UI and MCP
