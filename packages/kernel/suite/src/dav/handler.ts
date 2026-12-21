@@ -7,7 +7,6 @@ import type { AccountId, Cancellable, Logger, PrincipalId, SessionId, TenantId }
 import {
   type CollectionKind,
   type CollectionPatch,
-  type Etag,
   type CollectionSpec,
   GroupwareError,
   type GroupwareParser,
@@ -42,6 +41,16 @@ import { MAX_EVENT_ATTENDEES, newScheduleTag, type Scheduler } from './schedulin
 import { getCalendarObject } from './calendar-data.ts'
 import { getAddressObject, isVCardType } from './vcard.ts'
 import type { DavConfig } from './config.ts'
+import {
+  copied,
+  grouped,
+  instructions,
+  MAX_XML_BODY,
+  overwriteOf,
+  propfindRequest,
+  protectedProperty,
+  xmlBody,
+} from './common.ts'
 import {
   CAL,
   CARD,
@@ -105,7 +114,7 @@ import {
   resolve,
 } from './resource.ts'
 import { DAV_COMPLIANCE } from './service.ts'
-import { child, elements, parseXml, textOf, XmlError, type XmlElement, x } from './xml.ts'
+import { child, elements, textOf, type XmlElement, x } from './xml.ts'
 
 /** Who sent a request, or the 401/403/429/503 to answer. */
 export type DavAuthenticator = (
@@ -162,8 +171,6 @@ const isXml = (request: Request) =>
     request.headers.get('content-type')?.split(';')[0]?.trim() ?? '',
   )
 
-/** Request bodies other than PUT: PROPFIND, PROPPATCH, MKCOL and REPORT XML. */
-export const MAX_XML_BODY = 4 * 1024 * 1024
 const ALLOW = 'OPTIONS, GET, HEAD, PUT, DELETE, PROPFIND, PROPPATCH, MKCOL, MKCALENDAR, COPY, MOVE, REPORT, POST'
 const READ = '{DAV:}read' as const
 
@@ -290,26 +297,6 @@ async function listed(m: Resource, req: DavRequest, pr: PropRequest): Promise<Pr
 }
 const isStoredCollection = (r: Resource) => r.path.type === 'collection' && r.collection !== null
 
-async function xmlBody(req: DavRequest): Promise<XmlElement | null> {
-  const bytes = await readBody(req.request, MAX_XML_BODY)
-  if (bytes.byteLength === 0) return null
-  try {
-    return parseXml(bytes)
-  } catch (err) {
-    if (err instanceof XmlError || err instanceof TypeError) throw new DavError(400)
-    throw err
-  }
-}
-
-/** PROPFIND body (RFC 4918 §14.20); none is DAV:allprop. */
-function propfindRequest(body: XmlElement | null): PropRequest {
-  if (body === null) return { type: 'allprop', include: [] }
-  if (body.name !== D('propfind')) throw new DavError(400)
-  const request = propRequestIn(body)
-  if (request === null) throw new DavError(400)
-  return request
-}
-
 /**
  * If-Match / If-None-Match (RFC 9110 §13.1) against the current object, as the store's `Precondition`. Lists and weak
  * tags are decided here; `*` and one strong tag go to the store, which checks them in the write's commit.
@@ -328,36 +315,6 @@ function preconditionOf(request: Request, current: StoredObject | null): Precond
   return { type: 'none' }
 }
 
-/** RFC 4918 §10.6 Overwrite. */
-function overwriteOf(request: Request): boolean {
-  const v = request.headers.get('overwrite')?.trim().toUpperCase() ?? 'T'
-  if (v !== 'T' && v !== 'F') throw new DavError(400)
-  return v === 'T'
-}
-
-/** Groups `[element, status, error?]` results into propstats. */
-function grouped(results: readonly (readonly [XmlElement, number, XmlElement?])[]): PropStat[] {
-  const out: (PropStat & { props: XmlElement[] })[] = []
-  for (const [el, status, error] of results) {
-    let g = out.find((p) => p.status === status && p.error?.name === error?.name)
-    if (!g) {
-      g = { status, props: [], ...(error && { error }) }
-      out.push(g)
-    }
-    g.props.push(x(el.name))
-  }
-  return out
-}
-
-const PROTECTED = () => x(D('cannot-modify-protected-property'))
-
-/** A COPY or MOVE result: 201 names the new resource (RFC 9110 §15.3.2), 204 replaced one. */
-const copied = (result: { created: boolean; etag: Etag }, target: URL): Response =>
-  new Response(null, {
-    status: result.created ? 201 : 204,
-    headers: { etag: quoteEtag(result.etag), ...(result.created && { location: target.href }) },
-  })
-
 /**
  * RFC 4791 §5.3.2.1 / RFC 6352 §6.3.2.1 no-uid-conflict: a PUT, COPY or MOVE may not replace a resource with one of
  * another UID.
@@ -365,18 +322,6 @@ const copied = (result: { created: boolean; etag: Etag }, target: URL): Response
 function keepUid(existing: StoredObject | null, uid: string, href: string, ns: (local: string) => string): void {
   if (existing === null || (existing.parsed as ParsedObject).index.uid === uid) return
   throw new DavError(403, x(ns('no-uid-conflict'), {}, x(D('href'), {}, href)))
-}
-
-/** Sets/removes from a DAV:propertyupdate or DAV:mkcol body, in document order. */
-function instructions(body: XmlElement): [XmlElement, XmlElement | null][] {
-  const out: [XmlElement, XmlElement | null][] = []
-  for (const op of elements(body)) {
-    const prop = child(op, D('prop'))
-    if (op.name === D('set') && prop) for (const p of elements(prop)) out.push([p, p])
-    else if (op.name === D('remove') && prop) for (const p of elements(prop)) out.push([p, null])
-    else throw new DavError(400)
-  }
-  return out
 }
 
 /**
@@ -421,7 +366,7 @@ function collectionChanges(
       }
     } else {
       failed = true
-      results.push([el, 403, PROTECTED()])
+      results.push([el, 403, protectedProperty()])
     }
   }
   if (failed) return { ok: false, results: results.map(([el, s, e]) => (s === 200 ? [el, 424] : [el, s, e])) }
@@ -570,7 +515,7 @@ export function createDavHandler(opts: DavHandlerOptions): DavHandler {
             req,
             path as Extract<DavPath, { type: 'collection' | 'object' }>,
             notice.name,
-            request.method === 'PROPFIND' || request.method === 'REPORT' ? await xmlBody(req) : null,
+            request.method === 'PROPFIND' || request.method === 'REPORT' ? await xmlBody(req.request) : null,
           )
         : await method(req, path)
     } catch (err) {
@@ -655,7 +600,7 @@ export function createDavHandler(opts: DavHandlerOptions): DavHandler {
     const depth = parseDepth(req.request.headers.get('depth'))
     // RFC 4918 §9.1: no Depth means infinity, which this server refuses
     if (depth === null || depth === 'infinity') throw new DavError(403, D('propfind-finite-depth'))
-    const pr = propfindRequest(await xmlBody(req))
+    const pr = propfindRequest(await xmlBody(req.request))
     const fields = fieldsFor(pr)
     const r = found(await resolve(req, path, fields))
     requirePrivilege(r, READ)
@@ -677,7 +622,7 @@ export function createDavHandler(opts: DavHandlerOptions): DavHandler {
   }
 
   async function proppatch(req: DavRequest, path: DavPath): Promise<Response> {
-    const body = await xmlBody(req)
+    const body = await xmlBody(req.request)
     if (body?.name !== D('propertyupdate')) throw new DavError(400)
     const changes = instructions(body)
     const r = found(await resolve(req, path))
@@ -763,7 +708,7 @@ export function createDavHandler(opts: DavHandlerOptions): DavHandler {
     if (path.name.startsWith(MOUNT_PREFIX))
       throw new DavError(403, calendar ? CAL('calendar-collection-location-ok') : null)
     requireParentPrivilege(r, '{DAV:}bind')
-    const body = await xmlBody(req).catch((err: unknown) => {
+    const body = await xmlBody(req.request).catch((err: unknown) => {
       throw err instanceof DavError && err.status === 400 ? new DavError(415) : err
     })
     let spec: CollectionSpec = { kind: path.kind, name: path.name }
@@ -1115,7 +1060,7 @@ export function createDavHandler(opts: DavHandlerOptions): DavHandler {
           req.signal,
         )
         .catch(denied(r.href, '{DAV:}unbind'))
-      return copied(result, target)
+      return copied({ ...result, etag: quoteEtag(result.etag) }, target)
     }
     requirePrivilege(r, READ)
     if (!req.parser) throw new DavError(501)
@@ -1139,11 +1084,11 @@ export function createDavHandler(opts: DavHandlerOptions): DavHandler {
         req.signal,
       )
       .catch(denied(t.href, t.exists ? '{DAV:}write-content' : '{DAV:}bind'))
-    return copied(result, target)
+    return copied({ ...result, etag: quoteEtag(result.etag) }, target)
   }
 
   async function report(req: DavRequest, path: DavPath): Promise<Response> {
-    const body = await xmlBody(req)
+    const body = await xmlBody(req.request)
     if (body === null) throw new DavError(400)
     const r = found(await resolve(req, path))
     // RFC 4791 §7.10: free-busy-query needs CALDAV:read-free-busy, which DAV:read aggregates
