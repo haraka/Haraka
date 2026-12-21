@@ -282,7 +282,8 @@ export function App({
             masked.applyChange(c).catch(() => {})
             booking.applyChange(c).catch(() => {})
             for (const s of scoped.values()) {
-              s.mail.applyChange(c)
+              // a shared account's mail is only followed once it has been opened (it may have no mail at all)
+              if (started.has(s.mail)) s.mail.applyChange(c)
               s.calendar.applyChange(c).catch(() => {})
               s.contacts.applyChange(c).catch(() => {})
               s.files.applyChange(c).catch(() => {})
@@ -300,7 +301,7 @@ export function App({
               images.load().catch(() => {})
               masked.load().catch(() => {})
               for (const s of scoped.values()) {
-                s.mail.resync().catch(() => {})
+                if (started.has(s.mail)) s.mail.resync().catch(() => {})
                 s.calendar.resync().catch(() => {})
                 s.contacts.resync().catch(() => {})
                 s.files.resync().catch(() => {})

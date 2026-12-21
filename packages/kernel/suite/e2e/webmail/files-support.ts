@@ -120,7 +120,7 @@ export class Api {
     const res = await this.call<{ notUpdated?: Obj }>('FileNode/set', {
       update: { [folderId]: { [`shareWith/${principalId}`]: rights } },
     })
-    if (res.notUpdated !== undefined) throw new Error(`share: ${JSON.stringify(res.notUpdated)}`)
+    if (res.notUpdated) throw new Error(`share: ${JSON.stringify(res.notUpdated)}`)
   }
 
   /** Shows the shared folder in this user's lists (isSubscribed, in the owner's account). */

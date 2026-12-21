@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from '@playwright/test'
-import { Api, ALICE, openFiles, rowNamed, sandbox } from '../files-support.ts'
+import { Api, ALICE, openFiles, rowNamed, sandbox, smallUser } from '../files-support.ts'
 import { fitsPhone } from '../phone.ts'
 
 test.use({ serviceWorkers: 'block' })
@@ -108,7 +108,8 @@ test('the upload tray, collapsed and expanded, fits a phone; upload through the 
   })
   await page.route('**/jmap/upload/**', async (route) => {
     await held
-    await route.continue().catch(() => {})
+    // `fallback`: the sign-in helper's route adds the cookie WebKit would not send
+    await route.fallback()
   })
   await page.getByRole('banner').getByRole('button', { name: 'New' }).tap()
   const [chooser] = await Promise.all([
@@ -182,8 +183,12 @@ test("the drawer's places and quota fit a phone; a right swipe on the list opens
   page,
   browserName,
 }, info) => {
-  const { box } = await seed('phone drawer')
-  await openFiles(page, browserName, box.hash)
+  // alice has no storage limit and so no meter: this user has one
+  const user = await smallUser()
+  const a = await Api.as(user)
+  const box = await sandbox(a, 'phone drawer')
+  await a.put(box.id, 'one.txt', 'x')
+  await openFiles(page, browserName, box.hash, user)
   await page.locator('.files-items').evaluate((el, touchFn) => {
     const send = new Function(`return ${touchFn}`)() as typeof touch
     const r = el.getBoundingClientRect()

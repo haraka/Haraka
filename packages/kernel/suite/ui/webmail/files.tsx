@@ -574,6 +574,7 @@ export function FilesScreen({ route }: { route: FilesRoute }): JSX.Element {
         role="option"
         aria-selected={isSel}
         aria-label={label}
+        title={readable ? undefined : 'Only items shared with you are listed inside'}
         data-id={id}
         data-kind={dir ? 'folder' : 'file'}
         class={`row files-row${isSel ? ' selected' : ''}${cursor === id ? ' cursor' : ''}${overRow === id ? ' drop' : ''}${readable ? '' : ' path-only'}`}
@@ -750,9 +751,7 @@ export function FilesScreen({ route }: { route: FilesRoute }): JSX.Element {
           ref={input}
           type="file"
           multiple
-          class="vh"
-          tabIndex={-1}
-          aria-label="Upload files"
+          hidden
           onChange={(e) => {
             addFiles(Array.from(e.currentTarget.files ?? []), files.folderId)
             e.currentTarget.value = ''

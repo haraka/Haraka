@@ -217,7 +217,7 @@ test('several uploads: cancel one, retry a failed one, the rest finish', async (
       await held
       return route.abort().catch(() => {})
     }
-    return route.continue()
+    return route.fallback()
   })
 
   await upload(

@@ -57,15 +57,16 @@ test('alice shares a folder; bob is told, shows it, and opens it under Shared wi
 
   const bob = await as(browser, browserName, BOB, '#/files')
   await bob.getByRole('button', { name: /^Sharing notifications/ }).click()
-  await expect(bob.getByRole('dialog', { name: 'Shared with you' })).toContainText(
-    `shared the folder ${box.name} with you (Can view)`,
-  )
-  await bob.getByRole('button', { name: 'Show it' }).click()
+  const notes = bob.getByRole('dialog', { name: 'Shared with you' })
+  // alice first gave Can edit and then lowered it: bob is told of both
+  await expect(notes).toContainText(`shared the folder ${box.name} with you (Can edit)`)
+  await expect(notes).toContainText(`changed your access to the folder ${box.name} (Can view)`)
+  await notes.locator('li').filter({ hasText: 'changed your access' }).getByRole('button', { name: 'Show it' }).click()
   await expect(bob.getByRole('navigation', { name: 'Breadcrumb' })).toContainText(box.name)
   await expect(rowNamed(bob, 'plan.txt')).toBeVisible()
   await bob.getByRole('navigation', { name: 'Files' }).getByRole('button', { name: 'Shared with me' }).click()
   await expect(bob.getByRole('heading', { name: 'Shared with me' })).toBeVisible()
-  await expect(bob.getByRole('button', { name: new RegExp(box.name) })).toBeVisible()
+  await expect(bob.locator('.files-shared-overview .folder-link', { hasText: box.name })).toBeVisible()
 })
 
 test('Can view: bob cannot upload, rename, move or delete, and the menu says nothing about them', async ({
@@ -130,7 +131,9 @@ test('path-only ancestors: bob sees folder names without sizes and opens through
   await w.bob.subscribe(w.alice.accountId, leaf)
   const bob = await as(browser, browserName, BOB, `#/account/${w.alice.accountId}/files/folder/${top.id}`)
   await expect(rowNamed(bob, 'Middle')).toHaveClass(/path-only/)
-  await expect(rowNamed(bob, 'Middle')).toContainText('you can open folders inside')
+  await expect(rowNamed(bob, 'Middle')).toHaveAttribute('aria-label', /you can open folders inside/)
+  await expect(rowNamed(bob, 'Middle')).toHaveAttribute('title', 'Only items shared with you are listed inside')
+  await expect(rowNamed(bob, 'Middle').locator('.files-size')).toHaveText('—')
   await rowNamed(bob, 'Middle').dblclick()
   await rowNamed(bob, 'Leaf').dblclick()
   await expect(rowNamed(bob, 'deep.txt')).toBeVisible()
