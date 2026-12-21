@@ -63,7 +63,7 @@ export interface AccountAccess {
  */
 export class JmapAccount {
   readonly id: AccountId
-  readonly #store: AccountStore | null
+  #store: AccountStore | null
   #view: AccountView | null = null
   /** The account's owner. */
   readonly owner: JmapPrincipal
@@ -171,6 +171,12 @@ export class JmapAccount {
       stopped = true
       stop?.()
     }
+  }
+
+  /** A mailbox of the account was shared with the user after it opened: the account has mail from now on. */
+  attachMail(store: AccountStore): void {
+    this.#store = store
+    this.#view = null
   }
 
   get view(): AccountView {

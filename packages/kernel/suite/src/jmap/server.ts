@@ -322,6 +322,7 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
   /** Open accounts by `viewKey(user, account)`: each user sees an account through its own sharing views. */
   const accounts = new Map<string, JmapAccount>()
   const opening = new Map<string, Promise<JmapAccount>>()
+  const lookingForMail = new Map<string, Promise<void>>()
   const inFlight = new Map<string, number>()
   const uploadsInFlight = new Map<string, number>()
   const pushInFlight = new Map<string, number>()
@@ -476,11 +477,32 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
    * The user's view of an account: its own, or one `accessible` lists (subscribed or not, RFC 9670 §1.4). Mail and
    * groupware open through the sharing views; an account without mail for the user has no mail store.
    */
+  /** The actor's mail in another user's account; null when the actor reaches none there. */
+  const openMailOf = (actor: Actor, id: AccountId) =>
+    sharing.openMail(actor, id).catch((err) => {
+      if (err instanceof StoreError && err.code === 'STORE_NO_MAILBOX') return null
+      throw err
+    })
+
   async function openAccount(principal: JmapPrincipal, id: AccountId = principal.accountId): Promise<JmapAccount> {
     const key = viewKey(principal, id)
     const found = accounts.get(key)
     if (found) {
       found.lastUsed = now()
+      // a mailbox may have been shared since the account opened without mail: ask again, once for all callers meanwhile
+      if (!found.hasMail && !found.isOwn) {
+        let again = lookingForMail.get(key)
+        if (!again) {
+          again = (async () => {
+            const { actor } = await userState(principal)
+            // the uploads, files and push watches of the account stay: only its mail store is new
+            const mail = await openMailOf(actor, id)
+            if (mail) found.attachMail(mail)
+          })().finally(() => lookingForMail.delete(key))
+          lookingForMail.set(key, again)
+        }
+        await again
+      }
       return found
     }
     let pending = opening.get(key)
@@ -491,10 +513,7 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
         const { actor } = await userState(principal)
         const listed = (await accessible(principal)).find((a) => a.account === id)
         if (!listed) throw new MethodError('accountNotFound', `no account ${id}`)
-        const mail = await sharing.openMail(actor, id).catch((err) => {
-          if (!own && err instanceof StoreError && err.code === 'STORE_NO_MAILBOX') return null
-          throw err
-        })
+        const mail = await openMailOf(actor, id)
         const account = new JmapAccount(
           mail,
           own ? principal : jmapUserOf(listed.owner),
