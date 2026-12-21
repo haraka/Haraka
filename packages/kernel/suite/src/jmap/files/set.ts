@@ -401,6 +401,7 @@ class SetRun {
     try {
       applied = await this.#view.apply(ops, {
         onExists: this.#onExists,
+        removeChildren: this.#removeChildren,
         origin: originOf(this.#ctx),
         atomic: false,
         ...(ifToken !== undefined && { ifToken }),

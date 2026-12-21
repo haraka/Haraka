@@ -223,6 +223,9 @@ const jmapPrincipalIdOf = (p: Principal) => `P${Buffer.from(p.id, 'utf8').toStri
 const basic = (who: Principal) => `Basic ${Buffer.from(`${who.name}:pw-${who.id}`).toString('base64')}`
 export { CAST }
 
+const moveBack = (x: CaseEnv, id: string, parentId: string | undefined) =>
+  x.w.call(x.owner, [['FileNode/set', { accountId: x.account, update: { [id]: { parentId } } }, 'b']])
+
 const listedFile = async (x: CaseEnv, id: string, properties: string[]): Promise<[string, Json]> =>
   listed(x, 'FileNode/get', id, properties)
 
@@ -247,8 +250,18 @@ export const JMAP_FILES_OPS: Readonly<Record<string, Op>> = {
     create(x, 'FileNode/set', { '@type': 'Directory', parentId: x.object, name: `New${Math.random()}` }),
   'jmap.filenode.content': (x) => update(x, 'FileNode/set', x.item, { blobId: x.files?.other }),
   'jmap.filenode.rename': (x) => update(x, 'FileNode/set', x.item, { name: `Renamed${Math.random()}.txt` }),
-  'jmap.filenode.move.in': (x) => update(x, 'FileNode/set', x.files?.mover as string, { parentId: x.object }),
-  'jmap.filenode.move.out': (x) => update(x, 'FileNode/set', x.item, { parentId: x.files?.dest }),
+  'jmap.filenode.move.in': async (x) => {
+    const mover = x.files?.mover as string
+    const outcome = await update(x, 'FileNode/set', mover, { parentId: x.object })
+    // the owner puts the node back, so the revoked case tries the same move again
+    if (outcome === 'allowed') await moveBack(x, mover, x.files?.src)
+    return outcome
+  },
+  'jmap.filenode.move.out': async (x) => {
+    const outcome = await update(x, 'FileNode/set', x.item, { parentId: x.files?.dest })
+    if (outcome === 'allowed') await moveBack(x, x.item, x.object)
+    return outcome
+  },
   'jmap.filenode.destroy': (x) => destroy(x, 'FileNode/set', x.item),
   'jmap.filenode.copy.from': async (x) => {
     const res = await call(x, [

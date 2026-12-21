@@ -77,8 +77,8 @@ export function testSharing(
     sharing,
     directory,
     principals,
-    authenticate: async (request, signal) => {
-      const p = await authenticate(request, signal)
+    authenticate: async (request, signal, client, service) => {
+      const p = await authenticate(request, signal, client, service)
       if (p) directory.register(p)
       return p
     },

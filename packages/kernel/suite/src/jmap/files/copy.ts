@@ -55,7 +55,7 @@ export function fileNodeCopy(deps: SetDeps) {
       throw err
     }
     const account = await deps.resolve(ctx, str(args, 'accountId'))
-    const { onExists } = conflictArgs(args)
+    const { onExists, removeChildren } = conflictArgs(args)
     const create = args.create
     if (!isObject(create) || !Object.values(create).every(isObject))
       throw new MethodError('invalidArguments', 'create must map creation ids to objects')
@@ -71,7 +71,7 @@ export function fileNodeCopy(deps: SetDeps) {
       [optStr(args, 'ifInState'), oldState],
     ] as const)
       if (given !== null && given !== current) throw new MethodError('stateMismatch', `state is ${current}`)
-    const run = new CopyRun(deps, from, account, source, view, ctx, onExists)
+    const run = new CopyRun(deps, from, account, source, view, ctx, onExists, removeChildren)
     const out = await run.execute(create as Record<string, Record<string, unknown>>)
     if (destroyOriginal && run.copied.length)
       await ctx.invoke('FileNode/set', {
@@ -93,6 +93,7 @@ class CopyRun {
   readonly #view: FilesView
   readonly #ctx: MethodContext
   readonly #onExists: 'fail' | 'replace' | 'rename'
+  readonly #removeChildren: boolean
   readonly #result = new SetResult()
 
   constructor(
@@ -103,6 +104,7 @@ class CopyRun {
     view: FilesView,
     ctx: MethodContext,
     onExists: 'fail' | 'replace' | 'rename',
+    removeChildren: boolean,
   ) {
     this.#deps = deps
     this.#from = from
@@ -111,6 +113,7 @@ class CopyRun {
     this.#view = view
     this.#ctx = ctx
     this.#onExists = onExists
+    this.#removeChildren = removeChildren
   }
 
   async #plan(create: Record<string, Record<string, unknown>>): Promise<CopyPlan[]> {

@@ -23,7 +23,7 @@ export interface CaseEnv {
   /** A second mailbox: `jmap.email.add` and `.remove` move the email between it and the one under test. */
   src: string
   /** Files rows: the fixture's other nodes. */
-  files?: { other: string; mover: string; dest: string; ownFile: string }
+  files?: { other: string; mover: string; src: string; dest: string; ownFile: string }
   /** The grant the case names (bob, the team group, anyone) or null. */
   readonly grantee: Grantee | null
   /** Writes (or, with null, removes) the case's grant. */
@@ -220,14 +220,20 @@ async function filesFixture(w: MatrixWorld, x: CaseEnv, ownerActor: Actor) {
   x.object = dirs.object as string
   x.item = files.item as string
   x.blob = a
-  x.files = { other: b, mover: files.mover as string, dest: dirs.dest as string, ownFile: files.own as string }
+  x.files = {
+    other: b,
+    mover: files.mover as string,
+    src: dirs.src as string,
+    dest: dirs.dest as string,
+    ownFile: files.own as string,
+  }
   if (x.who !== owner) {
     // the actor's own file, for the copy rows
     const mine = await make(x.who, {
       f: {
         '@type': 'File',
         parentId: null,
-        name: 'mine.txt',
+        name: `mine-${x.owner.id}.txt`,
         blobId: await upload(w, x.who, x.who.account as string, 'mine'),
       },
     })
@@ -236,11 +242,15 @@ async function filesFixture(w: MatrixWorld, x: CaseEnv, ownerActor: Actor) {
   const view = await w.sharing.openFiles(ownerActor, x.account)
   const origin = { protocol: 'jmap', principal: null, session: null } as const
   const subject = x.grantee
-  if (subject) {
-    // not under test: the move rows read and delete in `Src`, write into `Dest`
+  const row = x.case.row.id
+  // not under test: the move rows read and delete in `Src` and write into `Dest`; no other row gives the actor them
+  if (subject && row === 'jmap.filenode.move.in')
     await view.setAcl(dirs.src as never, { identifier: subject, rights: 'lrx' }, origin)
+  if (subject && row === 'jmap.filenode.move.out')
     await view.setAcl(dirs.dest as never, { identifier: subject, rights: 'li' }, origin)
-  }
+  // an unshared directory has no shareWith to read
+  if (row === 'jmap.filenode.sharewith.get')
+    await view.setAcl(dirs.object as never, { identifier: CAST.carol.id, rights: 'lr' }, origin)
   x.grant = async (rights) => {
     if (x.grantee === null) return
     const owned = await w.sharing.openFiles(ownerActor, x.account)

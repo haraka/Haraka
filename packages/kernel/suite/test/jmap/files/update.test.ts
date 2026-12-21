@@ -169,12 +169,14 @@ describe('FileNode update, move and rename (FILENODE.md §14.4)', () => {
     assert.deepEqual([r.notCreated.b.type, r.notCreated.b.existingId], ['alreadyExists', r.created.a.id])
   })
 
-  it('U19 refuses two moves that make a cycle together', async () => {
+  it('U19 refuses the move of two that closes a cycle, and keeps the tree acyclic', async () => {
     const { alice } = await world()
     const a = await alice.dir('a')
     const b = await alice.dir('b')
     const r = await alice.set({ update: { [a]: { parentId: b }, [b]: { parentId: a } } })
-    for (const id of [a, b]) assert.deepEqual(r.notUpdated[id].properties, ['parentId'], id)
+    assert.equal(Object.keys(r.updated ?? {}).length, 1)
+    assert.deepEqual(r.notUpdated[b].properties, ['parentId'])
+    assert.deepEqual([(await alice.node(a)).parentId, (await alice.node(b)).parentId], [b, null])
   })
 
   it('U20 changes only isSubscribed without touching changed', async () => {

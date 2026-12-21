@@ -753,7 +753,7 @@ Keys from [`jmapConfigShape`](../../../packages/kernel/suite/src/jmap/config.ts)
 | `[main] public_url` | `string` | empty | Base URL for the session's URLs (`https://mail.example.com`) when a request's Host is not one of this server's names (config/me, the static site's hosts, a name on its certificates, a local mail domain), e.g. behind a reverse proxy that rewrites Host. A request on one of its names gets URLs on its own origin. Empty = each request's origin. |
 | `[main] hostname` | `string` | `localhost` | Hostname for generated Message-IDs. |
 | `[main] allow_insecure` | `bool` | `false` | Allow credentials over plain http (development only). |
-| `[limits] max_size_upload` | `bytes` | `50MB` | maxSizeUpload: the largest blob upload. |
+| `[limits] max_size_upload` | `bytes` | `50MB` | The largest blob a request holds in memory (attachments, Blob/upload, contact media, Sieve scripts); with files, an upload may be up to `files.ini [limits] max_file_size`. |
 | `[limits] max_concurrent_upload` | `int` | `4` | maxConcurrentUpload per account. |
 | `[limits] max_size_request` | `bytes` | `10MB` | maxSizeRequest: the largest API request body. |
 | `[limits] max_concurrent_requests` | `int` | `4` | maxConcurrentRequests per account. |
@@ -763,6 +763,7 @@ Keys from [`jmapConfigShape`](../../../packages/kernel/suite/src/jmap/config.ts)
 | `[limits] account_idle` | `duration` | `10m` | Idle accounts are dropped from memory after this. |
 | `[calendars] enabled` | `bool` | `true` | Offer the JMAP calendars capability. |
 | `[files] enabled` | `bool` | `true` | Offer the JMAP FileNode capability. |
+| `[files] max_pending_upload` | `bytes` | `10GB` | Octets an account may hold in uploads that no file references yet; more is refused with 413. |
 | `[booking] enabled` | `bool` | `true` | Offer the `BookingPage` capability and answer booking pages. |
 | `[booking] public_url` | `string` | empty | Base URL of the booking links (`https://mail.example.com`) for a request whose host is not one of the server's own names, and the scheme and port of the pages' URLs in the JMAP session; empty: `[main] public_url`, else the request's origin. |
 | `[booking] per_ip` | `int` | `10` | Bookings, cancellations and moves from one client IP per window; 0 = no limit. |

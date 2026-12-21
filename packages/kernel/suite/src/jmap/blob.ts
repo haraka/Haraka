@@ -113,7 +113,8 @@ async function resolveFileBlob(
 ): Promise<ResolvedBlob | null> {
   const view = await account.filesOrNull(ctx.signal)
   if (!view) return null
-  const [node] = await view.nodesByBlob(blobId as BlobId, 1, ctx.signal)
+  // the store cuts at `limit` before it hides what the user may not read, so a blob many files share needs room
+  const [node] = await view.nodesByBlob(blobId as BlobId, 100, ctx.signal)
   if (!node) return null
   const slice = async (start: number, end: number, signal?: Cancellable) =>
     (await view.read(node.id, { start, end }, signal)).stream

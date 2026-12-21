@@ -140,7 +140,7 @@ describe('FileNode /changes (FILENODE.md §14.11)', () => {
     assert.deepEqual((await changes(alice, since)).updated, [a])
   })
 
-  it('CH12 reports a subscription change to its user only and leaves changed alone', async () => {
+  it('CH12 moves the state for a subscription change and writes no row for anyone', async () => {
     const { alice, bob } = await world({ groups: { staff: ['bob'] } })
     const d = await alice.dir('d')
     await alice.shareGroup(d, READ)
@@ -148,8 +148,11 @@ describe('FileNode /changes (FILENODE.md §14.11)', () => {
     const aliceSince = await alice.state()
     const changedBefore = (await alice.node(d)).changed
     await bob.set({ update: { [d]: { isSubscribed: true } } }, alice.acc)
-    assert.deepEqual((await changes(bob, bobSince, {}, alice.acc)).updated, [d])
-    assert.deepEqual((await changes(alice, aliceSince)).updated, [])
+    const mine = await changes(bob, bobSince, {}, alice.acc)
+    assert.deepEqual([mine.created, mine.updated, mine.destroyed], [[], [], []])
+    assert.notEqual(mine.newState, bobSince)
+    const theirs = await changes(alice, aliceSince)
+    assert.deepEqual([theirs.created, theirs.updated, theirs.destroyed], [[], [], []])
     assert.equal((await alice.node(d)).changed, changedBefore)
   })
 
