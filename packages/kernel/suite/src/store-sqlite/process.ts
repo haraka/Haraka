@@ -38,7 +38,10 @@ export async function runStoreProcess(o: StoreProcessOptions): Promise<() => Pro
     ...(o.pageSize === undefined ? {} : { pageSize: o.pageSize }),
     ...(o.fullfsync ? { fullfsync: true } : {}),
     ...(o.fsync === false ? { fsync: false } : {}),
+    log: (line) => process.stderr.write(`store process ${o.index}: ${line}\n`),
   })
+  // before the socket exists: a supervisor takes the process as ready once it listens
+  await driver.migrate()
   const blobs = o.pack
     ? await createPackBlobStore({
         ...o.pack,
@@ -114,7 +117,10 @@ export function parseStoreProcessArgs(argv: readonly string[]): StoreProcessOpti
 
 if (import.meta.main) {
   const opts = parseStoreProcessArgs(process.argv.slice(2))
-  const stop = await runStoreProcess(opts)
+  const stop = await runStoreProcess(opts).catch((err: unknown) => {
+    process.stderr.write(`store process ${opts.index}: ${err instanceof Error ? err.message : String(err)}\n`)
+    process.exit(1)
+  })
   const exit = () => void stop().then(() => process.exit(0))
   process.once('SIGTERM', exit)
   // The protocol process that forked this one is gone (killed, crashed): nobody can reach these accounts any more.

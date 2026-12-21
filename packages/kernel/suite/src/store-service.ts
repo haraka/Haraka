@@ -424,12 +424,15 @@ export async function storeService(
             fsync: cfg.main.fsync,
             pageSize,
             groupCommitMs: cfg.limits.group_commit_window,
+            log: (line) => ctx.log.info(line),
           })
+          closers.push(() => sqlite.close())
+          // every store is current before the server serves; a store restored at an old version also migrates on open
+          await sqlite.migrate()
           driver = sqlite
           groupwareDriver = sqlite.groupware
           filesDriver = (sqlite as { files?: FilesDriver }).files
           syncFile = (file) => sqlite.syncFile(file)
-          closers.push(() => sqlite.close())
           break
         }
         {
