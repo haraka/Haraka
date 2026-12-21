@@ -11,6 +11,7 @@ import {
   todoMount,
 } from '../../src/onboard/index.ts'
 import type { VerifiedRequest } from '../../src/auth/index.ts'
+import type { MaintenanceStatus } from '../../src/store-maintenance.ts'
 import type { PrincipalId, TenantId } from 'haraka/core'
 import type { DomainInfo, PrincipalRole } from 'haraka/sasl'
 
@@ -88,6 +89,14 @@ const order = (id: string, names: string[], status: AcmeOrder['status'], created
   createdAt,
 })
 
+const NOW = Date.parse('2026-12-21T12:00:00Z')
+const idle = { lastRunAt: null, lastOkAt: null, lastError: null, intervalMs: 3_600_000 }
+/** The blob GC never ran; the files sweep failed its last run. */
+const storage: MaintenanceStatus = {
+  gc: idle,
+  sweep: { lastRunAt: NOW - 1000, lastOkAt: NOW - 3_600_000, lastError: 'store process away', intervalMs: 3_600_000 },
+}
+
 async function todo(as: string | null, method = 'GET', path = '/api/v1/todo'): Promise<Response> {
   const mount = todoMount({
     reports: () => [
@@ -113,6 +122,8 @@ async function todo(as: string | null, method = 'GET', path = '/api/v1/todo'): P
       ],
     }),
     blocklists: async () => 3,
+    maintenance: () => ({ status: async () => storage }),
+    now: () => NOW,
     generatedPassword: async (principal) => principal === 'operator',
   })
   return mount.handle(
@@ -136,10 +147,11 @@ test('an operator counts held posts per list, failing domains, failed certificat
     dns: 1,
     certificates: 1,
     blocklists: 3,
+    storage: 1,
     password: 1,
     video: 0,
     videoPages: [],
-    total: 8,
+    total: 9,
   })
 })
 
@@ -151,6 +163,7 @@ test("a tenant admin counts its own tenant's failing domains only; a plain user 
     dns: 1,
     certificates: 0,
     blocklists: 0,
+    storage: 0,
     password: 0,
     video: 0,
     videoPages: [],
@@ -174,6 +187,7 @@ test('nothing else is served under the mount, and without the lists service noth
     dns: 1,
     certificates: 0,
     blocklists: 0,
+    storage: 0,
     password: 0,
     video: 0,
     videoPages: [],
@@ -229,6 +243,7 @@ test('with a directory that lists its domains, one listing serves every report',
     dns: 2,
     certificates: 0,
     blocklists: 0,
+    storage: 0,
     password: 0,
     video: 0,
     videoPages: [],

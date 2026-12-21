@@ -1,10 +1,21 @@
+import { createHash, timingSafeEqual } from 'node:crypto'
 import path from 'node:path'
 import { createFsBlobStore } from 'haraka/blob-fs'
 import { createPackBlobStore, packConfigShape, packOptions } from '#blob-pack'
 import { type ConfigLoader, type Infer, schema } from '@haraka/config/schema'
-import { clockServiceRef, HarakaError, type HookKernel, importOptional, type Logger } from 'haraka/core'
+import {
+  type AccountId,
+  type Cancellable,
+  clockServiceRef,
+  HarakaError,
+  type HookKernel,
+  importOptional,
+  kvServiceRef,
+  type Logger,
+  metricsServiceRef,
+} from 'haraka/core'
 import { messageIndexer } from '@haraka/message-index'
-import { directoryPrincipals, directoryServiceRef } from '#auth'
+import { directoryPrincipals, directoryServiceRef, webAuthServiceRef } from '#auth'
 import { davConfigShape } from '#dav/config'
 import { filesConfigShape, filesServiceRef } from '#files'
 import { groupwareParser, groupwareServiceRef, indexWindow } from '#groupware'
@@ -37,6 +48,7 @@ import {
   groupwareSharingDriver,
   type StoreEvent,
   storeConfigShape,
+  StoreError,
   storeServiceRef,
 } from '#store'
 import {
@@ -51,11 +63,12 @@ import {
 } from '#store-sqlite'
 import { createIpcNotifier, createIpcNotifierHub } from '#notify'
 import { createFts5SearchIndex, startFts5Process } from '#search-fts5'
-import { type HarakaService, type ServiceContext, sendRightsRef } from 'haraka'
+import { adminTokenRef, type HarakaService, type HttpClient, type ServiceContext, sendRightsRef } from 'haraka'
 import { firstProcess, supervisedWorker } from 'haraka/extension'
 import type { SuiteHooks } from './hooks.ts'
 import { openRetention } from './retention-service.ts'
-import { storeAdminRoutes } from './store-admin.ts'
+import { type AccountUsage, storeAdminRoutes, storeUsageRoutes, type UsageCaller } from './store-admin.ts'
+import { createMaintenance, storeMaintenanceRef, sweepFiles } from './store-maintenance.ts'
 import { renamingForgedAuthResults, trustedAuthserv } from './auth-results.ts'
 import { type Factory, type StoreDriverRegistry, storeDriverRegistry } from './store-drivers.ts'
 
@@ -319,6 +332,30 @@ async function groupwareSettings(ctx: ServiceContext) {
   }
 }
 
+const digest = (s: string) => createHash('sha256').update(s).digest()
+
+/** An operator (the admin token, or a session with the role) or a tenant admin; any other caller is refused. */
+async function usageCaller(
+  ctx: ServiceContext,
+  request: Request,
+  signal: Cancellable,
+  client?: HttpClient,
+): Promise<UsageCaller> {
+  const token = ctx.services.find(adminTokenRef)
+  const given = request.headers.get('authorization')?.match(/^Bearer (\S+)$/)?.[1]
+  if (token !== undefined && given !== undefined && timingSafeEqual(digest(given), digest(token)))
+    return { operator: true, tenant: null }
+  const web = ctx.services.find(webAuthServiceRef)
+  if (!web) return Response.json({ type: 'no-web-auth', detail: 'list the auth service before store' }, { status: 503 })
+  const verified = await web.verifyRequest(request, client, signal)
+  if (!verified.ok) return verified.response
+  const roles = verified.principal.roles ?? []
+  return {
+    operator: roles.includes('operator'),
+    tenant: roles.includes('tenant-admin') ? verified.principal.tenant : null,
+  }
+}
+
 const closeOf = (x: unknown) => (x as { close?: () => Promise<void> }).close?.()
 
 /**
@@ -482,17 +519,49 @@ export async function storeService(
     const specialUse = new Map(DEFAULT_MAILBOXES.map((m) => [m.name.toLowerCase(), m.specialUse]))
     const publishFailed = (account: string, err: unknown) =>
       ctx.log.warn(`change beacon of ${account}: ${(err as Error).message}`)
+    const filesCfg = (await ctx.config.load('files.ini', schema(filesConfigShape))).current().value
+    // the directory may be composed after the store: looked up per write
+    const quotaOf = async (account: AccountId, signal?: Cancellable) =>
+      (await ctx.services.find(directoryServiceRef)?.principalByAccount?.(account, signal))?.quota ?? null
+    const mailBytes = async (account: AccountId, signal?: Cancellable) => {
+      const mail = await service.open(account, signal)
+      try {
+        return (await mail.quota(signal))[0]?.resources.get('STORAGE')?.usage ?? 0
+      } finally {
+        await mail.close()
+      }
+    }
+    const files =
+      filesCfg.main.enabled && filesDriver
+        ? createFilesService({
+            driver: filesDriver,
+            blobs,
+            // files beacons carry their own account key on the shared notifier
+            notifier,
+            onPublishError: publishFailed,
+            ensureAccount: (account, signal) => service.ensureAccount(account, signal),
+            maxFileSize: filesCfg.limits.max_file_size,
+            maxNodes: filesCfg.limits.max_nodes,
+            trashKeep: filesCfg.trash.keep,
+            // the one pool of mail and files: mail delivery itself ignores file bytes (`createStoreService` quota)
+            pool: async (account, signal) => {
+              const limit = (await quotaOf(account, signal))?.storage ?? null
+              return { used: limit === null ? 0 : await mailBytes(account, signal), limit }
+            },
+            ...(retention ? { hold: retention.retention.hold } : {}),
+          })
+        : undefined
     const service = createStoreService({
       driver,
       blobs,
       notifier,
+      ...(files ? { files } : {}),
       onPublishError: publishFailed,
       indexer: messageIndexer,
       maxMessageSize: cfg.main.max_message_size,
       pageSize,
       // the directory may be composed after the store: looked up per write
-      quota: async (account, signal) =>
-        (await ctx.services.find(directoryServiceRef)?.principalByAccount?.(account, signal))?.quota ?? null,
+      quota: quotaOf,
       defaultMailboxes: cfg.defaults.mailboxes.map((name) => ({
         name,
         specialUse: specialUse.get(name.toLowerCase()) ?? [],
@@ -541,37 +610,17 @@ export async function storeService(
         kind === 'calendar'
           ? groupwareParser.parseObject('calendar', bytes, name, { window: window ?? indexWindow(clock.now()) })
           : groupwareParser.parseObject('addressbook', bytes, name, { window: indexWindow(clock.now()) }),
-      // the directory's STORAGE limit less what mail uses; the directory may be composed after the store
+      // the pool's STORAGE limit less what mail and files use
       storageQuota: async (account, signal) => {
-        const owner = await ctx.services.find(directoryServiceRef)?.principalByAccount?.(account, signal)
-        const limit = owner?.quota?.storage ?? null
+        const limit = (await quotaOf(account, signal))?.storage ?? null
         if (limit === null) return null
-        const mail = await service.open(account, signal)
-        try {
-          const roots = await mail.quota(signal)
-          return Math.max(0, limit - (roots[0]?.resources.get('STORAGE')?.usage ?? 0))
-        } finally {
-          await mail.close()
-        }
+        const stored =
+          files && filesDriver ? (await (await filesDriver.open(account, false, signal)).usage(signal)).bytes : 0
+        return Math.max(0, limit - (await mailBytes(account, signal)) - stored)
       },
       ...gwSettings,
       ...(retention ? { hold: retention.retention.hold } : {}),
     })
-    const filesCfg = (await ctx.config.load('files.ini', schema(filesConfigShape))).current().value
-    const files =
-      filesCfg.main.enabled && filesDriver
-        ? createFilesService({
-            driver: filesDriver,
-            blobs,
-            // files beacons carry their own account key on the shared notifier
-            notifier,
-            onPublishError: publishFailed,
-            ensureAccount: (account, signal) => service.ensureAccount(account, signal),
-            maxFileSize: filesCfg.limits.max_file_size,
-            maxNodes: filesCfg.limits.max_nodes,
-            trashKeep: filesCfg.trash.keep,
-          })
-        : undefined
     if (files) closers.push(() => files.close())
     if (filesCfg.main.enabled && !filesDriver)
       ctx.log.warn(`store.ini driver ${cfg.main.driver} has no files driver: files are not offered`)
@@ -579,7 +628,40 @@ export async function storeService(
       retention.retention.attach({ store: service, driver, groupware: groupwareDriver })
       closers.push(() => retention.retention.stop())
     }
+    const sweepEvery = files ? filesCfg.trash.sweep_interval : 0
+    const maintenance = createMaintenance({
+      log: ctx.log.child({ scope: 'admin', origin: 'store' }),
+      // a due job starts at the next tick
+      tickMs: Math.min(60_000, ...[cfg.gc.interval, sweepEvery].filter((ms) => ms > 0)),
+      ...(ctx.services.find(metricsServiceRef) ? { metrics: ctx.services.get(metricsServiceRef) } : {}),
+      kv: () => ctx.services.find(kvServiceRef),
+      schedule: firstProcess(),
+      gc: { intervalMs: cfg.gc.interval, run: (dryRun, signal) => service.gc(signal, { dryRun }) },
+      sweep: files ? { intervalMs: sweepEvery, run: (signal) => sweepFiles(files, signal) } : null,
+    })
+    closers.push(() => maintenance.stop())
     const authserv = await trustedAuthserv(ctx)
+    const accountUsage = async (account: AccountId, signal: Cancellable): Promise<AccountUsage> => {
+      const mail = await service.open(account, signal).catch((err: unknown) => {
+        // an account the store has not created yet owns nothing
+        if (err instanceof StoreError && err.code === 'STORE_NO_MAILBOX') return null
+        throw err
+      })
+      const root = mail ? (await mail.quota(signal))[0] : undefined
+      await mail?.close()
+      const mailBytes = root?.resources.get('STORAGE')?.usage ?? 0
+      const stored =
+        files && filesDriver
+          ? await (await filesDriver.open(account, false, signal)).usage(signal)
+          : { bytes: 0, nodes: 0 }
+      return {
+        used: mailBytes + stored.bytes,
+        limit: (await quotaOf(account, signal))?.storage ?? null,
+        mail: { bytes: mailBytes, messages: root?.resources.get('MESSAGE')?.usage ?? 0 },
+        files: stored,
+        maxNodes: files ? filesCfg.limits.max_nodes || null : null,
+      }
+    }
     const sharing = createSharingService({
       store: service,
       groupware,
@@ -611,20 +693,35 @@ export async function storeService(
             driver,
             service,
             sharing,
+            maintenance,
             directory: () => ctx.services.find(directoryServiceRef),
+          }),
+        },
+        {
+          // tenant admins read their principals' usage: the mount verifies the caller itself
+          prefix: '/api/v1/store/usage',
+          auth: 'none',
+          handle: storeUsageRoutes({
+            directory: () => ctx.services.find(directoryServiceRef),
+            caller: (request, signal, client) => usageCaller(ctx, request, signal, client),
+            usage: (account, signal) => accountUsage(account, signal),
           }),
         },
         ...(retention ? [retention.mount] : []),
       ],
       provides: [
         { ref: storeServiceRef, impl: service },
+        { ref: storeMaintenanceRef, impl: maintenance },
         { ref: groupwareServiceRef, impl: groupware },
         ...(files ? [{ ref: filesServiceRef, impl: files }] : []),
         { ref: sharingServiceRef, impl: sharing },
         { ref: sendRightsRef, impl: sharing },
       ],
       // a removal from a held account fails until the holds are read
-      ...(retention ? { start: () => retention.retention.start() } : {}),
+      async start() {
+        await retention?.retention.start()
+        maintenance.start()
+      },
       async drain() {
         for (const close of [...closers].reverse()) await close()
       },

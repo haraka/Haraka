@@ -34,6 +34,13 @@ export const storeConfigShape = {
     /** store-sqlite: the longest a commit group waits for more calls. */
     group_commit_window: 'duration=2ms',
   },
+  gc: {
+    /**
+     * How often the blob GC runs, once per install: it removes blobs no message or file names and no upload still
+     * needs (they are kept 48 hours). 0 turns it off; `haraka store gc` runs it by hand.
+     */
+    interval: { type: 'duration', default: '1d', min: 0 },
+  },
   /** docs/reference/sharing.md "Config". */
   sharing: {
     /** False: every protocol sees only the actor's own account, as before sharing. */

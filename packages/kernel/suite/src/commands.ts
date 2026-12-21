@@ -22,6 +22,7 @@ export const SUITE_USAGE = `  haraka mcp [-c <dir>] [--user <login> --password-f
   haraka blob verify|repair|rebuild <dir>   the blob pack store
   haraka store verify [--repair] [account...] [-c <dir>]   accounts and the share index of the running server
   haraka store orphans [--delete [--yes]] [-c <dir>]   store accounts without a principal; --delete removes them
+  haraka store gc [--dry-run] [-c <dir>]   remove the blobs no message or file names (store.ini [gc] interval runs it daily)
   haraka store retention [--dry-run] [-c <dir>]   run the retention policies now (retention.ini enabled)
   haraka store export <login> [-c <dir>]   export a principal's mail, calendars and contacts to the archive
   haraka quickstart <domain>      write a working suite install (haraka quickstart --help)`
@@ -178,6 +179,16 @@ export async function storeOrphans(dir: string, del: boolean, yes: boolean, io: 
   return failed ? 1 : 0
 }
 
+/**
+ * `haraka store gc [--dry-run]`: the running server removes the blobs no mail or file row references and no upload
+ * still needs; a dry run counts every unreferenced blob, also those the 48 hour grace period would keep.
+ */
+export async function storeGc(dir: string, dryRun: boolean, io: CliIo): Promise<number> {
+  const r = (await admin(dir, io, `/store/gc?dryRun=${dryRun}`, 'POST')) as { removed: number; bytes: number }
+  io.out(`${dryRun ? 'would remove up to' : 'removed'} ${r.removed} blobs (${r.bytes} bytes)\n`)
+  return 0
+}
+
 /** How often `haraka store retention` asks whether its run has ended. */
 const RUN_POLL_MS = 250
 
@@ -225,10 +236,10 @@ export async function storeExport(dir: string, principal: string, io: CliIo): Pr
 }
 
 const STORE_USAGE =
-  'usage: haraka store verify [--repair] [account...] | orphans [--delete [--yes]] | retention [--dry-run] | ' +
-  'export <login> [-c <dir>]\n'
+  'usage: haraka store verify [--repair] [account...] | orphans [--delete [--yes]] | gc [--dry-run] | ' +
+  'retention [--dry-run] | export <login> [-c <dir>]\n'
 
-/** `haraka store verify|orphans|retention|export`. */
+/** `haraka store verify|orphans|gc|retention|export`. */
 const storeCommand: CliCommand = async (args, io) => {
   if (wantsHelp(args)) {
     io.out(usageFor(io, STORE_USAGE))
@@ -249,6 +260,7 @@ const storeCommand: CliCommand = async (args, io) => {
   const dir = configDir(path.resolve(values.config ?? '.'))
   if (sub === 'verify') return storeVerify(dir, rest, values.repair === true, io)
   if (sub === 'orphans' && rest.length === 0) return storeOrphans(dir, values.delete === true, values.yes === true, io)
+  if (sub === 'gc' && rest.length === 0) return storeGc(dir, values['dry-run'] === true, io)
   if (sub === 'retention' && rest.length === 0) return storeRetention(dir, values['dry-run'] === true, io)
   if (sub === 'export' && rest.length === 1) return storeExport(dir, rest[0] as string, io)
   io.err(usageFor(io, STORE_USAGE))
