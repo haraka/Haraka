@@ -209,6 +209,43 @@ describe('jmap service factory', () => {
     assert.equal(session.capabilities['urn:ietf:params:jmap:webpush-vapid'].applicationServerKey, push.vapid_public_key)
   })
 
+  it('walks the directory page by page at start to resume Web Push', async () => {
+    const log = createLogger({ sinks: [textSink(() => {})] }, { scope: 'boot' })
+    const services = new ServiceRegistry()
+    const store = createStoreService({
+      driver: createMemoryDriver(),
+      blobs: createMemoryBlobStore(),
+      notifier: createInProcessNotifier(),
+      indexer: messageIndexer,
+    })
+    services.provide(storeServiceRef, store)
+    const asked: (string | undefined)[] = []
+    services.provide(directoryServiceRef, {
+      ...directory,
+      admin: {
+        listPrincipals: async (q: { after?: string }) => {
+          asked.push(q.after)
+          return q.after === undefined ? { items: [carol], next: 'p-carol' } : { items: [], next: null }
+        },
+      } as never,
+    })
+    const config = createConfigLoader({ kind: 'objects', objects: { jmap: {} }, env: false }, log)
+    const service = await jmapServiceFactory()({
+      config,
+      log,
+      services,
+      kernel: {} as never,
+      signal: undefined,
+      me: 'm',
+      root: null,
+    })
+    await service.start?.()
+    await waitFor(() => asked.length === 2, 'both pages of the directory')
+    assert.deepEqual(asked, [undefined, 'p-carol'])
+    await service.drain?.(0)
+    await store.close()
+  })
+
   it('takes a password over plain http only when jmap.ini allow_insecure says so', async () => {
     const log = createLogger({ sinks: [textSink(() => {})] }, { scope: 'boot' })
     const status = async (main: Record<string, unknown>) => {

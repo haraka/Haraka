@@ -1,8 +1,9 @@
 import { createHash, randomBytes } from 'node:crypto'
 import type { IncomingMessage } from 'node:http'
 import type { Duplex } from 'node:stream'
-import type { AccountId, Cancellable, Logger, OwnHost, SessionId, VideoProvider } from 'haraka/core'
+import type { AccountId, Cancellable, KeyValueStore, Logger, OwnHost, SessionId, VideoProvider } from 'haraka/core'
 import { publicBase, publishDiagnostic } from 'haraka/core'
+import { createMemoryKv, type MemoryKv } from 'haraka/ban'
 import { addressList, type LookupAll } from 'haraka/core/public-net'
 import type { SubmissionFilter } from 'haraka/core/submission'
 import type { QueueStore } from 'haraka/queue'
@@ -67,7 +68,7 @@ import { toBase64url } from './push/base64url.ts'
 import { WebPush } from './push/subscription.ts'
 import type { VapidKeys } from './push/vapid.ts'
 import { CloseCode, upgradeWebSocket } from './push/websocket.ts'
-import { CalendarAlerts } from './calendars/alerts.ts'
+import { CalendarAlerts, type Due, type WatchOptions } from './calendars/alerts.ts'
 import type { CalendarAlert } from '#groupware'
 import { Groupware, type SchedulingSender } from './calendars/gw.ts'
 import { type NotificationInput, recordCalendarEventNotification } from './calendars/notification.ts'
@@ -120,6 +121,15 @@ export interface JmapServerOptions {
   readonly vapid?: VapidKeys & { readonly subject: string }
   /** PushSubscription lifetime cap; default 7 days. */
   readonly maxSubscriptionAgeMs?: number
+  /**
+   * The install's shared store: each calendar alert pushed is recorded in it for a day, so a restart or another node
+   * does not send it again. One of this process's own without it.
+   */
+  readonly kv?: () => KeyValueStore | undefined
+  /** Calendar alerts that triggered while the server was down are pushed up to this long after; default 10 minutes. */
+  readonly alertCatchUpMs?: number
+  /** A user's alert watch waits up to this long before its first read, so a restart does not read every account at once; default 30 s. */
+  readonly alertStartJitterMs?: number
   /** Allow `http:` push endpoints (tests, private push services). */
   readonly allowHttpPush?: boolean
   /** Seam for Web Push HTTP calls. */
@@ -187,6 +197,10 @@ export interface JmapFilesOptions {
 const ACCOUNTS_TTL_MS = 10_000
 const MAX_PUSH_CHANNELS_PER_USER = 16
 const MAX_WS_PUSH_STATES = 256
+const ALERT_CATCH_UP_MS = 600_000
+const ALERT_START_JITTER_MS = 30_000
+/** Longer than the catch-up window, so a restart sees what an earlier run pushed. */
+const ALERT_CLAIM_SECONDS = 86_400
 /** RFC 6455 §5.5.2 heartbeat: a peer gone without a FIN would otherwise hold its push slot until TCP gives up. */
 const WS_PING_MS = 60_000
 
@@ -299,6 +313,11 @@ export interface JmapServer {
   session(principal: JmapPrincipal, signal?: Cancellable): Promise<SessionObject>
   /** RFC 8887: the `upgrade` event of a node:http server for `/jmap/ws`. */
   upgrade(req: IncomingMessage, socket: Duplex, head: Buffer, client?: JmapClient): Promise<void>
+  /**
+   * Starts Web Push for the users with a live PushSubscription (mail, and calendar alerts), after a restart: a
+   * user's own account is opened and kept only when it has one.
+   */
+  resumePush(users: Iterable<JmapPrincipal>): Promise<void>
   /** Open accounts and live push channels. */
   stats(): { accounts: number; channels: number }
   /** Records a draft-35 §7 CalendarEventNotification for `principal`'s account (an applied iTIP message). */
@@ -348,18 +367,6 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
     if (state === '0') return {}
     return { MaskedEmail: state, Identity: `${await account.typeState('Identity')}.${state}` }
   }
-  const webPush = new WebPush({
-    subscribe: (user, send) => subscribeUser(user, null, send),
-    log: opts.log,
-    ...(opts.vapid ? { vapid: opts.vapid } : {}),
-    maxAgeMs: opts.maxSubscriptionAgeMs ?? 7 * 86_400_000,
-    allowHttp: opts.allowHttpPush ?? false,
-    now,
-    ...(opts.pushFetch ? { fetch: opts.pushFetch } : {}),
-    ...(opts.pushAllow?.length ? { allow: addressList(opts.pushAllow) } : {}),
-    ...(opts.pushLookup ? { lookup: opts.pushLookup } : {}),
-  })
-
   let directoryBookOver: ReturnType<typeof directoryBooks> | undefined
   /** One directory book cache for the server, made on first use: the groupware parser exists by then. */
   const directoryBookOf = () => {
@@ -390,6 +397,41 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
   const calendarsOn = groupware?.calendars === true
   const bookingOn = calendarsOn && opts.booking !== undefined
   const alerts = groupware && calendarsOn ? new CalendarAlerts(groupware, now) : null
+  let ownClaims: MemoryKv | undefined
+  const claims = (): KeyValueStore => {
+    const shared = opts.kv?.()
+    if (shared) return shared
+    ownClaims ??= createMemoryKv({ now, monotonic: () => performance.now() })
+    return ownClaims
+  }
+  /** A user's own fixed share of the jitter: restarts spread the same way, and nothing here needs a random source. */
+  const startDelay = (username: string) => {
+    const jitter = opts.alertStartJitterMs ?? ALERT_START_JITTER_MS
+    return jitter > 0 ? createHash('sha256').update(username).digest().readUInt32BE(0) % jitter : 0
+  }
+  const webPush = new WebPush({
+    subscribe: (user, send) => subscribeUser(user, null, send),
+    log: opts.log,
+    ...(opts.vapid ? { vapid: opts.vapid } : {}),
+    maxAgeMs: opts.maxSubscriptionAgeMs ?? 7 * 86_400_000,
+    allowHttp: opts.allowHttpPush ?? false,
+    now,
+    ...(opts.pushFetch ? { fetch: opts.pushFetch } : {}),
+    ...(opts.pushAllow?.length ? { allow: addressList(opts.pushAllow) } : {}),
+    ...(opts.pushLookup ? { lookup: opts.pushLookup } : {}),
+    ...(alerts
+      ? {
+          alerts: {
+            watch: (user, emit) =>
+              watchAlerts(alerts, user, emit, opts.log, {
+                catchUpMs: opts.alertCatchUpMs ?? ALERT_CATCH_UP_MS,
+                delayMs: startDelay(user.username),
+              }),
+            claim: async (key) => (await claims().incr(key, 1, ALERT_CLAIM_SECONDS)) === 1,
+          },
+        }
+      : {}),
+  })
   const calendarLimits: CalendarLimits = { ...DEFAULT_CALENDAR_LIMITS, ...opts.calendarLimits }
 
   const users = new Map<string, Promise<UserState>>()
@@ -1062,11 +1104,14 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
   async function watchAlerts(
     alerts: CalendarAlerts,
     principal: JmapPrincipal,
-    emit: (alert: CalendarAlert) => void,
+    emit: (alert: CalendarAlert, due: Due) => void,
     log: Logger,
+    watchOptions?: WatchOptions,
   ): Promise<() => void> {
     const stops = new Map<AccountId, () => void>()
     let stopped = false
+    // the catch-up and the delay are for a watch's start; an account the user gains access to later starts clean
+    let startOptions = watchOptions
     const follow = async () => {
       const ids = (await accessible(principal))
         .filter((a) => a.namespace === 'personal' || (a.subscribed && a.kinds.includes('calendar')))
@@ -1081,9 +1126,10 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
         if (!stopped && !stops.has(id))
           stops.set(
             id,
-            alerts.watch(account, emit, (err) => log.warn('calendar alerts failed', err)),
+            alerts.watch(account, emit, (err) => log.warn('calendar alerts failed', err), startOptions),
           )
       }
+      startOptions = undefined
     }
     const state = await userState(principal)
     const first = follow()
@@ -1447,6 +1493,22 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
     session: (principal, signal) => sessionObject(principal, opts.publicUrl?.replace(/\/$/, '') ?? '', signal),
     upgrade,
     stats: () => ({ accounts: accounts.size, channels: channels.size }),
+    async resumePush(users) {
+      if (!alerts) return
+      for (const user of users) {
+        if (closed) return
+        const key = viewKey(user, user.accountId)
+        const known = accounts.has(key)
+        try {
+          const account = await openAccount(user)
+          await webPush.refresh(account)
+          // a scan over every user must not leave every account open
+          if (!known && !hub.watching(key)) drop(key, account)
+        } catch (err) {
+          opts.log.warn(`resuming web push for ${user.username} failed`, err as Error)
+        }
+      }
+    },
     calendarNotification: async (principal, n) => recordCalendarEventNotification(await openAccount(principal), n),
     async close() {
       if (closed) return
@@ -1454,6 +1516,7 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
       clearInterval(evictTimer)
       for (const end of [...channels]) end()
       webPush.close()
+      ownClaims?.close()
       hub.close()
       for (const a of accounts.values()) if (a.hasMail) await a.store.close()
       accounts.clear()

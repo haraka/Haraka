@@ -256,6 +256,12 @@ The webmail and the admin UI are named after the host you open them on (`<host> 
 with several domains shows each of them its own name. `webmail.ini` and `admin.ini` `[main] title` are shown only on a
 host the server does not serve.
 
+Settings → Notifications → *Turn on notifications* gives the browser or home-screen app Web Push, which works with the
+page closed. It pushes new Inbox mail and the alerts of your events (your own account and subscribed shared calendars)
+as one notification each, with the title and start time of the event. Skipped: drafts, acknowledged alerts, cancelled
+events and events you declined. The server sends alerts that fell due up to 10 minutes before it started. The same
+switch controls both; turn it off in the browser's site settings.
+
 ## Masked addresses
 
 A masked address (Fastmail's name; Apple's is Hide My Email) is a random address that delivers to your Inbox and keeps

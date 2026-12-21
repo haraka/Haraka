@@ -11,6 +11,7 @@ import {
   type PushMark,
   pushAction,
   pushNotices,
+  showNotice,
   showPush,
 } from '../../src/webmail/push.ts'
 import type { RuntimeConfig } from '../../src/webmail/runtime-config.ts'
@@ -87,6 +88,11 @@ sw.addEventListener('push', (e) => {
         for (const c of all) c.postMessage({ type: 'push-verify', id: action.id, code: action.code })
       }),
     )
+    return
+  }
+  if (action.kind === 'alert') {
+    const { title, body, tag, url } = action
+    e.waitUntil(inTurn(() => showNotice(sw.registration, { title, body, tag, url })))
     return
   }
   // iOS revokes the subscription of a web app that receives a push without showing a notification

@@ -10,6 +10,7 @@ import {
   noticeUrl,
   oneAtATime,
   openNotice,
+  PUSH_TYPES,
   type AppWindow,
   type MailNotice,
   type PushEmail,
@@ -70,9 +71,9 @@ test('registerPush makes one subscription for a new endpoint, destroying the dev
     [
       {
         list: [
-          { id: 'P1', deviceClientId: 'dev1', verificationCode: 'v', expires: FAR, types: ['EmailDelivery'] },
+          { id: 'P1', deviceClientId: 'dev1', verificationCode: 'v', expires: FAR, types: PUSH_TYPES },
           { id: 'P2', deviceClientId: 'dev1', verificationCode: 'v', expires: FAR, types: ['Email'] },
-          { id: 'P3', deviceClientId: 'other', verificationCode: 'v', expires: FAR, types: ['EmailDelivery'] },
+          { id: 'P3', deviceClientId: 'other', verificationCode: 'v', expires: FAR, types: PUSH_TYPES },
         ],
       },
       { created: { p: { id: 'P4' } }, destroyed: ['P1', 'P2'] },
@@ -93,7 +94,7 @@ test('registerPush makes one subscription for a new endpoint, destroying the dev
           deviceClientId: 'dev1',
           url: 'https://push.example/x',
           keys: { p256dh: 'pk', auth: 'au' },
-          types: ['EmailDelivery'],
+          types: PUSH_TYPES,
         },
       },
       destroy: ['P1', 'P2'],
@@ -104,7 +105,7 @@ test('registerPush makes one subscription for a new endpoint, destroying the dev
 
 test('registerPush keeps the subscription it made for the same endpoint', async () => {
   const seen: unknown[] = []
-  const P1 = { id: 'P1', deviceClientId: 'dev1', verificationCode: 'v', expires: FAR, types: ['EmailDelivery'] }
+  const P1 = { id: 'P1', deviceClientId: 'dev1', verificationCode: 'v', expires: FAR, types: PUSH_TYPES }
   const c = client([{ list: [P1] }, { list: [P1, { ...P1, id: 'P2' }] }, { destroyed: ['P2'] }], {}, seen)
   const known = { id: 'P1', endpoint: SUB.endpoint }
   assert.deepEqual(await registerPush(c, SUB, 'dev1', known, NOW), { registration: known, created: false })
@@ -120,7 +121,7 @@ test('registerPush moves a kept subscription to PUSH_TYPES and renews it before 
     [
       { list: [{ id: 'P1', deviceClientId: 'dev1', verificationCode: 'v', expires: FAR, types: ['Email'] }] },
       { updated: { P1: null } },
-      { list: [{ id: 'P1', deviceClientId: 'dev1', verificationCode: 'v', expires: soon, types: ['EmailDelivery'] }] },
+      { list: [{ id: 'P1', deviceClientId: 'dev1', verificationCode: 'v', expires: soon, types: PUSH_TYPES }] },
       { updated: { P1: { expires: FAR } } },
     ],
     {},
@@ -128,9 +129,22 @@ test('registerPush moves a kept subscription to PUSH_TYPES and renews it before 
   )
   const known = { id: 'P1', endpoint: SUB.endpoint }
   await registerPush(c, SUB, 'dev1', known, NOW)
-  assert.deepEqual(seen[1], ['PushSubscription/set', { update: { P1: { types: ['EmailDelivery'] } } }, 'c2'])
+  assert.deepEqual(seen[1], ['PushSubscription/set', { update: { P1: { types: PUSH_TYPES } } }, 'c2'])
   await registerPush(c, SUB, 'dev1', known, NOW)
   assert.deepEqual(seen[3], ['PushSubscription/set', { update: { P1: { expires: null } } }, 'c4'])
+})
+
+test('registerPush adds the CalendarAlert type to a subscription made before it existed', async () => {
+  const seen: unknown[] = []
+  const old = { id: 'P1', deviceClientId: 'dev1', verificationCode: 'v', expires: FAR, types: ['EmailDelivery'] }
+  const c = client([{ list: [old] }, { updated: { P1: null } }], {}, seen)
+  const known = { id: 'P1', endpoint: SUB.endpoint }
+  assert.deepEqual(await registerPush(c, SUB, 'dev1', known, NOW), { registration: known, created: false })
+  assert.deepEqual(seen[1], [
+    'PushSubscription/set',
+    { update: { P1: { types: ['EmailDelivery', 'CalendarAlert'] } } },
+    'c2',
+  ])
 })
 
 test('registerPush makes a new subscription when the known one is gone or unverified, or none is known', async () => {
@@ -139,7 +153,7 @@ test('registerPush makes a new subscription when the known one is gone or unveri
     deviceClientId: 'dev1',
     verificationCode: null,
     expires: FAR,
-    types: ['EmailDelivery'],
+    types: PUSH_TYPES,
   }
   const known = { id: 'P1', endpoint: SUB.endpoint }
   const cases: [string, unknown[], typeof known | null][] = [
@@ -226,6 +240,25 @@ test('pushAction', () => {
       accounts: ['A', 'B'],
     },
   )
+  assert.deepEqual(
+    pushAction(
+      '{"@type":"CalendarAlert","title":"Standup","body":"Starts in 10 minutes","tag":"alert-E1-a1","url":"#/calendar/day/2030-01-01"}',
+      '/webmail/',
+    ),
+    {
+      kind: 'alert',
+      title: 'Standup',
+      body: 'Starts in 10 minutes',
+      tag: 'alert-E1-a1',
+      url: '/webmail/#/calendar/day/2030-01-01',
+    },
+  )
+  for (const bad of [
+    '{"@type":"CalendarAlert","body":"b","tag":"t","url":"#/calendar/day"}',
+    '{"@type":"CalendarAlert","title":"t","body":"b","tag":"t","url":"https://evil.example/"}',
+    '{"@type":"CalendarAlert","title":"t","body":"b","tag":"t"}',
+  ])
+    assert.equal(pushAction(bad, '/webmail/'), null, bad)
   assert.equal(pushAction('{"@type":"StateChange","changed":{"A":{"Mailbox":"5"}}}', '/'), null)
   assert.equal(pushAction('{"@type":"StateChange"}', '/'), null)
   assert.equal(pushAction('not json', '/'), null)
@@ -652,6 +685,23 @@ test('showNotice closes the notice on display under its tag, then shows the new 
   assert.deepEqual(
     onDisplay().map((n) => n.title),
     ['again', 'other'],
+  )
+})
+
+test("a pushed calendar alert replaces the page's notification under the same tag", async () => {
+  const { reg, onDisplay } = board()
+  // the page shows the alert from the event source first, the server's push follows with the same tag
+  await showNotice(reg, { title: 'Standup', body: 'Mon 9:00 AM', tag: 'alert-E1-a1', url: 'u' })
+  const action = pushAction(
+    '{"@type":"CalendarAlert","title":"Standup","body":"Starts in 10 minutes","tag":"alert-E1-a1","url":"#/calendar/day/2030-01-01"}',
+    '/webmail/',
+  )
+  assert.equal(action?.kind, 'alert')
+  const { title, body, tag, url } = action as Extract<typeof action, { kind: 'alert' }>
+  await showNotice(reg, { title, body, tag, url })
+  assert.deepEqual(
+    onDisplay().map((n) => [n.title, n.body]),
+    [['Standup', 'Starts in 10 minutes']],
   )
 })
 
