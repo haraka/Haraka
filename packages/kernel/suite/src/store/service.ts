@@ -10,6 +10,7 @@ import type {
   StoreHooks,
   StoreService,
 } from './account-store.ts'
+import type { FilesService } from '#files'
 import type { BlobStore, BlobWriter } from './blob.ts'
 import type { ChangeType } from './changes.ts'
 import { decodeStream } from './decode.ts'
@@ -60,12 +61,20 @@ export interface StoreServiceOptions {
    */
   readonly quota?: (account: AccountId, signal?: Cancellable) => Promise<QuotaLimits | null>
   readonly defaultMailboxes?: readonly { readonly name: string; readonly specialUse: readonly SpecialUse[] }[]
-  /** GC keeps unreferenced blobs younger than this (appends in flight). */
+  /** GC keeps unreferenced blobs younger than this (appends and uploads in flight); `DEFAULT_GC_GRACE_MS`. */
   readonly gcGraceMs?: number
+  /** File rows name blobs too: GC counts them as referenced and `verify` checks each account's tree. */
+  readonly files?: Pick<FilesService, 'accounts' | 'blobs' | 'open'>
   /** Legal hold: removals from a held account keep a hidden copy first. Absent: nothing is asked. */
   readonly hold?: LegalHold
   readonly now?: () => number
 }
+
+/**
+ * JMAP uploads live 24 hours (RFC 8620 §6.1) and are only referenced afterwards by a message or file row; twice that
+ * leaves an upload that a client names in its last hour a full day to be referenced.
+ */
+export const DEFAULT_GC_GRACE_MS = 48 * 3_600_000
 
 export interface QuotaLimits {
   readonly storage: number | null
@@ -180,6 +189,37 @@ interface Pending {
 const PENDING_LIMIT = 1024
 /** and none older than this; a later append rebuilds the index from the stored bytes. */
 const PENDING_TTL_MS = 60_000
+
+/** The blobs a dry-run GC would consider: unreferenced ones, whatever their age (the grace period is the store's). */
+async function unreferenced(blobs: BlobStore, referenced: ReadonlySet<BlobId>, signal?: Cancellable) {
+  let removed = 0
+  let bytes = 0
+  for await (const page of blobs.list(signal))
+    for (const id of page) {
+      if (referenced.has(id)) continue
+      removed++
+      bytes += (await blobs.size(id, signal)) ?? 0
+    }
+  return { removed, bytes }
+}
+
+/** What a file account's `verify` reports, as store problems: `<code>: <detail>` becomes `files-<code>`. */
+async function filesProblems(
+  files: Pick<FilesService, 'accounts' | 'open'>,
+  account: AccountId | null,
+  signal?: Cancellable,
+): Promise<VerifyReport['problems'][number][]> {
+  const out: VerifyReport['problems'][number][] = []
+  for await (const page of files.accounts(signal))
+    for (const id of page) {
+      if (account && id !== account) continue
+      for (const line of await (await files.open(id, signal)).verify(signal)) {
+        const [code, ...detail] = line.split(': ')
+        out.push({ code: `files-${code}`, detail: `${id} ${detail.join(': ')}` })
+      }
+    }
+  return out
+}
 
 export function createStoreService(opts: StoreServiceOptions): StoreService {
   const { driver, blobs, notifier, indexer } = opts
@@ -632,9 +672,12 @@ export function createStoreService(opts: StoreServiceOptions): StoreService {
           await d.close()
         }
       }
+      if (opts.files) for (const p of await filesProblems(opts.files, account, signal)) problems.push(p)
       return { ok: problems.length === 0, problems }
     },
-    async gc(signal) {
+    async gc(signal, o) {
+      // Every referenced id is held at once, about 100 bytes each: tens of millions of blobs need gigabytes. A bounded
+      // sort-merge over per-account sorted pages is the fix when an install gets there.
       const referenced = new Set<BlobId>()
       for await (const page of driver.accounts(signal)) {
         for (const id of page) {
@@ -646,7 +689,12 @@ export function createStoreService(opts: StoreServiceOptions): StoreService {
           }
         }
       }
-      return blobs.sweep((id) => referenced.has(id), { graceMs: opts.gcGraceMs ?? 3_600_000 }, signal)
+      if (opts.files)
+        for await (const page of opts.files.accounts(signal))
+          for (const id of page)
+            for await (const blobsPage of opts.files.blobs(id, signal)) for (const b of blobsPage) referenced.add(b)
+      if (o?.dryRun) return unreferenced(blobs, referenced, signal)
+      return blobs.sweep((id) => referenced.has(id), { graceMs: opts.gcGraceMs ?? DEFAULT_GC_GRACE_MS }, signal)
     },
     async close() {
       pending.clear()

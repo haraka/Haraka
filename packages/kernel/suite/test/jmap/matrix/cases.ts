@@ -22,6 +22,8 @@ export interface CaseEnv {
   blob: string
   /** A second mailbox: `jmap.email.add` and `.remove` move the email between it and the one under test. */
   src: string
+  /** Files rows: the fixture's other nodes. */
+  files?: { other: string; mover: string; src: string; dest: string; ownFile: string }
   /** The grant the case names (bob, the team group, anyone) or null. */
   readonly grantee: Grantee | null
   /** Writes (or, with null, removes) the case's grant. */
@@ -107,6 +109,7 @@ export async function setup(w: MatrixWorld, c: MatrixCase): Promise<CaseEnv> {
     }
     if (c.row.send) await sendFixture(w, x, ownerActor)
   } else if (kind === 'mailbox') await mailFixture(w, x, ownerActor)
+  else if (kind === 'files') await filesFixture(w, x, ownerActor)
   else await groupwareFixture(w, x, kind)
   if (c.grant !== null || c.send !== null) await x.grant(c.grant ?? '')
   return x
@@ -168,6 +171,98 @@ async function mailFixture(w: MatrixWorld, x: CaseEnv, ownerActor: Actor) {
     }
   } finally {
     await view.close()
+  }
+}
+
+/** Uploads bytes into `account` as `who` and returns the blob id. */
+async function upload(w: MatrixWorld, who: Principal, account: string, text: string): Promise<string> {
+  const res = await fetch(`${w.url}/jmap/upload/${account}/`, {
+    method: 'POST',
+    headers: {
+      authorization: `Basic ${Buffer.from(`${who.name}:pw-${who.id}`).toString('base64')}`,
+      'content-type': 'text/plain',
+    },
+    body: text,
+  })
+  return ((await res.json()) as Json).blobId
+}
+
+/**
+ * A directory `Case` with a file in it and a second file (the case's `other` blob), a `Src` directory with a file to
+ * move in and a `Dest` directory to move out to (both readable and writable to the grantee, so only the right under
+ * test varies), and a file in the owner's and in the actor's own account for the copy rows.
+ */
+async function filesFixture(w: MatrixWorld, x: CaseEnv, ownerActor: Actor) {
+  const make = async (who: Principal, create: Record<string, unknown>) => {
+    const res = await w.call(who, [['FileNode/set', { accountId: who.account, create }, 's']])
+    const ids = Object.fromEntries(Object.entries(res[0][1].created ?? {}).map(([k, v]) => [k, (v as Json).id]))
+    if (Object.keys(ids).length !== Object.keys(create).length)
+      throw new Error(`fixture failed: ${JSON.stringify(res)}`)
+    return ids as Record<string, string>
+  }
+  const owner = x.owner
+  const [a, b, c] = [
+    await upload(w, owner, x.account, 'item'),
+    await upload(w, owner, x.account, 'other'),
+    await upload(w, owner, x.account, 'mover'),
+  ]
+  const dirs = await make(owner, {
+    object: { '@type': 'Directory', parentId: null, name: 'Case' },
+    src: { '@type': 'Directory', parentId: null, name: 'Src' },
+    dest: { '@type': 'Directory', parentId: null, name: 'Dest' },
+  })
+  const files = await make(owner, {
+    item: { '@type': 'File', parentId: dirs.object, name: 'item.txt', blobId: a },
+    other: { '@type': 'File', parentId: dirs.object, name: 'other.txt', blobId: b },
+    mover: { '@type': 'File', parentId: dirs.src, name: 'mover.txt', blobId: c },
+    own: { '@type': 'File', parentId: null, name: 'own.txt', blobId: await upload(w, owner, x.account, 'own') },
+  })
+  x.object = dirs.object as string
+  x.item = files.item as string
+  x.blob = a
+  x.files = {
+    other: b,
+    mover: files.mover as string,
+    src: dirs.src as string,
+    dest: dirs.dest as string,
+    ownFile: files.own as string,
+  }
+  if (x.who !== owner) {
+    // the actor's own file, for the copy rows
+    const mine = await make(x.who, {
+      f: {
+        '@type': 'File',
+        parentId: null,
+        name: `mine-${x.owner.id}.txt`,
+        blobId: await upload(w, x.who, x.who.account as string, 'mine'),
+      },
+    })
+    x.files.ownFile = mine.f as string
+  }
+  const view = await w.sharing.openFiles(ownerActor, x.account)
+  const origin = { protocol: 'jmap', principal: null, session: null } as const
+  const subject = x.grantee
+  const row = x.case.row.id
+  // not under test: the move rows read and delete in `Src` and write into `Dest`; no other row gives the actor them
+  if (subject && row === 'jmap.filenode.move.in')
+    await view.setAcl(dirs.src as never, { identifier: subject, rights: 'lrx' }, origin)
+  if (subject && row === 'jmap.filenode.move.out')
+    await view.setAcl(dirs.dest as never, { identifier: subject, rights: 'li' }, origin)
+  // an unshared directory has no shareWith to read
+  if (row === 'jmap.filenode.sharewith.get')
+    await view.setAcl(dirs.object as never, { identifier: CAST.carol.id, rights: 'lr' }, origin)
+  x.grant = async (rights) => {
+    if (x.grantee === null) return
+    const owned = await w.sharing.openFiles(ownerActor, x.account)
+    await owned
+      .setAcl(
+        x.object as never,
+        rights === null ? { identifier: x.grantee, rights: null } : { identifier: x.grantee, rights },
+        origin,
+      )
+      .catch((err) => {
+        if ((err as { code?: string }).code !== 'FILES_NO_NODE') throw err
+      })
   }
 }
 

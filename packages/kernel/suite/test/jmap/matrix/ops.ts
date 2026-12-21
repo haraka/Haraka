@@ -222,3 +222,80 @@ export const JMAP_OPS: Readonly<Record<string, Op>> = {
 const jmapPrincipalIdOf = (p: Principal) => `P${Buffer.from(p.id, 'utf8').toString('base64url')}`
 const basic = (who: Principal) => `Basic ${Buffer.from(`${who.name}:pw-${who.id}`).toString('base64')}`
 export { CAST }
+
+const moveBack = (x: CaseEnv, id: string, parentId: string | undefined) =>
+  x.w.call(x.owner, [['FileNode/set', { accountId: x.account, update: { [id]: { parentId } } }, 'b']])
+
+const listedFile = async (x: CaseEnv, id: string, properties: string[]): Promise<[string, Json]> =>
+  listed(x, 'FileNode/get', id, properties)
+
+/** The operation of each `jmap.filenode.*` row of FILES_MATRIX. */
+export const JMAP_FILES_OPS: Readonly<Record<string, Op>> = {
+  'jmap.filenode.get': async (x) => (await listedFile(x, x.object, ['name']))[0],
+  'jmap.filenode.get.content': async (x) => {
+    const [outcome, node] = await listedFile(x, x.object, ['name', 'created'])
+    if (outcome !== 'allowed') return outcome
+    return node.created === null ? 'properties null' : 'allowed'
+  },
+  'jmap.filenode.query': async (x) => {
+    const res = await call(x, [['FileNode/query', { ...acc(x), filter: { parentId: x.object } }, 'q']])
+    return errorOf(res) ?? (res[0][1].ids.length ? 'allowed' : 'no ids')
+  },
+  'jmap.filenode.blob': async (x) => {
+    const res = await x.w.fetch(x.who, `/jmap/download/${x.account}/${x.blob}/item.txt`)
+    await res.arrayBuffer()
+    return res.status === 200 ? 'allowed' : String(res.status)
+  },
+  'jmap.filenode.create': (x) =>
+    create(x, 'FileNode/set', { '@type': 'Directory', parentId: x.object, name: `New${Math.random()}` }),
+  'jmap.filenode.content': (x) => update(x, 'FileNode/set', x.item, { blobId: x.files?.other }),
+  'jmap.filenode.rename': (x) => update(x, 'FileNode/set', x.item, { name: `Renamed${Math.random()}.txt` }),
+  'jmap.filenode.move.in': async (x) => {
+    const mover = x.files?.mover as string
+    const outcome = await update(x, 'FileNode/set', mover, { parentId: x.object })
+    // the owner puts the node back, so the revoked case tries the same move again
+    if (outcome === 'allowed') await moveBack(x, mover, x.files?.src)
+    return outcome
+  },
+  'jmap.filenode.move.out': async (x) => {
+    const outcome = await update(x, 'FileNode/set', x.item, { parentId: x.files?.dest })
+    if (outcome === 'allowed') await moveBack(x, x.item, x.object)
+    return outcome
+  },
+  'jmap.filenode.destroy': (x) => destroy(x, 'FileNode/set', x.item),
+  'jmap.filenode.copy.from': async (x) => {
+    const res = await call(x, [
+      [
+        'FileNode/copy',
+        {
+          fromAccountId: x.account,
+          accountId: x.who.account,
+          create: { n: { id: x.item, parentId: null, name: `Copy${Math.random()}.txt` } },
+        },
+        'c',
+      ],
+    ])
+    return setOutcome(res, 'create', 'n')
+  },
+  'jmap.filenode.copy.into': async (x) => {
+    const res = await call(x, [
+      [
+        'FileNode/copy',
+        {
+          fromAccountId: x.who.account,
+          accountId: x.account,
+          create: { n: { id: x.files?.ownFile, parentId: x.object, name: `In${Math.random()}.txt` } },
+        },
+        'c',
+      ],
+    ])
+    return setOutcome(res, 'create', 'n')
+  },
+  'jmap.filenode.sharewith.get': async (x) => {
+    const [outcome, node] = await listedFile(x, x.object, ['shareWith'])
+    if (outcome !== 'allowed') return outcome
+    return node.shareWith === null ? 'shareWith null' : 'allowed'
+  },
+  'jmap.filenode.sharewith.set': (x) => update(x, 'FileNode/set', x.object, shareWith({ mayRead: true })),
+  'jmap.filenode.sharewith.beyond': (x) => update(x, 'FileNode/set', x.object, shareWith({ mayModifyContent: true })),
+}

@@ -13,7 +13,7 @@ export interface WebAuthLike {
     request: Request,
     info: JmapClient | undefined,
     signal: Cancellable | undefined,
-    options: { readonly appPasswords: boolean },
+    options: { readonly appPasswords: boolean; readonly service?: string },
   ): Promise<
     | {
         readonly ok: true

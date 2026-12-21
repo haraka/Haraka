@@ -18,6 +18,7 @@ import { submissionFilterRef } from 'haraka/core/submission'
 import { dkimKeyStoreRef } from 'haraka/outbound'
 import { queueStoreRef } from 'haraka/queue'
 import { sieveScriptStoreRef } from '#sieve'
+import { filesConfigShape, filesServiceRef } from '#files'
 import { sharingServiceRef, storeConfigShape, storeServiceRef } from '#store'
 import {
   groupwareParser,
@@ -99,9 +100,9 @@ export const clientName = (via: string | undefined, credential: string | undefin
   via === 'cookie' ? 'Webmail' : credential === 'app-password' ? 'App password' : 'API'
 
 export function webAuthenticator(web: WebAuthLike): Authenticator {
-  return async (request, signal, client) => {
-    // JMAP is a data service: app passwords (scoped `http`) are its clients' credentials
-    const r = await web.verifyRequest(request, client, signal, { appPasswords: true })
+  return async (request, signal, client, service) => {
+    // JMAP is a data service: app passwords (scoped `http`, or `files` for the file transfer routes) are its clients' credentials
+    const r = await web.verifyRequest(request, client, signal, { appPasswords: true, ...(service && { service }) })
     if (!r.ok) return null
     const p = principalFromDirectory(r.principal)
     return p && { ...p, client: clientName(r.via, r.identity?.credential) }
@@ -132,13 +133,16 @@ export function jmapServiceFactory(options: JmapServiceOptions = {}): ServiceFac
       ...(web ? [webAuthenticator(web)] : directory ? [directoryAuthenticator(directory, log)] : []),
     )
     // as dav.ini: plain-http credentials count as secure while allow_insecure is set (development only)
-    const authenticate: Authenticator = (request, signal, client) =>
+    const authenticate: Authenticator = (request, signal, client, service) =>
       authenticators(
         request,
         signal,
         client && jmapIni.current().value.main.allow_insecure ? { ...client, secure: true } : client,
+        service,
       )
     const sharing = ctx.services.find(sharingServiceRef)
+    const filesIni = await ctx.config.load('files.ini', schema(filesConfigShape))
+    const filesOn = cfg.files.enabled && sharing !== undefined && ctx.services.find(filesServiceRef) !== undefined
     // store.ini [sharing]: the Everyone principal's mayShareWith and the directory book
     const store = await ctx.config.load('store.ini', schema({ sharing: storeConfigShape.sharing }))
     const clock = ctx.services.find(clockServiceRef)
@@ -184,6 +188,17 @@ export function jmapServiceFactory(options: JmapServiceOptions = {}): ServiceFac
     const server = createJmapServer({
       now,
       store: storeService,
+      ...(filesOn
+        ? {
+            files: {
+              maxFileSize: filesIni.current().value.limits.max_file_size,
+              maxPendingUpload: cfg.files.max_pending_upload,
+              // the domain may switch files off for its accounts (absent: on)
+              allowed: async (owner: JmapPrincipal, signal?: Cancellable) =>
+                (await domainOf(owner, signal))?.files !== false,
+            },
+          }
+        : {}),
       ...(booking ? { booking } : {}),
       ...(sharing
         ? {
@@ -250,6 +265,7 @@ export function jmapServiceFactory(options: JmapServiceOptions = {}): ServiceFac
       accountIdleMs: cfg.limits.account_idle,
       limits: {
         maxSizeUpload: cfg.limits.max_size_upload,
+        maxSizeBlob: cfg.limits.max_size_upload,
         maxConcurrentUpload: cfg.limits.max_concurrent_upload,
         maxSizeRequest: cfg.limits.max_size_request,
         maxConcurrentRequests: cfg.limits.max_concurrent_requests,
@@ -337,8 +353,15 @@ export function jmapServiceFactory(options: JmapServiceOptions = {}): ServiceFac
         mount(PATHS.wellKnown, 'user'),
         mount(PATHS.session, 'user'),
         mount(PATHS.api, 'user', cfg.limits.max_size_request),
-        mount(PATHS.upload, 'user', cfg.limits.max_size_upload),
+        mount(
+          PATHS.upload,
+          'user',
+          filesOn
+            ? Math.max(cfg.limits.max_size_upload, filesIni.current().value.limits.max_file_size)
+            : cfg.limits.max_size_upload,
+        ),
         mount(PATHS.download, 'user'),
+        ...(filesOn ? [mount(PATHS.filesWrite, 'user', filesIni.current().value.limits.max_file_size)] : []),
         mount(PATHS.eventSource, 'user'),
         {
           ...mount(PATHS.ws, 'user'),

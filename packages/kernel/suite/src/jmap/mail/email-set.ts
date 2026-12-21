@@ -265,7 +265,7 @@ export function emailSetMethods(resolve: AccountResolver, opts: EmailSetOptions)
             const blob = await resolveBlob(account, ctx.resolveId(blobId), ctx)
             return blob && { size: blob.size, bytes: async () => readAll(await blob.open(ctx.signal)) }
           },
-          { ...opts, maxAttachmentBytes: ctx.limits.maxSizeUpload },
+          { ...opts, maxAttachmentBytes: ctx.limits.maxSizeBlob },
         )
         const blob = await writeBlob(account, bytes, ctx)
         const rec = await place(account, blob, mailboxes, flags, receivedAt, ctx)

@@ -9,7 +9,7 @@ export {
   principalFromDirectory,
   tokenAuthenticator,
 } from './auth.ts'
-export { createJmapServer, type JmapServer, type JmapServerOptions, PATHS } from './server.ts'
+export { createJmapServer, type JmapFilesOptions, type JmapServer, type JmapServerOptions, PATHS } from './server.ts'
 export {
   jmapService,
   jmapService as service,

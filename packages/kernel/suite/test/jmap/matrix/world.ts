@@ -131,6 +131,7 @@ export const USING = [
   'urn:ietf:params:jmap:principals',
   'urn:ietf:params:jmap:principals:availability',
   'urn:ietf:params:jmap:blob',
+  'urn:ietf:params:jmap:filenode',
   'https://harakamail.com/jmap/delegation',
 ]
 

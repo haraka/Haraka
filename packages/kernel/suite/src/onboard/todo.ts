@@ -3,6 +3,7 @@ import { createServiceRef } from 'haraka/core'
 import type { HttpMount } from 'haraka'
 import { type DirectoryBackend, json, problem } from '#auth'
 import type { VideoPage } from '../booking/video-pages.ts'
+import { type StoreMaintenance, needsAttention } from '../store-maintenance.ts'
 import type { AcmeManagerLike } from './certificates.ts'
 import { type DoctorReport, failing } from './doctor.ts'
 import { failedOrders } from './host-certificates.ts'
@@ -42,6 +43,8 @@ export interface TodoCounts {
   readonly certificates: number
   /** The server's sending addresses listed on a DNS blocklist, counted per (address, list), except muted ones. */
   readonly blocklists: number
+  /** 1 when the blob GC or the files sweep failed its last run or has not succeeded in three intervals; operators only. */
+  readonly storage: number
   /** 1 while the caller signs in with the password quickstart generated for it. */
   readonly password: number
   /** Booking pages that ask for video calls while no video provider is loaded; operators only. */
@@ -64,6 +67,9 @@ export interface TodoOptions {
   readonly generatedPassword?: (principal: PrincipalId, signal: Cancellable) => Promise<boolean>
   /** The booking pages that ask for video calls; without the JMAP service there are none. */
   readonly video?: () => VideoPagesSource | undefined
+  /** The store's scheduled jobs; without the store service there are none. */
+  readonly maintenance?: () => Pick<StoreMaintenance, 'status'> | undefined
+  readonly now?: () => number
 }
 
 /**
@@ -116,28 +122,32 @@ export function todoMount(opts: TodoOptions): HttpMount {
       // admin counts DNS problems only
       const held = caller.operator ? opts.held?.() : undefined
       const videoSource = caller.operator ? opts.video?.() : undefined
-      const [heldLists, seen, certificates, blocklists, generated, videoPages] = await Promise.all([
+      const maintenance = caller.operator ? opts.maintenance?.() : undefined
+      const [heldLists, seen, certificates, blocklists, generated, videoPages, jobs] = await Promise.all([
         held ? held.heldLists(signal) : [],
         visibleReports(opts.reports(), opts.directory, caller, signal),
         caller.operator && opts.acme ? failedOrders(opts.acme).length : 0,
         caller.operator && opts.blocklists ? opts.blocklists() : 0,
         opts.generatedPassword?.(verified.principal.id, signal) ?? false,
         videoSource ? videoSource.videoPages(signal) : [],
+        maintenance?.status(signal),
       ])
       const lists = heldLists.reduce((n, l) => n + l.held, 0)
       const dns = seen.filter(({ report }) => report.checks.some(failing)).length
       const password = generated ? 1 : 0
       const video = videoPages.length
+      const storage = jobs && needsAttention(jobs, (opts.now ?? Date.now)()) ? 1 : 0
       return json({
         lists,
         heldLists,
         dns,
         certificates,
         blocklists,
+        storage,
         password,
         video,
         videoPages,
-        total: lists + dns + certificates + blocklists + password + video,
+        total: lists + dns + certificates + blocklists + storage + password + video,
       })
     },
   }

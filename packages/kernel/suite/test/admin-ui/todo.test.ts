@@ -125,6 +125,7 @@ test("a tenant admin counts its own tenant's failing domains, never held posts; 
     dns: 1,
     certificates: 0,
     blocklists: 0,
+    storage: 0,
     password: 0,
     video: 0,
     videoPages: [],

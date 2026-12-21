@@ -8,8 +8,10 @@ import { messageIndexer } from '@haraka/message-index'
 import type { EnqueueRequest, QueueItem, QueueStore } from 'haraka/queue'
 import {
   type AccountStore,
+  createFilesService,
   createInProcessNotifier,
   createMemoryBlobStore,
+  createMemoryFilesDriver,
   createGroupwareService,
   createMemoryDriver,
   createMemoryGroupwareDriver,
@@ -20,7 +22,9 @@ import {
   type GroupwareDriver,
   groupwareSharingDriver,
   type Notifier,
+  type PrincipalResolver,
   type SharingService,
+  type StoreFilesService,
   type StoreGroupwareService,
   type StoreService,
 } from '#store'
@@ -46,12 +50,22 @@ export function testSharing(
   driver: GroupwareDriver,
   notifier: Notifier,
   authenticate: Authenticator,
-): { sharing: SharingService; directory: UsersDirectory; authenticate: Authenticator } {
+  extra: {
+    files?: StoreFilesService
+    principals?: (base: PrincipalResolver) => PrincipalResolver
+    shareWithAnyone?: boolean
+    now?: () => number
+  } = {},
+): { sharing: SharingService; directory: UsersDirectory; principals: PrincipalResolver; authenticate: Authenticator } {
   const directory = usersDirectory()
+  const principals = extra.principals ? extra.principals(directory.principals) : directory.principals
   const sharing = createSharingService({
     store,
     groupware,
-    principals: directory.principals,
+    ...(extra.files ? { files: extra.files } : {}),
+    principals,
+    ...(extra.shareWithAnyone ? { config: { usersMayShareWithAnyone: true } } : {}),
+    ...(extra.now ? { now: extra.now } : {}),
     notifier,
     driver: groupwareSharingDriver({
       groupware: driver,
@@ -62,8 +76,9 @@ export function testSharing(
   return {
     sharing,
     directory,
-    authenticate: async (request, signal) => {
-      const p = await authenticate(request, signal)
+    principals,
+    authenticate: async (request, signal, client, service) => {
+      const p = await authenticate(request, signal, client, service)
       if (p) directory.register(p)
       return p
     },
@@ -149,8 +164,24 @@ export function track(close: () => Promise<void>): () => Promise<void> {
   return once
 }
 
+/** What a files test may set; the service is present exactly when the harness is given this. */
+export interface FilesHarnessOptions {
+  readonly maxFileSize?: number
+  readonly maxPendingUpload?: number
+  readonly maxNodes?: number | null
+  readonly trashKeep?: number
+  /** The account's storage limit, shared by mail and files. */
+  readonly quota?: number | null
+  readonly principals?: (base: PrincipalResolver) => PrincipalResolver
+  readonly shareWithAnyone?: boolean
+}
+
 export interface Harness {
   readonly store: StoreService
+  readonly blobs: ReturnType<typeof createMemoryBlobStore>
+  /** The notifier the files beacons travel on. */
+  readonly filesNotifier: Notifier
+  readonly files: StoreFilesService | undefined
   readonly groupware: StoreGroupwareService
   readonly jmap: JmapServer
   readonly http: Server
@@ -169,17 +200,55 @@ export interface Harness {
 }
 
 export async function harness(
-  opts: { now?: () => number; server?: Partial<JmapServerOptions> } = {},
+  opts: { now?: () => number; server?: Partial<JmapServerOptions>; files?: FilesHarnessOptions } = {},
 ): Promise<Harness> {
+  const blobs = createMemoryBlobStore(opts.now ? { now: opts.now } : {})
+  // the files service needs the store for its quota pool and the store's GC needs the files service
+  let filesService: StoreFilesService | undefined
   const store = createStoreService({
     driver: createMemoryDriver(),
-    blobs: createMemoryBlobStore(),
+    blobs,
     notifier: createInProcessNotifier(),
     indexer: messageIndexer,
+    ...(opts.files
+      ? {
+          files: {
+            accounts: (signal) => (filesService as StoreFilesService).accounts(signal),
+            blobs: (account, signal) => (filesService as StoreFilesService).blobs(account, signal),
+            open: (account, signal) => (filesService as StoreFilesService).open(account, signal),
+          },
+        }
+      : {}),
+    ...(opts.now ? { now: opts.now } : {}),
   })
   const gwDriver = createMemoryGroupwareDriver()
   const notifier = createInProcessNotifier()
   const groupware = createGroupwareService({ driver: gwDriver, notifier })
+  const filesNotifier = createInProcessNotifier()
+  const f = opts.files
+  const files = f
+    ? createFilesService({
+        driver: createMemoryFilesDriver(opts.now ? { now: opts.now } : {}),
+        blobs,
+        notifier: filesNotifier,
+        ...(f.maxFileSize !== undefined && { maxFileSize: f.maxFileSize }),
+        ...(f.maxNodes !== undefined && { maxNodes: f.maxNodes }),
+        ...(f.trashKeep !== undefined && { trashKeep: f.trashKeep }),
+        ...(opts.now && { now: opts.now }),
+        // the pool: what mail holds of the account against the directory's limit, as the store service wires it
+        pool: async (account) => {
+          const mail = await store.open(account)
+          try {
+            const used = (await mail.quota()).reduce((n, r) => n + (r.resources.get('STORAGE')?.usage ?? 0), 0)
+            return { used, limit: f.quota ?? null }
+          } finally {
+            await mail.close()
+          }
+        },
+        ensureAccount: (account) => store.ensureAccount(account),
+      })
+    : undefined
+  filesService = files
   const logs: string[] = []
   const log = createLogger({ sinks: [textSink((l) => logs.push(l))], level: 'debug' }, { scope: 'boot' })
   const queue = memoryQueue()
@@ -195,6 +264,12 @@ export async function harness(
           ['bob-token', BOB],
         ]),
       ),
+    {
+      ...(files ? { files } : {}),
+      ...(f?.principals ? { principals: f.principals } : {}),
+      ...(f?.shareWithAnyone ? { shareWithAnyone: true } : {}),
+      ...(opts.now ? { now: opts.now } : {}),
+    },
   )
   for (const p of [ALICE, BOB]) shared.directory.register(p)
   const jmap = createJmapServer({
@@ -205,10 +280,19 @@ export async function harness(
     groupware,
     expander: recurrenceExpander,
     ...(opts.now ? { now: opts.now } : {}),
+    ...(f
+      ? {
+          files: {
+            maxFileSize: f.maxFileSize ?? 2 * 1024 ** 3,
+            maxPendingUpload: f.maxPendingUpload ?? 10 * 1024 ** 3,
+          },
+          ...(f.shareWithAnyone ? { shareWithAnyone: true } : {}),
+        }
+      : {}),
     ...opts.server,
     authenticate: shared.authenticate,
     sharing: shared.sharing,
-    principals: shared.directory.principals,
+    principals: shared.principals,
   })
   const http = serveJmap(jmap)
   await new Promise<void>((r) => http.listen(0, '127.0.0.1', r))
@@ -232,6 +316,9 @@ export async function harness(
   }
   return {
     store,
+    blobs,
+    filesNotifier,
+    files,
     groupware,
     jmap,
     http,
@@ -271,6 +358,8 @@ export async function harness(
       http.closeAllConnections()
       await closed
       for (const s of stores.values()) await s.close()
+      await files?.close()
+      await filesNotifier.close()
       await groupware.close()
       await store.close()
       await notifier.close()

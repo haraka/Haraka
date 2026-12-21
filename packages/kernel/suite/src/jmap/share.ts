@@ -133,7 +133,7 @@ export interface SharingContext {
   /** `store.ini [sharing] users_may_share_with_anyone`. */
   readonly shareWithAnyone: boolean
   /** The RFC 8620 Account object of an accessible account, as the session shows it. */
-  sessionAccount(a: AccessibleAccount, self: JmapPrincipal): SessionAccount
+  sessionAccount(a: AccessibleAccount, self: JmapPrincipal, base: string): SessionAccount
 }
 
 /** The user's rights on a collection: a sharing view's `myRights`, else (a bare store) the owner's. */

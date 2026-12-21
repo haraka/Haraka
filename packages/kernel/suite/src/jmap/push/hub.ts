@@ -1,6 +1,7 @@
 import type { AccountId, Logger } from 'haraka/core'
 import type { JmapAccount } from '../account.ts'
 import { groupwareOf } from '../calendars/gw.ts'
+import { filesState, quotaState } from '../files/state.ts'
 import type { JmapPrincipal } from '../protocol.ts'
 
 /** Type name → state string, for one account. */
@@ -38,6 +39,15 @@ export async function accountStates(account: JmapAccount, extra?: ExtraStates): 
   const gw = groupwareOf(account)
   // a shared account without calendars or address books for this user has no groupware states
   if (gw) Object.assign(out, await gw.pushStates(account).catch(() => ({})))
+  const files = await account.filesOrNull().catch(() => null)
+  if (files) {
+    const token = await files.token()
+    // a file change moves the shared storage pool and the file count
+    Object.assign(out, {
+      FileNode: filesState(token),
+      Quota: quotaState(account.hasMail ? account.view.states.Email : null, token),
+    })
+  }
   if (extra) Object.assign(out, await extra(account))
   return out
 }
@@ -134,9 +144,11 @@ export class PushHub {
     }
     const unwatch = account.hasMail ? account.store.watch({ type: 'account' }, changed) : () => {}
     const unwatchGroupware = groupwareOf(account)?.watch(account, changed)
+    const unwatchFiles = account.watchFiles(changed, (err) => this.#log.warn(`files watch for ${id} failed`, err))
     entry.stop = () => {
       unwatch()
       unwatchGroupware?.()
+      unwatchFiles()
       if (entry.timer) clearTimeout(entry.timer)
     }
     this.#watches.set(key, entry)

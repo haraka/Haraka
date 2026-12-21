@@ -1,7 +1,9 @@
 import { randomBytes } from 'node:crypto'
 import type { AccountId, Cancellable, MessageId, SessionId } from 'haraka/core'
+import type { BlobWriter } from 'haraka/core/blob'
 import type { GroupwareStore } from '#groupware'
-import type { AccessibleAccount, AccountStore, Actor, ChangeOrigin } from '#store'
+import { FilesError } from '#files'
+import type { AccessibleAccount, AccountStore, Actor, ChangeOrigin, FilesView } from '#store'
 import { MethodError } from './errors.ts'
 import type { JmapPrincipal } from './protocol.ts'
 import { AccountView } from './view.ts'
@@ -48,6 +50,8 @@ export interface AccountAccess {
   readonly listed: AccessibleAccount
   /** The actor's `GroupwareView` of the account (rejects when the actor knows no calendar or address book there). */
   readonly groupware: (signal?: Cancellable) => Promise<GroupwareStore>
+  /** The actor's `FilesView` of the account (rejects when the actor knows no files there); absent without a files service. */
+  readonly files?: (signal?: Cancellable) => Promise<FilesView>
   /** The user subscribed to or unsubscribed from something here: its session's account list may change. */
   readonly subscriptionsChanged: () => void
 }
@@ -68,7 +72,11 @@ export class JmapAccount {
   /** hasAttachment per email, filled the first time a query filters on it; emails never change content. */
   readonly attachments = new Map<MessageId, boolean>()
   /** Uploaded blobs this account may reference (RFC 8620 §6.1); dropped after `UPLOAD_TTL_MS`. */
-  readonly uploads = new Map<string, { readonly size: number; readonly type: string; readonly expires: number }>()
+  readonly uploads = new Map<
+    string,
+    { readonly size: number; readonly type: string; readonly expires: number; used?: true }
+  >()
+  #files: Promise<FilesView> | null = null
   #writing: Promise<unknown> = Promise.resolve()
   /** Type states as of `view.metadataAt`, so a push beacon about mail does not re-read the metadata objects. */
   #states = new Map<string, string>()
@@ -105,6 +113,64 @@ export class JmapAccount {
   get store(): AccountStore {
     if (!this.#store) throw new MethodError('accountNotSupportedByMethod', `no mail in account ${this.id}`)
     return this.#store
+  }
+
+  /** The account's files as the user sees them; `accountNotSupportedByMethod` when the user reaches none here. */
+  async files(signal?: Cancellable): Promise<FilesView> {
+    const open = this.access?.files
+    if (!open) throw new MethodError('accountNotSupportedByMethod', `no files in account ${this.id}`)
+    const opened = this.#files ?? open(signal)
+    this.#files = opened
+    // a failed open is retried by the next request
+    opened.catch(() => {
+      if (this.#files === opened) this.#files = null
+    })
+    try {
+      return await opened
+    } catch (err) {
+      if (err instanceof FilesError && err.code === 'FILES_NO_NODE')
+        throw new MethodError('accountNotSupportedByMethod', `no files in account ${this.id}`)
+      throw err
+    }
+  }
+
+  /** Null when the user reaches no files in this account. */
+  async filesOrNull(signal?: Cancellable): Promise<FilesView | null> {
+    try {
+      return await this.files(signal)
+    } catch (err) {
+      if (err instanceof MethodError && err.type === 'accountNotSupportedByMethod') return null
+      throw err
+    }
+  }
+
+  /** A writer for upload bytes: the mail store's, or the files view's in an account without mail. */
+  async blobWriter(signal?: Cancellable): Promise<BlobWriter> {
+    return this.hasMail ? this.store.blobWriter(signal) : (await this.files(signal)).blobWriter(signal)
+  }
+
+  /** Octets of unexpired uploads no node references yet (`max_pending_upload`). */
+  pendingUploadBytes(): number {
+    const now = this.now()
+    let total = 0
+    for (const [id, u] of this.uploads) {
+      if (u.expires < now) this.uploads.delete(id)
+      else if (!u.used) total += u.size
+    }
+    return total
+  }
+
+  /** Calls `changed` after each commit of the account's files; returns the unsubscribe function. */
+  watchFiles(changed: () => void, onError: (err: Error) => void): () => void {
+    let stop: (() => void) | null = null
+    let stopped = false
+    this.filesOrNull().then((view) => {
+      if (view && !stopped) stop = view.watch(() => changed())
+    }, onError)
+    return () => {
+      stopped = true
+      stop?.()
+    }
   }
 
   get view(): AccountView {
