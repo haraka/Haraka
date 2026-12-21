@@ -18,10 +18,13 @@ import {
   createGroupwareService,
   createInProcessNotifier,
   createMemoryBlobStore,
+  createFilesService,
   createMemoryDriver,
+  createMemoryFilesDriver,
   createMemoryGroupwareDriver,
   createStoreService,
   type SharingService,
+  type StoreFilesService,
   type StoreService,
 } from '#store'
 import { testSharing } from '../jmap/support.ts'
@@ -104,6 +107,8 @@ export function memoryQueue(): QueueStore & { readonly items: { req: EnqueueRequ
 export interface World {
   readonly store: StoreService
   readonly sharing: SharingService
+  /** Present exactly when the world was made with `files`. */
+  readonly files: StoreFilesService | undefined
   readonly directory: UsersDirectory
   readonly jmap: JmapServer
   readonly queue: ReturnType<typeof memoryQueue>
@@ -122,21 +127,44 @@ export async function world(
     masked?: JmapServerOptions['masked']
     booking?: JmapServerOptions['booking']
     dkimKeys?: JmapServerOptions['dkimKeys']
+    /** Offer file storage: the files service and the FileNode methods. */
+    files?: boolean
   } = {},
 ): Promise<World> {
+  const blobs = createMemoryBlobStore()
+  let files: StoreFilesService | undefined
   const store = createStoreService({
     driver: createMemoryDriver(),
-    blobs: createMemoryBlobStore(),
+    blobs,
     notifier: createInProcessNotifier(),
     indexer: messageIndexer,
+    ...(opts.files
+      ? {
+          files: {
+            accounts: (signal) => (files as StoreFilesService).accounts(signal),
+            blobs: (account, signal) => (files as StoreFilesService).blobs(account, signal),
+            open: (account, signal) => (files as StoreFilesService).open(account, signal),
+          },
+        }
+      : {}),
   })
+  const filesNotifier = createInProcessNotifier()
+  if (opts.files)
+    files = createFilesService({
+      driver: createMemoryFilesDriver(),
+      blobs,
+      notifier: filesNotifier,
+      ensureAccount: (account) => store.ensureAccount(account),
+    })
   const gwDriver = createMemoryGroupwareDriver()
   const notifier = createInProcessNotifier()
   const groupware = createGroupwareService({ driver: gwDriver, notifier })
   const logs: string[] = []
   const log = createLogger({ sinks: [textSink((l) => logs.push(l))], level: 'debug' }, { scope: 'boot' })
   const queue = memoryQueue()
-  const shared = testSharing(store, groupware, gwDriver, notifier, tokenAuthenticator(new Map()))
+  const shared = testSharing(store, groupware, gwDriver, notifier, tokenAuthenticator(new Map()), {
+    ...(files ? { files } : {}),
+  })
   shared.directory.register(principalFromDirectory(ALICE) as NonNullable<ReturnType<typeof principalFromDirectory>>)
   const jmap = createJmapServer({
     store,
@@ -153,11 +181,13 @@ export async function world(
     ...(opts.masked && { masked: opts.masked }),
     ...(opts.booking && { booking: opts.booking }),
     ...(opts.dkimKeys && { dkimKeys: opts.dkimKeys }),
+    ...(files ? { files: { maxFileSize: 2 * 1024 ** 3, maxPendingUpload: 10 * 1024 ** 3 } } : {}),
   })
   let account: AccountStore | null = null
   return {
     store,
     sharing: shared.sharing,
+    files,
     directory: shared.directory,
     jmap,
     queue,
@@ -192,6 +222,8 @@ export async function world(
     async close() {
       await jmap.close()
       await account?.close()
+      await files?.close()
+      await filesNotifier.close()
       await groupware.close()
       await store.close()
       await notifier.close()

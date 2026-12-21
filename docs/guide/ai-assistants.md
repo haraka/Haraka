@@ -69,7 +69,7 @@ is preselected. The window counts back from each call and also applies to shared
   inside the window, stay. Free/busy and contacts are not limited.
 - Files added or changed before the window are hidden: the assistant lists, reads and writes only files whose created
   or modified time is inside it. Folders stay visible by name. A file outside the window answers as if it did not exist.
-  A file that is uploaded again counts as new.
+  A file that is uploaded again counts as new. With a limit, the assistant can move files to Trash but not folders.
 - Tool descriptions and search results name the limit, so the assistant does not take the mailbox for empty.
 
 Text quoted inside a message in the window stays visible. An assistant connected before the choice existed has no limit.

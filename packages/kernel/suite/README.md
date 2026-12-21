@@ -1229,11 +1229,14 @@ and Sieve filters, and operators run the server, through MCP tools. The `mcp` se
   | `calendar:read`                    | `calendar_list_calendars`, `calendar_list_events` (recurrences expanded), `calendar_free_busy`                                                                                                                    |
   | `calendar:write`                   | `calendar_create_event`, `calendar_update_event`, `calendar_delete_event`                                                                                                                                         |
   | `contacts:read` / `contacts:write` | `contacts_search` / `contacts_create`, `contacts_update`                                                                                                                                                          |
+  | `files:read`                       | `files_list`, `files_get` (details and path), `files_read` (UTF-8 text up to `max_body_chars`; a binary file answers `contentOmitted: "binary"`)                                                                  |
+  | `files:write`                      | `files_write` (a text file; `overwrite` moves the old one to Trash first), `files_trash` (a sharee's goes to the owner's Trash)                                                                                  |
   | `filters:write`                    | `filters_get`, `filters_update` (validated, then activated; a script that can send mail (`redirect`, `vacation`, mailto `notify`, `reject`, `ereject`, also in included personal scripts) also needs `mail:send`) |
 
-  `x:write` implies `x:read`. `mail:send` is separate and unticked on the consent page.
+  `x:write` implies `x:read`. `mail:send`, `files:read` and `files:write` are unticked on the consent page. File tools
+  offer no sharing, rename, move, permanent delete or binary download. File names and text are returned as untrusted.
 
-- Sharing: the mail, calendar and contacts tools take an optional `account` (an id from
+- Sharing: the mail, calendar, contacts and files tools take an optional `account` (an id from
   `mail_list_accounts`: the user's own account and the shared or delegated ones in its JMAP session); JMAP's sharing
   views decide what the user sees and may do there. `mail_save_draft`/`mail_send` accept any `from`: sending as
   another account's address needs `mail:send` and a send right for it (`forbiddenFrom` otherwise).
@@ -1255,9 +1258,10 @@ and Sieve filters, and operators run the server, through MCP tools. The `mcp` se
   event and contact content is returned with `contentTrust: "untrusted"` in `structuredContent` and wrapped in
   `<untrusted-data>` in the text; no tool reads mail content and sends; per-token rate limit; one audit line per call
   (`mcp call tool=… scope=… account=… client=… outcome=… ms=…`, under a `mcp-<hex>` connection id).
-- The consent page asks how much mail history the client may see (7, 30, 90 days, a year, everything; 90 preselected);
+- The consent page asks how much history the client may see (7, 30, 90 days, a year, everything; 90 preselected);
   the grant's `historyDays` becomes `Caller.historyDays`, and tools whose `Tool.history` is set enforce it per call
-  through `Jmap.since`. Callers without it (stdio, grants made before the page asked) are unlimited.
+  through `Jmap.since`: mail by date received, events by end date, files by `created` or `modified` (folders stay listed by
+  name, and a connection with a limit cannot trash a folder). Callers without it (stdio, grants made before the page asked) are unlimited.
 - Users and operators disconnect clients through `haraka-suite/auth`'s grants API (`/api/v1/me/oauth/grants`).
 
 ### Public API

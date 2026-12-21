@@ -7,6 +7,7 @@ import { mcpConfigShape } from './config.ts'
 import { createMcpHttp, MCP_PATH, RESOURCE_METADATA_PATH } from './http.ts'
 import type { JmapBackend } from './jmap/backend.ts'
 import { bookingTools } from './jmap/booking.ts'
+import { filesTools } from './jmap/files.ts'
 import { mailTools } from './jmap/mail.ts'
 import { calendarTools, contactTools, filterTools } from './jmap/pim.ts'
 import { maskedTools } from './jmap/masked.ts'
@@ -103,6 +104,7 @@ export function mcpServiceFactory(options: McpServiceOptions = {}): ServiceFacto
         ...mailTools(jmap, { confirmSend: cfg.send.confirm }),
         ...calendarTools(jmap),
         ...contactTools(jmap),
+        ...filesTools(jmap),
         ...filterTools(jmap),
         ...maskedTools(jmap),
         ...bookingTools(jmap),

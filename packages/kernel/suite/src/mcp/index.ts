@@ -12,6 +12,7 @@ export {
   RESOURCE_METADATA_PATH,
 } from './http.ts'
 export { type JmapBackend, USING as JMAP_USING } from './jmap/backend.ts'
+export { filesTools } from './jmap/files.ts'
 export { mailTools } from './jmap/mail.ts'
 export { calendarTools, contactTools, filterTools } from './jmap/pim.ts'
 export { type McpConfig, mcpConfigShape } from './config.ts'

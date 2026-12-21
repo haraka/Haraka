@@ -231,8 +231,8 @@ in the sharee's session with `mayCreateTopLevelFileNode: false`.
 
 ## MCP
 
-Tools `files_list`, `files_get`, `files_read` and the scopes they need are in [AI assistants](../guide/ai-assistants.md)
-and the [MCP threat model](mcp-threat-model.md).
+Tools `files_list`, `files_get`, `files_read` (scope `files:read`), `files_write` and `files_trash` (scope `files:write`):
+[AI assistants](../guide/ai-assistants.md) and the [MCP threat model](mcp-threat-model.md).
 
 ## Quota
 

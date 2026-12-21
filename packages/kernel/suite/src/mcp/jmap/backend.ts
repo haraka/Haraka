@@ -32,6 +32,7 @@ export const USING = {
   submission: ['urn:ietf:params:jmap:core', 'urn:ietf:params:jmap:mail', 'urn:ietf:params:jmap:submission'],
   calendars: ['urn:ietf:params:jmap:core', 'urn:ietf:params:jmap:calendars'],
   contacts: ['urn:ietf:params:jmap:core', 'urn:ietf:params:jmap:contacts'],
+  files: ['urn:ietf:params:jmap:core', 'urn:ietf:params:jmap:filenode', 'urn:ietf:params:jmap:blob'],
   sieve: ['urn:ietf:params:jmap:core', 'urn:ietf:params:jmap:sieve', 'urn:ietf:params:jmap:blob'],
 } as const
 
