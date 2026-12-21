@@ -315,6 +315,7 @@ export class AdminApi {
           ...(typeof b.maskedEmail === 'boolean' ? { maskedEmail: b.maskedEmail } : {}),
           ...(typeof b.bookingPages === 'boolean' ? { bookingPages: b.bookingPages } : {}),
           ...(typeof b.videoCalls === 'boolean' ? { videoCalls: b.videoCalls } : {}),
+          ...(typeof b.files === 'boolean' ? { files: b.files } : {}),
         }
         if (domain.catchAll) await this.#managed(ctx.caller, domain.catchAll, ctx.signal)
         await this.#admin.upsertDomain(domain, ctx.signal)

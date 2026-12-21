@@ -436,6 +436,7 @@ function domainFrom(row: SqlRow): DomainInfo {
     ...(row.masked_email === null ? {} : { maskedEmail: Number(row.masked_email) === 1 }),
     ...(row.booking_pages === null ? {} : { bookingPages: Number(row.booking_pages) === 1 }),
     ...(row.video_calls === null ? {} : { videoCalls: Number(row.video_calls) === 1 }),
+    ...(row.files_enabled === null ? {} : { files: Number(row.files_enabled) === 1 }),
   }
 }
 
@@ -671,11 +672,11 @@ class SqlDirectoryAdmin implements DirectoryAdmin {
     const problem = local && d.separators !== undefined ? separatorsProblem(d.separators) : null
     if (problem) throw new DirectoryError('DIRECTORY_INVALID', problem)
     await this.#db.run(
-      `INSERT INTO domains (name, tenant, kind, alias_of, catch_all, separators, masked_email, booking_pages, video_calls, created_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+      `INSERT INTO domains (name, tenant, kind, alias_of, catch_all, separators, masked_email, booking_pages, video_calls, files_enabled, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
        ON CONFLICT (name) DO UPDATE SET tenant = excluded.tenant, kind = excluded.kind, alias_of = excluded.alias_of,
        catch_all = excluded.catch_all, separators = excluded.separators, masked_email = excluded.masked_email,
-       booking_pages = excluded.booking_pages, video_calls = excluded.video_calls`,
+       booking_pages = excluded.booking_pages, video_calls = excluded.video_calls, files_enabled = excluded.files_enabled`,
       [
         name,
         d.tenant,
@@ -686,6 +687,7 @@ class SqlDirectoryAdmin implements DirectoryAdmin {
         local && d.maskedEmail !== undefined ? (d.maskedEmail ? 1 : 0) : null,
         local && d.bookingPages !== undefined ? (d.bookingPages ? 1 : 0) : null,
         local && d.videoCalls !== undefined ? (d.videoCalls ? 1 : 0) : null,
+        local && d.files !== undefined ? (d.files ? 1 : 0) : null,
         this.#now(),
       ],
       signal,
