@@ -277,7 +277,14 @@ export function App({
             calendar.applyChange(c).catch(() => {})
             contacts.applyChange(c).catch(() => {})
             files.applyChange(c).catch(() => {})
-            sharing.applyChange(c).catch(() => {})
+            sharing
+              .applyChange(c)
+              .then(() => {
+                // withdrawn access sends no change of its own for the files it covered: the notice is what tells
+                if (c.changed[model.client.ownAccountId]?.ShareNotification === undefined) return
+                for (const s of scoped.values()) s.files.resync().catch(() => {})
+              })
+              .catch(() => {})
             images.applyChange(c).catch(() => {})
             masked.applyChange(c).catch(() => {})
             booking.applyChange(c).catch(() => {})

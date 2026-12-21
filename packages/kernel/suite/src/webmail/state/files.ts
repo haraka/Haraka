@@ -129,6 +129,10 @@ const DEFAULT_CORE: Pick<
 
 type Patch = Record<string, unknown>
 
+/** The account or folder is no longer open to the user (a share was withdrawn). */
+const LOST = new Set(['accountNotFound', 'accountNotSupportedByMethod', 'forbidden'])
+const isLost = (err: unknown): boolean => err instanceof JmapError && LOST.has(err.type)
+
 /** A name clash and how to go on once the user has chosen. */
 interface Clash {
   readonly name: string
@@ -233,18 +237,25 @@ export class FilesModel {
     this.store.set({ status: 'loading' })
     try {
       await this.client.connect()
-      await Promise.all([this.#findTrash(), this.loadQuota().catch(() => {})])
+      await this.#findTrash(true)
       await this.show(place, details)
     } catch (err) {
       this.store.set({ status: 'error', error: errorText(err) })
     }
   }
 
-  async #findTrash(): Promise<void> {
+  /** The Trash id; with `withQuota`, the meter too, in the same request (a screen starting asks little at once). */
+  async #findTrash(withQuota = false): Promise<void> {
     const b = this.client.batch()
     const q = b.call<QueryResponse>('FileNode/query', { filter: { role: 'trash' }, limit: 1 })
     const g = b.call<GetResponse<FileNode>>('FileNode/get', { '#ids': q.ref('/ids'), properties: PATH_PROPERTIES })
+    const quota =
+      withQuota && this.client.hasCapability(CAPABILITY.quota)
+        ? b.call<GetResponse<Quota>>('Quota/get', { ids: null })
+        : undefined
     await b.send()
+    // a meter that cannot be read is no reason not to show the files
+    if (quota !== undefined) this.store.set({ quota: fileQuota((await quota.result.catch(() => ({ list: [] }))).list) })
     const trash = (await g.result).list[0]
     if (trash === undefined) {
       this.store.set({ trashId: null })
@@ -286,7 +297,8 @@ export class FilesModel {
       if (details !== null && !this.nodes.has(details)) await this.#fetch([details])
       if (this.state.status === 'loading') this.store.set({ status: 'ready' })
     } catch (err) {
-      if (key === this.#key) this.store.set({ status: 'error', error: errorText(err) })
+      if (key === this.#key)
+        this.store.set(isLost(err) ? { status: 'gone' } : { status: 'error', error: errorText(err) })
     }
   }
 
@@ -680,6 +692,17 @@ export class FilesModel {
     if (status !== 'ready' && status !== 'gone') return
     const place = this.state.place
     if (place.kind === 'shared') return
+    const key = this.#key
+    try {
+      await this.#resync(place)
+    } catch (err) {
+      if (!isLost(err)) throw err
+      // an answer for a screen the user has left says nothing about the one on show
+      if (key === this.#key) this.store.set({ status: 'gone' })
+    }
+  }
+
+  async #resync(place: Exclude<Place, { kind: 'shared' }>): Promise<void> {
     if (this.#nodeState !== null && !(await this.#nodeChanges())) return
     const key = this.#key
     if (this.state.trashId === null) await this.#findTrash()

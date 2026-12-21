@@ -240,6 +240,39 @@ describe('FilesModel when things go wrong', () => {
     assert.equal(quiet.state.conflict, null)
   })
 
+  test('an account that is no longer open to the user makes the screen gone, on show and on resync', async () => {
+    const call = f.client.call.bind(f.client)
+    let revoked = false
+    f.client.call = (async (method: string, args?: Record<string, unknown>) => {
+      if (revoked && method.startsWith('FileNode/')) throw new JmapError('accountNotFound', 'no account')
+      return call(method, args)
+    }) as typeof f.client.call
+    await m.show({ kind: 'folder', id: idOf('Dir') })
+    assert.equal(m.state.status, 'ready')
+    revoked = true
+    await m.resync()
+    assert.equal(m.state.status, 'gone')
+    await m.show({ kind: 'folder', id: idOf('Dir') })
+    assert.equal(m.state.status, 'gone')
+  })
+
+  test('a refusal that arrives after the user has moved on does not mark the new screen gone', async () => {
+    const call = f.client.call.bind(f.client)
+    const gate = Promise.withResolvers<void>()
+    f.client.call = (async (method: string, args?: Record<string, unknown>) => {
+      if (method === 'FileNode/changes') {
+        await gate.promise
+        throw new JmapError('accountNotFound', 'no account')
+      }
+      return call(method, args)
+    }) as typeof f.client.call
+    const late = m.resync()
+    await m.show({ kind: 'folder', id: idOf('Dir') })
+    gate.resolve()
+    await late
+    assert.equal(m.state.status, 'ready')
+  })
+
   test('renaming and being offline are plain state', () => {
     m.setRenaming('new-folder')
     assert.equal(m.state.renaming, 'new-folder')

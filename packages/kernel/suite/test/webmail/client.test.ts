@@ -518,3 +518,63 @@ describe('Quota calls and files', () => {
     assert.ok(!(await usingOf({ 'urn:ietf:params:jmap:quota': {} })).includes('urn:ietf:params:jmap:filenode'))
   })
 })
+
+describe('too many requests at once', () => {
+  const session = {
+    capabilities: { 'urn:ietf:params:jmap:core': { maxCallsInRequest: 4 } },
+    accounts: {},
+    primaryAccounts: { 'urn:ietf:params:jmap:mail': 'A' },
+    apiUrl: '/api',
+    downloadUrl: '/d',
+    uploadUrl: '/u',
+    eventSourceUrl: '/e',
+    state: '1',
+    username: 'u',
+  }
+  const busy = () =>
+    Response.json(
+      {
+        type: 'urn:ietf:params:jmap:error:limit',
+        limit: 'maxConcurrentRequests',
+        detail: 'too many concurrent requests',
+      },
+      { status: 400 },
+    )
+  const clientAnswering = (refusals: number, other?: () => Response) => {
+    let tries = 0
+    const client = new JmapClient({
+      sessionUrl: 'http://x/s',
+      busyBackoffMs: 1,
+      fetch: async (url, init) => {
+        if (url === 'http://x/s') return Response.json(session)
+        tries++
+        if (other !== undefined) return other()
+        if (tries <= refusals) return busy()
+        const body = JSON.parse(String(init?.body)) as { methodCalls: [string, object, string][] }
+        return Response.json({ methodResponses: body.methodCalls.map(([n, , id]) => [n, { ok: true }, id]) })
+      },
+    })
+    return { client, tries: () => tries }
+  }
+
+  test('a request refused for that reason is asked again, and the caller sees only the answer', async () => {
+    const { client, tries } = clientAnswering(2)
+    assert.deepEqual(await client.call('Core/echo', {}), { ok: true })
+    assert.equal(tries(), 3)
+  })
+
+  test("it gives up after a few tries, with the server's own error", async () => {
+    const { client, tries } = clientAnswering(100)
+    await assert.rejects(
+      client.call('Core/echo', {}),
+      (e: unknown) => e instanceof JmapError && e.limit === 'maxConcurrentRequests',
+    )
+    assert.equal(tries(), 5)
+  })
+
+  test('another refusal is not asked again', async () => {
+    const { client, tries } = clientAnswering(0, () => Response.json({ type: 'urn:x', detail: 'no' }, { status: 400 }))
+    await assert.rejects(client.call('Core/echo', {}), /no/)
+    assert.equal(tries(), 1)
+  })
+})

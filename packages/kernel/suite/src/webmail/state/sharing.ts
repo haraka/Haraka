@@ -147,12 +147,13 @@ export class SharingModel {
         .call<GetResponse<T>>(method, { accountId, ids: null, ...args })
         .then((r) => r.list)
         .catch(() => [] as T[])
-    const [mailboxes, calendars, addressBooks, folders] = await Promise.all([
+    const [mailboxes, calendars, addressBooks] = await Promise.all([
       list<Mailbox>('Mailbox/get', { properties: MAILBOX_PROPERTIES }),
       this.client.hasCapability(CAPABILITY.calendars) ? list<Calendar>('Calendar/get') : [],
       this.client.hasCapability(CAPABILITY.contacts) ? list<AddressBook>('AddressBook/get') : [],
-      files !== undefined ? files : this.client.hasCapability(CAPABILITY.filenode) ? this.#folders(accountId) : [],
     ])
+    // after the lists, not beside them: a request of its own more would count against the user's concurrent requests
+    const folders = files ?? (this.client.hasCapability(CAPABILITY.filenode) ? await this.#folders(accountId) : [])
     const byName = <T extends { name: string }>(xs: readonly T[]) => xs.toSorted((a, b) => a.name.localeCompare(b.name))
     return {
       accountId,

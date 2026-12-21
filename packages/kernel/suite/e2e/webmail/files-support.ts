@@ -28,6 +28,8 @@ const USING = [
 
 type Obj = Record<string, unknown>
 
+const signedIn = new Map<string, Promise<Api>>()
+
 /** JMAP as a user, with the sign-in cookie of the webmail: for seeding and for what a test changes "elsewhere". */
 export class Api {
   readonly accountId: string
@@ -42,7 +44,17 @@ export class Api {
     this.accountId = accountId
   }
 
-  static async as(user: User): Promise<Api> {
+  /** One sign-in per user for the run: the server throttles sign-ins, and a session outlasts a test. */
+  static as(user: User): Promise<Api> {
+    let api = signedIn.get(user.username)
+    if (api === undefined) {
+      api = Api.#signIn(user)
+      signedIn.set(user.username, api)
+    }
+    return api
+  }
+
+  static async #signIn(user: User): Promise<Api> {
     const base = baseUrl()
     const res = await fetch(`${base}/auth/login`, {
       method: 'POST',
@@ -66,11 +78,9 @@ export class Api {
       headers: { 'content-type': 'application/json', cookie: this.#cookie, 'x-csrf-token': this.#csrf },
       body: JSON.stringify({ using: USING, methodCalls: [[method, { accountId, ...args }, 'a']] }),
     })
-    const [name, body] = ((await res.json()) as { methodResponses: [string, Obj, string][] }).methodResponses[0] as [
-      string,
-      Obj,
-      string,
-    ]
+    const answer = (await res.json()) as { methodResponses?: [string, Obj, string][] }
+    if (answer.methodResponses === undefined) throw new Error(`${method}: ${JSON.stringify(answer)}`)
+    const [name, body] = answer.methodResponses[0] as [string, Obj, string]
     if (name === 'error') throw new Error(`${method}: ${JSON.stringify(body)}`)
     return body as T
   }

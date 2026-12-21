@@ -29,6 +29,8 @@ export interface JmapClientOptions {
    * XMLHttpRequest wrapper. Used only by an `upload` that asks for progress.
    */
   readonly progressFetch?: ProgressFetch
+  /** The wait before asking again after "too many requests", times the attempt; default 150 ms. */
+  readonly busyBackoffMs?: number
 }
 
 export type ProgressFetch = (
@@ -68,6 +70,9 @@ export function setResponseError(res: SetResponse<unknown>): JmapError | null {
   const props = err.properties?.length ? ` (${err.properties.join(', ')})` : ''
   return new JmapError(err.type, `${err.description ?? err.type}${props}`)
 }
+
+const LIMIT_PROBLEM = 'urn:ietf:params:jmap:error:limit'
+const BUSY_RETRIES = 5
 
 /** The push ping interval asked of the server (RFC 8620 §7.3), in seconds: a longer silence is a dead stream. */
 export const PUSH_PING = 30
@@ -320,12 +325,14 @@ export class JmapClient {
       const args = c.method.startsWith('Core/') || 'accountId' in c.args ? c.args : { accountId, ...c.args }
       return [c.method, args, c.id]
     })
-    const res = await this.#http(this.session.apiUrl, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', accept: 'application/json' },
-      body: JSON.stringify({ using: [...using], methodCalls }),
-      signal,
-    })
+    const res = await this.#whenRoom(() =>
+      this.#http(this.session.apiUrl, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', accept: 'application/json' },
+        body: JSON.stringify({ using: [...using], methodCalls }),
+        signal,
+      }),
+    )
     const body = (await res.json()) as { methodResponses: Invocation[]; sessionState?: string }
     // A method may answer with several responses (RFC 8620 §3.4, e.g. /copy with onSuccessDestroyOriginal);
     // the first one is the call's own.
@@ -346,6 +353,22 @@ export class JmapClient {
   }
 
   /** Uploads `blob` (RFC 8620 §6.1). `onProgress` asks for the upload to report its progress (see `progressFetch`). */
+  /**
+   * Runs a request again, a moment later, while the server answers that too many of the user's requests are in
+   * flight (`maxConcurrentRequests`, RFC 8620 §3.6.1): several tabs and a busy screen can reach it together.
+   */
+  async #whenRoom<T>(send: () => Promise<T>): Promise<T> {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await send()
+      } catch (err) {
+        const busy = err instanceof JmapError && err.type === LIMIT_PROBLEM && err.limit === 'maxConcurrentRequests'
+        if (!busy || attempt >= BUSY_RETRIES) throw err
+        await new Promise((resolve) => setTimeout(resolve, this.#options.busyBackoffMs ?? 150 * attempt))
+      }
+    }
+  }
+
   async upload(
     blob: Blob,
     signal?: AbortSignal,
