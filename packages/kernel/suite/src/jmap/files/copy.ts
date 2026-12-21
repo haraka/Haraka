@@ -221,6 +221,7 @@ class CopyRun {
           ready.map((p) => p.op as CopyOp),
           {
             onExists: this.#onExists,
+            removeChildren: this.#removeChildren,
             origin: originOf(ctx),
             atomic: false,
             signal: ctx.signal,
