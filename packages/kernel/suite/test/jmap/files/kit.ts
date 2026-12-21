@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import type { AccountId, PrincipalId, TenantId } from 'haraka/core'
-import type { PrincipalResolver, SharingPrincipal } from '#store'
+import { filesBeaconAccount, type PrincipalResolver, resyncBeacon, type SharingPrincipal } from '#store'
 import {
   type CoreLimits,
   type JmapPrincipal,
@@ -329,10 +329,8 @@ export async function world(opts: WorldOptions = {}): Promise<World> {
     gc,
     hasBlob: (id: string) => h.blobs.has(id as never),
     blobCount: () => h.blobs.bytes.size,
-    loseFilesBeacon: async (account: AccountId) => {
-      // a store process that lost beacons answers with token 0 (resync); the next change must still reach listeners
-      void account
-    },
+    // a notifier that may have missed beacons says so with a resync beacon, which the files service reads as token 0
+    loseFilesBeacon: (account: AccountId) => h.filesNotifier.publish(resyncBeacon(filesBeaconAccount(account))),
   })
   return { h: extended, alice: aliceOf(extended), bob: bobOf(extended), carol: carolOf(extended) }
 }

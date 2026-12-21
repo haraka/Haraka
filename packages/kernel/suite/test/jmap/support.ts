@@ -179,6 +179,8 @@ export interface FilesHarnessOptions {
 export interface Harness {
   readonly store: StoreService
   readonly blobs: ReturnType<typeof createMemoryBlobStore>
+  /** The notifier the files beacons travel on. */
+  readonly filesNotifier: Notifier
   readonly files: StoreFilesService | undefined
   readonly groupware: StoreGroupwareService
   readonly jmap: JmapServer
@@ -302,6 +304,7 @@ export async function harness(
   return {
     store,
     blobs,
+    filesNotifier,
     files,
     groupware,
     jmap,
