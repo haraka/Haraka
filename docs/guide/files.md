@@ -178,7 +178,6 @@ The admin UI shows each account's usage next to its quota.
 | Files and folders in one account | 1 000 000 by default; `[limits] max_nodes`, 0 for no limit. |
 | Entries in one folder | 100 000 |
 | Entries in one copy | 10 000 |
-| Uploads in the webmail | The browser sends a file up to the server's JMAP upload size (50 MB by default), larger ones in one direct request. |
 
 Uploads are not resumable. If a connection drops during an upload, nothing is stored and the old file stays.
 
