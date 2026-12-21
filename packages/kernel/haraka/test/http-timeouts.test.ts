@@ -145,6 +145,28 @@ describe('HTTP listener timeouts', () => {
   })
 })
 
+describe('HTTP request body', () => {
+  it('closes the connection when a mount cancels the body it stopped reading', async () => {
+    const quitter: HttpMount = {
+      prefix: '/quit',
+      auth: 'none',
+      async handle(request) {
+        await request.body?.cancel()
+        return new Response('done\n')
+      },
+    }
+    const server = await listen({ mounts: () => [quitter] })
+    try {
+      const s = await connect(server.port)
+      const seen = collect(s)
+      s.write('PUT /quit/f HTTP/1.1\r\nHost: x\r\nContent-Length: 100\r\n\r\nhalf')
+      await waitFor(() => seen.closed, 'the connection to close', { timeoutMs: 3000 })
+    } finally {
+      await server.close()
+    }
+  })
+})
+
 describe('HTTP Expect: 100-continue', () => {
   const put = (path: string, headers = '') =>
     `PUT ${path} HTTP/1.1\r\nHost: x\r\nExpect: 100-continue\r\nContent-Length: 1000000\r\n${headers}\r\n`
