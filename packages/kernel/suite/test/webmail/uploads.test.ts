@@ -38,7 +38,7 @@ describe('UploadQueue', () => {
         nameLimits: () => model.limits,
         ...deps,
       },
-      { batchMs: 5, doneMs: 20, backoffMs: 5 },
+      { batchMs: 5, doneMs: 60_000, backoffMs: 5 },
     )
   }
   beforeEach(() => make())
@@ -74,6 +74,15 @@ describe('UploadQueue', () => {
   })
 
   test('a finished item leaves the list after a while', async () => {
+    q.close()
+    q = new UploadQueue(
+      {
+        clientFor: () => f.client,
+        commit: (_, entries) => model.commitUploads(entries),
+        nameLimits: () => model.limits,
+      },
+      { batchMs: 5, doneMs: 20 },
+    )
     q.add([file('a.txt')], target())
     await until(() => q.items.length === 0, 'the item to leave')
   })
@@ -299,6 +308,17 @@ describe('UploadQueue', () => {
     )
   })
 
+  test('a replace whose old file cannot be set aside fails the item', async () => {
+    const dir = tree.folder('Locked')
+    tree.add(dir.id, 'a.txt', { data: 'old' })
+    q.add([file('a.txt', 'new')], { accountId: f.client.accountId, parentId: dir.id })
+    await until(() => q.items[0]?.state === 'conflict')
+    tree.restrict(dir.id, { mayRename: false })
+    q.resolveConflict('replace')
+    await until(() => q.items[0]?.state === 'error')
+    assert.match(q.items[0]?.error ?? '', /not allowed/)
+  })
+
   test('"do this for all" settles every waiting conflict', async () => {
     tree.add(null, 'a.txt', { data: 'old' })
     tree.add(null, 'b.txt', { data: 'old' })
@@ -344,6 +364,36 @@ describe('UploadQueue', () => {
     q.add([file('a.txt')], target())
     await until(() => q.items[0]?.state === 'done')
     assert.equal(uploads, 2)
+  })
+
+  test('a 413 from the server is a refusal with the size text; a commit that throws fails the batch', async () => {
+    q.close()
+    let mode: 'big' | 'commit' = 'big'
+    q = new UploadQueue(
+      {
+        clientFor: () => f.client,
+        commit: async () => {
+          throw new JmapError('network', 'offline')
+        },
+        nameLimits: () => model.limits,
+        send: async (client, file) => {
+          if (mode === 'big')
+            throw new JmapError('urn:ietf:params:jmap:error:limit', 'too big', { status: 413, limit: 'maxSizeUpload' })
+          return client.upload(file)
+        },
+      },
+      { batchMs: 5, doneMs: 60_000 },
+    )
+    q.add([file('a.txt')], target())
+    await until(() => q.items[0]?.state === 'refused')
+    assert.match(q.items[0]?.error ?? '', /Larger files can be added with WebDAV/)
+    mode = 'commit'
+    q.add([file('b.txt')], target())
+    await until(() => q.items[1]?.state === 'error')
+    assert.equal(q.items[1]?.cause, 'network')
+    assert.equal(q.items[1]?.blobId !== undefined, true)
+    q.resume()
+    await until(() => q.items[1]?.state === 'error' && q.items[1]?.attempts === 0)
   })
 
   test('active is true only while bytes or commits are in flight; clearFinished and dismiss', async () => {

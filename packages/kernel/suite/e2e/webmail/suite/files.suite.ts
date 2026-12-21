@@ -2,7 +2,7 @@ import { expect, type Page, test } from '@playwright/test'
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { assertWcagContrast, watchErrors } from '../support.ts'
-import { Api, ALICE, DAVE, openFiles, rowNamed, rowsOf, sandbox } from '../files-support.ts'
+import { Api, ALICE, DAVE, openFiles, rowNamed, rowsOf, sandbox, shot } from '../files-support.ts'
 
 test.use({ serviceWorkers: 'block' })
 
@@ -23,6 +23,7 @@ test('Files is in the rail and opens My files with the seeded tree', async ({ pa
   await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toContainText('Projects')
   await expectNames(page, ['2026', 'report.pdf'])
   await expect(rowNamed(page, 'report.pdf')).toContainText('2.0 KB')
+  await shot(page, 'list')
 })
 
 test('a folder deep link opens that folder and survives a reload; the breadcrumb goes up; Back returns', async ({
@@ -111,6 +112,7 @@ test('an empty folder says so, with the hints', async ({ page, browserName }) =>
   await openFiles(page, browserName, box.hash)
   await expect(page.getByText('This folder is empty')).toBeVisible()
   await expect(page.getByText('Drop files here')).toBeVisible()
+  await shot(page, 'empty')
 })
 
 test('no console errors, and the page passes the contrast audit in light and dark', async ({ page, browserName }) => {
@@ -162,6 +164,7 @@ test('the tray reports progress of a slow upload and the file is added when it f
   await upload(page, { name: 'slow.bin', mimeType: 'application/octet-stream', buffer: Buffer.alloc(1_600_000, 1) })
   const bar = tray(page).getByRole('progressbar', { name: 'slow.bin' })
   await expect(bar).toBeVisible()
+  await shot(page, 'upload-tray')
   await expect.poll(async () => Number(await bar.getAttribute('aria-valuenow')), { timeout: 15_000 }).toBeGreaterThan(0)
   await cdp.send('Network.emulateNetworkConditions', {
     offline: false,
@@ -264,6 +267,7 @@ test('name conflict on upload: replace, keep both, skip, and do-for-all', async 
   const dialog = page.getByRole('dialog', { name: /“a\.txt” already exists/ })
   await expect(dialog).toBeVisible()
   await dialog.getByLabel('Replace').check()
+  await shot(page, 'conflict-dialog')
   await dialog.getByRole('button', { name: 'Continue' }).click()
   const second = page.getByRole('dialog', { name: /“b\.txt” already exists/ })
   await expect(second).toBeVisible()
@@ -420,6 +424,7 @@ test('move with the dialog and by drag; a folder cannot move into itself', async
   await expect(dialog.getByRole('button', { name: 'Move here' })).toBeDisabled()
   await dialog.getByRole('button', { name: /^Dest/ }).click()
   await expect(dialog.getByRole('navigation', { name: 'Location' })).toContainText('Dest')
+  await shot(page, 'move-dialog')
   await dialog.getByRole('button', { name: 'Move here' }).click()
   await expect(rowNamed(page, 'mine.txt')).toHaveCount(0)
   await expect(page.locator('.toast')).toContainText('Moved “mine.txt” to “Dest”')
@@ -467,6 +472,7 @@ test('delete goes to Trash with Undo; z undoes; restore; empty Trash asks first'
   await page.keyboard.press('#')
   await expect(rowNamed(page, 'gone.txt')).toHaveCount(0)
   await expect(page.locator('.toast')).toContainText('Deleted “gone.txt”')
+  await shot(page, 'delete-toast')
   await page.locator('.toast').getByRole('button', { name: 'Undo' }).click()
   await expect(rowNamed(page, 'gone.txt')).toBeVisible()
   await rowNamed(page, 'gone.txt').click()
@@ -562,6 +568,7 @@ test('the context menu offers what the row allows; the menu key opens it', async
   for (const item of ['Download', 'Rename', 'Move to…', 'Copy to…', 'Make a copy', 'Details', 'Delete'])
     await expect(menu.getByRole('menuitem', { name: item })).toBeVisible()
   await expect(menu.getByRole('menuitem', { name: 'Share folder…' })).toBeVisible()
+  await shot(page, 'context-menu')
   await page.keyboard.press('Escape')
   await rowNamed(page, 'Dir').click({ button: 'right' })
   await expect(menu.getByRole('menuitem', { name: 'Open', exact: true })).toBeVisible()
@@ -583,6 +590,7 @@ test('the details pane shows size, path and dates; Esc closes it', async ({ page
   await expect(pane).toContainText('2.0 KB (2,048 bytes)')
   await expect(pane).toContainText(box.name)
   await expect(pane.getByRole('button', { name: 'Download' })).toBeVisible()
+  await shot(page, 'details')
   await page.keyboard.press('Escape')
   await page.keyboard.press('Escape')
   await expect(pane).toBeHidden()
@@ -682,12 +690,38 @@ test('the quota meter shows used and limit; near 90% a banner warns; at 100% upl
   await dave.put(box.id, 'chunk1.bin', Api.bytes(1_900_000))
   await page.reload()
   await expect(page.getByText('Your storage is almost full.')).toBeVisible()
+  await shot(page, 'quota-near')
   await expect(page.getByRole('button', { name: 'empty the Trash' })).toBeVisible()
   await dave.put(box.id, 'chunk2.bin', Api.bytes(197_152))
   await page.reload()
   await expect(page.getByText('Your storage is full.')).toBeVisible()
+  await shot(page, 'quota-full')
   await upload(page, { name: 'nope.bin', mimeType: 'application/octet-stream', buffer: Buffer.alloc(10_000) })
   await expect(page.getByRole('dialog', { name: 'Not enough storage' })).toBeVisible()
   await page.getByRole('dialog', { name: 'Not enough storage' }).getByRole('button', { name: 'Cancel' }).click()
   await expect(rowNamed(page, 'nope.bin')).toHaveCount(0)
+})
+
+test('offline: a banner says so, and a change fails and rolls back', async ({ page, browserName, context }) => {
+  test.skip(browserName !== 'chromium', 'offline emulation is checked in Chromium')
+  const a = await api()
+  const box = await sandbox(a, 'offline')
+  await a.put(box.id, 'stay.txt', 'x')
+  await openFiles(page, browserName, box.hash)
+  await context.setOffline(true)
+  await expect(page.getByText('You are offline.')).toBeVisible()
+  await rowNamed(page, 'stay.txt').click()
+  await page.keyboard.press('#')
+  await expect(page.locator('.toast.error')).toContainText('Cannot reach the server')
+  await expect(rowNamed(page, 'stay.txt')).toBeVisible()
+  await context.setOffline(false)
+  await expect(page.getByText('You are offline.')).toHaveCount(0)
+})
+
+test('opening a folder gives the list the keyboard', async ({ page, browserName }) => {
+  const a = await api()
+  const box = await sandbox(a, 'focus')
+  await a.put(box.id, 'one.txt', 'x')
+  await openFiles(page, browserName, box.hash)
+  await expect(page.locator('.files-items')).toBeFocused()
 })

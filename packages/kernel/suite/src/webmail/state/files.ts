@@ -402,7 +402,7 @@ export class FilesModel {
 
   #cache(res: GetResponse<FileNode>): void {
     if (this.#nodeState === null) this.#nodeState = res.state
-    for (const n of res.list) this.nodes.set(n.id, { ...this.nodes.get(n.id), ...n })
+    for (const n of res.list) this.nodes.set(n.id, Object.assign({}, this.nodes.get(n.id), n))
   }
 
   /** Keeps the Trash, the path, the page on screen and the details node; drops the rest. */
@@ -466,6 +466,15 @@ export class FilesModel {
       await this.#loadPage(0, key, true)
     } catch (err) {
       this.notify(errorText(err), true)
+    }
+  }
+
+  /** `#reload` after a change whose own answer has been given: a failure here is the next push's to correct. */
+  async #reloadQuietly(): Promise<void> {
+    try {
+      await this.#reload()
+    } catch {
+      // the list stays as it was
     }
   }
 
@@ -566,7 +575,7 @@ export class FilesModel {
 
   // ---- changes ------------------------------------------------------------------------------------------------
 
-  /** One call that sends `FileNode/set`, in chunks of `maxObjectsInSet`, and merges the responses. */
+  /** One call that sends `FileNode/set`, in chunks of `maxObjectsInSet`, and joins the responses. */
   async #set(args: {
     readonly create?: Record<string, Patch>
     readonly update?: Record<Id, Patch>
@@ -575,46 +584,47 @@ export class FilesModel {
     readonly onDestroyRemoveChildren?: boolean
   }): Promise<SetResponse<FileNode>> {
     const max = this.limits.maxObjectsInSet
-    const merged: {
-      -readonly [K in keyof SetResponse<FileNode>]: SetResponse<FileNode>[K]
-    } = { accountId: this.client.accountId, oldState: null, newState: '' }
-    const parts: Patch[] = []
-    const entries = (o: object | undefined, name: string) => Object.entries(o ?? {}).map(([k, v]) => ({ name, k, v }))
-    const all = [...entries(args.create, 'create'), ...entries(args.update, 'update')]
-    const destroy = [...(args.destroy ?? [])]
-    for (let i = 0; i < Math.max(all.length, 1) || destroy.length > 0; i += max) {
-      const slice = all.slice(i, i + max)
-      const room = max - slice.length
-      const d = destroy.splice(0, Math.max(room, 0))
-      const part: Patch = {
-        ...(args.onExists === undefined ? {} : { onExists: args.onExists }),
-        ...(args.onDestroyRemoveChildren === undefined
-          ? {}
-          : { onDestroyRemoveChildren: args.onDestroyRemoveChildren }),
-      }
-      for (const name of ['create', 'update'] as const) {
-        const items = slice.filter((e) => e.name === name)
-        if (items.length) part[name] = Object.fromEntries(items.map((e) => [e.k, e.v]))
-      }
-      if (d.length) part.destroy = d
-      if (Object.keys(part).filter((k) => ['create', 'update', 'destroy'].includes(k)).length === 0) break
-      parts.push(part)
-      if (i + max >= all.length && destroy.length === 0) break
+    const ops = [
+      ...Object.entries(args.create ?? {}).map(([key, value]) => ({ kind: 'create' as const, key, value })),
+      ...Object.entries(args.update ?? {}).map(([key, value]) => ({ kind: 'update' as const, key, value })),
+      ...(args.destroy ?? []).map((key) => ({ kind: 'destroy' as const, key, value: {} })),
+    ]
+    const settings = {
+      ...(args.onExists === undefined ? {} : { onExists: args.onExists }),
+      ...(args.onDestroyRemoveChildren === undefined ? {} : { onDestroyRemoveChildren: args.onDestroyRemoveChildren }),
     }
-    for (const part of parts) {
-      const res = await this.client.call<SetResponse<FileNode>>('FileNode/set', part)
-      merged.newState = res.newState
-      merged.oldState ??= res.oldState
-      for (const k of ['created', 'updated', 'notCreated', 'notUpdated', 'notDestroyed'] as const)
-        if (res[k]) merged[k] = { ...(merged[k] as object), ...res[k] } as never
-      if (res.destroyed) merged.destroyed = [...(merged.destroyed ?? []), ...res.destroyed]
+    const responses: SetResponse<FileNode>[] = []
+    for (let i = 0; i < ops.length; i += max) {
+      const chunk = ops.slice(i, i + max)
+      const part: Patch = { ...settings }
+      for (const kind of ['create', 'update'] as const) {
+        const items = chunk.filter((o) => o.kind === kind)
+        if (items.length) part[kind] = Object.fromEntries(items.map((o) => [o.key, o.value]))
+      }
+      const gone = chunk.filter((o) => o.kind === 'destroy').map((o) => o.key)
+      if (gone.length) part.destroy = gone
+      responses.push(await this.client.call<SetResponse<FileNode>>('FileNode/set', part))
     }
-    return merged
+    const join = <T>(pick: (r: SetResponse<FileNode>) => Readonly<Record<string, T>> | null | undefined) => {
+      const entries = responses.flatMap((r) => Object.entries(pick(r) ?? {}))
+      return entries.length ? Object.fromEntries(entries) : null
+    }
+    return {
+      accountId: this.client.accountId,
+      oldState: responses[0]?.oldState ?? null,
+      newState: responses.at(-1)?.newState ?? '',
+      created: join((r) => r.created),
+      updated: join((r) => r.updated),
+      destroyed: responses.flatMap((r) => r.destroyed ?? []),
+      notCreated: join((r) => r.notCreated),
+      notUpdated: join((r) => r.notUpdated),
+      notDestroyed: join((r) => r.notDestroyed),
+    }
   }
 
   /** After an own change: the list diff now, the meter soon. Push brings the same news later and finds nothing to do. */
   async #refresh(): Promise<void> {
-    await this.#listChanges().catch(() => this.#reload().catch(() => {}))
+    await this.#listChanges().catch(() => this.#reloadQuietly())
     this.#quotaSoon()
   }
 
@@ -644,20 +654,6 @@ export class FilesModel {
       list: { ...s.list, ids: next, total: next.length, queryState: res.newQueryState },
       version: s.version + 1,
     }))
-    this.#repage()
-  }
-
-  /** After a diff, the loaded window may have holes: load them. */
-  #repage(): void {
-    const list = this.state.list
-    const holes = new Set<number>()
-    list.ids.forEach((id, i) => {
-      if (id === undefined && this.#pages.has(Math.floor(i / PAGE))) holes.add(Math.floor(i / PAGE))
-    })
-    for (const p of holes) {
-      this.#pages.delete(p)
-      this.ensureRange(p * PAGE, (p + 1) * PAGE).catch(() => {})
-    }
   }
 
   // ---- push and reconnect -------------------------------------------------------------------------------------
@@ -689,10 +685,10 @@ export class FilesModel {
     if (this.state.trashId === null) await this.#findTrash()
     if (!(await this.#loadPath(place, key))) return
     if (this.state.status === 'gone') this.store.set({ status: 'ready' })
-    await this.#listChanges().catch(() => this.#reload())
+    await this.#listChanges()
     const details = this.state.details
-    if (details !== null) await this.#fetch([details]).catch(() => {})
-    await this.loadQuota().catch(() => {})
+    if (details !== null) await this.#fetch([details])
+    await this.loadQuota()
   }
 
   /** `FileNode/changes` since the last state: false when it had to reload the whole screen. */
@@ -901,7 +897,7 @@ export class FilesModel {
     const refused = new Map<Id, SetError>(Object.entries(res.notUpdated ?? {}))
     const clashes = [...refused].filter(([, e]) => e.type === 'alreadyExists' && o.conflicts !== null)
     for (const id of refused.keys()) this.#revert(new Map([[id, before.get(id) as FileNode]]), undefined)
-    if (refused.size) this.#reload().catch(() => {})
+    if (refused.size) await this.#reloadQuietly()
     const failed = [...refused].filter(([id]) => !clashes.some(([c]) => c === id))
     const done = movable.filter((id) => !refused.has(id))
     if (done.length) {
@@ -971,7 +967,7 @@ export class FilesModel {
       choice === 'rename'
         ? await this.#set({ update: { [id]: patch }, onExists: 'rename' })
         : await this.#replace(existingId, { update: { [id]: patch } })
-    return res.notUpdated?.[id] ?? res.notCreated?.[id] ?? null
+    return res.notUpdated?.[existingId] ?? res.notUpdated?.[id] ?? res.notCreated?.[id] ?? null
   }
 
   /** Puts the node that holds the name into the Trash (or deletes it when there is none) and then runs `args`. */
@@ -1082,7 +1078,7 @@ export class FilesModel {
       const res = await this.#set({ destroy: targets, onDestroyRemoveChildren: true })
       const failed = Object.entries(res.notDestroyed ?? {})
       for (const id of res.destroyed ?? []) this.nodes.delete(id)
-      if (failed.length) this.#reload().catch(() => {})
+      if (failed.length) await this.#reloadQuietly()
       const first = failed[0]
       this.notify(
         first === undefined
@@ -1160,7 +1156,7 @@ export class FilesModel {
         if (q.ids.length === 0) break
         const res = await this.#set({ destroy: q.ids, onDestroyRemoveChildren: true })
         deleted += res.destroyed?.length ?? 0
-        refused.push(...Object.values(res.notDestroyed ?? {}).map((e) => e.type))
+        for (const e of Object.values(res.notDestroyed ?? {})) refused.push(e.type)
         if (q.ids.length < max) break
         this.notify(`Deleting… ${deleted} of ${total}`)
       }
@@ -1170,7 +1166,7 @@ export class FilesModel {
     }
     this.#lastUndo = undefined
     this.store.set({ canUndo: false })
-    await this.#reload().catch(() => {})
+    await this.#reloadQuietly()
     this.#quotaSoon()
   }
 
@@ -1183,12 +1179,7 @@ export class FilesModel {
     for (const [i, clash] of clashes.entries()) {
       let choice: ConflictChoice | 'cancel' | null = all
       if (choice === null) {
-        const existing =
-          (
-            await this.client
-              .call<GetResponse<FileNode>>('FileNode/get', { ids: [clash.existingId], properties: LIST_PROPERTIES })
-              .catch(() => null)
-          )?.list[0] ?? null
+        const existing = await this.#existing(clash.existingId)
         const rights = existing === null ? ALL_RIGHTS : (existing.myRights ?? this.state.folder ?? ALL_RIGHTS)
         this.store.set({
           conflict: {
@@ -1216,6 +1207,18 @@ export class FilesModel {
   }
 
   #all = false
+
+  /** The node that holds a name, for the prompt; without it the prompt still asks. */
+  async #existing(id: Id): Promise<FileNode | null> {
+    try {
+      return (
+        (await this.client.call<GetResponse<FileNode>>('FileNode/get', { ids: [id], properties: LIST_PROPERTIES }))
+          .list[0] ?? null
+      )
+    } catch {
+      return null
+    }
+  }
 
   /** The user's answer to the prompt on screen; `all` applies it to the clashes still to come. */
   resolveConflict(choice: ConflictChoice | 'cancel', all = false): void {
@@ -1257,11 +1260,15 @@ export class FilesModel {
             })
           : await this.#set({ create, onExists: 'replace', onDestroyRemoveChildren: true })
       } else res = await this.#set({ create, onExists: mode === 'rename' ? 'rename' : null })
-      for (const [i] of group) {
+      for (const [i, entry] of group) {
         const err = res.notCreated?.[`u${i}`]
         const id = res.created?.[`u${i}`]?.id
+        // the old file could not be set aside, so the new one was kept under another name
+        const aside = mode === 'replace' ? res.notUpdated?.[entry.existingId ?? ''] : undefined
         results[i] =
-          err === undefined && id !== undefined ? { ok: true, id } : { ok: false, error: err ?? { type: 'serverFail' } }
+          err === undefined && aside === undefined && id !== undefined
+            ? { ok: true, id }
+            : { ok: false, error: aside ?? err ?? { type: 'serverFail' } }
       }
     }
     await this.#refresh()

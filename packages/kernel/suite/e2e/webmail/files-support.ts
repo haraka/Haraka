@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test'
+import { expect, type Page, test } from '@playwright/test'
 import { suiteLogin } from './phone.ts'
 
 export interface User {
@@ -68,8 +68,10 @@ export class Api {
       headers: { 'content-type': 'application/json', cookie: this.#cookie, 'x-csrf-token': this.#csrf },
       body: JSON.stringify({ using: USING, methodCalls: [[method, { accountId, ...args }, 'a']] }),
     })
-    const [[name, body]] = ((await res.json()) as { methodResponses: [string, Obj, string][] }).methodResponses as [
-      [string, Obj],
+    const [name, body] = ((await res.json()) as { methodResponses: [string, Obj, string][] }).methodResponses[0] as [
+      string,
+      Obj,
+      string,
     ]
     if (name === 'error') throw new Error(`${method}: ${JSON.stringify(body)}`)
     return body as T
@@ -106,6 +108,26 @@ export class Api {
     const id = res.created?.f?.id
     if (id === undefined) throw new Error(`put ${name}: ${JSON.stringify(res.notCreated)}`)
     return id
+  }
+
+  /** The principal id others share with (RFC 9670): found by text. */
+  async principalId(text: string): Promise<string> {
+    const q = await this.call<{ ids: string[] }>('Principal/query', { filter: { text } })
+    const id = q.ids[0]
+    if (id === undefined) throw new Error(`no principal for ${text}`)
+    return id
+  }
+
+  async share(folderId: string, principalId: string, rights: Obj | null): Promise<void> {
+    const res = await this.call<{ notUpdated?: Obj }>('FileNode/set', {
+      update: { [folderId]: { [`shareWith/${principalId}`]: rights } },
+    })
+    if (res.notUpdated !== undefined) throw new Error(`share: ${JSON.stringify(res.notUpdated)}`)
+  }
+
+  /** Shows the shared folder in this user's lists (isSubscribed, in the owner's account). */
+  async subscribe(ownerAccountId: string, folderId: string): Promise<void> {
+    await this.call('FileNode/set', { update: { [folderId]: { isSubscribed: true } } }, ownerAccountId)
   }
 
   async rename(id: string, name: string): Promise<void> {
@@ -156,3 +178,14 @@ export async function openFiles(page: Page, browserName: string, hash = '#/files
 export const rowsOf = (page: Page) => page.locator('.files-row:not(.placeholder):not(.new-folder-row)')
 export const rowNamed = (page: Page, name: string) =>
   page.locator(`.files-row[aria-label^="${name.replace(/"/g, '\\"')},"]`)
+
+export const READ = { mayRead: true }
+export const EDIT = { mayRead: true, mayAddChildren: true, mayRename: true, mayDelete: true, mayModifyContent: true }
+export const MANAGE = { ...EDIT, mayShare: true }
+
+/** With `FILES_SHOTS=<dir>` set, writes a screenshot of the page there (the design review). */
+export async function shot(page: Page, name: string): Promise<void> {
+  const dir = process.env.FILES_SHOTS
+  if (dir === undefined) return
+  await page.screenshot({ path: `${dir}/${test.info().project.name}-${name}.png`, scale: 'css' })
+}

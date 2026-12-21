@@ -84,9 +84,20 @@ export function ShareDialog({ target, onClose }: { target: ShareTarget; onClose:
       setQuery('')
     })
   const shared = new Set(entries?.map((e) => e.principalId))
+  // taking away one's own access to a folder (or the right to share it) cannot be undone from here (draft-ietf-jmap-filenode §3.1.2)
+  const mayLoseAccess = (principalId: string): boolean =>
+    target.kind !== 'files' ||
+    principalId !== sharing.currentUserPrincipalId ||
+    window.confirm('You are changing your own access to this folder. You may not be able to change it back. Continue?')
   return (
     <Dialog title={`Share ${NOUN[target.kind]} “${target.name}”`} onClose={onClose} wide>
       <section class="share-dialog">
+        {target.kind === 'files' ? (
+          <p class="muted">
+            Everything inside this folder gets the same access. People need to sign in. Only people you share with can
+            open it.
+          </p>
+        ) : null}
         <h3>People with access</h3>
         {entries === null ? (
           <p class="muted">Loading…</p>
@@ -102,8 +113,9 @@ export function ShareDialog({ target, onClose }: { target: ShareTarget; onClose:
                   disabled={busy}
                   onChange={(ev) => {
                     const rights = rightsOf(ev.currentTarget.value)
-                    if (rights)
+                    if (rights && mayLoseAccess(e.principalId))
                       void run(() => sharing.share(target.kind, target.accountId, target.id, e.principalId, rights))
+                    else void reload()
                   }}
                 >
                   {e.level.id === 'custom' ? (
@@ -123,7 +135,9 @@ export function ShareDialog({ target, onClose }: { target: ShareTarget; onClose:
                   aria-label={`Remove ${e.label}`}
                   disabled={busy}
                   onClick={() =>
-                    run(() => sharing.share(target.kind, target.accountId, target.id, e.principalId, null))
+                    mayLoseAccess(e.principalId)
+                      ? run(() => sharing.share(target.kind, target.accountId, target.id, e.principalId, null))
+                      : undefined
                   }
                 >
                   Remove

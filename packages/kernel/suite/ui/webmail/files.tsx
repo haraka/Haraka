@@ -239,6 +239,12 @@ export function FilesScreen({ route }: { route: FilesRoute }): JSX.Element {
     else if (s.details !== route.node) files.openDetails(route.node).catch(() => {})
   }, [files, route.place, route.folder, route.node])
 
+  // a folder that has opened takes the keyboard, so j, k and Enter work at once (unless a field has it)
+  const ready = status === 'ready'
+  useEffect(() => {
+    if (ready && !(document.activeElement instanceof HTMLInputElement)) list.current?.focus({ preventScroll: true })
+  }, [ready, route.place, route.folder])
+
   useEffect(() => {
     const on = (): void => files.setOnline(true)
     const off = (): void => files.setOnline(false)
