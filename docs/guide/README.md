@@ -191,7 +191,7 @@ Sign in to `https://<host>/admin/` as the operator.
 - **Accounts**: add users (with a password, quota and roles, so an operator or tenant admin in one step), aliases and
   groups.
 - **App passwords**: each user can create them under their own settings. Use one per client; scopes limit it to
-  `smtp`, `imap`, `pop3`, `sieve` or `http`.
+  `smtp`, `imap`, `pop3`, `sieve`, `http` or `files`.
 - **Forwarding**: mail that leaves through an alias, a group or a Sieve `redirect` is sealed with ARC (RFC 8617) as the
   install's domain, signed with its DKIM key, so the receiver still sees the sender's SPF, DKIM and DMARC results.
   Quickstart writes `arc.ini [seal] domain`; without it nothing is sealed. The envelope sender is rewritten (SRS) with

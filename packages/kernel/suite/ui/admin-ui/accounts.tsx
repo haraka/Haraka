@@ -38,7 +38,7 @@ const ACCOUNT_KINDS: readonly { kind: PrincipalKind; label: string }[] = [
   { kind: 'resource', label: 'Resource (room, equipment)' },
 ]
 
-export const SCOPES = ['imap', 'pop3', 'smtp', 'http'] as const
+export const SCOPES = ['imap', 'pop3', 'smtp', 'http', 'files'] as const
 
 const ROLE_LABELS: Record<Role, string> = {
   operator: 'Operator (everything)',

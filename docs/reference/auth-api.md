@@ -47,7 +47,7 @@ through `/api/v1/directory/principals/:id` a change to the caller's own password
 | `POST /api/v1/me/app-passwords` | `{ label?, scopes?: string[] }` | `201 { id, kind, label, scopes, createdAt, secret }`: the secret is shown once |
 | `DELETE /api/v1/me/credentials/:id` | — | `204`; app passwords and passkeys |
 
-Scopes are protocol names: `smtp`, `imap`, `pop3`, `sieve`, `http`. Empty = all.
+Scopes are protocol names: `smtp`, `imap`, `pop3`, `sieve`, `http`, and the service `files`. Empty = all. `files` reaches only the file mounts (WebDAV `/dav/files`); `http` reaches JMAP, DAV and the file mounts.
 
 ## `/api/v1/directory` (operators; tenant admins within their tenant)
 
