@@ -59,7 +59,7 @@ import type {
   FilesEnginePutOptions,
   AclChain,
 } from './types.ts'
-import { compareSortable, descendantTargets, matchesFilter, type Sortable } from './query-eval.ts'
+import { compareSortable, descendantTargets, indexedParent, matchesFilter, type Sortable } from './query-eval.ts'
 import { type FilesStep as Step, filesTables as t } from './steps.ts'
 
 const MAX = Number.MAX_SAFE_INTEGER
@@ -298,21 +298,38 @@ export class FilesEngine {
       below.set(target, new Set(chain.slice(0, -1).map((r) => r.id)))
     }
     const matched: Sortable[] = []
+    const parent = indexedParent(q.filter)
+    const limit = parent === null ? QUERY_MAX_ROWS : MAX_CHILDREN
+    const within =
+      q.scope === undefined && q.scopeNodes === undefined
+        ? null
+        : new Set<FileNodeId>([...(q.scope ?? []), ...(q.scopeNodes ?? [])])
     let examined = 0
-    for (let after: FileNodeId | '' = ''; ; ) {
-      const step: { rows: FileNodeRow[]; last: FileNodeId | null } = yield* t.search(q, after, CHUNK)
-      for (const row of step.rows) {
-        if (++examined > QUERY_MAX_ROWS)
-          throw fail('FILES_TOO_MANY', `a query examines at most ${QUERY_MAX_ROWS} nodes`)
-        const chain = yield* t.ancestors(row.id)
-        const depth = chain.length - 2
-        if (q.depth !== null && depth > q.depth) continue
-        const facts = { row, depth, ancestors: new Set(chain.slice(0, -1).map((r) => r.id)) }
-        if (matchesFilter(q.filter, facts, below)) matched.push({ row, path: chain.slice(1) })
-      }
-      if (step.last === null) break
-      after = step.last
+    const consider = function* (row: FileNodeRow): Step<void> {
+      if (++examined > limit) throw fail('FILES_TOO_MANY', `a query examines at most ${limit} nodes`)
+      const chain = yield* t.ancestors(row.id)
+      const depth = chain.length - 2
+      if (q.depth !== null && depth > q.depth) return
+      const ancestors = new Set(chain.slice(0, -1).map((r) => r.id))
+      // the index lists what is under the parent, not what the scope admits
+      if (parent !== null && within && !within.has(row.id) && !(q.scope ?? []).some((s) => ancestors.has(s))) return
+      if (matchesFilter(q.filter, { row, depth, ancestors }, below)) matched.push({ row, path: chain.slice(1) })
     }
+    if (parent !== null) {
+      for (let after = ''; ; ) {
+        const rows: FileNodeRow[] = yield* t.children(parent, after, CHUNK)
+        for (const row of rows) yield* consider(row)
+        if (rows.length < CHUNK) break
+        const last = rows[CHUNK - 1] as FileNodeRow
+        after = `${last.nameKey}\u0000${last.id}`
+      }
+    } else
+      for (let after: FileNodeId | '' = ''; ; ) {
+        const step: { rows: FileNodeRow[]; last: FileNodeId | null } = yield* t.search(q, after, CHUNK)
+        for (const row of step.rows) yield* consider(row)
+        if (step.last === null) break
+        after = step.last
+      }
     matched.sort((a, b) => compareSortable(q.sort, a, b))
     const start = Math.max(0, window.position)
     const end = window.limit === null ? undefined : start + window.limit
@@ -746,10 +763,31 @@ export class FilesEngine {
 
   // ---- moving, renaming, trashing
 
-  /** The checks of a move of `row` below `dest` as `name`; the height of a moved directory is read when it could matter. */
-  *#checkMove(row: FileNodeRow, dest: FileNodeRow, name: string, validate: boolean): Step<readonly FileNodeId[]> {
+  /** Root first: the rows from the root to `id`, as the batch's moves so far will leave the tree. */
+  *#chainAfter(id: FileNodeId, moved: ReadonlyMap<FileNodeId, FileNodeId>): Step<FileNodeRow[]> {
+    const rows: FileNodeRow[] = []
+    for (let at: FileNodeId | null = id; at !== null; ) {
+      const row: FileNodeRow = (yield* t.node(at)) as FileNodeRow
+      rows.push(row)
+      if (rows.length > MAX_DEPTH + 1) throw fail('FILES_CORRUPT', `${id} is deeper than any node may be`)
+      at = moved.get(at) ?? row.parent
+    }
+    return rows.reverse()
+  }
+
+  /**
+   * The checks of a move of `row` below `dest` as `name`, on the tree as the batch's earlier moves (`moved`: node to its
+   * new parent) will leave it; the height of a moved directory is read when it could matter.
+   */
+  *#checkMove(
+    row: FileNodeRow,
+    dest: FileNodeRow,
+    name: string,
+    validate: boolean,
+    moved: ReadonlyMap<FileNodeId, FileNodeId>,
+  ): Step<readonly FileNodeId[]> {
     if (validate) this.#checkName(dest, name)
-    const chain = yield* t.ancestors(dest.id)
+    const chain = yield* this.#chainAfter(dest.id, moved)
     if (chain.some((r) => r.id === row.id)) throw fail('FILES_CYCLE', `${row.name} cannot move into itself`)
     const here = yield* t.ancestors(row.id)
     let relative: string[][] = [[]]
@@ -778,6 +816,7 @@ export class FilesEngine {
     index: number,
     op: Extract<FileOp, { readonly op: 'update' | 'trash' | 'restore' }>,
     onExists: ApplyOptions['onExists'],
+    moved: ReadonlyMap<FileNodeId, FileNodeId>,
   ): Step<MovePlan> {
     const row = yield* this.#live(op.id)
     if (row.id === ROOT_ID) throw fail('FILES_ROLE', 'the root cannot change', { blocked: row.id })
@@ -807,7 +846,7 @@ export class FilesEngine {
       }
       if (row.role !== null) throw fail('FILES_ROLE', `${row.name} cannot be renamed or moved`, { blocked: row.id })
       const dest = yield* this.#dir(parentId)
-      const lockRoots = yield* this.#checkMove(row, dest, name, true)
+      const lockRoots = yield* this.#checkMove(row, dest, name, true, moved)
       yield* this.#needTokens(b, [row.id, row.parent as FileNodeId, dest.id])
       yield* this.#needTokensBelow(b, lockRoots)
       if (dest.id !== row.parent && (yield* t.childCount(dest.id)) >= MAX_CHILDREN)
@@ -822,7 +861,7 @@ export class FilesEngine {
     }
     if (row.role !== null) throw fail('FILES_ROLE', `${row.name} cannot be moved`, { blocked: row.id })
     if (op.op === 'trash') {
-      const lockRoots = yield* this.#checkMove(row, trash, row.name, false)
+      const lockRoots = yield* this.#checkMove(row, trash, row.name, false, moved)
       yield* this.#needTokens(b, [row.id, row.parent as FileNodeId])
       yield* this.#needTokensBelow(b, lockRoots)
       return {
@@ -842,7 +881,7 @@ export class FilesEngine {
     const chain = origin?.state === 0 && origin.type === 'directory' ? yield* t.ancestors(origin.id) : []
     const back = chain.length > 0 && !chain.some((r) => r.id === trash.id)
     const dest = back ? (origin as FileNodeRow) : yield* this.#dir(ROOT_ID as FileNodeId)
-    const lockRoots = yield* this.#checkMove(row, dest, row.trashed.name, false)
+    const lockRoots = yield* this.#checkMove(row, dest, row.trashed.name, false, moved)
     yield* this.#needTokens(b, [row.id, dest.id])
     yield* this.#needTokensBelow(b, lockRoots)
     return {
@@ -949,18 +988,25 @@ export class FilesEngine {
       destroys.push({ i, depth: (yield* t.ancestors(op.id)).length })
     }
     destroys.sort((x, y) => y.depth - x.depth)
-    for (const { i } of destroys) {
+    const deferred: number[] = []
+    const destroyOp = function* (self: FilesEngine, i: number, final: boolean): Step<void> {
       try {
         const op = effective[i] as Extract<FileOp, { readonly op: 'destroy' }>
-        const row = yield* this.#live(op.id)
+        const row = yield* self.#live(op.id)
         checkPrecondition(row, op.if)
-        const plan = yield* this.#destroyPlan(b, row, op.recursive)
-        yield* this.#destroyDo(b, plan, unshared)
+        // a directory that still has members waits for the batch's moves, then answers on the end state
+        if (!final && row.type === 'directory' && !op.recursive && (yield* t.childCount(row.id)) > 0) {
+          deferred.push(i)
+          return
+        }
+        const plan = yield* self.#destroyPlan(b, row, op.recursive)
+        yield* self.#destroyDo(b, plan, unshared)
         ok(i, null, idsOf(plan.rows.slice(1)))
       } catch (err) {
         refuse(i, err)
       }
     }
+    for (const { i } of destroys) yield* destroyOp(this, i, false)
 
     for (const i of pending(['set-content', 'acl'])) {
       try {
@@ -973,6 +1019,7 @@ export class FilesEngine {
 
     // renames and moves
     const plans: MovePlan[] = []
+    const moved = new Map<FileNodeId, FileNodeId>()
     const seen = new Set<FileNodeId>()
     for (const i of pending(['update', 'trash', 'restore'])) {
       try {
@@ -980,7 +1027,9 @@ export class FilesEngine {
         if (seen.has(op.id))
           throw fail('FILES_UNSUPPORTED', `${op.id} is changed twice in one batch`, { reason: 'duplicate' })
         seen.add(op.id)
-        plans.push(yield* this.#planMove(b, i, op, o.onExists))
+        const plan = yield* this.#planMove(b, i, op, o.onExists, moved)
+        if (plan.moves) moved.set(plan.row.id, plan.parent)
+        plans.push(plan)
       } catch (err) {
         refuse(i, err)
       }
@@ -1017,6 +1066,7 @@ export class FilesEngine {
       ok(plan.index, toNode(row), [], plan.restoredToTopLevel ? { restoredToTopLevel: true } : {})
     }
     for (const [i, err] of undone) refuse(i, err)
+    for (const i of deferred) yield* destroyOp(this, i, true)
 
     // creates and copies, in order
     const made = new Map<number, FileNodeId>()
@@ -1257,20 +1307,15 @@ export class FilesEngine {
     return yield* t.subscriptions(principal)
   }
 
+  /**
+   * A sharee's own state: its row, and a new token so every state string moves, but no log row: the log is read by
+   * everyone, and a sharee's subscription is not a change to the directory.
+   */
   *setSubscription(principal: string, id: FileNodeId, subscribed: boolean): Step<FilesToken> {
-    const dir = yield* this.#dir(id)
+    yield* this.#dir(id)
     const acc = yield* t.account()
     const token = acc.token + 1n
     yield* t.putSubscription({ principal, node: id, subscribed })
-    yield* t.addChange({
-      token,
-      node: id,
-      parent: dir.parent,
-      name: dir.name,
-      op: 'put',
-      isDir: true,
-      createdToken: dir.createdToken,
-    })
     yield* t.setAccount({ ...acc, token })
     return token
   }
@@ -1323,7 +1368,13 @@ export class FilesEngine {
     for (const role of ['root', 'trash'])
       if ((roles.get(role) ?? 0) !== 1) problems.push(`roles: ${roles.get(role) ?? 0} ${role} directories`)
     for (const row of parents.values()) {
-      const chain = yield* t.ancestors(row.id)
+      let chain: FileNodeRow[]
+      try {
+        chain = yield* t.ancestors(row.id)
+      } catch {
+        problems.push(`cycle: ${row.id} is its own ancestor`)
+        continue
+      }
       const top = chain[0]
       if (top?.id !== ROOT_ID) problems.push(`orphan: ${row.id} is not below the root`)
       else {

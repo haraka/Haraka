@@ -572,7 +572,7 @@ export function filesViewTests(h: SharingHarness): void {
     })
 
     it_(
-      'leaves a change in a directory it cannot see out of the log of an actor with no share there',
+      'reports a revoked share, and any change of rights, to a sharee as a log it cannot calculate',
       async (_w, t) => {
         const owner = await t.open('alice')
         const root = (await owner.root()).id
@@ -582,11 +582,25 @@ export function filesViewTests(h: SharingHarness): void {
         const bob = await t.open('bob', 'alice')
         const mark = await bob.token()
         await owner.setAcl(priv.id, { identifier: 'p-carol', rights: 'lr' }, ORIGIN)
-        const r = await bob.changesSince({ account: true }, mark, 100)
-        assert.ok(r.status === 'ok')
-        assert.deepEqual(r.changes, [])
+        assert.equal((await bob.changesSince({ account: true }, mark, 100)).status, 'expired')
+        const later = await bob.token()
+        await owner.setAcl(docs.id, { identifier: 'p-bob', rights: null }, ORIGIN)
+        assert.equal((await bob.changesSince({ account: true }, later, 100)).status, 'expired')
       },
     )
+
+    it_('keeps a sharee’s subscription out of the owner’s log', async (_w, t) => {
+      const owner = await t.open('alice')
+      const docs = await t.dir(owner, (await owner.root()).id, 'Docs')
+      await t.share(owner, docs.id, 'bob', 'lr')
+      const bob = await t.open('bob', 'alice')
+      const mark = await owner.token()
+      await bob.setSubscribed(docs.id, false)
+      const r = await owner.changesSince({ account: true }, mark, 100)
+      assert.ok(r.status === 'ok')
+      assert.deepEqual(r.changes, [])
+      assert.ok(r.token > mark)
+    })
   })
 
   describe(`${h.name} files view: copies between accounts`, () => {

@@ -26,6 +26,7 @@ import {
   filesBeaconAccount,
   resyncBeacon,
   createMemoryBlobStore,
+  type FilesAccess,
   type FilesDriver,
   type FilesServiceOptions,
   type Notifier,
@@ -1917,6 +1918,79 @@ export function filesTests(h: FilesHarness): void {
       assert.deepEqual((await q({ nodeType: 'file' }, 'name')).ids, [a.id, ab.id])
       assert.deepEqual((await q({ nodeType: 'file' }, 'mediaType')).ids, [a.id, ab.id].toSorted())
       assert.deepEqual((await q({ nodeType: 'file' }, 'size')).ids.length, 2)
+    })
+  })
+
+  describe(`${h.name} files: end state of a batch`, () => {
+    it_('refuses moves that make a cycle together and leaves the tree as it was', async (w) => {
+      const a = await w.mkdir(w.root, 'a')
+      const b = await w.mkdir(w.root, 'b')
+      const { results } = await w.store.apply(
+        [
+          { op: 'update', id: a.id, patch: { parent: b.id } },
+          { op: 'update', id: b.id, patch: { parent: a.id } },
+        ],
+        A,
+      )
+      assert.equal(succeeded(results[0]).node.parent, b.id)
+      assert.equal(failed(results[1]).code, 'FILES_CYCLE')
+      assert.deepEqual(await w.store.verify(), [])
+      const c = await w.mkdir(w.root, 'c')
+      const d = await w.mkdir(c, 'd')
+      await assert.rejects(
+        w.store.apply(
+          [
+            { op: 'update', id: c.id, patch: { parent: d.id } },
+            { op: 'update', id: d.id, patch: { parent: w.root.id } },
+          ],
+          ATOMIC,
+        ),
+        code('FILES_CYCLE'),
+      )
+    })
+
+    it_('lets a move out of a directory and the destroy of that directory share a batch', async (w) => {
+      const d = await w.mkdir(w.root, 'd')
+      const child = await w.file(d, 'only')
+      const keep = await w.mkdir(w.root, 'keep')
+      const { results } = await w.store.apply(
+        [
+          { op: 'destroy', id: d.id, recursive: false },
+          { op: 'update', id: child.id, patch: { parent: keep.id } },
+        ],
+        A,
+      )
+      succeeded(results[0])
+      assert.equal(succeeded(results[1]).node.parent, keep.id)
+      assert.deepEqual(await w.store.get([d.id]), [])
+      assert.deepEqual(await w.names(keep), ['only'])
+      const e = await w.mkdir(w.root, 'e')
+      await w.file(e, 'stays')
+      const stuck = await w.store.apply([{ op: 'destroy', id: e.id, recursive: false }], A)
+      assert.equal(failed(stuck.results[0]).code, 'FILES_HAS_CHILDREN')
+    })
+
+    it_('replaces a directory with members by a move when asked to remove them', async (w) => {
+      const d = await w.mkdir(w.root, 'd')
+      await w.file(d, 'in')
+      const f = await w.file(w.root, 'f')
+      const over = { ...A, onExists: 'replace' as const }
+      const move = [{ op: 'update', id: f.id, patch: { name: 'D' } }] as const
+      assert.equal(failed((await w.store.apply(move, over)).results[0]).code, 'FILES_HAS_CHILDREN')
+      succeeded((await w.store.apply(move, { ...over, removeChildren: true })).results[0])
+      assert.deepEqual(await w.names(w.root), ['D', 'Trash'])
+      assert.deepEqual(await w.store.verify(), [])
+    })
+
+    it_('keeps a sharee’s own state out of the log everyone reads', async (w) => {
+      const d = await w.mkdir(w.root, 'd')
+      const since = await w.store.token()
+      const token = await (w.store as FilesAccess).setSubscription('p-bob', d.id, true)
+      assert.ok(token > since)
+      assert.equal(await w.store.token(), token)
+      const r = await w.store.changesSince({ account: true }, since, 100)
+      assert.ok(r.status === 'ok')
+      assert.deepEqual(r.changes, [])
     })
   })
 

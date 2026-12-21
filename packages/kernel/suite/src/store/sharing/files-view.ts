@@ -392,15 +392,13 @@ export function filesView(core: SharingCore, ctx: Ctx, access: FilesAccess): Fil
       if ('dir' in scope) await known(scope.dir, signal)
       const r = await access.changesSince(scope, since, limit, signal)
       if (isOwner || r.status === 'expired') return r
+      // the actor cannot be told what changed in the rights anyone holds, a revoked share included: it starts over
+      if (r.changes.some((c) => c.op === 'acl')) return { status: 'expired', oldest: r.token, token: r.token }
       const shares = await shareRoots(signal)
       const changes: FilesChange[] = []
       for (const c of r.changes) {
+        if (c.op === 'acl') continue
         const seen = (await infoOf(c.node, shares, signal)) !== null
-        // the actor cannot be told what changed in the rights it holds: it starts over
-        if (c.op === 'acl') {
-          if (seen) return { status: 'expired', oldest: r.token, token: r.token }
-          continue
-        }
         // a node that left the actor's sight was removed from a directory it saw: that row tells it
         if (c.op === 'put' ? seen : c.parent !== null && (await infoOf(c.parent, shares, signal)) !== null)
           changes.push(c)

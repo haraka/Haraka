@@ -223,6 +223,81 @@ describe('files engine on rows it cannot reach itself', () => {
   })
 })
 
+describe('queries by parent', () => {
+  it('list one big directory by its parent index, with paging, but still refuse an unbounded scan', () => {
+    const w = open()
+    w.put({ id: 'big', name: 'big' })
+    fill(w, 'big', QUERY_MAX_ROWS + 5000, 'f')
+    const window = { position: 12_000, limit: 10 }
+    const byParent = w.run(() =>
+      w.engine.query(
+        { filter: { parentId: id('big') }, sort: [{ property: 'name', ascending: true }], depth: null },
+        window,
+      ),
+    )
+    assert.equal(byParent.total, QUERY_MAX_ROWS + 5000)
+    assert.equal(byParent.ids.length, 10)
+    const nested = w.run(() =>
+      w.engine.query(
+        {
+          filter: { operator: 'AND', conditions: [{ nodeType: 'file' }, { parentId: id('big') }] },
+          sort: [],
+          depth: null,
+        },
+        { position: 0, limit: 1 },
+      ),
+    )
+    assert.equal(nested.total, QUERY_MAX_ROWS + 5000)
+    const scoped = w.run(() =>
+      w.engine.query(
+        { filter: { parentId: id('big') }, sort: [], depth: null, scope: [id('f0')] },
+        { position: 0, limit: null },
+      ),
+    )
+    assert.deepEqual(scoped.ids, [id('f0')])
+    const unknown = w.run(() =>
+      w.engine.query({ filter: { parentId: id('nope') }, sort: [], depth: null }, { position: 0, limit: null }),
+    )
+    assert.equal(unknown.total, 0)
+    const top = w.run(() =>
+      w.engine.query({ filter: { isTopLevel: true }, sort: [], depth: null }, { position: 0, limit: null }),
+    )
+    assert.equal(top.total, 2)
+    assert.throws(
+      () =>
+        w.run(() =>
+          w.engine.query({ filter: { nodeType: 'file' }, sort: [], depth: null }, { position: 0, limit: null }),
+        ),
+      code('FILES_TOO_MANY'),
+    )
+  })
+})
+
+describe('queries that are not by parent', () => {
+  it('scan for an OR, a NOT and an AND without a parent', () => {
+    const w = open()
+    w.file({ id: 'a', name: 'a', nameKey: 'a' })
+    const ids = (filter: Parameters<FilesEngine['query']>[0]['filter']) =>
+      w.run(() => w.engine.query({ filter, sort: [], depth: null }, { position: 0, limit: null })).total
+    assert.equal(ids({ operator: 'OR', conditions: [{ parentId: id('root') }] }), 2)
+    assert.equal(ids({ operator: 'NOT', conditions: [{ parentId: id('root') }] }), 0)
+    assert.equal(ids({ operator: 'AND', conditions: [{ nodeType: 'file' }, { isTopLevel: false }] }), 0)
+  })
+})
+
+describe('cycles', () => {
+  it('stops a walk up a cycle, refuses a move through one, and verify names it', () => {
+    const w = open()
+    w.put({ id: 'a', name: 'a' })
+    w.put({ id: 'b', name: 'b', parent: id('a') })
+    w.put({ id: 'c', name: 'c' })
+    w.tables.putNode(nodeRow({ id: 'a', name: 'a', parent: id('b') }))
+    const r = w.apply([{ op: 'update', id: id('c'), patch: { parent: id('a') } }])
+    assert.equal(failedWith(r), 'FILES_CORRUPT')
+    assert.ok(w.run(() => w.engine.verify()).some((p) => p.startsWith('cycle:')))
+  })
+})
+
 describe('the async runner', () => {
   it('runs a step against asynchronous tables and passes a table error into the step', async () => {
     const tables = new MemoryFilesTables()

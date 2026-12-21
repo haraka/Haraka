@@ -10,6 +10,18 @@ export interface NodeFacts {
   readonly ancestors: ReadonlySet<FileNodeId>
 }
 
+/** The one directory a filter confines a query to, which the parent index lists without a scan of the account. */
+export function indexedParent(filter: FileFilter | null): FileNodeId | null {
+  if (filter === null) return null
+  if (!('operator' in filter)) return filter.parentId ?? (filter.isTopLevel === true ? ('root' as FileNodeId) : null)
+  if (filter.operator !== 'AND') return null
+  for (const c of filter.conditions) {
+    const found = indexedParent(c)
+    if (found !== null) return found
+  }
+  return null
+}
+
 /** The ids `descendantId` conditions name: the engine reads their ancestors once per query. */
 export function descendantTargets(filter: FileFilter | null): FileNodeId[] {
   if (filter === null) return []
