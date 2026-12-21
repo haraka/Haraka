@@ -29,6 +29,7 @@ const NOUN: Readonly<Record<ShareKind, string>> = {
   mailbox: 'folder',
   calendar: 'calendar',
   addressbook: 'address book',
+  files: 'folder',
 }
 
 export interface ShareTarget {

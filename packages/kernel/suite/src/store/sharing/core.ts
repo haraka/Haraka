@@ -1,4 +1,13 @@
-import type { AccountId, Cancellable, Grantee, PrincipalId, Rights, ShareKind, TenantId } from 'haraka/core'
+import type {
+  AccountId,
+  Cancellable,
+  Grantee,
+  PrincipalId,
+  Rights,
+  ShareKind,
+  TemplateKind,
+  TenantId,
+} from 'haraka/core'
 import {
   checkGrant,
   effectiveRights,
@@ -98,7 +107,13 @@ export interface SharingHooks {
   /** The principal's subscribed objects in an account, into the index (RFC 9670 §1.4 session list). */
   recount(principal: PrincipalId, account: AccountId, signal?: Cancellable): Promise<void>
   /** Writes a template's entry for `grantee` on every object of a kind (null removes it). */
-  applyTemplate(ctx: Ctx, grantee: Grantee, kind: ShareKind, rights: Rights | null, signal?: Cancellable): Promise<void>
+  applyTemplate(
+    ctx: Ctx,
+    grantee: Grantee,
+    kind: TemplateKind,
+    rights: Rights | null,
+    signal?: Cancellable,
+  ): Promise<void>
   /** `SharingServiceOptions.othersWrite`. */
   readonly othersWrite?: OthersWrite
 }
@@ -203,7 +218,7 @@ export class SharingCore {
   }
 
   /** The actor's account-level rights of a kind: the union of the templates naming it. Callers check `reaches`. */
-  template(kind: ShareKind, shares: readonly AccountShare[], ctx: Ctx): Rights {
+  template(kind: TemplateKind, shares: readonly AccountShare[], ctx: Ctx): Rights {
     if (ctx.isOwner) return SUPPORTED_RIGHTS[kind]
     return normalizeRights(
       kind,

@@ -33,6 +33,7 @@ verdict rules over the plugin's findings.
 | [`dkim_sign.ini`](#dkim_signini) | schema |
 | [`deliver.ini`](#deliverini) | schema |
 | [`store.ini`](#storeini) | schema |
+| [`files.ini`](#filesini) | schema |
 | [`lists.ini`](#listsini) | schema |
 | [`retention.ini`](#retentionini) | schema |
 | [`bulk-events.ini`](#bulk-eventsini) | schema |
@@ -538,6 +539,20 @@ Keys from [`storeShape`](../../../packages/kernel/suite/src/store-service.ts), [
 
 Also read without a schema (`haraka-suite`): `[<driver>]`: the options of a store driver a plugin registers, by its name.
 
+### `files.ini`
+
+Read by `haraka-suite`.
+
+Keys from [`filesConfigShape`](../../../packages/kernel/suite/src/files/config.ts).
+
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `[main] enabled` | `bool` | `true` | Offer files at all. False: no files service, so DAV, JMAP, the webmail and MCP show none; the tables stay. |
+| `[limits] max_file_size` | `bytes` (≥ 1, ≤ 5GB) | `2GiB` | The largest file. Refused above 5 GiB, the most one S3 PUT writes. |
+| `[limits] max_nodes` | `int` (≥ 0) | `1000000` | Files and folders per account; 0 = no limit. |
+| `[trash] keep` | `duration` (≥ 0) | `30d` | Trash entries older than this are purged; 0 keeps them for ever. |
+| `[trash] sweep_interval` | `duration` (≥ 1s) | `1h` | How often the purge sweep runs. |
+
 ### `lists.ini`
 
 Read by `haraka-suite`.
@@ -726,6 +741,8 @@ Keys from [`jmapConfigShape`](../../../packages/kernel/suite/src/jmap/config.ts)
 
 `[calendars]`: draft-ietf-jmap-calendars-35; needs the groupware service.
 
+`[files]`: draft-ietf-jmap-filenode-22 (experimental); needs the files service.
+
 `[booking]`: Public booking pages at `/book/<slug>` (served by the webmail); need `[calendars]` and the key-value service.
 
 | Key | Type | Default | Description |
@@ -742,6 +759,7 @@ Keys from [`jmapConfigShape`](../../../packages/kernel/suite/src/jmap/config.ts)
 | `[limits] max_objects_in_set` | `int` | `500` | maxObjectsInSet: creates, updates and destroys per /set. |
 | `[limits] account_idle` | `duration` | `10m` | Idle accounts are dropped from memory after this. |
 | `[calendars] enabled` | `bool` | `true` | Offer the JMAP calendars capability. |
+| `[files] enabled` | `bool` | `true` | Offer the JMAP FileNode capability. |
 | `[booking] enabled` | `bool` | `true` | Offer the `BookingPage` capability and answer booking pages. |
 | `[booking] public_url` | `string` | empty | Base URL of the booking links (`https://mail.example.com`) for a request whose host is not one of the server's own names, and the scheme and port of the pages' URLs in the JMAP session; empty: `[main] public_url`, else the request's origin. |
 | `[booking] per_ip` | `int` | `10` | Bookings, cancellations and moves from one client IP per window; 0 = no limit. |
@@ -805,6 +823,8 @@ Read by `haraka-suite`.
 
 Keys from [`davConfigShape`](../../../packages/kernel/suite/src/dav/config.ts).
 
+`[files]`: `/dav/files`: WebDAV access to the account's files.
+
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
 | `[main] allow_insecure` | `bool` | `false` | Basic credentials over plain http (development only). |
@@ -818,6 +838,7 @@ Keys from [`davConfigShape`](../../../packages/kernel/suite/src/dav/config.ts).
 | `[calendar] default_name` | `string` | `Calendar` | Name of the calendar a new account gets. |
 | `[calendar] default_timezone` | `string` | empty | IANA zone for the default calendar and floating times; empty = UTC. |
 | `[addressbook] default_name` | `string` | `Contacts` | Name of the address book a new account gets. |
+| `[files] enabled` | `bool` | `true` | Serve `/dav/files`; needs the files service. |
 | `[scheduling] imip` | `bool` | `true` | Send iTIP by mail (RFC 6047) for external attendees and organizers. |
 | `[scheduling] inbound` | `off` \| `updates` \| `all` | `updates` | Incoming iTIP mail: `updates` applies REPLY/CANCEL/REQUEST to events already in a calendar and leaves new invitations for the user; `all` also adds new invitations as needs-action; `off` applies nothing. |
 | `[scheduling] require_aligned` | `bool` | `true` | Apply incoming iTIP only from mail whose From is DMARC/DKIM-aligned (RFC 6047 §5). |

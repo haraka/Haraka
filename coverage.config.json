@@ -16,7 +16,7 @@
     "packages/storage/message-index/src/**",
     "packages/kernel/suite/src/store/**",
     "packages/kernel/haraka/src/wire/proxy.ts",
-    "packages/kernel/suite/src/store-sqlite/{driver,tables,group-commit,schema,codec,groupware-tables}.ts",
+    "packages/kernel/suite/src/store-sqlite/{driver,tables,group-commit,schema,codec,groupware-tables,files-tables}.ts",
     "packages/kernel/haraka/src/blob-fs/**",
     "packages/storage/postgres/src/store/**",
     "packages/kernel/suite/src/notify/**",
@@ -24,6 +24,7 @@
     "packages/kernel/haraka/src/blob-s3/**",
     "packages/kernel/suite/src/groupware/**",
     "packages/kernel/suite/src/dav/{paths,privileges}.ts",
+    "packages/kernel/suite/src/files/{names,limits,etag,http}.ts",
     "packages/kernel/haraka/src/core/rights.ts",
     "packages/kernel/suite/src/imap/namespace.ts"
   ],

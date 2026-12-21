@@ -97,6 +97,36 @@ describe('effective rights', () => {
   })
 })
 
+describe('files rights', () => {
+  it('supports six letters and drops the rest', () => {
+    assert.equal(SUPPORTED_RIGHTS.files, 'lrwixa')
+    assert.equal(normalizeRights('files', 'lrswipkxtea012'), 'lrwixa')
+    assert.equal(parseRights('files', 'lrk'), null)
+  })
+
+  it('reveals a node through any known right except w alone', () => {
+    for (const letter of 'lrixa') assert.ok(hasAnyRight(letter, KNOWN_RIGHTS), letter)
+    assert.equal(hasAnyRight('w', KNOWN_RIGHTS), false)
+  })
+
+  it('gives the owner every letter and unions matching entries', () => {
+    const subject = { principal: bob, groups: [team], isOwner: false }
+    assert.equal(effectiveRights('files', [], { ...subject, isOwner: true }), 'lrwixa')
+    assert.equal(
+      effectiveRights(
+        'files',
+        [
+          { grantee: bob, rights: 'lr' },
+          { grantee: team, rights: 'i' },
+          { grantee: 'anyone', rights: 'x' },
+        ],
+        subject,
+      ),
+      'lrix',
+    )
+  })
+})
+
 describe('who may grant', () => {
   it('lets the owner do anything', () => {
     assert.deepEqual(checkGrant('', true, '', 'lrswipkxtea'), { ok: true })
@@ -134,6 +164,20 @@ describe('JMAP rights', () => {
     })
   })
 
+  it('maps FileNodeRights (draft-ietf-jmap-filenode-22 §3.1.2)', () => {
+    assert.deepEqual(toJmapRights('files', PRESETS.files.write), {
+      mayRead: true,
+      mayAddChildren: true,
+      mayRename: true,
+      mayDelete: true,
+      mayModifyContent: true,
+      mayShare: false,
+    })
+    assert.equal(toJmapRights('files', 'l').mayRead, false)
+    assert.equal(fromJmapRights('files', { mayRename: true, mayDelete: false }), '')
+    assert.equal(fromJmapRights('files', { mayRename: true, mayDelete: true, mayShare: true }), 'xa')
+  })
+
   it('maps rights objects back conservatively', () => {
     assert.equal(fromJmapRights('mailbox', { mayReadItems: true, mayRename: true, mayDelete: false }), 'lr')
     assert.equal(fromJmapRights('mailbox', { mayRename: true, mayDelete: true, mayShare: true }), 'xa')
@@ -143,7 +187,7 @@ describe('JMAP rights', () => {
   })
 
   it('round-trips every preset; k on a collection is account-level (mayCreateCalendar), not in shareWith', () => {
-    for (const kind of ['mailbox', 'calendar', 'addressbook'] as const)
+    for (const kind of ['mailbox', 'calendar', 'addressbook', 'files'] as const)
       for (const rights of Object.values(PRESETS[kind])) {
         const expected = kind === 'mailbox' ? rights : minusRights(rights, 'k')
         assert.equal(fromJmapRights(kind, toJmapRights(kind, rights)), expected, `${kind} ${rights}`)
@@ -151,7 +195,7 @@ describe('JMAP rights', () => {
   })
 
   it('names only supported letters', () => {
-    for (const kind of ['mailbox', 'calendar', 'addressbook'] as const)
+    for (const kind of ['mailbox', 'calendar', 'addressbook', 'files'] as const)
       for (const letters of Object.values(JMAP_RIGHTS[kind])) assert.ok(hasRights(SUPPORTED_RIGHTS[kind], letters))
   })
 })

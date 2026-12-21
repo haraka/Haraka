@@ -48,6 +48,7 @@ export {
 export { engineDriver, type EngineRunner, type EngineDriverOptions } from './core/driver.ts'
 export type * from './core/tables.ts'
 export type * from './core/groupware-tables.ts'
+export type * from './core/files-tables.ts'
 export { MemoryTables, INITIAL_ACCOUNT } from './memory/tables.ts'
 export * from './groupware/engine.ts'
 export * from './groupware/match.ts'

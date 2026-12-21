@@ -20,7 +20,10 @@ export type Rights = string
 export const RIGHT_ORDER = 'lrswipkxtea012'
 
 /** The objects that carry an ACL. */
-export type ShareKind = 'mailbox' | 'calendar' | 'addressbook'
+export type ShareKind = 'mailbox' | 'calendar' | 'addressbook' | 'files'
+
+/** The kinds an account-wide grant (delegation, a shared account's team) covers. Files are shared by directory only. */
+export type TemplateKind = Exclude<ShareKind, 'files'>
 
 /**
  * Whom an ACL entry names: a principal (an individual or a group, stored by id, never by login) or `anyone`, every
@@ -36,6 +39,7 @@ export const SUPPORTED_RIGHTS: Readonly<Record<ShareKind, Rights>> = {
   mailbox: 'lrswipkxtea',
   calendar: 'lrswikxtea012',
   addressbook: 'lrwikxtea',
+  files: 'lrwixa',
 }
 
 /** RFC 4314 §2.1.1 virtual rights, read as "create" = k + x and "delete" = t + e (the first reading). Mailboxes only. */
@@ -52,6 +56,7 @@ export const PRESETS = {
   mailbox: { read: 'lrs', write: 'lrswipkte', manage: 'lrswipkxtea' },
   calendar: { freeBusy: '0', read: 'lrs0', write: 'lrswite012', manage: 'lrswikxtea012' },
   addressbook: { read: 'lr', write: 'lrwite', manage: 'lrwikxtea' },
+  files: { read: 'lr', write: 'lrwix', manage: 'lrwixa' },
 } as const satisfies Readonly<Record<ShareKind, Readonly<Record<string, Rights>>>>
 
 /** Every letter of `needed` is in `held`. */
@@ -180,6 +185,8 @@ export const JMAP_RIGHTS = {
   },
   /** RFC 9610 §2 AddressBookRights. */
   addressbook: { mayRead: 'lr', mayWrite: 'iwte', mayShare: 'a', mayDelete: 'x' },
+  /** draft-ietf-jmap-filenode-22 §3.1.2 FileNodeRights. `mayRename` and `mayDelete` share `x`. */
+  files: { mayRead: 'lr', mayAddChildren: 'i', mayRename: 'x', mayDelete: 'x', mayModifyContent: 'w', mayShare: 'a' },
 } as const satisfies Readonly<Record<ShareKind, Readonly<Record<string, Rights>>>>
 
 export type JmapRightsName<K extends ShareKind> = keyof (typeof JMAP_RIGHTS)[K]
