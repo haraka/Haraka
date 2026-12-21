@@ -528,14 +528,32 @@ it accepts fewer messages per second than the queue path ([benchmarks](../BENCHM
 
 ## Backups
 
+Paths below are the quickstart layout. Without it, the defaults are `store/accounts` and `store/blobs` (`store.ini
+[sqlite] dir`, `[fs] dir`).
+
 Stop the server, or back up while it runs in this order:
 
-1. `data/directory.sqlite` and `data/accounts/` (the store databases): use `sqlite3 <file> ".backup <copy>"`.
-2. `data/blobs-pack/` (or `data/blobs/`): message bodies. Copy after step 1; extra blobs are harmless.
+1. The databases, each with `sqlite3 <file> ".backup <copy>"`; a plain `cp` of a live SQLite file is unsafe:
+   - `data/directory.sqlite`: users, domains, aliases, app passwords.
+   - `data/accounts/`: mail, calendars, contacts, files (the folder tree, shares, locks) and the quota counters.
+   - `data/sharing.sqlite`: the share index. `haraka store verify --repair` rebuilds it from the accounts.
+   - `data/lists.sqlite`, `data/suppression.sqlite` and `data/bulk-inject.sqlite`: mailing lists, the suppression
+     list and bulk tokens, present when those services are enabled.
+2. `data/blobs-pack/` (or `data/blobs/`): message bodies and file contents. Copy it after step 1; extra blobs are
+   harmless. `data/blobs-pack/index.sqlite` is the pack catalog: `haraka blob rebuild <dir>` rebuilds it from the
+   segments, so a copy taken while the server runs needs that.
 3. `queue/`: mail not yet delivered.
 4. `config/`: includes the DKIM keys, TLS keys and `auth.ini`'s secret key. Keep it private.
+5. The key files in `data/`: `booking.key` (booking links), `image-proxy.key` (webmail image proxy) and `vapid.json`
+   (without it every browser push subscription stops working).
+6. The retention archive directory (`retention.ini [archive] dir`, default `store/archive`): the held copies and the
+   audit log of legal holds. Losing it loses them.
 
-Restore by putting all four back and starting the server.
+Do not run store garbage collection between steps 1 and 2: it can delete a blob that the older database copy still
+names.
+
+Restore by putting everything back and starting the server. `haraka store export <login>` writes mail, calendars and
+contacts only; it is not a backup.
 
 ## Cluster
 
@@ -586,8 +604,8 @@ Secrets can come from the environment instead: `url = ${env:DATABASE_URL}`, or o
 - Each node creates or upgrades the database schemas at start; nodes may start together.
 - Automated outbound backoff (a provider's `421` slowing one node's IPs) reaches every node with `outbound.ini
 [shaping] backend = postgres` (or `redis`, for Redis or Valkey) and the same `url` on each.
-- Each node keeps its own `queue/` and delivers the mail it accepted. Back up the database and the bucket instead of
-  `data/`.
+- Each node keeps its own `queue/` and delivers the mail it accepted. Instead of steps 1 and 2 of [Backups](#backups),
+  back up the database with `pg_dump` and the bucket with bucket versioning.
 - Web sessions and ban counters live in the Postgres directory (`auth.ini [kv] backend = auto`); Redis/Valkey is
   optional.
 - Store garbage collection has no command or schedule yet; when it gets one, run it from one node at a time.
