@@ -9,6 +9,7 @@ import {
   type MaintenanceStatus,
   needsAttention,
   type SweepOutcome,
+  sweepFiles,
 } from '../src/store-maintenance.ts'
 
 const HOUR = 3_600_000
@@ -190,6 +191,27 @@ describe('store maintenance', () => {
     for (let i = 0; i < 200 && s.calls.gc === 0; i++) await new Promise((resolve) => setTimeout(resolve, 5))
     await node.stop()
     assert.equal(s.calls.gc, 1)
+  })
+})
+
+describe('sweepFiles', () => {
+  it('sweeps every account, adds up what they freed, and names the accounts that failed', async () => {
+    const files = {
+      async *accounts() {
+        yield ['a', 'b'] as never[]
+        yield ['c'] as never[]
+      },
+      async sweep(account: string) {
+        if (account === 'b') throw new Error('store process away')
+        return { purged: 2, freedBytes: 10 }
+      },
+    }
+    assert.deepEqual(await sweepFiles(files), {
+      accounts: 3,
+      purged: 4,
+      freedBytes: 20,
+      errors: ['b: store process away'],
+    })
   })
 })
 
