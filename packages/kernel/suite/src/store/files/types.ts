@@ -162,6 +162,8 @@ export interface FilesAccountDriver {
   // rows the sharing layer reads and writes
   /** The live directory or file and its ancestors with their ACL entries; null when it is unknown or hidden. */
   aclChain(id: FileNodeId, signal?: Cancellable): Promise<AclChain | null>
+  /** Every ACL entry on live directories. */
+  aclAll(signal?: Cancellable): Promise<readonly FileAclRow[]>
   /** Entries naming any of `grantees` on live directories. */
   aclFor(grantees: readonly string[], signal?: Cancellable): Promise<readonly FileAclRow[]>
   subscriptions(principal: string, signal?: Cancellable): Promise<readonly FileSubscriptionRow[]>

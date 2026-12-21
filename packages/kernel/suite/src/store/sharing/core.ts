@@ -298,17 +298,17 @@ export class SharingCore {
   }
 
   /**
-   * One ACL entry through the grant rules (`max_grants`): `actorRights` are what the actor holds on the
-   * object. Removing needs only `a`.
+   * The grant rules (`max_grants`) for one ACL entry: `actorRights` are what the actor holds on the object. Removing
+   * needs only `a`. Returns what to write.
    */
-  async grant(
+  async checkEntry(
     ctx: Ctx,
     target: GrantTarget,
     entry: AclEntry | { readonly identifier: string; readonly rights: null },
     actorRights: Rights,
     refuse: Refusals,
     signal?: Cancellable,
-  ): Promise<void> {
+  ): Promise<{ readonly grantee: Grantee; readonly after: Rights }> {
     const grantee = entry.identifier as Grantee
     const after = entry.rights === null ? '' : normalizeRights(target.kind, entry.rights)
     if (after !== '' || grantee === ctx.owner.id) await this.checkTarget(ctx, grantee, refuse, signal)
@@ -318,6 +318,19 @@ export class SharingCore {
     const known = target.acl.some((e) => e.identifier === grantee)
     if (after && !known && target.acl.length >= this.config.maxGrants)
       throw refuse.limit(`at most ${this.config.maxGrants} entries`)
+    return { grantee, after }
+  }
+
+  /** One ACL entry through the grant rules, then written. */
+  async grant(
+    ctx: Ctx,
+    target: GrantTarget,
+    entry: AclEntry | { readonly identifier: string; readonly rights: null },
+    actorRights: Rights,
+    refuse: Refusals,
+    signal?: Cancellable,
+  ): Promise<void> {
+    const { grantee, after } = await this.checkEntry(ctx, target, entry, actorRights, refuse, signal)
     await this.writeEntry(ctx, target, grantee, after || null, true, signal)
   }
 

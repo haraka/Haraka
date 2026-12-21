@@ -1232,6 +1232,18 @@ export class FilesEngine {
     return { chain: chain.map(toNode), acl }
   }
 
+  /** Every ACL entry on live directories: `haraka store verify` checks the share index against them. */
+  *aclAll(): Step<FileAclRow[]> {
+    const out: FileAclRow[] = []
+    for (let after: FileNodeId | '' = ''; ; ) {
+      const page: FileNodeRow[] = yield* t.scan(after, CHUNK)
+      for (const row of page)
+        if (row.state === 0 && row.type === 'directory') for (const e of yield* t.acl(row.id)) out.push(e)
+      if (page.length < CHUNK) return out
+      after = (page.at(-1) as FileNodeRow).id
+    }
+  }
+
   *aclFor(grantees: readonly string[]): Step<FileAclRow[]> {
     const out: FileAclRow[] = []
     for (const entry of yield* t.aclFor(grantees)) {

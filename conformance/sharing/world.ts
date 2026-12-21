@@ -9,7 +9,9 @@ import {
   createGroupwareService,
   createInProcessNotifier,
   createMemoryBlobStore,
+  createFilesService,
   createMemoryDriver,
+  createMemoryFilesDriver,
   createMemoryGroupwareDriver,
   createMemoryShareIndex,
   createSharingService,
@@ -23,6 +25,8 @@ import {
   type ShareIndexDriver,
   type SharingConfig,
   type SharingService,
+  type FilesDriver,
+  type StoreFilesService,
   type StoreGroupwareService,
   type StoreService,
 } from 'haraka-suite/store'
@@ -40,6 +44,8 @@ export interface SharingParts {
   readonly driver: MailStoreDriver
   readonly blobs: BlobStore
   readonly groupware: GroupwareDriver
+  /** Absent for a driver without files yet. */
+  readonly files?: FilesDriver
   readonly index: ShareIndexDriver
   destroy(): Promise<void>
 }
@@ -51,6 +57,7 @@ export const memorySharingHarness: SharingHarness = {
       driver: createMemoryDriver(),
       blobs: createMemoryBlobStore(),
       groupware: createMemoryGroupwareDriver(),
+      files: createMemoryFilesDriver(),
       index: createMemoryShareIndex(),
       destroy: async () => {},
     }
@@ -100,6 +107,8 @@ export type Who = keyof typeof CAST
 export interface World {
   readonly store: StoreService
   readonly groupware: StoreGroupwareService
+  /** Absent when the harness has no files driver. */
+  readonly files: StoreFilesService | undefined
   readonly sharing: SharingService
   readonly principals: ReturnType<typeof fixtureResolver>
   readonly notifier: Notifier
@@ -138,12 +147,21 @@ export async function openWorld(
     limits: { maxCollections: 100_000 },
     ensureAccount: (account, signal) => store.ensureAccount(account, signal),
   })
+  const files = parts.files
+    ? createFilesService({
+        driver: parts.files,
+        blobs: parts.blobs,
+        notifier,
+        ensureAccount: (account, signal) => store.ensureAccount(account, signal),
+      })
+    : undefined
   const principals = fixtureResolver(Object.values(CAST))
   for (const account of ACCOUNTS) await store.ensureAccount(account)
   let n = 0
   const world: World = {
     store,
     groupware,
+    files,
     principals,
     notifier,
     parts,
@@ -151,6 +169,7 @@ export async function openWorld(
     sharing: createSharingService({
       store,
       groupware,
+      ...(files ? { files } : {}),
       driver: groupwareSharingDriver({
         groupware: parts.groupware,
         index: parts.index,
@@ -167,6 +186,7 @@ export async function openWorld(
     async close() {
       await store.close()
       await groupware.close()
+      await files?.close()
       await notifier.close()
       await parts.index.close()
       await parts.destroy()

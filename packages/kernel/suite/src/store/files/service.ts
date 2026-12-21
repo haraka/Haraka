@@ -86,11 +86,16 @@ export function filesFromChangeBeacon(account: AccountId, beacon: ChangeBeacon):
 /** What the sharing layer needs beyond `FileStore`: the rows rights are computed from, and ACLs in a batch. */
 export interface FilesAccess extends FileStore {
   aclChain(id: FileNodeId, signal?: Cancellable): Promise<AclChain | null>
+  aclAll(signal?: Cancellable): Promise<readonly FileAclRow[]>
   aclFor(grantees: readonly string[], signal?: Cancellable): Promise<readonly FileAclRow[]>
   subscriptions(principal: string, signal?: Cancellable): Promise<readonly FileSubscriptionRow[]>
   setSubscription(principal: string, dir: FileNodeId, subscribed: boolean, signal?: Cancellable): Promise<FilesToken>
   /** `apply` with ACL ops; `unshared` lists the directories whose ACL entries ended with their destruction. */
-  applyOps(ops: readonly EngineOp[], opts: ApplyOptions): Promise<EngineApplyResult>
+  applyOps(
+    ops: readonly EngineOp[],
+    opts: ApplyOptions,
+    refused?: ReadonlyMap<number, FilesError>,
+  ): Promise<EngineApplyResult>
 }
 
 export interface StoreFilesService extends FilesService {
@@ -153,9 +158,13 @@ export function createFilesService(opts: FilesServiceOptions): StoreFilesService
       return { id: ref.id, size }
     }
 
-    const applyOps = async (ops: readonly EngineOp[], o: ApplyOptions): Promise<EngineApplyResult> => {
+    const applyOps = async (
+      ops: readonly EngineOp[],
+      o: ApplyOptions,
+      refused?: ReadonlyMap<number, FilesError>,
+    ): Promise<EngineApplyResult> => {
       const { signal, ...engine } = o
-      const forced = new Map<number, FilesError>()
+      const forced = new Map<number, FilesError>(refused)
       const resolved = [...ops]
       for (const [i, op] of ops.entries()) {
         if ((op.op !== 'create' && op.op !== 'set-content') || forced.has(i)) continue
@@ -392,6 +401,7 @@ export function createFilesService(opts: FilesServiceOptions): StoreFilesService
       },
 
       aclChain: (id, signal) => d.aclChain(id, signal),
+      aclAll: (signal) => d.aclAll(signal),
       aclFor: (grantees, signal) => d.aclFor(grantees, signal),
       subscriptions: (principal, signal) => d.subscriptions(principal, signal),
       async setSubscription(principal, dir, subscribed, signal) {

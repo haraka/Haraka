@@ -73,6 +73,7 @@ export {
   isAccessKey,
 } from './sharing/core.ts'
 export * from './sharing/service.ts'
+export { filesRefusals } from './sharing/files-view.ts'
 export * from 'haraka/core/submission'
 export { ACCOUNT_OPENS, onlyReplies } from './sharing/groupware-view.ts'
 export { mayFlag } from './sharing/mail-view.ts'

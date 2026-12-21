@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import type { AccountId, Cancellable, Grantee, PrincipalId, Rights, ShareKind, TemplateKind } from 'haraka/core'
 import { hasAnyRight, hasRights, KNOWN_RIGHTS, normalizeRights, unionRights } from 'haraka/core'
+import { FilesError } from '#files'
 import { GroupwareError, type GroupwareService, recurrenceExpander, type RecurrenceExpander } from '#groupware'
 import type { StoreService } from '../account-store.ts'
+import type { StoreFilesService } from '../files/service.ts'
 import { StoreError } from '../errors.ts'
 import type { Notifier } from '../notifier.ts'
 import type {
@@ -15,6 +17,7 @@ import type {
   PrincipalResolver,
   SharingDriver,
   SharingPrincipal,
+  SharedFolder,
   SharingService,
 } from './contract.ts'
 import {
@@ -28,11 +31,14 @@ import {
   onCollection,
 } from './core.ts'
 import { ACCOUNT_OPENS, collectionTarget, groupwareView } from './groupware-view.ts'
+import { filesView } from './files-view.ts'
 import { mailRefusals, mailView } from './mail-view.ts'
 
 export interface SharingServiceOptions {
   readonly store: StoreService
   readonly groupware: GroupwareService
+  /** Without it no account has files: `openFiles` refuses and no share has the files kind. */
+  readonly files?: StoreFilesService
   readonly driver: SharingDriver
   readonly principals: PrincipalResolver
   /** Carries the access channel (`watchAccess`) between processes; the store's notifier will do. */
@@ -46,12 +52,15 @@ export interface SharingServiceOptions {
   readonly othersWrite?: OthersWrite
 }
 
+const SYSTEM = { protocol: 'system', principal: null, session: null } as const
 const KINDS: readonly TemplateKind[] = ['mailbox', 'calendar', 'addressbook']
 /** Rights that make an account read-only for JMAP `isReadOnly` (DESIGN §3 "Listing"). */
 const READ_ONLY = 'lrs0'
 
 const noMailbox = (account: AccountId) => () =>
   new StoreError('STORE_NO_MAILBOX', `account ${account} is not shared with you`)
+const noNode = (account: AccountId) => () =>
+  new FilesError('FILES_NO_NODE', `account ${account} is not shared with you`)
 const noCollection = (account: AccountId) => () =>
   new GroupwareError('GW_NO_COLLECTION', `account ${account} is not shared with you`)
 
@@ -73,6 +82,11 @@ export function createSharingService(opts: SharingServiceOptions): SharingServic
     }
     const sd = await core.sharing(account, signal)
     for (const c of (await sd.perUserCollections(principal, signal)).values()) if (c.isSubscribed) count++
+    if (opts.files && (await core.index.entriesOf(account, signal)).some((r) => r.kind === 'files')) {
+      const files = await opts.files.openAccess(account, signal)
+      const subscribed = (await files.subscriptions(principal, signal)).filter((s) => s.subscribed).map((s) => s.node)
+      count += (await files.get(subscribed, signal)).length
+    }
     await core.index.setSubscribed(principal, account, count, signal)
   }
 
@@ -215,6 +229,35 @@ export function createSharingService(opts: SharingServiceOptions): SharingServic
       return view
     },
 
+    async openFiles(actor, account, signal) {
+      const files = opts.files
+      if (!files) throw noNode(account)()
+      const ctx = await core.context(actor, account, noNode(account), signal)
+      if (ctx.isOwner) return filesView(core, ctx, await files.openAccess(account, signal))
+      if (!core.reaches(ctx)) throw noNode(account)()
+      const view = filesView(core, ctx, await files.openAccess(account, signal))
+      // the account opens for an actor that knows a directory in it
+      if ((await view.shares(signal)).length === 0) throw noNode(account)()
+      return view
+    },
+
+    async sharedFolders(actor, signal) {
+      if (!opts.files || !config.enabled) return []
+      const groups = await core.groupsOf(actor.principal, signal)
+      const rows = await core.index.find([actor.principal, ...groups, 'anyone'], actor.tenant, signal)
+      const out: SharedFolder[] = []
+      for (const account of new Set(
+        rows.filter((r) => r.kind === 'files' && r.account !== actor.account).map((r) => r.account),
+      )) {
+        try {
+          for (const share of await (await service.openFiles(actor, account, signal)).shares(signal)) out.push(share)
+        } catch (err) {
+          if (!(err instanceof FilesError) || err.code !== 'FILES_NO_NODE') throw err
+        }
+      }
+      return out
+    },
+
     async accounts(actor, signal) {
       const out: AccessibleAccount[] = []
       const self = await principals.principal(actor.principal, signal)
@@ -259,12 +302,17 @@ export function createSharingService(opts: SharingServiceOptions): SharingServic
           files: false,
         }
         const send = core.sendRight(shares, ctx)
-        if (!kinds.length && !send && !Object.values(mayCreate).some(Boolean)) continue
+        const hasFiles = objects.some(
+          (r) =>
+            r.kind === 'files' &&
+            hasAnyRight(core.rights('files', [{ identifier: r.grantee, rights: r.rights }], ctx), KNOWN_RIGHTS),
+        )
+        if (!kinds.length && !hasFiles && !send && !Object.values(mayCreate).some(Boolean)) continue
         others.push({
           account,
           owner,
           namespace: owner.kind === 'shared' ? 'shared' : 'other',
-          kinds,
+          kinds: hasFiles ? [...kinds, 'files'] : kinds,
           subscribed: subscribed.has(account),
           send,
           mayCreate,
@@ -436,6 +484,16 @@ export function createSharingService(opts: SharingServiceOptions): SharingServic
                 rights: normalizeRights(kind, e.rights),
               })),
             )
+        if (opts.files)
+          for (const [dir, entries] of Map.groupBy(
+            await (await opts.files.openAccess(account, signal)).aclAll(signal),
+            (e) => e.node,
+          ))
+            add(
+              'files',
+              dir,
+              entries.map((e) => ({ grantee: e.grantee, rights: normalizeRights('files', e.rights) })),
+            )
         const { shares } = await sd.shares(signal)
         add(
           'account',
@@ -481,6 +539,16 @@ export function createSharingService(opts: SharingServiceOptions): SharingServic
         } finally {
           await mail.close()
         }
+        if (opts.files && rows.some((r) => r.account === account && r.kind === 'files')) {
+          const files = await opts.files.openAccess(account, signal)
+          const ops = (await files.aclFor([principal], signal)).map((e) => ({
+            op: 'acl' as const,
+            id: e.node,
+            grantee: principal,
+            rights: null,
+          }))
+          if (ops.length) await files.applyOps(ops, { onExists: 'fail', origin: SYSTEM, atomic: false }, undefined)
+        }
         await (await core.sharing(account, signal)).forget(principal, signal)
         if (owner) await core.indexShares(account, owner.tenant, signal)
       }
@@ -492,6 +560,7 @@ export function createSharingService(opts: SharingServiceOptions): SharingServic
         // the mail store asks the legal hold first; the index rows go last so a refusal leaves every share listed
         await store.deleteAccount(account, signal)
         await groupware.deleteAccount(account, signal)
+        await opts.files?.deleteAccount(account, signal)
         await core.index.removeAccount(account, signal)
       }
       if (principal) await service.forgetPrincipal(principal, signal)

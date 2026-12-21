@@ -69,6 +69,7 @@ export function engineFilesDriver(
       }
     },
     aclChain: (id, signal) => read(() => engine.aclChain(id), signal),
+    aclAll: (signal) => read(() => engine.aclAll(), signal),
     aclFor: (grantees, signal) => read(() => engine.aclFor(grantees), signal),
     subscriptions: (principal, signal) => read(() => engine.subscriptions(principal), signal),
     setSubscription: (principal, dir, subscribed, signal) =>
