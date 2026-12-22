@@ -1143,6 +1143,11 @@ export function createWireDriver(driverOpts: WireDriverOptions = {}): WireDriver
 
       server.on('connection', (socket) => {
         socket.on('error', () => {})
+        // A peer that reset before accept has no address to name, count or check against a DNSBL.
+        if (socket.remoteAddress === undefined) {
+          socket.destroy()
+          return
+        }
         const max = options.connections?.max ?? 0
         if (max > 0 && listener.connections >= max) {
           refuse(socket, `${listener.connections} connections on the listener (max ${max})`, 'max_connections')

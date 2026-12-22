@@ -5,7 +5,7 @@ import net from 'node:net'
 import tls from 'node:tls'
 import v8 from 'node:v8'
 import vm from 'node:vm'
-import { describe, it } from 'node:test'
+import { describe, it, mock } from 'node:test'
 import type { CertStore, SessionId } from '#core'
 import { closedPort, waitFor } from '@haraka/testing'
 import { assertLogIds, LogCapture, writerSource } from '../../../../../tools/log-ids/index.ts'
@@ -107,6 +107,26 @@ describe('wire driver: plain TCP', () => {
     assert.equal(reason(h.conns[0]), 'ABORT_DISCONNECT')
     assert.match(lines.join('\n'), /\[INFO\] \[worker:1\] \[core\] listening on 127.0.0.1:/)
     assert.ok(lines.some((l) => l.includes(`[${h.conns[0]?.id}]`) && l.includes('connect ip=127.0.0.1')))
+    await listener.drain(100)
+  })
+
+  it('drops a socket whose peer is already gone before any handler sees it', async () => {
+    const spy = mock.method(net, 'createServer')
+    const h = lineHandler()
+    const { listener, port, lines } = await listen(h)
+    const server = spy.mock.calls[0]?.result as net.Server
+    spy.mock.restore()
+    const gone = new net.Socket()
+    server.emit('connection', gone)
+    await waitFor(() => gone.destroyed, 'the socket to be dropped')
+    await tick()
+    assert.equal(h.conns.length, 0)
+    assert.equal(listener.connections, 0)
+    assert.ok(!lines.some((l) => l.includes('connect ip=')))
+    const c = await Client.connect(port)
+    await c.until('HELLO\r\n')
+    c.send('CLOSE\r\n')
+    await c.closed
     await listener.drain(100)
   })
 
