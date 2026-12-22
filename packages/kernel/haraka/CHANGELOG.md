@@ -1,5 +1,11 @@
 # haraka
 
+## 4.0.0-alpha.23
+
+### Patch Changes
+
+- 87c02b3: fix(wire): drop a socket with no peer address
+
 ## 4.0.0-alpha.22
 
 ### Patch Changes
