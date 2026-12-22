@@ -22,7 +22,7 @@ async function send(page: Page, to: string, subject: string, from?: string): Pro
   await compose.locator('input[name=subject]').fill(subject)
   await compose.getByLabel('Message').fill('Hello.')
   await compose.getByRole('button', { name: 'Send', exact: true }).click()
-  await expect(page.getByRole('status')).toContainText('Message sent', { timeout: 20_000 })
+  await expect(page.locator('.pending-send')).toContainText('Message sent', { timeout: 20_000 })
 }
 
 /** Waits for a message in the Inbox; WebKit runs without the push stream, so the list is reloaded. */
@@ -126,7 +126,7 @@ test('compose: "New masked address" makes one and sends from it', async ({ page,
   await compose.locator('input[name=subject]').fill(subject)
   await compose.getByLabel('Message').fill('Hello.')
   await compose.getByRole('button', { name: 'Send', exact: true }).click()
-  await expect(page.getByRole('status')).toContainText('Message sent', { timeout: 20_000 })
+  await expect(page.locator('.pending-send')).toContainText('Message sent', { timeout: 20_000 })
   await inInbox(page, subject)
   await expect(rows(page).filter({ hasText: subject })).toContainText(made.split('@')[0] as string)
   await page.goto('/webmail/#/settings/masked')

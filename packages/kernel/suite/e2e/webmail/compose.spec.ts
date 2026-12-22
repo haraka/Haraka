@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
-import { expect, test } from '@playwright/test'
-import { login, reset, rows, serverState } from './support.ts'
+import { expect, type Locator, type Page, test } from '@playwright/test'
+import { assertWcagContrast, login, reset, rows, serverState } from './support.ts'
 
 test.beforeEach(async ({ request }) => reset(request))
 
@@ -13,8 +13,9 @@ test('compose, send, undo send, send again; it arrives in Sent and at the recipi
   await compose.locator('input[name=subject]').fill('Lunch plans')
   await compose.getByLabel('Message').fill('Shall we meet at noon?')
   await page.keyboard.press('Control+Enter')
-  await expect(page.locator('.send-status')).toHaveText(/Sending in \d+s/)
-  await page.getByRole('button', { name: 'Undo send' }).click()
+  await expect(compose).toHaveCount(0)
+  await expect(pendingSend(page)).toContainText(/Sending in \d+s/)
+  await pendingSend(page).getByRole('button', { name: 'Undo' }).click()
   await expect(compose.locator('input[name=subject]')).toHaveValue('Lunch plans')
   expect((await serverState(request)).outbox).toHaveLength(0)
   await compose.getByRole('button', { name: 'Send', exact: true }).click()
@@ -25,6 +26,204 @@ test('compose, send, undo send, send again; it arrives in Sent and at the recipi
   await page.keyboard.press('g')
   await page.keyboard.press('s')
   await expect(rows(page).first().locator('.subject')).toHaveText('Lunch plans')
+})
+
+const pendingSend = (page: Page) => page.locator('.pending-send')
+
+async function compose(page: Page, subject: string, body = 'Hello.'): Promise<Locator> {
+  await page.keyboard.press('c')
+  const pane = page.getByRole('region', { name: 'Compose' })
+  await pane.locator('input[name=to]').fill('Bob <bob@example.net>')
+  await pane.locator('input[name=subject]').fill(subject)
+  await pane.getByLabel('Message').fill(body)
+  return pane
+}
+
+async function send(page: Page, subject: string): Promise<void> {
+  const pane = await compose(page, subject)
+  await pane.getByRole('button', { name: 'Send', exact: true }).click()
+  await expect(pane).toHaveCount(0)
+}
+
+test('send closes the compose pane at once: the list works while the toast counts down, then it reads sent', async ({
+  page,
+  request,
+}) => {
+  await login(page)
+  await send(page, 'Budget')
+  const toast = pendingSend(page)
+  await expect(toast).toContainText('To Bob · Budget')
+  await expect(toast).toHaveAttribute('role', 'status')
+  await expect(toast).toHaveAttribute('aria-live', 'polite')
+  // the live region says it once; the ticking countdown is outside it
+  await expect(toast.locator('.vh')).toHaveText('Sending message, undo available')
+  await expect(toast.locator('.pending-state')).toHaveAttribute('aria-hidden', 'true')
+  const count = toast.locator('.pending-state')
+  await expect(count).toHaveText(/Sending in \d+s/)
+  const first = (await count.textContent()) as string
+  await expect(count).not.toHaveText(first)
+  // not blocking: a click on the list goes through at once, with no dialog or focus trap
+  await rows(page).first().click()
+  await expect(page.locator('.thread-subject')).toBeVisible()
+  await expect(page.locator('dialog[open]')).toHaveCount(0)
+  await expect(toast).toContainText('Message sent', { timeout: 15_000 })
+  expect((await serverState(request)).outbox.map((o) => o.subject)).toEqual(['Budget'])
+  await expect(toast).toHaveCount(0, { timeout: 8000 })
+})
+
+test('undo reopens the compose pane with the draft as it was: fields, attachment, cursor and scroll', async ({
+  page,
+}) => {
+  await login(page)
+  const body = Array.from({ length: 80 }, (_, i) => `line ${i}`).join('\n')
+  const pane = await compose(page, 'Exactly this', body)
+  await pane.getByRole('button', { name: 'Cc/Bcc' }).click()
+  await pane.getByRole('combobox', { name: 'Cc', exact: true }).fill('ann@example.net')
+  await pane.getByRole('combobox', { name: 'Bcc', exact: true }).fill('dee@example.net')
+  await pane
+    .locator('input[type=file]')
+    .setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('hello notes') })
+  await expect(pane.locator('.att-name')).toHaveText('notes.txt')
+  const message = pane.getByLabel('Message')
+  await message.evaluate((el: HTMLTextAreaElement) => {
+    el.focus()
+    el.setSelectionRange(100, 112)
+    el.scrollTop = 300
+  })
+  const before = await message.evaluate((el: HTMLTextAreaElement) => [el.selectionStart, el.selectionEnd, el.scrollTop])
+  expect(before[2]).toBeGreaterThan(0)
+  await pane.getByRole('button', { name: 'Send', exact: true }).click()
+  await expect(pane).toHaveCount(0)
+  await pendingSend(page).getByRole('button', { name: 'Undo' }).click()
+  await expect(pane.locator('input[name=subject]')).toHaveValue('Exactly this')
+  await expect(pane.getByRole('combobox', { name: 'To' })).toHaveValue('Bob <bob@example.net>')
+  await expect(pane.getByRole('combobox', { name: 'Cc', exact: true })).toHaveValue('ann@example.net')
+  await expect(pane.getByRole('combobox', { name: 'Bcc', exact: true })).toHaveValue('dee@example.net')
+  await expect(pane.locator('.att-name')).toHaveText('notes.txt')
+  await expect(message).toHaveValue(body)
+  await expect(message).toBeFocused()
+  expect(
+    await message.evaluate((el: HTMLTextAreaElement) => [el.selectionStart, el.selectionEnd, el.scrollTop]),
+  ).toEqual(before)
+})
+
+test('undo of a rich text draft reopens it with the formatting and the selection', async ({ page }) => {
+  await login(page)
+  const pane = await compose(page, 'Rich again', '')
+  await pane.getByRole('button', { name: 'Rich text' }).click()
+  const editor = pane.getByRole('textbox', { name: 'Message' })
+  await editor.click()
+  await page.keyboard.type('plain ')
+  await pane.getByRole('button', { name: 'Bold (Ctrl+B)' }).click()
+  await page.keyboard.type('strong words')
+  for (let i = 0; i < 5; i++) await page.keyboard.press('Shift+ArrowLeft')
+  await pane.getByRole('button', { name: 'Send', exact: true }).click()
+  await expect(pane).toHaveCount(0)
+  await pendingSend(page).getByRole('button', { name: 'Undo' }).click()
+  await expect(editor.locator('b')).toHaveText('strong words')
+  await expect(editor).toBeFocused()
+  expect(await page.evaluate(() => getSelection()?.toString())).toBe('words')
+})
+
+test('several sends at once: each has a toast, newest at the bottom, and a new message does not cancel the earlier ones', async ({
+  page,
+  request,
+}) => {
+  await login(page)
+  await send(page, 'First')
+  const pane = await compose(page, 'Second')
+  await expect(pendingSend(page)).toHaveCount(1)
+  // nothing of the pane is under the toast
+  const [toast, paneBox] = await Promise.all([pendingSend(page).boundingBox(), pane.boundingBox()])
+  assert(toast && paneBox)
+  expect(paneBox.y + paneBox.height).toBeLessThanOrEqual(toast.y)
+  await pane.getByRole('button', { name: 'Send', exact: true }).click()
+  await expect(pane).toHaveCount(0)
+  await expect(pendingSend(page)).toHaveCount(2)
+  await expect(pendingSend(page).nth(0)).toContainText('First')
+  await expect(pendingSend(page).nth(1)).toContainText('Second')
+  const [a, b] = await Promise.all([pendingSend(page).nth(0).boundingBox(), pendingSend(page).nth(1).boundingBox()])
+  assert(a && b)
+  expect(b.y).toBeGreaterThan(a.y)
+  await expect(pendingSend(page).getByText('Message sent')).toHaveCount(2, { timeout: 20_000 })
+  expect((await serverState(request)).outbox.map((o) => o.subject).sort()).toEqual(['First', 'Second'])
+})
+
+test('a fourth send folds the oldest into "+1 sending"; all four still go out', async ({ page, request }) => {
+  await login(page)
+  for (const subject of ['One', 'Two', 'Three', 'Four']) await send(page, subject)
+  await expect(pendingSend(page)).toHaveCount(3)
+  await expect(pendingSend(page).nth(0)).toContainText('Two')
+  await expect(pendingSend(page).nth(2)).toContainText('Four')
+  await expect(page.locator('.pending-more')).toHaveText('+1 sending')
+  await expect.poll(async () => (await serverState(request)).outbox.length, { timeout: 25_000 }).toBe(4)
+})
+
+test('a send the server refuses says why and offers the draft back', async ({ page, request }) => {
+  await login(page)
+  await page.route('**/jmap**', async (route) => {
+    if (route.request().postData()?.includes('EmailSubmission/set')) return route.fulfill({ status: 500, body: 'boom' })
+    return route.fallback()
+  })
+  await send(page, 'Refused')
+  const toast = pendingSend(page)
+  await expect(toast).toContainText("Couldn't send:", { timeout: 20_000 })
+  await expect(toast).toHaveAttribute('role', 'alert')
+  await page.waitForTimeout(3500)
+  await expect(toast).toBeVisible()
+  await toast.getByRole('button', { name: 'Open draft' }).click()
+  const pane = page.getByRole('region', { name: 'Compose' })
+  await expect(pane.locator('input[name=subject]')).toHaveValue('Refused')
+  await expect(pane.getByRole('alert')).toBeVisible()
+  await expect(toast).toHaveCount(0)
+  expect((await serverState(request)).outbox).toHaveLength(0)
+  await page.unroute('**/jmap**')
+  await pane.getByRole('button', { name: 'Send', exact: true }).click()
+  await expect(page.getByRole('status')).toContainText('Message sent', { timeout: 20_000 })
+})
+
+test('keyboard: Undo is reached with Tab and pressed with Enter; z undoes the newest send', async ({ page }) => {
+  await login(page)
+  await send(page, 'By keys')
+  const undo = pendingSend(page).getByRole('button', { name: 'Undo' })
+  let reached = false
+  for (let i = 0; i < 120 && !reached; i++) {
+    await page.keyboard.press('Tab')
+    reached = await undo.evaluate((el) => el === document.activeElement)
+  }
+  expect(reached).toBe(true)
+  await expect(undo).toHaveCSS('outline-style', 'solid')
+  await page.keyboard.press('Enter')
+  const pane = page.getByRole('region', { name: 'Compose' })
+  await expect(pane.locator('input[name=subject]')).toHaveValue('By keys')
+  await page.keyboard.press('Escape')
+  await expect(pane).toHaveCount(0)
+
+  await send(page, 'Older')
+  await send(page, 'Newer')
+  await expect(pendingSend(page)).toHaveCount(2)
+  await expect(pendingSend(page).getByText(/Sending in/)).toHaveCount(2)
+  await page.keyboard.press('z')
+  await expect(pane.locator('input[name=subject]')).toHaveValue('Newer')
+  await expect(pendingSend(page)).toHaveCount(1)
+  await expect(pendingSend(page)).toContainText('Older')
+})
+
+test('reduced motion: the toast does not animate in', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await login(page)
+  await send(page, 'Calm')
+  await expect(pendingSend(page)).toHaveCSS('animation-name', 'none')
+})
+
+test('the toast is readable in the light and the dark theme', async ({ page }) => {
+  await login(page)
+  await send(page, 'Contrast')
+  await expect(pendingSend(page)).toBeVisible()
+  for (const scheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: scheme })
+    await assertWcagContrast(page, `pending send, ${scheme}`)
+  }
 })
 
 test('address suggestions from known correspondents', async ({ page }) => {

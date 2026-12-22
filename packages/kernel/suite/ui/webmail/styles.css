@@ -357,7 +357,8 @@ time,
   grid-template-rows: 52px 1fr;
   grid-template-areas: "rail top top top" "rail side list reader";
   /* viewport-fit=cover draws under the notch, the home indicator and the browser's bottom bar */
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  padding: env(safe-area-inset-top) env(safe-area-inset-right)
+    calc(env(safe-area-inset-bottom) + var(--sends-h, -16px) + 16px) env(safe-area-inset-left);
   background: var(--page);
   max-width: var(--shell-max);
   margin-inline: auto;
@@ -1984,18 +1985,6 @@ time,
   border-top: 1px solid var(--line);
 }
 
-.compose.sending {
-  align-items: center;
-  justify-content: center;
-  gap: 14px;
-}
-
-.send-status {
-  font-size: 16px;
-  font-weight: 500;
-  margin: 0;
-}
-
 .split-btn {
   display: inline-flex;
   align-items: stretch;
@@ -2059,7 +2048,7 @@ time,
 .toast {
   position: fixed;
   left: 50%;
-  bottom: calc(20px + env(safe-area-inset-bottom));
+  bottom: calc(20px + env(safe-area-inset-bottom) + var(--sends-h, -8px) + 8px);
   transform: translateX(-50%);
   background: #14171f;
   color: #f8fafc;
@@ -2088,6 +2077,100 @@ time,
 
 .toast.error .link {
   color: var(--danger-fg);
+}
+
+/* Messages on their way out. The app pads its bottom by --sends-h (set by PendingSendToasts), so the toasts cover none of it: not the Send button at the foot of the compose pane. */
+.pending-sends {
+  position: fixed;
+  left: calc(12px + env(safe-area-inset-left));
+  bottom: calc(8px + env(safe-area-inset-bottom));
+  z-index: 44;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(380px, calc(100vw - 32px));
+  pointer-events: none;
+}
+
+.pending-send,
+.pending-more {
+  pointer-events: auto;
+}
+
+.pending-send {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 52px;
+  padding: 6px 6px 6px 14px;
+  background: var(--bg);
+  color: var(--fg);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow);
+  animation: pending-in 160ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.pending-send.failed {
+  border-left: 4px solid var(--danger);
+}
+
+.pending-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.pending-state {
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.failed .pending-state {
+  color: var(--danger);
+}
+
+.pending-summary {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pending-more {
+  align-self: flex-start;
+  margin: 0;
+  padding: 2px 10px;
+  background: var(--bg);
+  border-radius: 999px;
+  box-shadow: var(--shadow);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.pending-action {
+  flex: none;
+  font-weight: 600;
+}
+
+button.pending-action:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+@keyframes pending-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pending-send {
+    animation: none;
+  }
 }
 
 .dialog::backdrop {
@@ -3725,6 +3808,12 @@ a.button.join-call {
   .app {
     --h-md: 44px;
     --h-lg: 44px;
+  }
+
+  .pending-sends {
+    left: calc(8px + env(safe-area-inset-left));
+    right: calc(8px + env(safe-area-inset-right));
+    width: auto;
   }
 
   button.link,

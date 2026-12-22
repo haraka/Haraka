@@ -3,6 +3,7 @@ import type { JSX } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { htmlToText } from '../../src/webmail/format.ts'
 import { cleanComposeHtml } from '../../src/webmail/sanitise.ts'
+import { type BodyView, readEditable, restoreEditable } from './body-view.ts'
 
 const TOOLS: readonly (readonly [command: string, label: string, text: string, arg?: string])[] = [
   ['bold', 'Bold (Ctrl+B)', 'B'],
@@ -28,15 +29,26 @@ const REPORT_MS = 300
 export function RichEditor({
   initial,
   onChange,
+  restore,
+  onView,
 }: {
   initial: string
   onChange: (html: string, text: string) => void
+  /** Where the user was when this editor last closed: focus and selection go back there. */
+  restore?: BodyView | undefined
+  onView?: (view: BodyView) => void
 }): JSX.Element {
   const ref = useRef<HTMLDivElement>(null)
   const [active, setActive] = useState<ReadonlySet<string>>(new Set())
   useEffect(() => {
-    if (ref.current !== null) ref.current.innerHTML = cleanComposeHtml(DOMPurify, initial)
+    if (ref.current === null) return
+    ref.current.innerHTML = cleanComposeHtml(DOMPurify, initial)
+    if (restore !== undefined) restoreEditable(ref.current, restore)
   }, [])
+  const remember = (): void => {
+    const view = ref.current === null ? null : readEditable(ref.current)
+    if (view !== null) onView?.(view)
+  }
   const syncActive = (): void => {
     const next = new Set<string>()
     for (const cmd of STATE_COMMANDS) {
@@ -112,14 +124,28 @@ export function RichEditor({
         aria-multiline="true"
         aria-label="Message"
         tabIndex={0}
-        onInput={changed}
-        onBlur={() => pending.current !== undefined && report()}
+        onInput={() => {
+          changed()
+          remember()
+        }}
+        onBlur={() => {
+          remember()
+          if (pending.current !== undefined) report()
+        }}
         onKeyDown={(e) => {
+          remember()
           if (pending.current !== undefined && (e.key === 'Escape' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey))))
             report()
         }}
-        onKeyUp={syncActive}
-        onMouseUp={syncActive}
+        onKeyUp={() => {
+          remember()
+          syncActive()
+        }}
+        onMouseUp={() => {
+          remember()
+          syncActive()
+        }}
+        onScroll={remember}
       />
     </div>
   )
