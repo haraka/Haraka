@@ -13,7 +13,12 @@ export function Login({ auth, title, onDone }: { auth: AuthClient; title: string
     setError(null)
     try {
       const code = String(form.get('totp') ?? '').trim()
-      await auth.login(String(form.get('username') ?? '').trim(), String(form.get('password') ?? ''), code || undefined)
+      await auth.login(
+        String(form.get('username') ?? '').trim(),
+        String(form.get('password') ?? ''),
+        code || undefined,
+        form.get('remember') !== null,
+      )
       onDone()
     } catch (err) {
       if (err instanceof AuthError && err.code === 'totp-required') setNeedCode(true)
@@ -44,6 +49,10 @@ export function Login({ auth, title, onDone }: { auth: AuthClient; title: string
             <input name="totp" inputMode="numeric" autocomplete="one-time-code" pattern="[0-9]*" required autofocus />
           </label>
         ) : null}
+        <label class="login-remember">
+          <input name="remember" type="checkbox" checked />
+          Keep me signed in on this device
+        </label>
         {error ? (
           <p class="error" role="alert">
             {error}

@@ -126,6 +126,23 @@ test('AuthClient: session, login, CSRF header, logout', async () => {
   }
 })
 
+test('AuthClient.login sends whether to keep the session; the default is not to', async () => {
+  const bodies: Record<string, unknown>[] = []
+  const auth = new AuthClient('/auth', {
+    fetch: async (_url, init) => {
+      bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>)
+      return Response.json({ username: 'a', csrfToken: 'c' })
+    },
+  })
+  await auth.login('a', 'b')
+  await auth.login('a', 'b', undefined, true)
+  await auth.login('a', 'b', '123456', false)
+  assert.deepEqual(
+    bodies.map((b) => b.remember),
+    [false, true, false],
+  )
+})
+
 test('AuthClient.signOutEverywhere posts with the session headers and forgets the session', async () => {
   const calls: { url: string; method: string; csrf: string | null }[] = []
   const auth = new AuthClient('/auth', {

@@ -229,7 +229,7 @@ export function openKv(
   db: SqlDb | null,
   log: Logger,
   now: (() => number) | undefined,
-): { kv: KeyValueStore; persistent: boolean; close(): Promise<void> } {
+): { kv: KeyValueStore; persistent: boolean; volatile?: true; close(): Promise<void> } {
   const none = async () => {}
   const backend = cfg.kv.backend
   if (backend === 'redis') {
@@ -243,7 +243,7 @@ export function openKv(
   if (backend === 'sql')
     throw new ConfigError('CONFIG_INVALID', 'auth.ini [kv] backend = sql needs a SQL directory', [])
   const kv = createMemoryKv()
-  return { kv, persistent: false, close: async () => kv.close() }
+  return { kv, persistent: false, volatile: true, close: async () => kv.close() }
 }
 
 /** How long a worker's claim to write the first server secret holds; a worker that died meanwhile frees it so. */
@@ -396,6 +396,7 @@ export async function createAuthService(ctx: AuthServiceContext, given: AuthServ
   const opened = await openDirectory(cfg, root, log, seams)
   const store = openKv(cfg, ctx.services, opened.db, log, seams.now)
   const kv = store.kv
+  if (store.volatile) log.warn('auth.ini [kv]: web sessions are kept in memory and end when the server restarts')
   const ban = banCfg.main.enabled
     ? createBanService({
         kv,
@@ -409,6 +410,8 @@ export async function createAuthService(ctx: AuthServiceContext, given: AuthServ
     kv,
     idleMs: cfg.web.idle,
     absoluteMs: cfg.web.absolute,
+    rememberIdleMs: cfg.web.remember_idle,
+    rememberAbsoluteMs: cfg.web.remember_absolute,
     ...(seams.now ? { now: seams.now } : {}),
   })
   const tokens: TokenVerifier[] = [sessions.verifier()]
@@ -482,7 +485,6 @@ export async function createAuthService(ctx: AuthServiceContext, given: AuthServ
     credentials,
     kv,
     cookieName: cfg.web.cookie_name,
-    cookieMaxAgeSeconds: Math.floor(cfg.web.absolute / 1000),
     allowBasic: cfg.web.allow_basic,
     origins: cfg.web.origins,
     issuer: cfg.web.issuer,

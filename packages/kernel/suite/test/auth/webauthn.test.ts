@@ -342,7 +342,6 @@ describe('passkey endpoints', () => {
       authenticator: auth,
       sessions,
       kv,
-      cookieMaxAgeSeconds: 86_400,
       now: () => now,
       issuer: 'Example',
     })
@@ -412,7 +411,15 @@ describe('passkey endpoints', () => {
     assert.equal(ok.status, 200)
     assert.match(ok.headers.get('set-cookie') as string, /^__Host-haraka_session=hks_/)
     assert.equal((await json(ok)).principal, f.alice.id)
+    assert.doesNotMatch(ok.headers.get('set-cookie') as string, /Max-Age/, 'no remember: ends with the browser')
     assert.equal((await post('/webauthn/login', { credential: assertion })).status, 401)
+    const remembered = await json(await post('/webauthn/login/options', {}))
+    const rememberedLogin = await post('/webauthn/login', {
+      credential: k.assert(remembered.challenge as string, ORIGIN, 'mail.example.com'),
+      remember: true,
+    })
+    assert.equal(rememberedLogin.status, 200)
+    assert.match(rememberedLogin.headers.get('set-cookie') as string, /; Max-Age=86400$/)
 
     const discoverable = await json(await post('/webauthn/login/options', {}))
     assert.deepEqual(discoverable.allowCredentials, [])
@@ -536,7 +543,6 @@ describe('passkey endpoints', () => {
       authenticator: authenticator(view(f.dir, { webauthn: undefined })).auth,
       sessions,
       kv,
-      cookieMaxAgeSeconds: 60,
     })
     const res = await noPasskeys.handle(
       new Request(`${ORIGIN}/auth/webauthn/login/options`, {

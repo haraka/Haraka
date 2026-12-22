@@ -94,6 +94,7 @@ usage: haraka auth -c <dir> <command>
   user role <login> (--add <role>)... (--remove <role>)...   roles: operator, tenant-admin
   user enable|disable|del <login>
   user sign-out-everywhere <login>
+  sessions <login>   the live web sessions: id, kind, remembered or not, created, last used, end if unused and its reason, latest end
   user list [--tenant <t>]   name, kind, status, addresses, then the roles when it has any
   domain add <name> [--tenant <t>] [--alias-of <domain>] [--separators <chars>]
   domain set <name> --separators <chars>|default   subaddress separators, some of +-_=.; empty: none

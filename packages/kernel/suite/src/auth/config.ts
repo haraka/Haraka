@@ -106,10 +106,22 @@ export const authConfigShape = {
   web: {
     /** Name of the session cookie. */
     cookie_name: 'string=__Host-haraka_session',
-    /** A session ends after this long unused, and this long after login in any case. */
+    /**
+     * A session that did not tick "Keep me signed in" ends after this long unused, and when the browser closes. Use
+     * extends it, up to `absolute`.
+     */
     idle: 'duration=8h',
-    /** A session ends this long after login. */
+    /** A session that did not tick "Keep me signed in" ends this long after login, used or not. */
     absolute: 'duration=30d',
+    /**
+     * A session that ticked "Keep me signed in" ends after this long unused. Use extends it, up to `remember_absolute`.
+     */
+    remember_idle: 'duration=30d',
+    /**
+     * A session that ticked "Keep me signed in" ends this long after login, used or not. Its cookie lives this long,
+     * fixed at sign-in, so the cookie never outlives the session.
+     */
+    remember_absolute: 'duration=180d',
     /** HTTP Basic (an app password) on the web APIs. */
     allow_basic: 'bool=true',
     /** Extra origins allowed to send cookie-authenticated writes (the webmail's, if on another origin). */

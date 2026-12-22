@@ -12,7 +12,7 @@ export function Login({ session, title }: { session: AdminSession; title: string
   const error = useStore(session.store, (s) => s.error)
   const submit = (e: Event): void => {
     const f = formValues(e)
-    void session.signIn((f.username ?? '').trim(), f.password ?? '')
+    void session.signIn((f.username ?? '').trim(), f.password ?? '', f.remember !== undefined)
   }
   return (
     <main class="login">
@@ -32,6 +32,10 @@ export function Login({ session, title }: { session: AdminSession; title: string
           Password
           <input name="password" type="password" autocomplete="current-password" required />
         </label>
+        <label class="check login-remember">
+          <input name="remember" type="checkbox" checked />
+          Keep me signed in on this device
+        </label>
         <ErrorText error={error} />
         <button class="primary lg" type="submit" disabled={busy}>
           {busy ? 'Signing in…' : 'Sign in'}
@@ -47,8 +51,9 @@ export function Login({ session, title }: { session: AdminSession; title: string
               disabled={busy}
               onClick={(e) => {
                 const form = (e.currentTarget as HTMLButtonElement).form as HTMLFormElement
-                const username = String(new FormData(form).get('username') ?? '').trim()
-                void session.signInWithPasskey(username, getPasskey)
+                const data = new FormData(form)
+                const username = String(data.get('username') ?? '').trim()
+                void session.signInWithPasskey(username, getPasskey, data.get('remember') !== null)
               }}
             >
               <Icon name="key" />

@@ -47,10 +47,29 @@ export async function startSuite(): Promise<() => Promise<void>> {
 }
 
 export interface SuiteServer {
-  /** `http://127.0.0.1:<port>`. */
+  /** `http://127.0.0.1:<port>`; `https` when `files` turn `tls=true` on in `http.ini`. */
   readonly base: string
   readonly root: string
   stop(): Promise<void>
+}
+
+/**
+ * The `http.ini` and `tls.ini` that put the suite on HTTPS with a throwaway certificate (P-256, `127.0.0.1`), for
+ * browser tests of Secure cookies. `remove` deletes the key files.
+ */
+export async function loopbackTls(): Promise<{ files: Record<string, string>; remove(): Promise<void> }> {
+  const dir = await mkdtemp(path.join(tmpdir(), 'webmail-tls-'))
+  const ca = await makeCa('Loopback root')
+  const server = await makeUser(ca, 'loopback@suite.test', { ec: true, eku: ['1.3.6.1.5.5.7.3.1'] })
+  await writeFile(path.join(dir, 'key.pem'), server.keyPem)
+  await writeFile(path.join(dir, 'cert.pem'), server.certPem)
+  return {
+    files: {
+      'http.ini': '[main]\nhost=127.0.0.1\nport=0\ntls=true\n',
+      'tls.ini': `[main]\nkey=${path.join(dir, 'key.pem')}\ncert=${path.join(dir, 'cert.pem')}\n`,
+    },
+    remove: () => rm(dir, { recursive: true, force: true }),
+  }
 }
 
 /** The suite, unseeded; `files` (name → content) replace the copy's config files. */
@@ -116,7 +135,7 @@ async function start(root: string, files: Readonly<Record<string, string>>): Pro
     const http = server.http
     if (http === null) throw new Error('no HTTP listener')
     return {
-      base: `http://127.0.0.1:${http.port}`,
+      base: `${/^tls=true$/m.test(files['http.ini'] ?? '') ? 'https' : 'http'}://127.0.0.1:${http.port}`,
       root,
       stop: async () => {
         await server.close()

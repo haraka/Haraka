@@ -15,7 +15,7 @@ before(async () => {
   const kv = new SqlKeyValueStore(f.db)
   const sessions = new SessionStore({ kv, idleMs: 3_600_000, absoluteMs: 86_400_000 })
   const { auth } = authenticator(f.dir, { tokens: [sessions.verifier()] })
-  const webAuth = new WebAuth({ authenticator: auth, sessions, kv, cookieMaxAgeSeconds: 3600 })
+  const webAuth = new WebAuth({ authenticator: auth, sessions, kv })
   api = new AdminApi({ directory: f.dir, webAuth })
   const admin = f.dir.admin
   await admin.upsertTenant({ id: 'acme' as TenantId, name: 'Acme' })

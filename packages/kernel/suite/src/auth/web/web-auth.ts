@@ -33,8 +33,6 @@ export interface WebAuthOptions {
   readonly kv: KeyValueStore
   /** `__Host-` keeps the cookie on this exact origin over HTTPS (RFC 6265bis §4.1.3.2). */
   readonly cookieName?: string
-  /** Session lifetime the cookie's Max-Age matches. */
-  readonly cookieMaxAgeSeconds: number
   /** HTTP Basic for JMAP/DAV clients: app passwords, or the password of an account without TOTP. */
   readonly allowBasic?: boolean
   /** Origins allowed to send cookie-authenticated unsafe requests, besides the request's own. */
@@ -154,7 +152,6 @@ export class WebAuth {
   readonly #credentials: Credentials
   readonly #kv: KeyValueStore
   readonly #cookie: string
-  readonly #maxAge: number
   readonly #basic: boolean
   readonly #origins: ReadonlySet<string>
   readonly #issuer: string
@@ -175,7 +172,6 @@ export class WebAuth {
       })
     this.#kv = options.kv
     this.#cookie = options.cookieName ?? '__Host-haraka_session'
-    this.#maxAge = options.cookieMaxAgeSeconds
     this.#basic = options.allowBasic ?? true
     this.#origins = new Set(options.origins ?? [])
     this.#issuer = options.issuer ?? 'Haraka'
@@ -361,8 +357,14 @@ export class WebAuth {
     return { ok: true, identity: result.identity, principal, via, session: null, token }
   }
 
-  #setCookie(token: string): string {
-    return `${this.#cookie}=${token}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${this.#maxAge}`
+  /** A session that asked to be remembered gets a persistent cookie that ends with the session; any other ends with the browser. */
+  #setCookie(token: string, session: WebSession): string {
+    const maxAge = session.remember ? `; Max-Age=${this.#secondsToAbsoluteEnd(session)}` : ''
+    return `${this.#cookie}=${token}; Path=/; HttpOnly; Secure; SameSite=Strict${maxAge}`
+  }
+
+  #secondsToAbsoluteEnd(session: WebSession): number {
+    return Math.max(0, Math.floor((this.#sessions.absoluteEnd(session) - this.#now()) / 1000))
   }
 
   #clearCookie(): string {
@@ -410,7 +412,7 @@ export class WebAuth {
       tenant: identity.tenant,
       domain: identity.domain,
       ...(session?.kind === 'cookie' ? { csrfToken: session.csrf } : {}),
-      ...(session ? { expiresAt: session.createdAt + this.#maxAge * 1000 } : {}),
+      ...(session ? { expiresAt: this.#sessions.endsAt(session).at } : {}),
     }
   }
 
@@ -432,16 +434,18 @@ export class WebAuth {
             isToken ? 'bearer' : 'cookie',
             signal,
             this.#auth.credentialId(identity),
+            undefined,
+            !isToken && rememberField(body),
           )
           if (isToken) {
             return json({
               access_token: token,
               token_type: 'Bearer',
-              expires_in: this.#maxAge,
+              expires_in: this.#secondsToAbsoluteEnd(session),
               ...this.#describe(identity, session),
             })
           }
-          return json(this.#describe(identity, session), 200, { 'set-cookie': this.#setCookie(token) })
+          return json(this.#describe(identity, session), 200, { 'set-cookie': this.#setCookie(token, session) })
         }
         case 'GET /session': {
           const auth = await this.verifyRequest(request, info, signal, { appPasswords: true })
@@ -523,12 +527,22 @@ export class WebAuth {
   async #afterChange(auth: VerifiedRequest & { ok: true }, signal?: Cancellable): Promise<Response> {
     if (auth.session && auth.token) {
       const describe = this.#describe(auth.identity, auth.session)
-      if (auth.via === 'cookie') return json(describe, 200, { 'set-cookie': this.#setCookie(auth.token) })
-      return json({ ...describe, access_token: auth.token, token_type: 'Bearer', expires_in: this.#maxAge })
+      if (auth.via === 'cookie') return json(describe, 200, { 'set-cookie': this.#setCookie(auth.token, auth.session) })
+      return json({
+        ...describe,
+        access_token: auth.token,
+        token_type: 'Bearer',
+        expires_in: this.#secondsToAbsoluteEnd(auth.session),
+      })
     }
     const { token, session } = await this.#sessions.create(auth.identity, 'bearer', signal)
     const describe = this.#describe(auth.identity, session)
-    return json({ ...describe, access_token: token, token_type: 'Bearer', expires_in: this.#maxAge })
+    return json({
+      ...describe,
+      access_token: token,
+      token_type: 'Bearer',
+      expires_in: this.#secondsToAbsoluteEnd(session),
+    })
   }
 
   async #changePassword(request: Request, info: ClientInfo | undefined, signal?: Cancellable): Promise<Response> {
@@ -650,7 +664,8 @@ export class WebAuth {
     }
     if (path === '/webauthn/login') {
       if (!this.#sameOrigin(request)) return problem(403, 'csrf', 'cross-origin login')
-      const credential = credentialField(await readBody(request))
+      const body = await readBody(request)
+      const credential = credentialField(body)
       const clientData = bytesField(credential.response, 'clientDataJSON')
       const challenge = challengeOf(clientData)
       const stored = await this.#auth.directory.webauthn?.find(credential.id, signal)
@@ -690,8 +705,15 @@ export class WebAuth {
       }
       const result = this.#auth.succeed(ctx, principal, principal.name, 'WEBAUTHN', 'certificate')
       const identity = (result as AuthResult & { ok: true }).identity
-      const { token, session } = await this.#sessions.create(identity, 'cookie', signal)
-      return json(this.#describe(identity, session), 200, { 'set-cookie': this.#setCookie(token) })
+      const { token, session } = await this.#sessions.create(
+        identity,
+        'cookie',
+        signal,
+        undefined,
+        undefined,
+        rememberField(body),
+      )
+      return json(this.#describe(identity, session), 200, { 'set-cookie': this.#setCookie(token, session) })
     }
     const signed = await this.#signedIn(request, info, signal)
     if (signed instanceof Response) return signed
@@ -752,6 +774,14 @@ export class WebAuth {
     )
     return json({ id: created.id, kind: 'webauthn', label, createdAt: this.#now() }, 201)
   }
+}
+
+/** JSON `true`/`false`; an HTML form sends a ticked checkbox as `on` and an unticked one not at all. */
+function rememberField(body: Record<string, unknown>): boolean {
+  const v = body.remember
+  if (v === undefined || v === null || v === false || v === '' || v === 'false') return false
+  if (v === true || v === 'true' || v === 'on') return true
+  throw new HttpError(400, 'invalid-request', 'remember must be a boolean')
 }
 
 const WEBAUTHN_CHALLENGE_SECONDS = 300

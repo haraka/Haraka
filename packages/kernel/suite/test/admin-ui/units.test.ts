@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { ApiClient, ApiError } from '../../src/admin-ui/api.ts'
+import { AuthClient } from '../../src/admin-ui/auth.ts'
 import { DirectoryApi, kindsPage, type Principal, type PrincipalQuery } from '../../src/admin-ui/directory.ts'
 import { describeError, formatTime, relativeTime } from '../../src/admin-ui/format.ts'
 import { parsePrometheus, summarize } from '../../src/admin-ui/metrics.ts'
@@ -1043,4 +1044,21 @@ test('the dashboard banner names failing storage cleanup without a link', () => 
   assert.deepEqual(attention({ ...none, storage: 1, total: 1 }), [
     { label: 'Storage cleanup is failing', href: null, detail: 'See Storage below.' },
   ])
+})
+
+test('AuthClient sends whether to keep the session with a password and with a passkey; the default is not to', async () => {
+  const bodies: Record<string, unknown>[] = []
+  const auth = new AuthClient('/auth', async (_url, init) => {
+    bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>)
+    return Response.json({ csrfToken: 'c' })
+  })
+  const passkey = { id: 'k', type: 'public-key', response: {} } as never
+  await auth.login({ username: 'a', password: 'b' })
+  await auth.login({ username: 'a', password: 'b', remember: true })
+  await auth.passkeyLogin(passkey)
+  await auth.passkeyLogin(passkey, true)
+  assert.deepEqual(
+    bodies.map((b) => b.remember),
+    [false, true, false, true],
+  )
 })

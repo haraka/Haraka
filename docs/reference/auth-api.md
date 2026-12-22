@@ -24,9 +24,9 @@ through `/api/v1/directory/principals/:id` a change to the caller's own password
 
 | Method and path | Body | Answer |
 | --- | --- | --- |
-| `POST /auth/login` | `{ username, password, totp? }` (JSON or form) | `200 { principal, account, username, tenant, domain, csrfToken, expiresAt }` + `Set-Cookie`. `401 totp-required`: resend with `totp`. `401 invalid-credentials`. `403 csrf` for a cross-origin login. App passwords are refused here |
+| `POST /auth/login` | `{ username, password, totp?, remember? }` (JSON or form; `remember: true`, or `on` in a form, keeps the session as long as `remember_idle`/`remember_absolute`, otherwise `idle`/`absolute` and a cookie that ends with the browser) | `200 { principal, account, username, tenant, domain, csrfToken, expiresAt }` + `Set-Cookie`. `401 totp-required`: resend with `totp`. `401 invalid-credentials`. `403 csrf` for a cross-origin login. App passwords are refused here |
 | `POST /auth/token` | same | `200 { access_token, token_type: "Bearer", expires_in, principal, … }`; app passwords scoped `http` (or unscoped) work without TOTP |
-| `GET /auth/session` | — | `200 { principal, account, username, tenant, domain, csrfToken?, expiresAt? }` |
+| `GET /auth/session` | — | `200 { principal, account, username, tenant, domain, csrfToken?, expiresAt? }`; `expiresAt` (ms) is when the session ends if it is not used again |
 | `POST /auth/logout` | — | `204`; clears the cookie |
 | `POST /auth/password` | `{ current, new }` | `200` + a fresh session (cookie or `access_token`); every other session of the principal is revoked. `400 weak-password` |
 | `POST /auth/reauth` | `{ password, totp? }` (signed in) | `200` as `GET /auth/session`; the session counts as freshly signed in. `401 totp-required`, `401 invalid-credentials`; failures count toward auto-ban |
@@ -36,7 +36,7 @@ through `/api/v1/directory/principals/:id` a change to the caller's own password
 | `POST /auth/webauthn/register/options` | — (signed in) | `PublicKeyCredentialCreationOptions` as JSON (base64url challenge and ids): pass to `navigator.credentials.create({ publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(o) })` |
 | `POST /auth/webauthn/register` | `{ credential: credential.toJSON(), label? }` | `201 { id, kind: "webauthn", label, createdAt }`; `400 webauthn-invalid`; `409 webauthn-not-pending` |
 | `POST /auth/webauthn/login/options` | `{ username? }` (same origin) | `PublicKeyCredentialRequestOptions` JSON; without a username the browser offers its discoverable passkeys |
-| `POST /auth/webauthn/login` | `{ credential: credential.toJSON() }` (same origin) | as `/auth/login`: `200` + `Set-Cookie`; `401 invalid-credentials` |
+| `POST /auth/webauthn/login` | `{ credential: credential.toJSON(), remember? }` (same origin) | as `/auth/login`: `200` + `Set-Cookie`; `401 invalid-credentials` |
 
 ## `/api/v1/me` (any signed-in user)
 

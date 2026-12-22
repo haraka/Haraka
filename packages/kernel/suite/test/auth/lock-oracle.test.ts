@@ -193,7 +193,6 @@ describe('a locked account answers as a wrong password, as a made-up name does',
       authenticator: auth,
       sessions,
       kv,
-      cookieMaxAgeSeconds: 86_400,
       allowBasic: true,
       now: clock.now,
     })
@@ -236,7 +235,7 @@ describe('a locked account answers as a wrong password, as a made-up name does',
 
   test('web sign-in pages: one hint under every failure; locked and wrong get the same bytes and the same words', async () => {
     const sessions = new SessionStore({ kv, idleMs: 3_600_000, absoluteMs: 86_400_000, now: clock.now })
-    const web = new WebAuth({ authenticator: auth, sessions, kv, cookieMaxAgeSeconds: 86_400, now: clock.now })
+    const web = new WebAuth({ authenticator: auth, sessions, kv, now: clock.now })
     const origin = 'https://mail.example.com'
     const bodies: string[] = []
     const fetchLike = async (url: string | URL | Request, init?: RequestInit) => {
