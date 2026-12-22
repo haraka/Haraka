@@ -403,10 +403,21 @@ export class WebPush {
         },
         ctx.signal,
       )
+      for (const [rawId, patch] of Object.entries(update))
+        if ('verificationCode' in patch) {
+          const refused = result.notUpdated?.[rawId]
+          this.#opts.log.info(
+            refused
+              ? `push subscription ${rawId} not verified: ${(refused as { type?: string }).type}`
+              : `push subscription ${rawId} verified`,
+          )
+        }
       for (const v of verify)
         this.#send(v.target, { '@type': 'PushVerification', pushSubscriptionId: v.id, verificationCode: v.code })
           .then((r) => {
-            if (!r.ok) this.#opts.log.warn(`push verification to ${new URL(v.target.url).host} got ${r.status}`)
+            const host = new URL(v.target.url).host
+            if (r.ok) this.#opts.log.info(`push verification for ${v.id} sent to ${host}`)
+            else this.#opts.log.warn(`push verification to ${host} got ${r.status}`)
           })
           .catch((err) =>
             this.#opts.log.warn(`push verification to ${new URL(v.target.url).host} failed: ${(err as Error).message}`),

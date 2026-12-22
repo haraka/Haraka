@@ -180,6 +180,7 @@ describe('JMAP push', () => {
     ) as Json
     assert.equal(verification['@type'], 'PushVerification')
     assert.equal(verification.pushSubscriptionId, id)
+    await waitFor(() => h.logs.some((l) => l.includes(`push verification for ${id} sent to`)), 'the send logged')
     const got = only(await h.call([['PushSubscription/get', { ids: null }, 'g']]))
     assert.equal(got.list[0].deviceClientId, 'phone-1')
     assert.equal(got.list[0].url, undefined)
@@ -188,12 +189,14 @@ describe('JMAP push', () => {
       await h.call([['PushSubscription/set', { update: { [id]: { verificationCode: 'nope' } } }, 'u']]),
     )
     assert.equal(wrong.notUpdated[id].type, 'invalidProperties')
+    assert.ok(h.logs.some((l) => l.includes(`push subscription ${id} not verified: invalidProperties`)))
     const ok = only(
       await h.call([
         ['PushSubscription/set', { update: { [id]: { verificationCode: verification.verificationCode } } }, 'u'],
       ]),
     )
     assert.ok(id in ok.updated)
+    assert.ok(h.logs.some((l) => l.includes(`push subscription ${id} verified`)))
     const n = push.received.length
     await h.deliver(message({ subject: 'web push' }))
     const change = await waitFor(() => (push.received.length > n ? push.received.at(-1) : undefined), 'a web push')
