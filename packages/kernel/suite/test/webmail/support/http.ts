@@ -21,7 +21,12 @@ export async function serve(
     }
     const hasBody = req.method !== 'GET' && req.method !== 'HEAD'
     const chunks: Buffer[] = []
-    if (hasBody) for await (const c of req) chunks.push(c as Buffer)
+    try {
+      if (hasBody) for await (const c of req) chunks.push(c as Buffer)
+    } catch {
+      // the client left mid-upload (a page reload); unhandled, the rejection ends the whole server
+      return
+    }
     let response: Response
     try {
       response = await handler(

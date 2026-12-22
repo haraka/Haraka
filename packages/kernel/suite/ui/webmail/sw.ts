@@ -4,18 +4,18 @@ import { JmapClient } from '../../src/webmail/jmap/client.ts'
 import { CAPABILITY } from '../../src/webmail/jmap/types.ts'
 import {
   fetchNewMail,
-  type MailNotice,
-  type PushAction,
+  handleNotify,
   oneAtATime,
   openNotice,
+  type PushIo,
   type PushMark,
   pushAction,
-  pushNotices,
   showNotice,
-  showPush,
 } from '../../src/webmail/push.ts'
 import type { RuntimeConfig } from '../../src/webmail/runtime-config.ts'
 import { cacheRule, SHELL } from '../../src/webmail/offline.ts'
+import { appIcon } from './app-icon.ts'
+import { idbRequest } from './idb.ts'
 
 /** The app script of this build (`build.ts` defines it). */
 declare const BUILD: string
@@ -108,17 +108,17 @@ sw.addEventListener('push', (e) => {
   }
   // iOS revokes the subscription of a web app that receives a push without showing a notification
   // (userVisibleOnly), so every failure still shows the generic one.
-  e.waitUntil(inTurn(async () => showPush(sw.registration, await notices(action).catch(() => [action]), scope.href)))
+  e.waitUntil(inTurn(() => handleNotify(action, lookups, sw.registration, appIcon(sw.navigator), scope.href)))
 })
 
 /** The whole lookup's budget, well inside the push event's lifetime. */
 const LOOKUP_MS = 4000
 
 /**
- * The notifications for the new mail in the accounts of the push that the user can read. Signs in as the page does:
- * the session cookie, and the CSRF token `GET <authUrl>/session` returns for it.
+ * The lookups of a push into the accounts of the push that the user can read. Signs in as the page does: the session
+ * cookie, and the CSRF token `GET <authUrl>/session` returns for it.
  */
-async function notices(action: Extract<PushAction, { kind: 'notify' }>): Promise<MailNotice[]> {
+async function lookups(): Promise<PushIo> {
   const signal = AbortSignal.timeout(LOOKUP_MS)
   const config = (await (
     (await caches.match('./config.json')) ?? (await fetch('./config.json', { signal }))
@@ -129,51 +129,29 @@ async function notices(action: Extract<PushAction, { kind: 'notify' }>): Promise
   const client = new JmapClient({ sessionUrl: config.sessionUrl, headers: auth.headers })
   const [user] = await Promise.all([auth.session(signal), client.connect(signal)])
   if (user === null) throw new Error('signed out')
-  return pushNotices(
-    action,
-    {
-      lookUp: async (account) => {
-        const shared = client.session.accounts[account]
-        if (shared === undefined || !(CAPABILITY.mail in shared.accountCapabilities)) return null
-        const [mail, mark] = await Promise.all([
-          fetchNewMail(client.forAccount(account), signal),
-          marks('readonly', (s) => s.get(account)),
-        ])
-        return {
-          mail,
-          mark: (mark as PushMark | undefined) ?? null,
-          name: account === client.ownAccountId ? null : shared.name,
-        }
-      },
-      keep: async (account, mark) => {
-        await marks('readwrite', (s) => s.put(mark, account))
-      },
+  return {
+    lookUp: async (account) => {
+      const shared = client.session.accounts[account]
+      if (shared === undefined || !(CAPABILITY.mail in shared.accountCapabilities)) return null
+      const [mail, mark] = await Promise.all([
+        fetchNewMail(client.forAccount(account), signal),
+        marks('readonly', (s) => s.get(account)),
+      ])
+      return {
+        mail,
+        mark: (mark as PushMark | undefined) ?? null,
+        name: account === client.ownAccountId ? null : shared.name,
+      }
     },
-    scope.href,
-  )
+    keep: async (account, mark) => {
+      await marks('readwrite', (s) => s.put(mark, account))
+    },
+  }
 }
 
-/** One request on the IndexedDB store of push marks (PushMark by account id), settled when its transaction is. */
-function marks(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest): Promise<unknown> {
-  return new Promise((resolve, reject) => {
-    const open = indexedDB.open('webmail-push', 1)
-    open.onupgradeneeded = () => open.result.createObjectStore('marks')
-    open.onerror = () => reject(open.error)
-    open.onsuccess = () => {
-      const db = open.result
-      const tx = db.transaction('marks', mode)
-      const req = run(tx.objectStore('marks'))
-      tx.oncomplete = () => {
-        db.close()
-        resolve(req.result)
-      }
-      tx.onerror = tx.onabort = () => {
-        db.close()
-        reject(tx.error)
-      }
-    }
-  })
-}
+/** One request on the store of push marks (PushMark by account id). */
+const marks = (mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest) =>
+  idbRequest('webmail-push', 'marks', mode, run)
 
 sw.addEventListener('notificationclick', (e) => {
   e.notification.close()

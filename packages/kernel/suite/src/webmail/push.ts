@@ -1,3 +1,4 @@
+import { type BadgeDevice, badgeAction, inboxUnread, updateBadge } from './badge.ts'
 import type { JmapClient } from './jmap/client.ts'
 import { JmapError } from './jmap/client.ts'
 import type {
@@ -187,7 +188,7 @@ export interface PushMark {
 }
 
 export interface NewMail {
-  readonly mailboxes: readonly Pick<Mailbox, 'id' | 'role'>[]
+  readonly mailboxes: readonly Pick<Mailbox, 'id' | 'role' | 'unreadEmails'>[]
   /** Newest first. */
   readonly emails: readonly PushEmail[]
 }
@@ -196,10 +197,13 @@ export interface NewMail {
 const LOOKUP_LIMIT = 10
 const PUSH_PROPERTIES = ['id', 'from', 'subject', 'preview', 'receivedAt', 'keywords', 'mailboxIds']
 
-/** The mailboxes and the newest unread messages, in one request. */
+/** The mailboxes with their unread counts and the newest unread messages, in one request. */
 export async function fetchNewMail(client: JmapClient, signal: AbortSignal): Promise<NewMail> {
   const b = client.batch()
-  const boxes = b.call<GetResponse<Pick<Mailbox, 'id' | 'role'>>>('Mailbox/get', { ids: null, properties: ['role'] })
+  const boxes = b.call<GetResponse<Pick<Mailbox, 'id' | 'role' | 'unreadEmails'>>>('Mailbox/get', {
+    ids: null,
+    properties: ['role', 'unreadEmails'],
+  })
   const query = b.call<QueryResponse>('Email/query', {
     filter: { operator: 'AND', conditions: [{ notKeyword: '$seen' }, { notKeyword: '$draft' }] },
     sort: [{ property: 'receivedAt', isAscending: false }],
@@ -294,6 +298,45 @@ export async function pushNotices(
   if (fresh.length || !found.includes(null)) return fresh
   const { title, body, tag, url } = action
   return [{ title, body, tag, url }]
+}
+
+/**
+ * A new-mail push, as the service worker handles it: shows the notices of the lookup `open` makes, then sets the badge
+ * to the user's own Inbox unread count from that same lookup. The notification never waits for the badge, and a failed
+ * lookup (the generic notice) leaves the badge as it is.
+ */
+export async function handleNotify(
+  action: Extract<PushAction, { kind: 'notify' }>,
+  open: () => Promise<PushIo>,
+  board: NoticeBoard,
+  device: BadgeDevice,
+  appUrl: string,
+): Promise<void> {
+  let unread: number | null = null
+  const notices = await open()
+    .then((io) =>
+      pushNotices(
+        action,
+        {
+          keep: io.keep,
+          lookUp: async (account) => {
+            const got = await io.lookUp(account)
+            if (got?.name === null) unread = inboxUnread(got.mail.mailboxes)
+            return got
+          },
+        },
+        appUrl,
+      ),
+    )
+    .catch(() => [action])
+  await showPush(board, notices, appUrl)
+  try {
+    const enabled = await device.enabled()
+    await updateBadge(
+      badgeAction({ supported: device.supported, enabled, signedIn: true, unread, shown: null }),
+      device,
+    )
+  } catch {}
 }
 
 /**

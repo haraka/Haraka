@@ -262,6 +262,13 @@ as one notification each, with the title and start time of the event. Skipped: d
 events and events you declined. The server sends alerts that fell due up to 10 minutes before it started. The same
 switch controls both; turn it off in the browser's site settings.
 
+Settings → Notifications → *Show unread count on the app icon* (on by default) puts the number of unread emails in your
+Inbox on the icon of a home-screen or installed app. Other folders and shared accounts do not count. No unread mail, the
+setting off and signing out all clear it. iPhone and iPad need iOS 16.4, the webmail added to the Home Screen and
+notifications allowed for it. Some Android launchers show a dot instead of the number. A push for new mail sets the
+number and opening the webmail refreshes it. Reading mail on another device sends no push, so until you open the
+webmail the number can be too high.
+
 ### Staying signed in
 
 The sign-in forms of the webmail and the admin UI have **Keep me signed in on this device**, ticked by default. The
