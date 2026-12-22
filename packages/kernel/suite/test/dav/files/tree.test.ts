@@ -285,9 +285,9 @@ describe('H: DELETE and Trash', () => {
     await call('DELETE', f)
     assert.equal((await names('Trash/')).filter((n) => n.startsWith(f)).length, 2)
   })
-  it('H12 transient names are destroyed, not trashed', async () => {
+  it('H12 Office debris is destroyed, not trashed', async () => {
     const before = (await names('Trash/')).length
-    for (const n of ['.DS_Store', '._x', 'Thumbs.db', 'desktop.ini', '~$x.docx', 'y.tmp', 'z.swp']) {
+    for (const n of ['~$x.docx', '.~lock.x.odt#', 'y.tmp', 'z.swp']) {
       const name = encodeURIComponent(n)
       await put(name)
       assert.equal((await call('DELETE', name)).status, 204, n)

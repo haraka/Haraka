@@ -4,6 +4,7 @@ import {
   FilesError,
   type FilesOrigin,
   foldName,
+  isScratchName,
   numberedName,
   SHARED_WITH_ME_NAME,
   type VisibleNode,
@@ -13,6 +14,8 @@ import type { DavConfig } from '../config.ts'
 import { DavError } from '../http.ts'
 import type { DavPrincipal } from '../resource.ts'
 import { type FilesPath, FILES_PREFIX, directoryHref, filesHref, memberHref } from './paths.ts'
+import type { ScratchArea, ScratchEntry } from './scratch-area.ts'
+import { scratchScope } from './scratch.ts'
 
 /** The part of `SharingService` the files mount uses. */
 export type FilesSharing = Pick<SharingService, 'actor' | 'accounts' | 'openFiles' | 'sharedFolders'>
@@ -46,6 +49,18 @@ export type Target =
   /** A path below `Shared with me` that names no mount; `depth` counts the segments below the mount name's place. */
   | { readonly type: 'ghost'; readonly href: string; readonly depth: number }
   | { readonly type: 'node'; readonly space: Space; readonly node: VisibleNode; readonly href: string }
+  /**
+   * A scratch name (`isScratchName`) that is no real node: `path` is the names below the real folder `parent`. `entry` is
+   * null when nothing is stored there.
+   */
+  | {
+      readonly type: 'scratch'
+      readonly space: Space
+      readonly parent: VisibleNode
+      readonly path: readonly string[]
+      readonly entry: ScratchEntry | null
+      readonly href: string
+    }
   /** `parent` is null when the parent is missing or a file. */
   | {
       readonly type: 'missing'
@@ -54,6 +69,9 @@ export type Target =
       readonly name: string
       readonly href: string
     }
+
+/** What the store's own nodes can be: every target but a scratch entry. */
+export type RealTarget = Exclude<Target, { type: 'scratch' }>
 
 /** One request's state. */
 export interface FilesRequest {
@@ -67,6 +85,7 @@ export interface FilesRequest {
   /** ms; the handler's clock. */
   readonly now: number
   readonly sharing: FilesSharing
+  readonly scratch: ScratchArea
   /** Runs one upload; refuses (503) past `max_concurrent_transfers` of the user. */
   transfer<T>(run: () => Promise<T>): Promise<T>
   /** The lock tokens the request's `If` header presents, for the lock checks of the store. */
@@ -162,6 +181,18 @@ async function within(
   const node = resolved.node
   if (resolved.rest.length === 0 && (node.type === 'directory' || !slash))
     return { type: 'node', space, node, href: node.type === 'directory' ? directoryHref(href) : href }
+  if (node.type === 'directory' && resolved.rest.length > 0 && isScratchName(resolved.rest[0] as string)) {
+    const path = resolved.rest
+    const found = req.scratch.find(scratchScope(req, space, node.id), path, req.now)
+    return {
+      type: 'scratch',
+      space,
+      parent: node,
+      path,
+      entry: slash && found?.directory === false ? null : found,
+      href: slash ? directoryHref(href) : href,
+    }
+  }
   const last = segments.at(-1) as string
   const parent = resolved.rest.length === 1 && node.type === 'directory' ? node : null
   return { type: 'missing', space, parent, name: last, href: slash ? directoryHref(href) : href }

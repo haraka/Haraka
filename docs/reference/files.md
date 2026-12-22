@@ -40,7 +40,8 @@ One `validateName` serves every protocol.
 | File size | `files.ini [limits] max_file_size`, default 2 GB, at most 5 GiB (`MAX_FILE_SIZE_CEILING`) |
 | Locks per account | 1 000 (`MAX_LOCKS_PER_ACCOUNT`) |
 | Query scan | 10 000 rows (`QUERY_MAX_ROWS`) |
-| Debris names | `.DS_Store`, `._*`, `Thumbs.db`, `desktop.ini`, `~$*`, `.~lock.*#`, `*.tmp`, `*.swp` (`isTransientName`): deleted for good |
+| Debris names | `.DS_Store`, `._*`, `Thumbs.db`, `desktop.ini`, `~$*`, `.~lock.*#`, `*.tmp`, `*.swp` (`isTransientName`): deleted for good, not trashed |
+| Scratch names | `._*` and `.DS_Store`, `Thumbs.db`, `desktop.ini`, `.Spotlight-V100`, `.Trashes`, `.fseventsd`, `.TemporaryItems`, `.apdisk`, `.metadata_never_index`, compared like names (`isScratchName`): WebDAV keeps them out of the tree, see Scratch names |
 
 The configuration keys of `files.ini`, `dav.ini [files]` and `jmap.ini [files]` are in the
 [generated configuration reference](generated/config.md#filesini).
@@ -161,6 +162,21 @@ Unsupported properties (Apple, ownCloud, Nextcloud, Fastmail `sha1hex`, `Win32La
 `urn:uuid:<v4>`. Locks are stored: a restart keeps them. The timeout is the requested one, at most `dav.ini [files] lock_timeout` (1 hour by default, also the default timeout). A write to a locked node by JMAP, the webmail or MCP succeeds only for the lock's owner;
 others get `forbidden`. A request that needs a token and lacks it gets 423 `DAV:lock-token-submitted`.
 
+**Scratch names.** Finder and Windows write clutter into every folder they open. Over WebDAV, a scratch name (table
+above) that is not a real node lives in an in-memory area. PUT, GET, HEAD, PROPFIND, PROPPATCH of the Windows times,
+DELETE, MKCOL, COPY, MOVE, LOCK and UNLOCK work on it as on a file or folder; a scratch folder holds scratch entries.
+The listing of the real folder shows the entries, and REPORT `sync-collection`, JMAP, the webmail, MCP, the quota, Trash,
+the change log and blob storage never see them. An entry belongs to the user that wrote it, in the folder where it wrote
+it: the owner of a shared folder does not see a guest's entries. Every check of a real request runs first. Seeing an
+entry needs `l` on the folder and changing one needs `i`. A real node of the same name wins, so no migration is needed;
+`~$*`, `.~lock.*#`, `*.tmp` and `*.swp` stay real files. COPY or MOVE between a scratch name and a real name is 403
+`h:scratch-name`. A scratch lock is a record with a token and a timeout that nothing enforces, so writes need no `If`
+header, and a new LOCK replaces the old one.
+
+Bounds are constants: 1 MiB per entry, 4 MiB and 256 entries per user, 64 MiB and 4 096 entries over all users. The least
+recently used entry goes first. An entry expires one hour after its last use. A PUT over a bound still answers 201 or 204
+and drops the entry, so a later GET is 404. The area lives in one process: a restart, or another node, starts empty.
+
 **Downloads.** Every GET sends `Content-Disposition: attachment`, `Content-Security-Policy: default-src 'none'; sandbox`,
 `X-Content-Type-Options: nosniff`, `Cross-Origin-Resource-Policy: same-origin`, `Cache-Control: private, no-cache` and
 `Accept-Ranges: bytes`. JMAP downloads send the same headers from the same function (`downloadHeaders`).
@@ -170,7 +186,7 @@ others get `forbidden`. A request that needs a token and lacks it gets 423 `DAV:
 **Conditions in error bodies.** `DAV:propfind-finite-depth`, `DAV:lock-token-submitted`, `DAV:lock-token-matches-request-uri`,
 `DAV:no-conflicting-lock`, `DAV:cannot-modify-protected-property`, `DAV:quota-not-exceeded`, `DAV:need-privileges`,
 `DAV:valid-sync-token`, `DAV:number-of-matches-within-limits`, and in the namespace `https://harakamail.com/ns/files`
-`invalid-name`, `path-too-long`, `too-many-nodes` and `too-many-locks`.
+`invalid-name`, `path-too-long`, `scratch-name`, `too-many-nodes` and `too-many-locks`.
 
 **Not supported.** Dead properties, shared locks, other reports, the RFC 3744 ACL methods, `/.well-known/webdav`, and
 sharing changes (made in JMAP or the webmail). A user whose domain has Files switched off gets 403.

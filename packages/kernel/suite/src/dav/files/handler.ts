@@ -19,7 +19,9 @@ import { lock, unlock } from './locking.ts'
 import { errorContext } from './ops.ts'
 import { type FilesPath, parseDestination, parseFilesPath } from './paths.ts'
 import { get, propfind } from './read.ts'
-import { type FilesRequest, type FilesSharing, locate, filesMounts, type Target } from './resolve.ts'
+import { type FilesRequest, type FilesSharing, locate, filesMounts, type RealTarget, type Target } from './resolve.ts'
+import { createScratchArea } from './scratch-area.ts'
+import { SCRATCH_METHODS, type ScratchMethod } from './scratch-methods.ts'
 import { syncCollection } from './sync.ts'
 import { copyMove, mkcol, proppatch, put, remove } from './write.ts'
 import { READ } from './subject.ts'
@@ -43,7 +45,7 @@ export const FILES_DAV = '1, 2, 3'
 const ALLOW_ROOT = 'OPTIONS, PROPFIND'
 const ALLOW = 'OPTIONS, GET, HEAD, PUT, DELETE, PROPFIND, PROPPATCH, MKCOL, COPY, MOVE, LOCK, UNLOCK, REPORT'
 
-type Method = (req: FilesRequest, target: Target) => Promise<Response>
+type Method = (req: FilesRequest, target: RealTarget) => Promise<Response>
 
 const METHODS: Readonly<Record<string, Method>> = {
   PROPFIND: propfind,
@@ -82,6 +84,7 @@ function options(request: Request): Response {
 export function createFilesHandler(opts: FilesHandlerOptions): FilesHandler {
   const now = opts.now ?? Date.now
   const transfers = new Map<PrincipalId, number>()
+  const scratch = createScratchArea()
 
   async function handle(request: Request, signal: Cancellable, client?: HttpClient): Promise<Response> {
     if (request.method === 'OPTIONS') return options(request)
@@ -108,6 +111,7 @@ export function createFilesHandler(opts: FilesHandlerOptions): FilesHandler {
       get sharing() {
         return opts.sharing()
       },
+      scratch,
       tokens: [],
       actor: () => (acting ??= opts.sharing().actor(principal.id, signal)),
       view(account) {
@@ -168,6 +172,14 @@ export function createFilesHandler(opts: FilesHandlerOptions): FilesHandler {
           tokens: (await t.space.view.locksOn(t.node.id, req.signal)).map((l) => l.token),
           etag: t.node.type === 'file' ? fileEtag(t.node) : null,
         }
+      if (t.type === 'scratch') {
+        const inherited = (await t.space.view.locksOn(t.parent.id, req.signal)).filter((l) => l.infinite)
+        const own = t.entry?.lock ? [t.entry.lock.token] : []
+        return {
+          tokens: [...inherited.map((l) => l.token), ...own],
+          etag: t.entry === null || t.entry.directory ? null : t.entry.etag,
+        }
+      }
       if (t.type === 'missing' && t.parent !== null) {
         const covering = await t.space.view.locksOn(t.parent.id, req.signal)
         return { tokens: covering.filter((l) => l.infinite).map((l) => l.token), etag: null }
@@ -189,13 +201,14 @@ export function createFilesHandler(opts: FilesHandlerOptions): FilesHandler {
   }
 
   async function dispatch(req: FilesRequest): Promise<Response> {
-    const method = METHODS[req.request.method]
+    const named = req.request.method
+    const method = METHODS[named]
     if (method === undefined) throw new DavError(405, null, { allow: ALLOW })
     const parsed = parseFilesPath(req.url.pathname)
     if (parsed === null) throw new DavError(404)
     const target = await locate(req, parsed.path, req.url.pathname, parsed.slash)
     await present(req, target)
-    return method(req, target)
+    return target.type === 'scratch' ? (SCRATCH_METHODS[named] as ScratchMethod)(req, target) : method(req, target)
   }
 
   /** The answer to a failure; null for one the listener must answer. */
