@@ -1,5 +1,5 @@
 import { render } from 'preact'
-import { useState } from 'preact/hooks'
+import { useEffect, useState } from 'preact/hooks'
 import { AuthClient } from '../../src/webmail/auth.ts'
 import type { RuntimeConfig } from '../../src/webmail/runtime-config.ts'
 import { JmapClient } from '../../src/webmail/jmap/client.ts'
@@ -7,6 +7,7 @@ import { noticeUrl } from '../../src/webmail/push.ts'
 import { returnTo } from '../../src/webmail/return-to.ts'
 import { MailModel } from '../../src/webmail/state/mail.ts'
 import { App } from './app.tsx'
+import { appBadge } from './app-badge.ts'
 import { tabBadge } from './browser-tab.ts'
 import { Login } from './login.tsx'
 import { onReturn } from './page-return.ts'
@@ -36,6 +37,10 @@ function Root({
     })
     return new MailModel(client)
   }
+  // a session that ended while the page was closed leaves the badge of the last one
+  useEffect(() => {
+    if (model === null) appBadge.signedOut()
+  }, [model])
   if (model === null)
     return (
       <Login

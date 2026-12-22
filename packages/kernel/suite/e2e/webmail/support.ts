@@ -12,6 +12,7 @@ export interface ServerState {
   identities: Record<string, unknown>[]
   emails: {
     id: string
+    messageId: string
     subject: string
     mailboxes: string[]
     keywords: Record<string, true>

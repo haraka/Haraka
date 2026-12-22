@@ -2,6 +2,7 @@ import DOMPurify from 'dompurify'
 import type { JSX } from 'preact'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { AuthClient } from '../../src/webmail/auth.ts'
+import { inboxUnread as inboxUnreadEmails } from '../../src/webmail/badge.ts'
 import { type Draft, draftFromEmail, emptyDraft, recipients, textToHtml } from '../../src/webmail/compose.ts'
 import type { RuntimeConfig } from '../../src/webmail/runtime-config.ts'
 import { type Command, KeyMap } from '../../src/webmail/keys.ts'
@@ -22,6 +23,7 @@ import { ownerLabel, SharingModel } from '../../src/webmail/state/sharing.ts'
 import { SmimeModel } from '../../src/webmail/state/smime.ts'
 import { PUSH_PING } from '../../src/webmail/jmap/client.ts'
 import type { Id } from '../../src/webmail/jmap/types.ts'
+import { appBadge } from './app-badge.ts'
 import { tabBadge } from './browser-tab.ts'
 import { indexedDbStorage } from './smime-db.ts'
 import { sealWithUnlock, UnlockHost } from './smime.tsx'
@@ -432,6 +434,22 @@ export function App({
   // Sign-out (unmount) clears it; as the cleanup of the effect above, it would restore the site icon before each new
   // count: a flicker.
   useEffect(() => () => tabBadge.count(null), [])
+  // The app icon shows the Inbox's unread emails, whichever folder is open. A return to the page writes it again after
+  // the folders are fresh: a push may have set another number while it was away.
+  const inboxEmails = useStore(model.store, (s) => inboxUnreadEmails(s.mailboxes))
+  useEffect(() => {
+    appBadge.unread(inboxEmails)
+  }, [inboxEmails])
+  useEffect(
+    () =>
+      onReturn(() =>
+        model.loadMailboxes().then(
+          () => appBadge.again(),
+          () => {},
+        ),
+      ),
+    [model],
+  )
   // The model moves the open conversation by itself (j/k, after an archive); keep the address in step without a new
   // history entry, so a reload shows the same thread. This runs in the store change itself: an effect runs after
   // paint, and one that ran after a navigation (u) would write the old conversation back over it.

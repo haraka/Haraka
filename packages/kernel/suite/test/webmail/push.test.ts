@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import type { BadgeDevice } from '../../src/webmail/badge.ts'
 import { JmapClient } from '../../src/webmail/jmap/client.ts'
 import type { Id } from '../../src/webmail/jmap/types.ts'
 import {
   fetchNewMail,
+  handleNotify,
   type NewMail,
   needsHomeScreen,
   newMailNotices,
@@ -14,6 +16,7 @@ import {
   type AppWindow,
   type MailNotice,
   type PushEmail,
+  type PushIo,
   type PushMark,
   pushAction,
   pushNotices,
@@ -291,7 +294,7 @@ test('fetchNewMail asks for the newest unread mail in one request, in query orde
       const [m, q, g] = (body as NonNullable<typeof body>).methodCalls
       return Response.json({
         methodResponses: [
-          ['Mailbox/get', { list: [{ id: 'I', role: 'inbox' }] }, m?.[2]],
+          ['Mailbox/get', { list: [{ id: 'I', role: 'inbox', unreadEmails: 2 }] }, m?.[2]],
           ['Email/query', { ids: ['e2', 'e1'] }, q?.[2]],
           ['Email/get', { list: [email('e1', 1), email('e2', 2)] }, g?.[2]],
         ],
@@ -304,9 +307,9 @@ test('fetchNewMail asks for the newest unread mail in one request, in query orde
     got.emails.map((e) => e.id),
     ['e2', 'e1'],
   )
-  assert.deepEqual(got.mailboxes, [{ id: 'I', role: 'inbox' }])
+  assert.deepEqual(got.mailboxes, [{ id: 'I', role: 'inbox', unreadEmails: 2 }])
   const [m, q, g] = body?.methodCalls ?? []
-  assert.deepEqual(m?.slice(0, 2), ['Mailbox/get', { accountId: 'A', ids: null, properties: ['role'] }])
+  assert.deepEqual(m?.slice(0, 2), ['Mailbox/get', { accountId: 'A', ids: null, properties: ['role', 'unreadEmails'] }])
   assert.equal(q?.[0], 'Email/query')
   assert.deepEqual(q?.[1].sort, [{ property: 'receivedAt', isAscending: false }])
   assert.deepEqual(q?.[1].filter, {
@@ -332,12 +335,12 @@ function email(id: string, minute: number, o: Partial<PushEmail> = {}): PushEmai
 }
 
 const BOXES: NewMail['mailboxes'] = [
-  { id: 'I', role: 'inbox' },
-  { id: 'L', role: null },
-  { id: 'J', role: 'junk' },
-  { id: 'T', role: 'trash' },
-  { id: 'S', role: 'sent' },
-  { id: 'D', role: 'drafts' },
+  { id: 'I', role: 'inbox', unreadEmails: 0 },
+  { id: 'L', role: null, unreadEmails: 0 },
+  { id: 'J', role: 'junk', unreadEmails: 0 },
+  { id: 'T', role: 'trash', unreadEmails: 0 },
+  { id: 'S', role: 'sent', unreadEmails: 0 },
+  { id: 'D', role: 'drafts', unreadEmails: 0 },
 ]
 const APP = 'https://mail.example/webmail/'
 
@@ -717,4 +720,143 @@ test('showNotice still shows when closing the old notice fails', async () => {
   }
   await showNotice(reg, { title: 'x', body: '', tag: 't', url: 'u' })
   assert.deepEqual(titles, ['x'])
+})
+
+/** The mail list with `unread` unread emails in the Inbox and `junk` in Junk. */
+function withUnread(unread: number, junk = 0): NewMail {
+  const mail = burst(1)
+  return {
+    ...mail,
+    mailboxes: mail.mailboxes.map((m) =>
+      m.role === 'inbox' ? { ...m, unreadEmails: unread } : m.role === 'junk' ? { ...m, unreadEmails: junk } : m,
+    ),
+  }
+}
+
+/** The app icon of a device: what `setAppBadge` and `clearAppBadge` left on it, and every call in order. */
+function icon(opts: { supported?: boolean; enabled?: boolean; rejects?: boolean; before?: number } = {}) {
+  const calls: string[] = []
+  const d: BadgeDevice & { value: number; calls: string[] } = {
+    value: opts.before ?? 0,
+    calls,
+    supported: opts.supported ?? true,
+    enabled: async () => opts.enabled ?? true,
+    set: async (count) => {
+      calls.push(`set ${count}`)
+      if (opts.rejects) throw new DOMException('no permission', 'NotAllowedError')
+      d.value = count
+    },
+    clear: async () => {
+      calls.push('clear')
+      if (opts.rejects) throw new DOMException('no permission', 'NotAllowedError')
+      d.value = 0
+    },
+  }
+  return d
+}
+
+/** A push for account A handled as the service worker does: `open` makes its lookup, which finds `found`. */
+async function notify(found: Found | 'no session', device: BadgeDevice, accounts: Id[] = ['A']) {
+  const shown = board()
+  const { io } = pushIo(found === 'no session' ? {} : found)
+  const open = async (): Promise<PushIo> => {
+    if (found === 'no session') throw new Error('signed out')
+    return io
+  }
+  await handleNotify({ ...GENERIC, accounts }, open, shown.reg, device, APP)
+  return shown
+}
+
+test('handleNotify: the badge shows the unread emails of the Inbox after the notification', async () => {
+  const d = icon({ before: 1 })
+  const shown = await notify({ A: { mail: withUnread(5, 40), name: null } }, d)
+  assert.equal(shown.onDisplay().length, 1)
+  assert.equal(d.value, 5)
+})
+
+test('handleNotify: the notification is shown before the badge is touched', async () => {
+  const d = icon()
+  const order: string[] = []
+  const shown = board()
+  const reg = {
+    ...shown.reg,
+    showNotification: async (title: string, options: Parameters<typeof shown.reg.showNotification>[1]) => {
+      order.push('notice')
+      await shown.reg.showNotification(title, options)
+    },
+  }
+  const { io } = pushIo({ A: { mail: withUnread(2), name: null } })
+  const device = {
+    ...d,
+    set: async (n: number) => {
+      order.push('badge')
+      await d.set(n)
+    },
+  }
+  await handleNotify({ ...GENERIC, accounts: ['A'] }, async () => io, reg, device, APP)
+  assert.deepEqual(order, ['notice', 'badge'])
+})
+
+test('handleNotify: no unread mail clears the badge', async () => {
+  const d = icon({ before: 4 })
+  await notify({ A: { mail: withUnread(0), name: null } }, d)
+  assert.equal(d.value, 0)
+})
+
+test('handleNotify: a failed lookup shows the generic notice and leaves the badge alone', async () => {
+  const d = icon({ before: 4 })
+  const shown = await notify({ A: 'fail' }, d)
+  assert.deepEqual(
+    shown.onDisplay().map((n) => n.title),
+    ['New mail'],
+  )
+  assert.deepEqual(d.calls, [])
+  assert.equal(d.value, 4)
+})
+
+test('handleNotify: no session in the worker shows the generic notice and leaves the badge alone', async () => {
+  const d = icon({ before: 4 })
+  const shown = await notify('no session', d)
+  assert.deepEqual(
+    shown.onDisplay().map((n) => n.title),
+    ['New mail'],
+  )
+  assert.deepEqual(d.calls, [])
+})
+
+test('handleNotify: the setting off never sets the badge; the notification still shows', async () => {
+  const d = icon({ enabled: false, before: 4 })
+  const shown = await notify({ A: { mail: withUnread(5), name: null } }, d)
+  assert.equal(shown.onDisplay().length, 1)
+  assert.equal(
+    d.calls.some((c) => c.startsWith('set')),
+    false,
+  )
+  assert.equal(d.value, 0)
+})
+
+test('handleNotify: a device without the Badging API shows the notification and nothing else', async () => {
+  const d = icon({ supported: false })
+  const shown = await notify({ A: { mail: withUnread(5), name: null } }, d)
+  assert.equal(shown.onDisplay().length, 1)
+  assert.deepEqual(d.calls, [])
+})
+
+test('handleNotify: a rejected setAppBadge (no permission) does not undo the notification', async () => {
+  const d = icon({ rejects: true })
+  const shown = await notify({ A: { mail: withUnread(5), name: null } }, d)
+  assert.equal(shown.onDisplay().length, 1)
+})
+
+test('handleNotify: a push for a shared account alone leaves the badge: it is the own Inbox count', async () => {
+  const d = icon({ before: 4 })
+  const shown = await notify({ S: { mail: withUnread(9), name: 'Team' } }, d, ['S'])
+  assert.equal(shown.onDisplay().length, 1)
+  assert.deepEqual(d.calls, [])
+})
+
+test('handleNotify: the own Inbox count counts when a shared account is in the same push', async () => {
+  const d = icon()
+  await notify({ A: { mail: withUnread(3), name: null }, S: { mail: withUnread(9), name: 'Team' } }, d, ['S', 'A'])
+  assert.equal(d.value, 3)
 })

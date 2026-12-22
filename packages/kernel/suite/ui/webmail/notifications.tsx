@@ -3,6 +3,7 @@ import { useEffect, useState } from 'preact/hooks'
 import type { JmapClient } from '../../src/webmail/jmap/client.ts'
 import { type PushRegistration, needsHomeScreen, registerPush, vapidKey, verifyPush } from '../../src/webmail/push.ts'
 import { errorText } from '../../src/webmail/state/mail.ts'
+import { appBadge } from './app-badge.ts'
 import { useApp } from './hooks.ts'
 import { onReturn } from './page-return.ts'
 
@@ -115,6 +116,7 @@ export function Notifications(): JSX.Element {
       const reg = await navigator.serviceWorker.ready
       const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key) })
       setStatus((await register(model.client, sub)) ? 'Waiting for the server to confirm…' : 'Notifications are on')
+      appBadge.again()
     } catch (err) {
       setStatus(errorText(err))
     }
@@ -141,7 +143,35 @@ export function Notifications(): JSX.Element {
           </div>
         </>
       ) : null}
+      <AppIconCount />
     </div>
+  )
+}
+
+/** The setting for the unread count on the app icon; absent where the browser has no Badging API. */
+function AppIconCount(): JSX.Element | null {
+  const [on, setOn] = useState<boolean | null>(null)
+  useEffect(() => {
+    appBadge.enabled().then(setOn)
+  }, [])
+  if (!appBadge.supported) return null
+  return (
+    <>
+      <label class="check">
+        <input
+          type="checkbox"
+          checked={on === true}
+          disabled={on === null}
+          onChange={(e) => {
+            const next = e.currentTarget.checked
+            setOn(next)
+            appBadge.enable(next)
+          }}
+        />{' '}
+        Show unread count on the app icon
+      </label>
+      <p class="muted">iPhone needs notifications allowed for the app.</p>
+    </>
   )
 }
 

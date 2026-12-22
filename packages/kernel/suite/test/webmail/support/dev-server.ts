@@ -89,8 +89,10 @@ export async function devServer(opts: DevServerOptions = {}): Promise<DevServer>
       return Response.json({ ok: true })
     }
     if (path === '/__test/deliver') {
-      const { subject, from, fromEmail, html, authResults } = (await req.json()) as {
+      const { subject, from, fromEmail, html, authResults, inReplyTo } = (await req.json()) as {
         subject: string
+        /** The Message-ID of a message this one answers: it joins that message's conversation. */
+        inReplyTo?: string
         from?: string
         fromEmail?: string
         html?: string
@@ -102,8 +104,8 @@ export async function devServer(opts: DevServerOptions = {}): Promise<DevServer>
         receivedAt: at,
         sentAt: at,
         messageId: [`${Date.now()}@push.example`],
-        inReplyTo: null,
-        references: null,
+        inReplyTo: inReplyTo === undefined ? null : [inReplyTo],
+        references: inReplyTo === undefined ? null : [inReplyTo],
         from: [{ name: from ?? 'Pusher', email: fromEmail ?? 'push@example.net' }],
         to: [{ name: null, email: 'alice@example.com' }],
         cc: [],
@@ -131,6 +133,7 @@ export async function devServer(opts: DevServerOptions = {}): Promise<DevServer>
         identities: [...a.identities.values()],
         emails: [...a.emails.values()].map((e) => ({
           id: e.id,
+          messageId: e.messageId[0],
           subject: e.subject,
           mailboxes: Object.keys(e.mailboxIds).map((m) => a.mailboxes.get(m)?.name),
           keywords: e.keywords,
