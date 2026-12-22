@@ -271,7 +271,7 @@ async function apiOver(f: Fixture) {
   const { auth } = authenticator(f.dir, { tokens: [sessions.verifier()] })
   const api = new AdminApi({
     directory: f.dir,
-    webAuth: new WebAuth({ authenticator: auth, sessions, kv, cookieMaxAgeSeconds: 3600 }),
+    webAuth: new WebAuth({ authenticator: auth, sessions, kv }),
     log,
   })
   const token = async (p: ReturnType<typeof individual>) =>

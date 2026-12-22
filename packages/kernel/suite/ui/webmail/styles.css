@@ -2538,6 +2538,21 @@ time,
   padding: 0 12px;
 }
 
+.login-card label.login-remember {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-weight: 400;
+}
+
+.login-card input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  flex: none;
+}
+
 .login-card button.primary {
   width: 100%;
   height: var(--h-lg);

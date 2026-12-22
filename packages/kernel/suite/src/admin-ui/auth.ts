@@ -16,6 +16,8 @@ export interface LoginInput {
   readonly username: string
   readonly password: string
   readonly totp?: string
+  /** "Keep me signed in on this device". */
+  readonly remember?: boolean
 }
 
 export interface PasswordChangeOptions {
@@ -86,7 +88,12 @@ export class AuthClient {
 
   /** Throws `ApiError` with type `totp-required` when the account has TOTP and no code was given. */
   async login(input: LoginInput): Promise<AuthSession> {
-    const body = { username: input.username, password: input.password, ...(input.totp ? { totp: input.totp } : {}) }
+    const body = {
+      username: input.username,
+      password: input.password,
+      remember: input.remember ?? false,
+      ...(input.totp ? { totp: input.totp } : {}),
+    }
     this.#session = (await (await this.#call('/login', 'POST', body)).json()) as AuthSession
     return this.#session
   }
@@ -147,8 +154,10 @@ export class AuthClient {
     ).json()) as LoginOptionsJson
   }
 
-  async passkeyLogin(credential: CredentialJson): Promise<AuthSession> {
-    this.#session = (await (await this.#call('/webauthn/login', 'POST', { credential })).json()) as AuthSession
+  async passkeyLogin(credential: CredentialJson, remember = false): Promise<AuthSession> {
+    this.#session = (await (
+      await this.#call('/webauthn/login', 'POST', { credential, remember })
+    ).json()) as AuthSession
     return this.#session
   }
 }

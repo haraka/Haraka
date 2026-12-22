@@ -409,6 +409,8 @@ export async function createAuthService(ctx: AuthServiceContext, given: AuthServ
     kv,
     idleMs: cfg.web.idle,
     absoluteMs: cfg.web.absolute,
+    rememberIdleMs: cfg.web.remember_idle,
+    rememberAbsoluteMs: cfg.web.remember_absolute,
     ...(seams.now ? { now: seams.now } : {}),
   })
   const tokens: TokenVerifier[] = [sessions.verifier()]
@@ -482,7 +484,6 @@ export async function createAuthService(ctx: AuthServiceContext, given: AuthServ
     credentials,
     kv,
     cookieName: cfg.web.cookie_name,
-    cookieMaxAgeSeconds: Math.floor(cfg.web.absolute / 1000),
     allowBasic: cfg.web.allow_basic,
     origins: cfg.web.origins,
     issuer: cfg.web.issuer,

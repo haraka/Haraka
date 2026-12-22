@@ -19,6 +19,20 @@ export interface WebSession {
   readonly authAt?: number
   /** The app password it was made from: revoking that ends the session. */
   readonly credentialId?: string
+  /** Signed in with "Keep me signed in": the `remember` lifetimes apply and the cookie outlives the browser. */
+  readonly remember?: boolean
+}
+
+export interface SessionEnd {
+  readonly at: number
+  /** The limit that comes first if the session is not used again. */
+  readonly because: 'idle' | 'absolute'
+}
+
+export interface ListedSession extends SessionEnd {
+  /** The start of the token's hash: names a session without being a credential. */
+  readonly id: string
+  readonly session: WebSession
 }
 
 export interface SessionStoreOptions {
@@ -27,38 +41,73 @@ export interface SessionStoreOptions {
   readonly idleMs: number
   /** Revoked this long after login, used or not. */
   readonly absoluteMs: number
+  /** `idleMs` of a session signed in with "Keep me signed in"; default `idleMs`. */
+  readonly rememberIdleMs?: number
+  /** `absoluteMs` of a session signed in with "Keep me signed in"; default `absoluteMs`. */
+  readonly rememberAbsoluteMs?: number
   readonly now?: () => number
 }
 
 const tokenHash = (token: string) => createHash('sha256').update(token).digest('hex')
 const sessionKey = (hash: string) => `auth:session:${hash}`
 const tokenKey = (token: string) => sessionKey(tokenHash(token))
-/** A principal's sessions, oldest first: `[token hash, absolute end]`. */
-const indexKey = (principal: PrincipalId) => `auth:sessions:${principal}`
-const indexLockKey = (principal: PrincipalId) => `auth:sessions-lock:${principal}`
+/**
+ * A principal's sessions of one kind: `[token hash, absolute end]`. Bearer sessions (`/auth/token`, MCP calls) have
+ * their own index so a script signing in over and over cannot push browser sessions out.
+ */
+const indexKey = (principal: PrincipalId, kind: WebSession['kind']) =>
+  kind === 'cookie' ? `auth:sessions:${principal}` : `auth:sessions:bearer:${principal}`
+const indexLockKey = (principal: PrincipalId, kind: WebSession['kind']) =>
+  kind === 'cookie' ? `auth:sessions-lock:${principal}` : `auth:sessions-lock:bearer:${principal}`
 const INDEX_LOCK_SECONDS = 5
-/** Sessions one principal keeps; a new one past it ends the oldest. */
+/** Sessions of one kind a principal keeps; a new one past it ends the least recently used. */
 export const MAX_SESSIONS = 50
+/** The longest a session's `seenAt` lags its last request: the eviction order is only as fine as this. */
+const MAX_TOUCH_MS = 3_600_000
 const generationKey = (principal: PrincipalId) => `auth:generation:${principal}`
 const TOKEN = /^hks_[A-Za-z0-9_-]{43}$/
 
 /**
  * Opaque web session tokens in the KV service (Redis on a cluster). The KV holds only a hash of the token, so a KV
- * dump does not log anyone in. Sliding idle expiry with an absolute cap. Sessions are kept keys (a flood of failure
- * counters must not sign anyone out), so each principal keeps at most `MAX_SESSIONS`. Each principal has a credential generation
+ * dump does not log anyone in. Sliding idle expiry with an absolute cap, longer for a session that asked to be
+ * remembered. Sessions are kept keys (a flood of failure counters must not sign anyone out), so each principal keeps
+ * at most `MAX_SESSIONS` of each kind, the least recently used going first. Each principal has a credential generation
  * (`Credentials.changed` bumps it): sessions, OAuth grants and protocol logins made under an older one are over.
  */
 export class SessionStore {
   readonly #kv: KeyValueStore
   readonly #idleMs: number
   readonly #absoluteMs: number
+  readonly #rememberIdleMs: number
+  readonly #rememberAbsoluteMs: number
   readonly #now: () => number
 
   constructor(options: SessionStoreOptions) {
     this.#kv = options.kv
     this.#idleMs = options.idleMs
     this.#absoluteMs = options.absoluteMs
+    this.#rememberIdleMs = options.rememberIdleMs ?? options.idleMs
+    this.#rememberAbsoluteMs = options.rememberAbsoluteMs ?? options.absoluteMs
     this.#now = options.now ?? Date.now
+  }
+
+  #idle(session: Pick<WebSession, 'remember'>): number {
+    return session.remember ? this.#rememberIdleMs : this.#idleMs
+  }
+
+  #absolute(session: Pick<WebSession, 'remember'>): number {
+    return session.remember ? this.#rememberAbsoluteMs : this.#absoluteMs
+  }
+
+  /** When the session ends if it is not used again. */
+  endsAt(session: Pick<WebSession, 'remember' | 'seenAt' | 'createdAt'>): SessionEnd {
+    const idle = session.seenAt + this.#idle(session)
+    const absolute = session.createdAt + this.#absolute(session)
+    return idle < absolute ? { at: idle, because: 'idle' } : { at: absolute, because: 'absolute' }
+  }
+
+  absoluteEnd(session: Pick<WebSession, 'remember' | 'createdAt'>): number {
+    return session.createdAt + this.#absolute(session)
   }
 
   async generation(principal: PrincipalId, signal?: Cancellable): Promise<number> {
@@ -67,7 +116,8 @@ export class SessionStore {
 
   /**
    * `credentialId`: the app password the identity logged in with. `authAt`: when the holder last proved a credential,
-   * for a session that stands in for another sign-in (MCP's admin calls); default now, null never.
+   * for a session that stands in for another sign-in (MCP's admin calls); default now, null never. `remember`: the
+   * holder ticked "Keep me signed in".
    */
   async create(
     identity: Pick<AuthIdentity, 'principal' | 'username' | 'credential' | 'mechanism'>,
@@ -75,6 +125,7 @@ export class SessionStore {
     signal?: Cancellable,
     credentialId?: string | null,
     authAt?: number | null,
+    remember = false,
   ): Promise<{ token: string; session: WebSession }> {
     const token = `hks_${randomBytes(32).toString('base64url')}`
     const now = this.#now()
@@ -90,41 +141,49 @@ export class SessionStore {
       ...(authAt === null ? {} : { authAt: authAt ?? now }),
       generation: await this.generation(identity.principal, signal),
       ...(credentialId ? { credentialId } : {}),
+      ...(remember ? { remember } : {}),
     }
     const hash = tokenHash(token)
-    await this.#kv.set(sessionKey(hash), JSON.stringify(session), this.#write(session, now), signal)
-    await this.#track(identity.principal, hash, now + this.#absoluteMs, signal)
+    await this.#kv.set(sessionKey(hash), JSON.stringify(session), this.#write(session), signal)
+    await this.#track(session, hash, signal)
     return { token, session }
   }
 
-  #write(session: WebSession, now: number) {
-    const end = Math.min(now + this.#idleMs, session.createdAt + this.#absoluteMs)
-    return { ttl: Math.max(1, Math.ceil((end - now) / 1000)), keep: true }
+  /** The KV TTL: never shorter than the session's remaining life, so the KV never drops a live session. */
+  #write(session: WebSession) {
+    return { ttl: Math.max(1, Math.ceil((this.endsAt(session).at - this.#now()) / 1000)), keep: true }
   }
 
   /**
    * Adds a session to its principal's index. Past `MAX_SESSIONS` the ones already gone (signed out, idle) leave
-   * first, then the oldest live one is ended.
+   * first, then the least recently used live ones are ended. `seenAt` lags use by at most `MAX_TOUCH_MS`.
    */
-  async #track(principal: PrincipalId, hash: string, end: number, signal?: Cancellable): Promise<void> {
+  async #track(session: WebSession, hash: string, signal?: Cancellable): Promise<void> {
+    const { principal, kind } = session
     await kvLocked(
       this.#kv,
-      indexLockKey(principal),
+      indexLockKey(principal, kind),
       INDEX_LOCK_SECONDS,
       async () => {
         const now = this.#now()
-        const raw = await this.#kv.get(indexKey(principal), signal)
+        const raw = await this.#kv.get(indexKey(principal, kind), signal)
         let index = ((raw ? JSON.parse(raw) : []) as [string, number][]).filter(([, until]) => until > now)
-        index.push([hash, end])
+        index.push([hash, this.absoluteEnd(session)])
         if (index.length > MAX_SESSIONS) {
-          const live: [string, number][] = []
-          for (const entry of index) if (await this.#kv.get(sessionKey(entry[0]), signal)) live.push(entry)
-          index = live
+          const seen = new Map<string, number>()
+          for (const [entry] of index) {
+            const stored = await this.#kv.get(sessionKey(entry), signal)
+            if (stored) seen.set(entry, (JSON.parse(stored) as WebSession).seenAt)
+          }
+          index = index.filter(([entry]) => seen.has(entry))
+          const leastRecent = [...index].sort((x, y) => (seen.get(x[0]) as number) - (seen.get(y[0]) as number))
+          const evicted = new Set(leastRecent.slice(0, Math.max(0, index.length - MAX_SESSIONS)).map(([e]) => e))
+          for (const entry of evicted) await this.#kv.delete(sessionKey(entry), signal)
+          index = index.filter(([entry]) => !evicted.has(entry))
         }
-        for (const [oldest] of index.splice(0, Math.max(0, index.length - MAX_SESSIONS)))
-          await this.#kv.delete(sessionKey(oldest), signal)
-        const ttl = Math.ceil(this.#absoluteMs / 1000)
-        await this.#kv.set(indexKey(principal), JSON.stringify(index), { ttl, keep: true }, signal)
+        const furthest = Math.max(...index.map(([, until]) => until))
+        const ttl = Math.ceil((furthest - now) / 1000)
+        await this.#kv.set(indexKey(principal, kind), JSON.stringify(index), { ttl, keep: true }, signal)
       },
       signal,
     )
@@ -137,16 +196,35 @@ export class SessionStore {
     if (!raw) return null
     const session = JSON.parse(raw) as WebSession
     const now = this.#now()
-    if (now - session.seenAt > this.#idleMs || now - session.createdAt > this.#absoluteMs) return null
+    if (now > this.endsAt(session).at) return null
     // a session made from an app password lasts as long as the app password (WebAuth checks it), like its other uses
     if (!session.credentialId && session.generation < (await this.generation(session.principal, signal))) return null
-    // Refresh the idle timer at most every tenth of it: one KV write per few requests, not per request.
-    if (touch && now - session.seenAt > this.#idleMs / 10) {
+    // Refresh the idle timer at most every tenth of it, and at least hourly: one KV write per few requests, not per
+    // request, while `seenAt` stays fresh enough to tell which session is the least recently used.
+    if (touch && now - session.seenAt > Math.min(this.#idle(session) / 10, MAX_TOUCH_MS)) {
       const next = { ...session, seenAt: now }
-      await this.#kv.set(tokenKey(token), JSON.stringify(next), this.#write(next, now), signal)
+      await this.#kv.set(tokenKey(token), JSON.stringify(next), this.#write(next), signal)
       return next
     }
     return session
+  }
+
+  /** The live sessions of a principal, most recently used first: for the operator's `auth sessions` command. */
+  async list(principal: PrincipalId, signal?: Cancellable): Promise<ListedSession[]> {
+    const now = this.#now()
+    const out: ListedSession[] = []
+    for (const kind of ['cookie', 'bearer'] as const) {
+      const raw = await this.#kv.get(indexKey(principal, kind), signal)
+      for (const [hash] of (raw ? JSON.parse(raw) : []) as [string, number][]) {
+        const stored = await this.#kv.get(sessionKey(hash), signal)
+        if (!stored) continue
+        const session = JSON.parse(stored) as WebSession
+        const end = this.endsAt(session)
+        if (now > end.at) continue
+        out.push({ id: hash.slice(0, 12), session, ...end })
+      }
+    }
+    return out.sort((x, y) => y.session.seenAt - x.session.seenAt)
   }
 
   /** Records that the session's holder just proved a credential again. */
@@ -155,7 +233,7 @@ export class SessionStore {
     if (!session) return null
     const now = this.#now()
     const next = { ...session, authAt: now }
-    await this.#kv.set(tokenKey(token), JSON.stringify(next), this.#write(next, now), signal)
+    await this.#kv.set(tokenKey(token), JSON.stringify(next), this.#write(next), signal)
     return next
   }
 
@@ -178,7 +256,7 @@ export class SessionStore {
     const session = raw ? (JSON.parse(raw) as WebSession) : null
     if (session?.principal !== principal) return
     const kept = { ...session, generation: next }
-    await this.#kv.set(tokenKey(keep), JSON.stringify(kept), this.#write(kept, this.#now()), signal)
+    await this.#kv.set(tokenKey(keep), JSON.stringify(kept), this.#write(kept), signal)
   }
 
   /** Session tokens as bearer tokens for OAUTHBEARER/XOAUTH2 (a webmail's own token on IMAP, for example). */

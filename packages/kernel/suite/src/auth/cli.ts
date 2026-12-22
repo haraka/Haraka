@@ -19,6 +19,7 @@ export const AUTH_USAGE = `usage: haraka auth -c <dir> <command>
   user role <login> (--add <role>)... (--remove <role>)...   roles: operator, tenant-admin
   user enable|disable|del <login>
   user sign-out-everywhere <login>
+  sessions <login>   the live web sessions: id, kind, remembered or not, created, last used, end if unused and its reason, latest end
   user list [--tenant <t>]   name, kind, status, addresses, then the roles when it has any
   domain add <name> [--tenant <t>] [--alias-of <domain>] [--separators <chars>]
   domain set <name> --separators <chars>|default   subaddress separators, some of +-_=.; empty: none
@@ -156,7 +157,13 @@ export async function runAuthCli(argv: readonly string[], io: AuthCliIo = defaul
   return withDirectory(values.config, io, async ({ cfg, log, dir, directory, db }) => {
     const store = openKv(cfg, { get: () => undefined as never, find: () => undefined }, db, log, undefined)
     try {
-      const sessions = new SessionStore({ kv: store.kv, idleMs: cfg.web.idle, absoluteMs: cfg.web.absolute })
+      const sessions = new SessionStore({
+        kv: store.kv,
+        idleMs: cfg.web.idle,
+        absoluteMs: cfg.web.absolute,
+        rememberIdleMs: cfg.web.remember_idle,
+        rememberAbsoluteMs: cfg.web.remember_absolute,
+      })
       const credentials = new Credentials({ sessions, directory, log })
       const changed = async (principal: PrincipalId, change: CredentialChange, revokeAppPasswords = false) => {
         if (cfg.kv.backend === 'memory')
@@ -164,7 +171,9 @@ export async function runAuthCli(argv: readonly string[], io: AuthCliIo = defaul
         await credentials.changed(principal, change, { revokeAppPasswords })
       }
       const deleteStoreData = async (p: PrincipalId) => io.deleteStoreData?.(dir, p)
-      await command(directory, positionals, values, io, changed, deleteStoreData, cfg.main.separators)
+      if (cfg.kv.backend === 'memory' && positionals[0] === 'sessions')
+        io.err('auth.ini [kv] backend = memory: the running server keeps its sessions in its own memory\n')
+      await command(directory, positionals, values, io, changed, deleteStoreData, cfg.main.separators, sessions)
     } finally {
       await store.close()
     }
@@ -280,6 +289,7 @@ const ARITY: Readonly<Record<string, number>> = {
   'alias del': 3,
   'app-password': 2,
   resolve: 2,
+  sessions: 2,
 }
 
 /** `user add x` is the command `user add`; every other command is its first word. */
@@ -308,6 +318,7 @@ async function command(
   changed: (principal: PrincipalId, change: CredentialChange, revokeAppPasswords?: boolean) => Promise<void>,
   deleteStoreData: (principal: PrincipalId) => Promise<void>,
   serverSeparators: string,
+  sessions: SessionStore,
 ): Promise<void> {
   const admin = directory.admin
   const separators = (d: DomainInfo) =>
@@ -379,6 +390,25 @@ async function command(
       const p = await principal(arg as string)
       await changed(p.id, 'sign-out-everywhere')
       return io.out(`signed out ${p.name} everywhere\n`)
+    }
+    case 'sessions': {
+      const p = await principal(sub as string)
+      const live = await sessions.list(p.id)
+      if (!live.length) return io.out(`${p.name}: no sessions\n`)
+      const when = (ms: number) => new Date(ms).toISOString()
+      for (const { id, session, at, because } of live) {
+        const columns = [
+          id,
+          session.kind,
+          session.remember ? 'remembered' : 'not remembered',
+          `created ${when(session.createdAt)}`,
+          `used ${when(session.seenAt)}`,
+          `ends ${when(at)} (${because})`,
+          `latest ${when(sessions.absoluteEnd(session))}`,
+        ]
+        io.out(`${columns.join('\t')}\n`)
+      }
+      return
     }
     case 'user del': {
       const p = await principal(arg as string)

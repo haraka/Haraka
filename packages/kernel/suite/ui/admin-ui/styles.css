@@ -439,6 +439,10 @@ legend {
   width: 100%;
 }
 
+.login-card label.login-remember {
+  min-height: 44px;
+}
+
 .login-divider {
   display: flex;
   align-items: center;

@@ -27,7 +27,7 @@ before(async () => {
   const kv = new SqlKeyValueStore(f.db)
   sessions = new SessionStore({ kv, idleMs: 3_600_000, absoluteMs: 86_400_000 })
   const { auth } = authenticator(f.dir, { tokens: [sessions.verifier()] })
-  const webAuth = new WebAuth({ authenticator: auth, sessions, kv, cookieMaxAgeSeconds: 3600 })
+  const webAuth = new WebAuth({ authenticator: auth, sessions, kv })
   api = new AdminApi({ directory: f.dir, webAuth, bans: banAdmin })
   const admin = f.dir.admin
   await admin.upsertTenant({ id: 'acme' as TenantId, name: 'Acme' })
@@ -310,7 +310,7 @@ describe('operator', () => {
     const { log, records } = testLog()
     const kv = new SqlKeyValueStore(f.db)
     const { auth } = authenticator(f.dir, { tokens: [sessions.verifier()] })
-    const webAuth = new WebAuth({ authenticator: auth, sessions, kv, cookieMaxAgeSeconds: 3600 })
+    const webAuth = new WebAuth({ authenticator: auth, sessions, kv })
     const logged = new AdminApi({ directory: f.dir, webAuth, log })
     const h = { authorization: `Bearer ${tokens.root}`, 'content-type': 'application/json' }
     await logged.handle(
@@ -503,7 +503,7 @@ describe('without a writable directory or a ban service', () => {
     const kv = new SqlKeyValueStore(f.db)
     const ro = view(f.dir, { admin: undefined, credentials: undefined })
     const { auth } = authenticator(ro, { tokens: [sessions.verifier()] })
-    const webAuth = new WebAuth({ authenticator: auth, sessions, kv, cookieMaxAgeSeconds: 3600 })
+    const webAuth = new WebAuth({ authenticator: auth, sessions, kv })
     const bare = new AdminApi({ directory: ro, webAuth })
     const h = { authorization: `Bearer ${tokens.root}` }
     const res = await bare.handle(new Request(`${ORIGIN}/api/v1/directory/tenants`, { headers: h }))
@@ -531,7 +531,7 @@ describe('without a writable directory or a ban service', () => {
     const boom = view(f.dir, { domain: async () => Promise.reject(new TypeError('boom')) })
     const kv = new SqlKeyValueStore(f.db)
     const { auth } = authenticator(boom, { tokens: [sessions.verifier()] })
-    const webAuth = new WebAuth({ authenticator: auth, sessions, kv, cookieMaxAgeSeconds: 3600 })
+    const webAuth = new WebAuth({ authenticator: auth, sessions, kv })
     const a = new AdminApi({ directory: boom, webAuth })
     await assert.rejects(
       a.handle(
@@ -554,7 +554,7 @@ describe('with the store composed', () => {
     })
     const kv = new SqlKeyValueStore(f.db)
     const { auth } = authenticator(f.dir, { tokens: [sessions.verifier()] })
-    const webAuth = new WebAuth({ authenticator: auth, sessions, kv, cookieMaxAgeSeconds: 3600 })
+    const webAuth = new WebAuth({ authenticator: auth, sessions, kv })
     const withStore = new AdminApi({ directory: f.dir, webAuth, store: () => store })
     const post = async (body: Record<string, unknown>) => {
       const res = await withStore.handle(
@@ -597,7 +597,7 @@ describe('with the store composed', () => {
     )
     const kv = new SqlKeyValueStore(f.db)
     const { auth } = authenticator(f.dir, { tokens: [sessions.verifier()] })
-    const webAuth = new WebAuth({ authenticator: auth, sessions, kv, cookieMaxAgeSeconds: 3600 })
+    const webAuth = new WebAuth({ authenticator: auth, sessions, kv })
     const withStore = new AdminApi({ directory: f.dir, webAuth, store: () => w.store, sharing: () => w.sharing })
     const send = async (method: string, path: string, body?: unknown) => {
       const res = await withStore.handle(
@@ -652,7 +652,7 @@ describe('with the store composed', () => {
     const routed = view(f.dir, { principal: async (id: PrincipalId) => (id === ldap.id ? ldap : f.dir.principal(id)) })
     const kv = new SqlKeyValueStore(f.db)
     const { auth } = authenticator(f.dir, { tokens: [sessions.verifier()] })
-    const webAuth = new WebAuth({ authenticator: auth, sessions, kv, cookieMaxAgeSeconds: 3600 })
+    const webAuth = new WebAuth({ authenticator: auth, sessions, kv })
     const withStore = new AdminApi({ directory: routed, webAuth, sharing: () => w.sharing })
     try {
       await w.store.ensureAccount(ldap.account)

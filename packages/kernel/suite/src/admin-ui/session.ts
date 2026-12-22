@@ -54,7 +54,7 @@ export class AdminSession {
     error: null,
     busy: false,
   })
-  #pending: { username: string; password: string } | null = null
+  #pending: { username: string; password: string; remember: boolean } | null = null
 
   constructor(config: Pick<RuntimeConfig, 'authUrl' | 'apiUrl'>, fetchImpl?: FetchLike) {
     this.auth = new AuthClient(config.authUrl, fetchImpl)
@@ -104,13 +104,13 @@ export class AdminSession {
     }
   }
 
-  async signIn(username: string, password: string): Promise<void> {
+  async signIn(username: string, password: string, remember = false): Promise<void> {
     this.store.set({ busy: true, error: null })
     try {
-      await this.auth.login({ username, password })
+      await this.auth.login({ username, password, remember })
     } catch (err) {
       if (err instanceof ApiError && err.type === 'totp-required') {
-        this.#pending = { username, password }
+        this.#pending = { username, password, remember }
         this.store.set({ status: 'totp', busy: false, error: null })
         return
       }
@@ -135,10 +135,14 @@ export class AdminSession {
   async signInWithPasskey(
     username: string,
     getCredential: (options: LoginOptionsJson) => Promise<CredentialJson>,
+    remember = false,
   ): Promise<void> {
     this.store.set({ busy: true, error: null })
     try {
-      await this.auth.passkeyLogin(await getCredential(await this.auth.passkeyLoginOptions(username || undefined)))
+      await this.auth.passkeyLogin(
+        await getCredential(await this.auth.passkeyLoginOptions(username || undefined)),
+        remember,
+      )
       await this.#load()
     } catch (err) {
       this.store.set({ status: 'signed-out', busy: false, error: describeError(err) })

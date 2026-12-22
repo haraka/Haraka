@@ -29,7 +29,7 @@ function world() {
   const ban = createBanService({ kv, log, clock: { now: () => now, monotonic: () => now } })
   const sessions = new SessionStore({ kv, idleMs: 3_600_000, absoluteMs: 86_400_000, now: () => now })
   const { auth } = authenticator(f.dir, { tokens: [sessions.verifier()], throttle: ban })
-  const web = new WebAuth({ authenticator: auth, sessions, kv, cookieMaxAgeSeconds: 86_400, now: () => now })
+  const web = new WebAuth({ authenticator: auth, sessions, kv, now: () => now })
   const oauth = new OAuthServer({
     kv,
     webAuth: web,

@@ -279,3 +279,51 @@ test('domain separators: set on add, changed with domain set, shown by domain li
   assert.match(missing.err, /^domain set: --separators is required\n/)
   assert.match((await cli('--help')).out, /domain set <name> --separators <chars>\|default/)
 })
+
+test('sessions lists a principal’s live sessions with the remember flag, the end and its reason, and no token', async () => {
+  assert.equal((await cli('domain add sessions.example')).code, 0)
+  assert.equal((await cli('user add erin@sessions.example --password-stdin', 'erin-password')).code, 0)
+  assert.equal((await cli('sessions erin@sessions.example')).out, 'erin@sessions.example: no sessions\n')
+  const db = openSqliteDb(path.join(root, 'data', 'directory.sqlite'))
+  try {
+    const DAY = 86_400_000
+    const sessions = new SessionStore({
+      kv: new SqlKeyValueStore(db),
+      idleMs: 8 * 3_600_000,
+      absoluteMs: 30 * DAY,
+      rememberIdleMs: 30 * DAY,
+      rememberAbsoluteMs: 180 * DAY,
+    })
+    const p = JSON.parse((await cli('resolve erin@sessions.example')).out) as { principal: { id: string } }
+    const identity = {
+      principal: p.principal.id as never,
+      username: 'erin',
+      credential: 'password' as const,
+      mechanism: 'PASSWORD',
+    }
+    const phone = await sessions.create(identity, 'cookie', undefined, undefined, undefined, true)
+    const laptop = await sessions.create(identity, 'cookie')
+    const { out, code } = await cli('sessions erin@sessions.example')
+    assert.equal(code, 0)
+    const rows = out
+      .trimEnd()
+      .split('\n')
+      .map((line) => line.split('\t'))
+    assert.equal(rows.length, 2)
+    const remembered = rows.find((r) => r[2] === 'remembered') as string[]
+    const plain = rows.find((r) => r[2] === 'not remembered') as string[]
+    const at = (cell: string | undefined) => Date.parse((cell as string).replace(/^[a-z]+ /, '').replace(/ \(.*$/, ''))
+    assert.equal(remembered[1], 'cookie')
+    assert.ok(Math.abs(at(remembered[5]) - (phone.session.createdAt + 30 * DAY)) < 1000)
+    assert.match(remembered[5] as string, /\(idle\)$/)
+    assert.ok(Math.abs(at(remembered[6]) - (phone.session.createdAt + 180 * DAY)) < 1000)
+    assert.ok(Math.abs(at(plain[5]) - (laptop.session.createdAt + 8 * 3_600_000)) < 1000)
+    assert.ok(Math.abs(at(plain[6]) - (laptop.session.createdAt + 30 * DAY)) < 1000)
+    assert.doesNotMatch(out, /hks_/)
+    assert.doesNotMatch(out, new RegExp(phone.token.slice(4, 24)))
+    assert.equal((await cli('sessions nobody@sessions.example')).err, 'no principal nobody@sessions.example\n')
+    assert.equal((await cli('sessions')).code, 2)
+  } finally {
+    db.close()
+  }
+})

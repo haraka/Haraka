@@ -37,7 +37,7 @@ async function world() {
     log: auth.log(),
     notifyPassword: async (principal, notice) => void notices.push({ principal, ...notice }),
   })
-  const web = new WebAuth({ authenticator: auth, sessions, credentials, kv, cookieMaxAgeSeconds: 3600, now: () => now })
+  const web = new WebAuth({ authenticator: auth, sessions, credentials, kv, now: () => now })
   const api = new AdminApi({ directory: f.dir, webAuth: web })
   const sasl = createSaslService({ authenticator: auth, mechanisms: [] })
   const root = await f.dir.admin.upsertPrincipal({

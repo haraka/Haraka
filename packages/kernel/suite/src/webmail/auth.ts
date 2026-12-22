@@ -3,7 +3,8 @@ import type { FetchLike } from './jmap/client.ts'
 
 /**
  * The sign-in endpoints the webmail uses (s-auth's `/auth`):
- * `POST login {username, password}` sets an HttpOnly, SameSite=Strict session cookie and returns a CSRF token;
+ * `POST login {username, password, remember}` sets an HttpOnly, SameSite=Strict session cookie (persistent when
+ * `remember`) and returns a CSRF token;
  * `GET session` returns the same for a live cookie, 401 otherwise; `POST logout` ends the session.
  * The token stays in memory and goes out as `X-CSRF-Token` on every POST; nothing is written to storage.
  */
@@ -81,13 +82,14 @@ export class AuthClient {
     return this.#session
   }
 
-  async login(username: string, password: string, totp?: string): Promise<AuthSession> {
+  /** `remember`: "Keep me signed in on this device": the session and its cookie outlive the browser. */
+  async login(username: string, password: string, totp?: string, remember = false): Promise<AuthSession> {
     if (this.#mode === 'basic') return this.#loginBasic(username, password)
     const res = await this.#fetch(`${this.#base}/login`, {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'content-type': 'application/json', accept: 'application/json' },
-      body: JSON.stringify({ username, password, ...(totp ? { totp } : {}) }),
+      body: JSON.stringify({ username, password, remember, ...(totp ? { totp } : {}) }),
     })
     if (res.status === 401 || res.status === 403) {
       const type = ((await res.json().catch(() => ({}))) as { type?: string }).type

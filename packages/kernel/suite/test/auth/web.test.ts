@@ -21,7 +21,6 @@ function setup(options: Partial<ConstructorParameters<typeof WebAuth>[0]> = {}) 
     authenticator: a.auth,
     sessions,
     kv,
-    cookieMaxAgeSeconds: 86_400,
     now: () => now,
     ...options,
   })
@@ -63,10 +62,7 @@ describe('cookie sessions', () => {
     const { res, cookie, json } = await login(web)
     assert.equal(res.status, 200)
     const header = res.headers.get('set-cookie') as string
-    assert.match(
-      header,
-      /^__Host-haraka_session=hks_[A-Za-z0-9_-]{43}; Path=\/; HttpOnly; Secure; SameSite=Strict; Max-Age=86400$/,
-    )
+    assert.match(header, /^__Host-haraka_session=hks_[A-Za-z0-9_-]{43}; Path=\/; HttpOnly; Secure; SameSite=Strict$/)
     assert.equal(res.headers.get('cache-control'), 'no-store')
     assert.equal(json.principal, f.alice.id)
     assert.equal(typeof json.csrfToken, 'string')
@@ -330,7 +326,7 @@ describe('bearer tokens and Basic', () => {
     }
     const sessions = new SessionStore({ kv: broken, idleMs: 1000, absoluteMs: 10_000 })
     const a = authenticator(f.dir)
-    const web = new WebAuth({ authenticator: a.auth, sessions, kv: broken, cookieMaxAgeSeconds: 10 })
+    const web = new WebAuth({ authenticator: a.auth, sessions, kv: broken })
     const v = await web.verifyRequest(
       req('GET', '/', { headers: { cookie: `__Host-haraka_session=hks_${'a'.repeat(43)}` } }),
     )
@@ -464,7 +460,6 @@ describe('TOTP and password change', () => {
       authenticator: authenticator(ro).auth,
       sessions,
       kv,
-      cookieMaxAgeSeconds: 60,
       now: () => now,
     })
     const tok = await body(
@@ -478,7 +473,6 @@ describe('TOTP and password change', () => {
       authenticator: authenticator(noTotp).auth,
       sessions,
       kv,
-      cookieMaxAgeSeconds: 60,
       now: () => now,
     })
     assert.equal((await web2.handle(req('POST', '/auth/totp/setup', { headers: h }))).status, 405)
