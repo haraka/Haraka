@@ -57,7 +57,12 @@ export async function scratchGet(req: FilesRequest, target: ScratchTarget, head:
   const node = scratchNode(entry, target.parent)
   return serveFile(req, node, head, async (range) => {
     const bytes = range === undefined ? entry.bytes : entry.bytes.subarray(range.start, range.end)
-    return new Blob([bytes]).stream()
+    return new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(bytes)
+        controller.close()
+      },
+    })
   })
 }
 
