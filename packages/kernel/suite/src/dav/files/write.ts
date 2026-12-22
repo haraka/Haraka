@@ -16,7 +16,7 @@ import { grouped, instructions, overwriteOf, xmlBody } from '../common.ts'
 import { D, DavError, multistatus, parseDepth, propstatResponse, readBody, statusResponse } from '../http.ts'
 import type { DavPrivilege } from '../privileges.ts'
 import { needPrivileges } from '../resource.ts'
-import { fromFilesError } from './errors.ts'
+import { fromFilesError, H } from './errors.ts'
 import { mediaTypeOf, preconditionOf, reprDigestOf, requestedMtime } from './headers.ts'
 import { mapped, errorContext, storeOptions, type Failure } from './ops.ts'
 import { parseDestination, parseFilesPath } from './paths.ts'
@@ -223,6 +223,7 @@ export async function copyMove(req: FilesRequest, source: Target, move: boolean)
   const target = await locate(req, parsed.path, parsed.pathname, parsed.slash)
   const name = parsed.path.type === 'account' ? (parsed.path.segments.at(-1) ?? null) : null
   if (target.type === 'ghost') throw new DavError(target.depth === 1 ? 403 : 409)
+  if (target.type === 'scratch') throw new DavError(403, H('scratch-name'))
   if (name === null || target.type === 'root' || target.type === 'shared') throw new DavError(403)
   require(source.href, node.myRights, READ)
   const sourceIsRoot = node.parent === null || (space.mount !== null && node.id === space.rootId)

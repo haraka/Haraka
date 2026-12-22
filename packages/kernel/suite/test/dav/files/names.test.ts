@@ -155,10 +155,10 @@ describe('B: unicode and case', () => {
     assert.equal((await s.call('alice', 'MKCOL', `${R}/TRASH`)).status, 405)
     assert.equal((await put('Shared%20with%20me')).status, 405)
   })
-  it('B18 transient names are stored like any file', async () => {
+  it('B18 Office debris is stored like any file', async () => {
     const d = uniq('b18')
     await s.call('alice', 'MKCOL', `${R}/${d}`)
-    for (const n of ['.DS_Store', '._f', 'Thumbs.db']) {
+    for (const n of ['~$f.docx', 'x.tmp', 'x.swp']) {
       assert.equal((await put(`${d}/${n}`, 'b')).status, 201)
       assert.equal((await s.call('alice', 'GET', `${R}/${d}/${n}`)).text, 'b')
     }

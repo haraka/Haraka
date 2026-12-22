@@ -21,6 +21,8 @@ export interface PropSubject {
   readonly readable: boolean
   readonly privileges: ReadonlySet<DavPrivilege>
   readonly locks: readonly LockView[]
+  /** An in-memory scratch entry: it has no change log, so no sync token. */
+  readonly scratch?: true
 }
 
 export interface PropContext {
@@ -102,13 +104,13 @@ const PROPERTIES: readonly FileProperty[] = [
   {
     name: D('sync-token'),
     allprop: false,
-    value: (s) => (s.kind === 'collection' && s.node ? [filesSyncToken(s.node.syncToken)] : null),
+    value: (s) => (s.kind === 'collection' && s.node && !s.scratch ? [filesSyncToken(s.node.syncToken)] : null),
   },
   {
     name: D('supported-report-set'),
     allprop: false,
     value: (s) =>
-      s.kind === 'collection' && s.node
+      s.kind === 'collection' && s.node && !s.scratch
         ? [x(D('supported-report'), {}, x(D('report'), {}, x(D('sync-collection'))))]
         : null,
   },

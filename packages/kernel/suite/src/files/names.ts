@@ -89,6 +89,27 @@ export function isTransientName(name: string): boolean {
   return name.endsWith('.tmp') || name.endsWith('.swp')
 }
 
+/** macOS and Windows shell clutter, compared by `foldName`. `._*` (AppleDouble) is matched by prefix. */
+const SCRATCH_NAMES: ReadonlySet<string> = new Set(
+  [
+    '.DS_Store',
+    '.Spotlight-V100',
+    '.Trashes',
+    '.fseventsd',
+    '.TemporaryItems',
+    '.apdisk',
+    '.metadata_never_index',
+    'Thumbs.db',
+    'desktop.ini',
+  ].map(foldName),
+)
+
+/**
+ * Finder and Windows shell clutter that WebDAV keeps out of the file tree (dav/files/scratch.ts). Office lock files
+ * (`~$*`, `.~lock.*#`) are absent on purpose: they must exist as real files while a document is open.
+ */
+export const isScratchName = (name: string): boolean => name.startsWith('._') || SCRATCH_NAMES.has(foldName(name))
+
 /**
  * The `n`th automatic name for a taken `name` (n >= 2): `<stem> (n).<ext>`, the extension being what follows the last
  * dot of a file name that has a stem. The stem is cut so the result still passes `validateName`. A caller tries n = 2, 3, ...

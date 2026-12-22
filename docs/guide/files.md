@@ -48,9 +48,9 @@ runs with `allow_insecure` for development.
 
 The drive appears in the sidebar under Locations. Finder shows the free space from your quota.
 
-Finder writes `.DS_Store` and `._name` files into folders it opens. The server treats them as debris: deleting them
-removes them for good. To stop Finder writing `.DS_Store` on network drives, run
-`defaults write com.apple.desktopservices DSDontWriteNetworkStores true`.
+Finder writes `.DS_Store` and `._name` files into folders it opens. The server keeps them in memory, out of your file
+list, quota and Trash, and forgets them after an hour without use or on a restart; Finder writes them again. To stop
+Finder writing `.DS_Store` on network drives, run `defaults write com.apple.desktopservices DSDontWriteNetworkStores true`.
 
 ### Windows
 
@@ -130,8 +130,8 @@ original folder, so **Restore** puts it back. If that folder is gone, it goes to
 - Trash counts against your quota until it is emptied.
 - Items in Trash older than `files.ini [trash] keep` (30 days) are deleted for good by an hourly sweep.
 - Deleting inside Trash, **Empty Trash** and **Delete forever** remove files for good.
-- Debris that programs create and drop on every save (`.DS_Store`, `._*`, `Thumbs.db`, `desktop.ini`, `~$*`,
-  `.~lock.*#`, `*.tmp`, `*.swp`) is deleted for good, not trashed.
+- Office lock and temporary files that programs create and drop on every save (`~$*`, `.~lock.*#`, `*.tmp`, `*.swp`)
+  are deleted for good, not trashed.
 - A file you replace by saving over it is not kept. There are no versions.
 
 Disk space comes back later: the bytes of a purged file are removed by the next blob garbage collection, which runs

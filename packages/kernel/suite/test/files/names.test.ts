@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import {
   foldName,
+  isScratchName,
   isTransientName,
   MAX_DEPTH,
   MAX_NAME_BYTES,
@@ -143,6 +144,37 @@ describe('isTransientName', () => {
     it(`${name} is debris`, () => assert.equal(isTransientName(name), true))
   for (const name of ['photo.jpg', '.bashrc', 'report.docx', '~report.docx', '.~lock.sheet.ods', 'tmp', 'a.tmpl'])
     it(`${name} is a real name`, () => assert.equal(isTransientName(name), false))
+})
+
+describe('isScratchName', () => {
+  for (const name of [
+    '.DS_Store',
+    '.ds_store',
+    '._photo.jpg',
+    '._',
+    'Thumbs.db',
+    'THUMBS.DB',
+    'desktop.ini',
+    '.Spotlight-V100',
+    '.Trashes',
+    '.fseventsd',
+    '.TemporaryItems',
+    '.apdisk',
+    '.metadata_never_index',
+  ])
+    it(`${name} is clutter`, () => assert.equal(isScratchName(name), true))
+  for (const name of [
+    'photo.jpg',
+    '.bashrc',
+    '_photo',
+    '.DS_Store.bak',
+    '~$report.docx',
+    '.~lock.sheet.ods#',
+    'x.tmp',
+    'x.swp',
+    'mach_kernel',
+  ])
+    it(`${name} is a real name`, () => assert.equal(isScratchName(name), false))
 })
 
 describe('numberedName', () => {

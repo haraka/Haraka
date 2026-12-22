@@ -7,7 +7,7 @@ import { lockTimeout, lockTokenOf } from './headers.ts'
 import { parseIf } from './if-header.ts'
 import { lockBody, MAX_LOCK_BODY, parseLockInfo } from './lock-xml.ts'
 import { errorContext, mapped, storeOptions } from './ops.ts'
-import type { FilesRequest, Target } from './resolve.ts'
+import type { FilesRequest, RealTarget, Target } from './resolve.ts'
 import { BIND, lockViews, WRITE_CONTENT } from './subject.ts'
 
 const lockResponse = async (
@@ -26,7 +26,7 @@ const timeoutOf = (req: FilesRequest): number =>
   lockTimeout(req.request.headers.get('timeout'), Math.floor(req.config.files.lock_timeout / 1000))
 
 /** LOCK (RFC 4918 §9.10): exclusive write locks; a body creates one, no body refreshes the token of `If`. */
-export async function lock(req: FilesRequest, target: Target): Promise<Response> {
+export async function lock(req: FilesRequest, target: RealTarget): Promise<Response> {
   if (target.type === 'root' || target.type === 'shared') throw new DavError(403)
   if (target.type === 'ghost') throw new DavError(404)
   const body = await xmlBody(req.request, MAX_LOCK_BODY)
@@ -101,7 +101,7 @@ async function refresh(req: FilesRequest, target: Extract<Target, { type: 'node'
 }
 
 /** UNLOCK (RFC 4918 §9.11). Another user's lock is 403; a token that is unknown here is 409. */
-export async function unlock(req: FilesRequest, target: Target): Promise<Response> {
+export async function unlock(req: FilesRequest, target: RealTarget): Promise<Response> {
   const token = lockTokenOf(req.request.headers.get('lock-token'))
   if (token === null || token === '') throw new DavError(400)
   const mismatch = new DavError(409, D('lock-token-matches-request-uri'))
