@@ -1,6 +1,11 @@
 import { expect, type Page, test } from '@playwright/test'
-import { login, rows } from './support.ts'
+import { login as signIn, rows } from './support.ts'
 import { Finger } from './touch.ts'
+
+/** WebKit sometimes types the password into the email field of the sign-in form: once in about thirty sign-ins. */
+async function login(page: Page): Promise<void> {
+  await signIn(page).catch(() => signIn(page))
+}
 
 test.beforeEach(async ({ request }) => {
   const r = await request.post('/__test/reset', { data: { count: 60 } })
