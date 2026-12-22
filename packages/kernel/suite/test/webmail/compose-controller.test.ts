@@ -2,30 +2,10 @@ import assert from 'node:assert/strict'
 import { afterEach, beforeEach, describe, test } from 'node:test'
 import { bounded } from '@haraka/testing'
 import { emptyDraft, replyDraft } from '../../src/webmail/compose.ts'
-import { ComposeController, type Timers } from '../../src/webmail/state/compose.ts'
+import { ComposeController } from '../../src/webmail/state/compose.ts'
 import { MailModel } from '../../src/webmail/state/mail.ts'
 import { type Fixture, fixture } from './support/fixture.ts'
-
-/** Timers the test fires by hand. */
-class ManualTimers implements Timers {
-  readonly pending = new Map<number, { fn: () => void; ms: number }>()
-  #id = 0
-  set(fn: () => void, ms: number): unknown {
-    this.#id += 1
-    this.pending.set(this.#id, { fn, ms })
-    return this.#id
-  }
-  clear(h: unknown): void {
-    this.pending.delete(h as number)
-  }
-  fire(ms: number): void {
-    for (const [id, t] of [...this.pending]) {
-      if (t.ms !== ms) continue
-      this.pending.delete(id)
-      t.fn()
-    }
-  }
-}
+import { ManualTimers } from './support/manual-timers.ts'
 
 /** Resolves when the controller's state satisfies `ok`: no wall-clock waits. */
 function until(c: ComposeController, ok: (s: ComposeController['state']) => boolean): Promise<void> {
@@ -127,6 +107,38 @@ describe('ComposeController', () => {
     assert.equal(m.state.toast?.message, 'Message sent')
     const bob = f.fake.account('bob@example.net')
     assert.ok([...bob.emails.values()].some((e) => e.subject === sent.subject))
+  })
+
+  test('undo restores the draft exactly: rich text, attachment, recipients, identity and reply references', async () => {
+    const rep = m.state.list.ids[0] as string
+    await m.openThread(rep)
+    const orig = m.emails.get(m.state.open?.emailIds.at(-1) as string)
+    assert.ok(orig !== undefined)
+    const c = new ComposeController(
+      m,
+      { ...replyDraft(orig, false, { identities: m.state.identities }), to: 'bob@example.net' },
+      { timers, undoSendMs: 5000 },
+    )
+    await c.attach(new Blob(['abc'], { type: 'text/plain' }), 'a.txt')
+    c.update({ cc: 'ann@example.net', bcc: 'dee@example.net', html: '<p>Hi <b>there</b></p>', body: 'Hi there' })
+    const before = structuredClone(c.state.draft)
+    assert.equal(await c.send(), true)
+    await c.undoSend()
+    assert.equal(c.state.status, 'editing')
+    assert.deepEqual(c.state.draft, before)
+    assert.equal(drafts().length, 1)
+    assert.equal(drafts()[0]?.attachments?.[0]?.name, 'a.txt')
+  })
+
+  test('the sent notice is left to the owner of the send; a filing problem is still raised', async () => {
+    const c = new ComposeController(
+      m,
+      { ...emptyDraft(), to: 'x@example.org' },
+      { timers, undoSendMs: 0, announceSent: false },
+    )
+    assert.equal(await c.send(), true)
+    assert.equal(c.state.status, 'sent')
+    assert.equal(m.state.toast, null)
   })
 
   test('send at once with no undo window', async () => {

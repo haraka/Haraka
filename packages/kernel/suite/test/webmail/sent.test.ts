@@ -15,8 +15,12 @@ describe('sending files the message in Sent', () => {
   })
   after(() => server.close())
 
-  const send = async (m: MailModel, subject: string) => {
-    const c = new ComposeController(m, { ...emptyDraft(), to: 'bob@cal.test', subject, body: 'hi' }, { undoSendMs: 0 })
+  const send = async (m: MailModel, subject: string, announceSent = true) => {
+    const c = new ComposeController(
+      m,
+      { ...emptyDraft(), to: 'bob@cal.test', subject, body: 'hi' },
+      { undoSendMs: 0, announceSent },
+    )
     assert.equal(await c.send(), true, c.state.error ?? '')
     return c.state.savedId as Id
   }
@@ -63,6 +67,16 @@ describe('sending files the message in Sent', () => {
     await destroy(client, [m.mailbox('sent')?.id as Id])
     const id = await send(m, 'third')
     assert.equal((await placed(client, id)).draft, false)
+    assert.equal(m.state.toast?.error, true)
+    assert.match(m.state.toast?.message ?? '', /^Message sent, but it was not filed in Sent/)
+  })
+
+  test('a message the server could not file is reported even when the owner of the send announces the rest', async () => {
+    const client = await server.client(BOB)
+    const m = new MailModel(client)
+    await m.start()
+    await destroy(client, [(await m.roleMailbox('sent')).id])
+    await send(m, 'fourth', false)
     assert.equal(m.state.toast?.error, true)
     assert.match(m.state.toast?.message ?? '', /^Message sent, but it was not filed in Sent/)
   })

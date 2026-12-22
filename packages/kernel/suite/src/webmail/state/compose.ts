@@ -48,6 +48,8 @@ export interface ComposeOptions {
   readonly autosaveMs?: number
   /** The undo-send window; 0 sends at once. */
   readonly undoSendMs?: number
+  /** False when the owner of the send shows its outcome itself; a message the server could not file is raised anyway. */
+  readonly announceSent?: boolean
   readonly timers?: Timers
   readonly now?: () => number
   /**
@@ -68,6 +70,7 @@ export class ComposeController {
   readonly #timers: Timers
   readonly #autosaveMs: number
   readonly #undoSendMs: number
+  readonly #announceSent: boolean
   readonly #now: () => number
   readonly #seal: ComposeOptions['seal']
   #autosave: unknown
@@ -83,6 +86,7 @@ export class ComposeController {
     this.#timers = opts.timers ?? realTimers
     this.#autosaveMs = opts.autosaveMs ?? 2000
     this.#undoSendMs = opts.undoSendMs ?? 10_000
+    this.#announceSent = opts.announceSent ?? true
     this.#now = opts.now ?? Date.now
     this.#seal = opts.seal
     const identityId = draft.identityId ?? model.state.identities[0]?.id ?? null
@@ -332,7 +336,7 @@ export class ComposeController {
         .call('Email/set', { update: { [replyOf.emailId]: { [`keywords/${replyOf.keyword}`]: true } } })
         .catch(() => {})
     this.store.set({ status: 'sent', sendAt: null })
-    this.#notify('Message sent')
+    if (this.#announceSent || this.#notFiled !== null) this.#notify('Message sent')
   }
 
   /** `text`, as an error that says why when the sent message is not in Sent. */

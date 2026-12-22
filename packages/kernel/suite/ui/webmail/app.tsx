@@ -17,6 +17,7 @@ import { MaskedModel } from '../../src/webmail/state/masked.ts'
 import { BookingModel } from '../../src/webmail/state/booking.ts'
 import { ComposeController } from '../../src/webmail/state/compose.ts'
 import { MailModel } from '../../src/webmail/state/mail.ts'
+import { PendingSends } from '../../src/webmail/state/pending-sends.ts'
 import { ownerLabel, SharingModel } from '../../src/webmail/state/sharing.ts'
 import { SmimeModel } from '../../src/webmail/state/smime.ts'
 import { PUSH_PING } from '../../src/webmail/jmap/client.ts'
@@ -36,6 +37,7 @@ import { byRole } from '../../src/webmail/state/mailboxes.ts'
 import { MessageList } from './list.tsx'
 import { type ReplyMode, replyTo, responseDraft } from './mail-menus.tsx'
 import { MenuHost } from './menu.tsx'
+import { PendingSendToasts } from './pending-sends.tsx'
 import { refreshPush } from './notifications.tsx'
 import { onReturn } from './page-return.ts'
 import { Reader, Toolbar } from './reader.tsx'
@@ -157,6 +159,8 @@ export function App({
   }, [model, files, scopedFor])
   useEffect(() => () => uploads.close(), [uploads])
   const screenKeys = useMemo<AppContext['screenKeys']>(() => ({ current: null }), [])
+  const reopen = useRef<(c: ComposeController) => void>(() => {})
+  const pending = useMemo(() => new PendingSends({ reopen: (c) => reopen.current(c) }), [])
 
   const navigate = useCallback((hash: string) => {
     if (location.hash === hash) setRoute(parseRoute(hash))
@@ -174,6 +178,7 @@ export function App({
       const c = new ComposeController(model, start, {
         savedId,
         undoSendMs: config.undoSendMs,
+        announceSent: false,
         ...(smime === null
           ? {}
           : {
@@ -191,6 +196,19 @@ export function App({
       setCompose(c)
     },
     [compose, model, config, smime],
+  )
+
+  // The pane closes at once; the toast of the pending send carries the undo window and any failure.
+  const sendCompose = useCallback(
+    (c: ComposeController) => {
+      if (c.problem() !== null) {
+        c.send().catch(() => {})
+        return
+      }
+      pending.start(c)
+      setCompose((current) => (current === c ? null : current))
+    },
+    [pending],
   )
 
   const editDraft = useCallback(
@@ -403,6 +421,15 @@ export function App({
     navigate(formatRoute({ kind: 'mail', mailboxId: view.mailboxId, search: view.search, thread: null }))
   }, [navigate, view])
 
+  // Only the mail screens show the pane: an undo from Contacts, Settings or Scheduled goes back to the mail list.
+  reopen.current = (c) => {
+    compose?.close().catch(() => {})
+    composeSeq += 1
+    composeKeys.set(c, composeSeq)
+    setCompose(c)
+    if (route.kind !== 'mail') backToList()
+  }
+
   const reply = useCallback(
     async (mode: ReplyMode) => {
       const s = model.state
@@ -507,8 +534,12 @@ export function App({
         extendDown: () => model.extendSelection(1),
         extendUp: () => model.extendSelection(-1),
         move: () => model.targets().length && setDialog('move'),
-        undo: () => (compose?.state.status === 'scheduled' ? compose.undoSend() : model.undo()),
-        send: () => compose?.send(),
+        // an undo toast on screen is the newest action; with none, a send still in its window comes before an old one
+        undo: async () => {
+          if (model.state.toast?.undo === undefined && (await pending.undoLatest())) return
+          return model.undo()
+        },
+        send: () => compose && sendCompose(compose),
         goInbox: () => goto('inbox'),
         goDrafts: () => goto('drafts'),
         goSent: () => goto('sent'),
@@ -531,6 +562,8 @@ export function App({
     navigate,
     reply,
     openCompose,
+    sendCompose,
+    pending,
     backToList,
     route,
     screenKeys,
@@ -584,7 +617,12 @@ export function App({
             outer={ctx}
             compose={
               compose !== null ? (
-                <ComposePane key={composeKeys.get(compose)} c={compose} onClose={closeCompose} />
+                <ComposePane
+                  key={composeKeys.get(compose)}
+                  c={compose}
+                  onClose={closeCompose}
+                  onSend={() => sendCompose(compose)}
+                />
               ) : null
             }
           />
@@ -606,7 +644,12 @@ export function App({
             </div>
             <div class="reader-col">
               {compose !== null ? (
-                <ComposePane key={composeKeys.get(compose)} c={compose} onClose={closeCompose} />
+                <ComposePane
+                  key={composeKeys.get(compose)}
+                  c={compose}
+                  onClose={closeCompose}
+                  onSend={() => sendCompose(compose)}
+                />
               ) : (
                 <Reader onBack={backToList} onMove={() => model.targets().length && setDialog('move')} />
               )}
@@ -620,6 +663,7 @@ export function App({
         <MenuHost />
         <UploadTray />
         <ToastView />
+        <PendingSendToasts pending={pending} />
         {smime !== null ? <UnlockHost smime={smime} /> : null}
       </div>
     </Ctx.Provider>

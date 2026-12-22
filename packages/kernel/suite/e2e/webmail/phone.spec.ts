@@ -270,3 +270,65 @@ test('compose: a right swipe leaves the folders shut', async ({ page }) => {
   await swipe(page, 150, 0, { x: 30, y: 300 })
   await expect(page.getByRole('navigation', { name: 'Folders' })).not.toBeInViewport()
 })
+
+const pendingSend = (page: Page) => page.locator('.pending-send')
+
+async function writeAndSend(page: Page, subject: string): Promise<Locator> {
+  const compose = page.getByRole('region', { name: 'Compose' })
+  // the pane focuses To once it is up: a fill before that would be stolen from the field it is in
+  await expect(compose.getByRole('combobox', { name: 'To' })).toBeFocused()
+  await compose.locator('input[name=to]').fill('Bob <bob@example.net>')
+  await compose.locator('input[name=subject]').fill(subject)
+  await compose.getByLabel('Message').fill('Sent from a phone.')
+  await compose.getByRole('button', { name: 'Send', exact: true }).click()
+  await expect(compose).toHaveCount(0)
+  return compose
+}
+
+test('send: back on the list at once; the toast sits below the list, whole, with a tappable Undo', async ({
+  page,
+}, info) => {
+  await login(page)
+  await topBar(page).getByRole('button', { name: 'Compose' }).click()
+  await writeAndSend(page, 'From my phone')
+  await expect(topBar(page)).toBeVisible()
+  await expect(rows(page).first()).toBeInViewport()
+  const toast = pendingSend(page)
+  await expect(toast).toContainText(/Sending in \d+s/)
+  const [t, list, viewport] = [
+    await toast.boundingBox(),
+    await page.locator('.list-col').boundingBox(),
+    page.viewportSize(),
+  ]
+  expect(t && list && viewport).toBeTruthy()
+  expect((list?.y ?? 0) + (list?.height ?? 0)).toBeLessThanOrEqual((t?.y ?? 0) + 0.5)
+  expect((t?.y ?? 0) + (t?.height ?? 0)).toBeLessThanOrEqual(viewport?.height ?? 0)
+  await fitsPhone(page, info, 'pending-send', [toast.getByRole('button', { name: 'Undo' })])
+  await rows(page).first().click()
+  await expect(page.locator('.thread-subject')).toBeVisible()
+})
+
+test('send from a conversation: the reply bar stays clear of the toast', async ({ page }) => {
+  await login(page)
+  await rows(page).first().click()
+  await page.locator('.reply-bar').getByRole('button', { name: 'Reply', exact: true }).click()
+  await page.getByRole('region', { name: 'Compose' }).getByLabel('Message').fill('Thanks.')
+  await page.getByRole('region', { name: 'Compose' }).getByRole('button', { name: 'Send', exact: true }).click()
+  await expect(page.locator('.thread-subject')).toBeVisible()
+  const bar = page.locator('.reply-bar')
+  await bar.scrollIntoViewIfNeeded()
+  const [b, t] = [await bar.boundingBox(), await pendingSend(page).boundingBox()]
+  expect((b?.y ?? 0) + (b?.height ?? 0)).toBeLessThanOrEqual((t?.y ?? 0) + 0.5)
+})
+
+test('undo reopens compose full screen with the draft', async ({ page }) => {
+  await login(page)
+  await topBar(page).getByRole('button', { name: 'Compose' }).click()
+  const compose = await writeAndSend(page, 'Think again')
+  await pendingSend(page).getByRole('button', { name: 'Undo' }).click()
+  await expect(compose.locator('input[name=subject]')).toHaveValue('Think again')
+  await expect(compose.getByLabel('Message')).toHaveValue('Sent from a phone.')
+  await expect(compose.getByLabel('Message')).toBeFocused()
+  await expect(topBar(page)).toBeHidden()
+  await expect(pendingSend(page)).toHaveCount(0)
+})

@@ -13,43 +13,54 @@ import { setComposeMode } from './theme.ts'
 import { RichEditor } from './rich-editor.tsx'
 import { Icon } from './icons.tsx'
 import { SmimeOptions } from './smime.tsx'
+import { type BodyView, readTextarea, restoreTextarea } from './body-view.ts'
 
 const NO_SMIME = { sign: false, encrypt: false }
+
+/** Where the user was in the body when the pane closed: an undone send reopens there. */
+const bodyViews = new WeakMap<ComposeController, BodyView>()
 
 /** The From menu's value for "New masked address". */
 const NEW_MASKED = '#new-masked'
 
-export function ComposePane({ c, onClose }: { c: ComposeController; onClose: () => void }): JSX.Element {
+export function ComposePane({
+  c,
+  onClose,
+  onSend,
+}: {
+  c: ComposeController
+  onClose: () => void
+  onSend: () => void
+}): JSX.Element {
   const { model, masked } = useApp()
   const s = useStore(c.store, (x) => x)
   const identities = useStore(model.store, (x) => x.identities)
   useStore(masked.store, (x) => x.list)
   const [showCc, setShowCc] = useState(s.draft.cc !== '' || s.draft.bcc !== '')
   const [dragging, setDragging] = useState(false)
-  const [now, setNow] = useState(Date.now())
   const files = useRef<HTMLInputElement>(null)
   const first = useRef<HTMLInputElement>(null)
   const body = useRef<HTMLTextAreaElement>(null)
 
+  const restore = useRef(bodyViews.get(c)).current
+  const rich = s.draft.html !== undefined && s.draft.html !== null
+  const startedRich = useRef(rich).current
+  const rememberBody = (): void => {
+    if (body.current !== null) bodyViews.set(c, readTextarea(body.current))
+  }
   useEffect(() => {
-    if (s.draft.to === '') first.current?.focus()
+    const el = body.current
+    if (restore !== undefined && el !== null) restoreTextarea(el, restore)
+    else if (s.draft.to === '') first.current?.focus()
     else {
-      body.current?.focus()
-      body.current?.setSelectionRange(0, 0)
+      el?.focus()
+      el?.setSelectionRange(0, 0)
     }
   }, [])
 
   useEffect(() => {
     if (s.status === 'sent' || s.status === 'closed') onClose()
   }, [s.status, onClose])
-
-  useEffect(() => {
-    if (s.status !== 'scheduled') return
-    const t = setInterval(() => setNow(Date.now()), 250)
-    return () => clearInterval(t)
-  }, [s.status])
-
-  const rich = s.draft.html !== undefined && s.draft.html !== null
 
   const [cards, setCards] = useState<readonly ContactCard[]>([])
   useEffect(() => {
@@ -75,20 +86,6 @@ export function ComposePane({ c, onClose }: { c: ComposeController; onClose: () 
 
   const addFiles = (list: FileList | null | undefined): void => {
     for (const f of Array.from(list ?? [])) c.attach(f, f.name).catch(() => {})
-  }
-
-  if (s.status === 'scheduled' || s.status === 'sending') {
-    const left = Math.max(0, Math.ceil(((s.sendAt ?? now) - now) / 1000))
-    return (
-      <section class="compose sending" aria-label="Sending">
-        <p class="send-status">{s.status === 'sending' ? 'Sending…' : `Sending in ${left}s`}</p>
-        {s.status === 'scheduled' ? (
-          <button type="button" class="primary" onClick={() => c.undoSend()}>
-            Undo send
-          </button>
-        ) : null}
-      </section>
-    )
   }
 
   return (
@@ -198,7 +195,12 @@ export function ComposePane({ c, onClose }: { c: ComposeController; onClose: () 
         />
       </div>
       {rich ? (
-        <RichEditor initial={s.draft.html ?? ''} onChange={(html, text) => c.update({ html, body: text })} />
+        <RichEditor
+          initial={s.draft.html ?? ''}
+          onChange={(html, text) => c.update({ html, body: text })}
+          restore={startedRich ? restore : undefined}
+          onView={(view) => bodyViews.set(c, view)}
+        />
       ) : (
         <textarea
           ref={body}
@@ -207,6 +209,8 @@ export function ComposePane({ c, onClose }: { c: ComposeController; onClose: () 
           aria-label="Message"
           value={s.draft.body}
           onInput={(e) => c.update({ body: e.currentTarget.value })}
+          onBlur={rememberBody}
+          onKeyDown={rememberBody}
         />
       )}
       {s.draft.attachments.length || s.uploads ? (
@@ -235,7 +239,7 @@ export function ComposePane({ c, onClose }: { c: ComposeController; onClose: () 
       ) : null}
       <footer class="compose-foot">
         <span class="split-btn">
-          <button type="button" class="primary" onClick={() => c.send()} title="Send (Ctrl+Enter)">
+          <button type="button" class="primary" onClick={onSend} title="Send (Ctrl+Enter)">
             Send
           </button>
           <SendLater c={c} />

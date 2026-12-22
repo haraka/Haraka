@@ -2156,8 +2156,11 @@ only to `haraka-suite/jmap` and signs in through `haraka-suite/auth`'s `/auth` e
   background), the title is `Inbox (n) – <title>` and the favicon carries the count on a red badge (`99+` above 99); opening the
   Inbox, or coming back to a tab that shows it, clears both. It follows the push, as the list does.
 - Compose: in the main pane; a split Send button (send later); autosaved drafts, attachments (picker and drop), identity switch with signature swap, rich text, address
-  suggestions from mail and JMAP Contacts, send with an undo window (server-side HOLDFOR when the server offers
-  `maxDelayedSend`, else in the client), send later, `$answered`/`$forwarded`, Sent move.
+  suggestions from mail and JMAP Contacts, send later, `$answered`/`$forwarded`, Sent move. Send closes the pane at once
+  and the message gets a toast with the undo window (server-side HOLDFOR when the server offers `maxDelayedSend`, else
+  in the client): a countdown and Undo, which reopens the draft as it was (`z` undoes the newest send). Several sends
+  can wait at once; three toasts show and the older ones fold into `+N sending`. A sent message reads `Message sent`
+  for a few seconds; a refused one stays with its reason and Open draft.
 - Shell: an app rail (Mail, Calendar, Contacts; a sidebar toggle), a top bar with one search box scoped to the app
   (mail, calendar events, contacts), keyboard shortcuts, share notices, settings and an account menu (appearance,
   sign out); panels on a grey page; labelled toolbar buttons.
