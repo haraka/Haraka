@@ -8,6 +8,10 @@ import { type PendingSend, PendingSends, shownSends } from '../../src/webmail/st
 import { type Fixture, fixture } from './support/fixture.ts'
 import { ManualTimers } from './support/manual-timers.ts'
 
+/** `deepEqual` sees any two controllers as equal: compare the very objects. */
+const sameComposes = (actual: readonly unknown[], expected: readonly unknown[]): boolean =>
+  actual.length === expected.length && expected.every((c, i) => actual[i] === c)
+
 const SENT_MS = 3000
 
 /** Resolves when the pending sends satisfy `ok`: no wall-clock waits. */
@@ -62,7 +66,7 @@ describe('PendingSends', () => {
 
     timers.fire(SENT_MS)
     assert.deepEqual(pending.items, [])
-    assert.ok(reopened.length === 0 && [].every((c, i) => reopened[i] === c))
+    assert.ok(sameComposes(reopened, []))
   })
 
   test('an empty subject reads as no subject; with nobody in To the summary names Cc', async () => {
@@ -91,7 +95,7 @@ describe('PendingSends', () => {
     await until(pending, (items) => items[0]?.phase === 'scheduled')
     const id = pending.items[0]?.id as number
     await pending.undo(id)
-    assert.ok(reopened.length === 1 && [c].every((c, i) => reopened[i] === c))
+    assert.ok(sameComposes(reopened, [c]))
     assert.deepEqual(c.state.draft, before)
     assert.equal(c.state.status, 'editing')
     assert.deepEqual(pending.items, [])
@@ -107,7 +111,7 @@ describe('PendingSends', () => {
     timers.fire(5000)
     await pending.undo(pending.items[0]?.id as number)
     await until(pending, (items) => items[0]?.phase === 'sent')
-    assert.ok(reopened.length === 0 && [].every((c, i) => reopened[i] === c))
+    assert.ok(sameComposes(reopened, []))
     assert.equal(f.fake.outbox.length, 1)
   })
 
@@ -122,7 +126,7 @@ describe('PendingSends', () => {
     timers.fire(SENT_MS)
     assert.equal(pending.items.length, 1, 'a failure is not timed out')
     pending.openDraft(pending.items[0]?.id as number)
-    assert.ok(reopened.length === 1 && [c].every((c, i) => reopened[i] === c))
+    assert.ok(sameComposes(reopened, [c]))
     assert.deepEqual(pending.items, [])
     assert.equal(c.state.status, 'editing')
     assert.equal(f.fake.outbox.length, 0)
@@ -134,7 +138,7 @@ describe('PendingSends', () => {
     await until(pending, (items) => items[0]?.phase === 'failed')
     pending.dismiss(pending.items[0]?.id as number)
     assert.deepEqual(pending.items, [])
-    assert.ok(reopened.length === 0 && [].every((c, i) => reopened[i] === c))
+    assert.ok(sameComposes(reopened, []))
   })
 
   test('several sends run side by side, each on its own window; one failing leaves the others', async () => {
@@ -149,7 +153,7 @@ describe('PendingSends', () => {
       ['Two', 'scheduled'],
     ])
     await pending.undo(pending.items[0]?.id as number)
-    assert.ok(reopened.length === 1 && [first].every((c, i) => reopened[i] === c))
+    assert.ok(sameComposes(reopened, [first]))
     assert.deepEqual(phases(), [['Two', 'scheduled']])
     assert.equal(second.state.status, 'scheduled')
     timers.fire(5000)
@@ -164,7 +168,7 @@ describe('PendingSends', () => {
     await pending.undo(99)
     pending.openDraft(99)
     pending.dismiss(99)
-    assert.ok(reopened.length === 0 && [].every((c, i) => reopened[i] === c))
+    assert.ok(sameComposes(reopened, []))
   })
 
   test('undoLatest takes the newest send still in its window, and says when there is none', async () => {
@@ -182,9 +186,9 @@ describe('PendingSends', () => {
     assert.ok(gone !== undefined)
     gone.c.store.set({ status: 'sent' })
     assert.equal(await pending.undoLatest(), true)
-    assert.ok(reopened.length === 1 && [second].every((c, i) => reopened[i] === c))
+    assert.ok(sameComposes(reopened, [second]))
     assert.equal(await pending.undoLatest(), true)
-    assert.ok(reopened.length === 2 && [second, first].every((c, i) => reopened[i] === c))
+    assert.ok(sameComposes(reopened, [second, first]))
     assert.equal(await pending.undoLatest(), false)
   })
 })
