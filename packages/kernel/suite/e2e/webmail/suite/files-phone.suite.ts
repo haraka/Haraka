@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page, test } from '@playwright/test'
 import { Api, ALICE, openFiles, rowNamed, sandbox, smallUser } from '../files-support.ts'
 import { fitsPhone } from '../phone.ts'
+import { Finger } from '../touch.ts'
 
 test.use({ serviceWorkers: 'block' })
 
@@ -179,7 +180,7 @@ test('the share dialog fits a phone', async ({ page, browserName }, info) => {
   ])
 })
 
-test("the drawer's places and quota fit a phone; a right swipe on the list opens it", async ({
+test("the drawer's places and quota fit a phone; a right swipe on the list opens it, on a file's details goes back", async ({
   page,
   browserName,
 }, info) => {
@@ -189,13 +190,9 @@ test("the drawer's places and quota fit a phone; a right swipe on the list opens
   const box = await sandbox(a, 'phone drawer')
   await a.put(box.id, 'one.txt', 'x')
   await openFiles(page, browserName, box.hash, user)
-  await page.locator('.files-items').evaluate((el, touchFn) => {
-    const send = new Function(`return ${touchFn}`)() as typeof touch
-    const r = el.getBoundingClientRect()
-    send('touchstart', el, [{ x: r.left + 20, y: r.top + 200 }])
-    send('touchend', el, [{ x: r.left + 200, y: r.top + 200 }], true)
-  }, touch.toString())
   const nav = page.getByRole('navigation', { name: 'Files' })
+  await expect(nav).not.toBeInViewport()
+  await Finger.swipe(page, browserName, { x: 20, y: 400 }, 180, 4)
   await expect(nav).toBeVisible()
   await expect(page.locator('.nav-open')).toHaveCount(1)
   await fitsPhone(page, info, 'files-drawer', [
@@ -205,4 +202,14 @@ test("the drawer's places and quota fit a phone; a right swipe on the list opens
     nav.getByRole('button', { name: 'Trash' }),
   ])
   await expect(nav.locator('.quota meter')).toBeVisible()
+  await Finger.swipe(page, browserName, { x: 300, y: 400 }, -180, 4)
+  await expect(nav).not.toBeInViewport()
+
+  await rowNamed(page, 'one.txt').tap()
+  const details = page.locator('.files-details')
+  await expect(details).toContainText('one.txt')
+  await Finger.swipe(page, browserName, { x: 20, y: 400 }, 180, 4)
+  await expect(details).toBeHidden()
+  await expect(rowNamed(page, 'one.txt')).toBeVisible()
+  await expect(nav).not.toBeInViewport()
 })

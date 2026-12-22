@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, test } from '@playwright/test'
 import { fitsPhone, suiteLogin } from '../phone.ts'
+import { Finger } from '../touch.ts'
 import { ALICE } from './global-setup.ts'
 
 test.use({ serviceWorkers: 'block', timezoneId: 'Europe/London', locale: 'en-GB' })
@@ -79,4 +80,50 @@ test('calendar event: the editor and the popover fit a phone', async ({ page, br
     pop.getByRole('button', { name: 'Edit' }),
     pop.getByRole('button', { name: 'Delete' }),
   ])
+})
+
+test('swipe: calendar, settings and contacts open the drawer; a contact goes back to its list', async ({
+  page,
+  browserName,
+}) => {
+  await open(page, browserName, WEEK)
+  const drawer = page.getByRole('navigation', { name: 'Folders' })
+  const swipeRight = (y = 500) => Finger.swipe(page, browserName, { x: 20, y }, 180, 4)
+  const swipeLeft = () => Finger.swipe(page, browserName, { x: 300, y: 500 }, -180, 4)
+  await swipeRight()
+  await expect(page.locator('.nav-open')).toHaveCount(1)
+  await swipeLeft()
+  await expect(page.locator('.nav-open')).toHaveCount(0)
+
+  await page.goto('/webmail/#/settings')
+  await expect(page.getByRole('button', { name: 'Back to mail' })).toBeVisible()
+  await swipeRight()
+  await expect(page.locator('.nav-open')).toHaveCount(1)
+  await swipeLeft()
+  await expect(page.locator('.nav-open')).toHaveCount(0)
+
+  await page.goto('/webmail/#/contacts')
+  await expect(page.locator('.contacts-list[data-status=ready]')).toBeVisible()
+  // a phone has no pane to edit a new contact in: make it at desktop width, then read it at phone width
+  const last = `Tester${Date.now()}`
+  const phone = page.viewportSize() ?? { width: 393, height: 852 }
+  await page.setViewportSize({ width: 1400, height: 900 })
+  await page.getByRole('button', { name: 'New contact' }).click()
+  const form = page.getByRole('form', { name: 'Edit contact' })
+  await form.getByLabel('First name').fill('Swipe')
+  await form.getByLabel('Last name').fill(last)
+  await form.getByRole('button', { name: 'Save' }).click()
+  const card = page.getByRole('article', { name: `Swipe ${last}` })
+  await expect(card).toBeVisible()
+  await page.setViewportSize(phone)
+  await page.goto('/webmail/#/contacts')
+  await page.locator('.card-row', { hasText: last }).tap()
+  await expect(card).toBeVisible()
+  await expect(page.locator('.contacts-list')).toBeHidden()
+  await swipeRight(300)
+  await expect(page.locator('.contacts-list')).toBeVisible()
+  await expect(card).toBeHidden()
+  await expect(drawer).not.toBeInViewport()
+  await swipeRight()
+  await expect(page.locator('.nav-open')).toHaveCount(1)
 })
