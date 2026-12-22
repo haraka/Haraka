@@ -262,6 +262,47 @@ as one notification each, with the title and start time of the event. Skipped: d
 events and events you declined. The server sends alerts that fell due up to 10 minutes before it started. The same
 switch controls both; turn it off in the browser's site settings.
 
+### Staying signed in
+
+The sign-in forms of the webmail and the admin UI have **Keep me signed in on this device**, ticked by default. The
+choice goes with the password, the authentication code and a passkey sign-in alike. The OAuth consent page for
+connected apps has no such box, and a session from `POST /auth/token` is never remembered: those sessions follow `idle`
+and `absolute`.
+
+| `auth.ini [web]` | default | applies to |
+| --- | --- | --- |
+| `remember_idle` | `30d` | a ticked session ends after this long unused |
+| `remember_absolute` | `180d` | a ticked session ends this long after sign-in, used or not |
+| `idle` | `8h` | an unticked session ends after this long unused |
+| `absolute` | `30d` | an unticked session ends this long after sign-in, used or not |
+
+What keeps a session alive: use. Each use moves the end to `idle` after the last use, never past `absolute` after
+sign-in. The server records a use at most once in a tenth of `idle` or an hour, whichever is shorter. The session cookie of a ticked session has `Max-Age =
+remember_absolute`, fixed at sign-in, so the cookie never outlives the server record, and the server record slides.
+An unticked session's cookie has no expiry and ends when the browser quits. `expiresAt` in `GET /auth/session` is the
+end if the session is not used again.
+
+What ends a session: signing out; `idle` or `absolute` passing; *Sign out everywhere*; a password change (every other
+session); disabling or deleting the account; or more than 50 sessions of one kind for the account, which ends the least
+recently used. Browser sessions and bearer sessions (`/auth/token`, MCP tool calls) count apart. HTTP Basic, with an app
+password or not, never makes a session. Changes to credentials still need a sign-in from the last 5 minutes.
+
+Installs that set `idle` or `absolute` keep them for unticked sessions. To keep people signed in for longer, set the
+`remember_*` keys, for example `remember_idle = 90d` and `remember_absolute = 365d`.
+
+Sessions live in the KV store. With `[kv] backend = auto` on an install with the SQL directory (the default) they
+survive a restart; `backend = memory` ends every session at a restart and is for tests. A Redis must use
+`maxmemory-policy noeviction`. `haraka auth -c <dir> sessions <login>` lists an account's live sessions: id, kind,
+remembered or not, created, last used, when each ends if unused and why (`idle` or `absolute`), and the latest end. It
+prints no token.
+
+iPhone and iPad: Safari and an app added to the Home Screen keep separate cookies, so each signs in once. Open the
+webmail on one host name only (`mail.example.com`, not also its IP address or another alias): a cookie is bound to the
+exact name. Safari removes the script-writable data of a site you did not visit for 7 days; the session cookie is set
+by the server and is not part of that. A host name that is a CNAME to another domain can have its cookies capped at 7
+days by Safari: give the mail host its own address records. The cookie is `SameSite=Strict`, so a link from another
+site or app loads the app shell without it; the page's own requests carry it and the user stays signed in.
+
 ## Masked addresses
 
 A masked address (Fastmail's name; Apple's is Hide My Email) is a random address that delivers to your Inbox and keeps
@@ -502,7 +543,7 @@ server must be able to write `data/`; the install dir itself may belong to anoth
 Behind a reverse proxy, set `http.ini [main] trusted_proxies` to the proxy's address (and `proxy_header = forwarded`
 if it sends RFC 7239 `Forwarded`); otherwise bans and rate limits see every visitor as the proxy.
 
-"Sign out everywhere" ends every web session, OAuth grant and app password of an account: in webmail Settings, in the
+"Sign out everywhere" (see [Staying signed in](#staying-signed-in)) ends every web session, OAuth grant and app password of an account: in webmail Settings, in the
 admin UI (My account, or an account's page for operators), or `haraka auth -c <dir> user sign-out-everywhere <login>`.
 A password change does the same except for the current session and app passwords; its form has an unchecked "Also
 revoke app passwords (sign out mail apps)" box (`user passwd --revoke-app-passwords` on the CLI).

@@ -59,6 +59,28 @@ describe('MAX_SESSIONS ends the least recently used session', () => {
     await close()
   })
 
+  test('a burst of sign-ins nobody uses ends the oldest of them, never the session in daily use', async () => {
+    const { f, close } = await env()
+    const store = new SessionStore({ kv: new SqlKeyValueStore(f.db, () => now), ...lifetimes, now: () => now })
+    const phone = await signIn(f.alice.id, store, true)
+    now += 3 * DAY
+    assert.ok(await store.get(phone.token), 'used this morning')
+    now += 5 * HOUR
+    const burst = []
+    for (let i = 0; i < MAX_SESSIONS + 10; i++) {
+      now += MIN
+      burst.push((await signIn(f.alice.id, store, true)).token)
+    }
+    assert.ok(await store.get(phone.token, undefined, false), 'the phone is older in use than every burst session')
+    const gone = await Promise.all(burst.map(async (t) => (await store.get(t, undefined, false)) === null))
+    assert.deepEqual(
+      gone.flatMap((g, i) => (g ? [i] : [])),
+      [...Array(11).keys()],
+      'the 11 oldest of the burst went',
+    )
+    await close()
+  })
+
   test('25 sign-ins from other devices log nobody out', async () => {
     const { f, close } = await env()
     const store = new SessionStore({ kv: new SqlKeyValueStore(f.db, () => now), ...lifetimes, now: () => now })

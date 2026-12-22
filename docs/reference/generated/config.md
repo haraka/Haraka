@@ -905,8 +905,10 @@ Keys from [`authConfigShape`](../../../packages/kernel/suite/src/auth/config.ts)
 | `[oidc] username_claim` | `string` | `email` | The token claim that names the user. |
 | `[oidc] required_scope` | `string` | unset | A scope every accepted token must carry. |
 | `[web] cookie_name` | `string` | `__Host-haraka_session` | Name of the session cookie. |
-| `[web] idle` | `duration` | `8h` | A session ends after this long unused, and this long after login in any case. |
-| `[web] absolute` | `duration` | `30d` | A session ends this long after login. |
+| `[web] idle` | `duration` | `8h` | A session that did not tick "Keep me signed in" ends after this long unused, and when the browser closes. Use extends it, up to `absolute`. |
+| `[web] absolute` | `duration` | `30d` | A session that did not tick "Keep me signed in" ends this long after login, used or not. |
+| `[web] remember_idle` | `duration` | `30d` | A session that ticked "Keep me signed in" ends after this long unused. Use extends it, up to `remember_absolute`. |
+| `[web] remember_absolute` | `duration` | `180d` | A session that ticked "Keep me signed in" ends this long after login, used or not. Its cookie lives this long, fixed at sign-in, so the cookie never outlives the session. |
 | `[web] allow_basic` | `bool` | `true` | HTTP Basic (an app password) on the web APIs. |
 | `[web] origins` | `list` | empty | Extra origins allowed to send cookie-authenticated writes (the webmail's, if on another origin). |
 | `[web] issuer` | `string` | `Haraka` | The name authenticator apps (TOTP) and passkeys (WebAuthn relying party) show. |

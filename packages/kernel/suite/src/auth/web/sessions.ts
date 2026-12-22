@@ -60,7 +60,7 @@ const indexKey = (principal: PrincipalId, kind: WebSession['kind']) =>
 const indexLockKey = (principal: PrincipalId, kind: WebSession['kind']) =>
   kind === 'cookie' ? `auth:sessions-lock:${principal}` : `auth:sessions-lock:bearer:${principal}`
 const INDEX_LOCK_SECONDS = 5
-/** Sessions of one kind a principal keeps; a new one past it ends the least recently used. */
+/** Sessions of one kind a principal keeps; a new one past it ends one never used after sign-in, else the least recently used. */
 export const MAX_SESSIONS = 50
 /** The longest a session's `seenAt` lags its last request: the eviction order is only as fine as this. */
 const MAX_TOUCH_MS = 3_600_000
@@ -71,7 +71,7 @@ const TOKEN = /^hks_[A-Za-z0-9_-]{43}$/
  * Opaque web session tokens in the KV service (Redis on a cluster). The KV holds only a hash of the token, so a KV
  * dump does not log anyone in. Sliding idle expiry with an absolute cap, longer for a session that asked to be
  * remembered. Sessions are kept keys (a flood of failure counters must not sign anyone out), so each principal keeps
- * at most `MAX_SESSIONS` of each kind, the least recently used going first. Each principal has a credential generation
+ * at most `MAX_SESSIONS` of each kind, those never used after sign-in going first, then the least recently used. Each principal has a credential generation
  * (`Credentials.changed` bumps it): sessions, OAuth grants and protocol logins made under an older one are over.
  */
 export class SessionStore {
@@ -156,7 +156,8 @@ export class SessionStore {
 
   /**
    * Adds a session to its principal's index. Past `MAX_SESSIONS` the ones already gone (signed out, idle) leave
-   * first, then the least recently used live ones are ended. `seenAt` lags use by at most `MAX_TOUCH_MS`.
+   * first, then live ones nobody used since signing in (oldest first), then the least recently used. `seenAt` lags
+   * use by at most `MAX_TOUCH_MS`.
    */
   async #track(session: WebSession, hash: string, signal?: Cancellable): Promise<void> {
     const { principal, kind } = session
@@ -170,18 +171,27 @@ export class SessionStore {
         let index = ((raw ? JSON.parse(raw) : []) as [string, number][]).filter(([, until]) => until > now)
         index.push([hash, this.absoluteEnd(session)])
         if (index.length > MAX_SESSIONS) {
-          const seen = new Map<string, number>()
+          const stored = new Map<string, WebSession>()
           for (const [entry] of index) {
-            const stored = await this.#kv.get(sessionKey(entry), signal)
-            if (stored) seen.set(entry, (JSON.parse(stored) as WebSession).seenAt)
+            const raw = await this.#kv.get(sessionKey(entry), signal)
+            if (raw) stored.set(entry, JSON.parse(raw) as WebSession)
           }
-          index = index.filter(([entry]) => seen.has(entry))
-          const leastRecent = [...index].sort((x, y) => (seen.get(x[0]) as number) - (seen.get(y[0]) as number))
+          index = index.filter(([entry]) => stored.has(entry))
+          // Sessions nobody used after signing in go first: a burst of sign-ins must not push out the one in daily use.
+          const unused = (entry: string) => {
+            const s = stored.get(entry) as WebSession
+            return s.seenAt === s.createdAt
+          }
+          const leastRecent = [...index].sort(
+            (x, y) =>
+              Number(unused(y[0])) - Number(unused(x[0])) ||
+              (stored.get(x[0]) as WebSession).seenAt - (stored.get(y[0]) as WebSession).seenAt,
+          )
           const evicted = new Set(leastRecent.slice(0, Math.max(0, index.length - MAX_SESSIONS)).map(([e]) => e))
           for (const entry of evicted) await this.#kv.delete(sessionKey(entry), signal)
           index = index.filter(([entry]) => !evicted.has(entry))
         }
-        const furthest = Math.max(...index.map(([, until]) => until))
+        const furthest = index.reduce((latest, [, until]) => Math.max(latest, until), 0)
         const ttl = Math.ceil((furthest - now) / 1000)
         await this.#kv.set(indexKey(principal, kind), JSON.stringify(index), { ttl, keep: true }, signal)
       },
@@ -196,7 +206,7 @@ export class SessionStore {
     if (!raw) return null
     const session = JSON.parse(raw) as WebSession
     const now = this.#now()
-    if (now > this.endsAt(session).at) return null
+    if (now >= this.endsAt(session).at) return null
     // a session made from an app password lasts as long as the app password (WebAuth checks it), like its other uses
     if (!session.credentialId && session.generation < (await this.generation(session.principal, signal))) return null
     // Refresh the idle timer at most every tenth of it, and at least hourly: one KV write per few requests, not per
@@ -220,7 +230,7 @@ export class SessionStore {
         if (!stored) continue
         const session = JSON.parse(stored) as WebSession
         const end = this.endsAt(session)
-        if (now > end.at) continue
+        if (now >= end.at) continue
         out.push({ id: hash.slice(0, 12), session, ...end })
       }
     }

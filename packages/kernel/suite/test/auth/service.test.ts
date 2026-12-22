@@ -210,6 +210,11 @@ test('options: memory KV, shared KV service, no ban, OIDC, mechanism list', asyn
   assert.equal(svc.oauth, null)
   assert.deepEqual(svc.sasl.mechanisms(saslCtx()), ['PLAIN', 'CRAM-MD5', 'OAUTHBEARER', 'XOAUTH2'])
   assert.ok(records.some((r) => r.msg.includes('GSSAPI is not available')))
+  assert.ok(
+    records.some(
+      (r) => r.level === 'warn' && /sessions are kept in memory and end when the server restarts/.test(r.msg),
+    ),
+  )
   assert.equal(svc.ban, null)
   assert.equal(svc.provides.length, 5)
   await svc.close()
