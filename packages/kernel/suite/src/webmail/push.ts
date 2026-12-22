@@ -37,6 +37,8 @@ export const PUSH_TYPES: readonly string[] = ['EmailDelivery', 'CalendarAlert']
 export interface PushRegistration {
   readonly id: Id
   readonly endpoint: string
+  /** When the server was asked to make it (ms since epoch): the base of the wait for its verification push. */
+  readonly at?: number
 }
 
 interface ServerSubscription {
@@ -51,10 +53,17 @@ interface ServerSubscription {
 const RENEW_MS = 3 * 86_400_000
 
 /**
+ * How long a made subscription waits for its verification push. A page that returns to the foreground while it is
+ * still unverified (the iOS permission sheet closing, a tapped notification) must not replace it: the push is for its id.
+ */
+const VERIFY_WAIT_MS = 10 * 60_000
+
+/**
  * Makes `sub` this device's only PushSubscription (RFC 8620 §7.2). `known` is what this browser registered before:
  * `url` and `keys` are write-only, so only it tells which subscription on the server is for this endpoint. That one
  * is kept, moved to PUSH_TYPES and renewed near its expiry; every other one of this device is destroyed, and without
- * a kept one a new subscription is made in the same request. `created`: the server pushes a verification for it.
+ * a kept one a new subscription is made in the same request. `created`: a verification push is awaited, for a new
+ * subscription or one still within `VERIFY_WAIT_MS` of its making.
  */
 export async function registerPush(
   client: JmapClient,
@@ -71,8 +80,11 @@ export async function registerPush(
     properties: ['deviceClientId', 'verificationCode', 'expires', 'types'],
   })
   const mine = res.list.filter((s) => s.deviceClientId === deviceClientId)
+  const waiting = known?.endpoint === sub.endpoint && known.at !== undefined && now - known.at < VERIFY_WAIT_MS
   const kept =
-    known?.endpoint === sub.endpoint ? mine.find((s) => s.id === known.id && s.verificationCode !== null) : undefined
+    known?.endpoint === sub.endpoint
+      ? mine.find((s) => s.id === known.id && (s.verificationCode !== null || waiting))
+      : undefined
   const destroy = mine.filter((s) => s !== kept).map((s) => s.id)
   if (kept !== undefined) {
     const patch: Record<string, unknown> = {}
@@ -83,7 +95,7 @@ export async function registerPush(
       ...(destroy.length ? { destroy } : {}),
     }
     if (Object.keys(changes).length) await client.call('PushSubscription/set', { accountId: undefined, ...changes })
-    return { registration: { id: kept.id, endpoint: sub.endpoint }, created: false }
+    return { registration: known as PushRegistration, created: kept.verificationCode === null }
   }
   const set = await client.call<SetResponse<{ id: Id }>>('PushSubscription/set', {
     accountId: undefined,
@@ -95,7 +107,7 @@ export async function registerPush(
     const err = set.notCreated?.p
     throw new JmapError(err?.type ?? 'serverFail', err?.description ?? 'The server refused the push subscription')
   }
-  return { registration: { id: created.id, endpoint: sub.endpoint }, created: true }
+  return { registration: { id: created.id, endpoint: sub.endpoint, at: now }, created: true }
 }
 
 /** Completes the subscription with the code the server pushed (RFC 8620 §7.2.2). */

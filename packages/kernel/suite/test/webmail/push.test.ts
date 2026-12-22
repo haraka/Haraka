@@ -86,7 +86,7 @@ test('registerPush makes one subscription for a new endpoint, destroying the dev
   )
   const known = { id: 'P1', endpoint: 'https://push.example/old' }
   assert.deepEqual(await registerPush(c, SUB, 'dev1', known, NOW), {
-    registration: { id: 'P4', endpoint: SUB.endpoint },
+    registration: { id: 'P4', endpoint: SUB.endpoint, at: NOW },
     created: true,
   })
   assert.deepEqual(seen[1], [
@@ -168,10 +168,23 @@ test('registerPush makes a new subscription when the known one is gone or unveri
     const seen: unknown[] = []
     const c = client([{ list }, { created: { p: { id: 'P9' } } }], {}, seen)
     const got = await registerPush(c, SUB, 'dev1', known, NOW)
-    assert.deepEqual(got, { registration: { id: 'P9', endpoint: SUB.endpoint }, created: true }, what)
+    assert.deepEqual(got, { registration: { id: 'P9', endpoint: SUB.endpoint, at: NOW }, created: true }, what)
     const set = (seen[1] as [string, { destroy?: Id[] }])[1]
     assert.deepEqual(set.destroy ?? [], list.length ? ['P1'] : [], what)
   }
+})
+
+test('registerPush keeps a subscription still waiting for its verification push instead of replacing it', async () => {
+  const seen: unknown[] = []
+  const unverified = { id: 'P1', deviceClientId: 'dev1', verificationCode: null, expires: FAR, types: PUSH_TYPES }
+  const known = { id: 'P1', endpoint: SUB.endpoint, at: NOW - 60_000 }
+  const c = client([{ list: [unverified] }, { list: [unverified] }, { created: { p: { id: 'P2' } } }], {}, seen)
+  assert.deepEqual(await registerPush(c, SUB, 'dev1', known, NOW), { registration: known, created: true })
+  assert.equal(seen.length, 1, 'no destroy and no new subscription: the verification push is still on its way')
+  const stale = { ...known, at: NOW - 11 * 60_000 }
+  const again = await registerPush(c, SUB, 'dev1', stale, NOW)
+  assert.deepEqual(again, { registration: { id: 'P2', endpoint: SUB.endpoint, at: NOW }, created: true })
+  assert.deepEqual((seen[2] as [string, { destroy?: Id[] }])[1].destroy, ['P1'])
 })
 
 test('registerPush throws when the server refuses the subscription', async () => {
