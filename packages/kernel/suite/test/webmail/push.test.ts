@@ -25,6 +25,8 @@ import {
   showPush,
   vapidKey,
   verifyPush,
+  finishPendingVerify,
+  type PendingVerify,
 } from '../../src/webmail/push.ts'
 
 function client(responses: unknown[], caps: Record<string, unknown> = {}, seen: unknown[] = []) {
@@ -196,6 +198,32 @@ test('registerPush throws when the server refuses the subscription', async () =>
   ])
   await assert.rejects(registerPush(c, SUB, 'dev1', null, NOW), /must be https/)
   await assert.rejects(registerPush(c, SUB, 'dev1', null, NOW), /refused the push subscription/)
+})
+
+test('finishPendingVerify completes the verification the worker kept, once, and ignores an old or absent one', async () => {
+  const seen: unknown[] = []
+  const c = client(
+    [{ updated: { P1: null } }, { notUpdated: { P1: { type: 'invalidProperties', description: 'bad code' } } }],
+    {},
+    seen,
+  )
+  let kept: PendingVerify | null = { id: 'P1', code: '123', at: NOW - 1000 }
+  const store = {
+    read: async () => kept,
+    clear: async () => {
+      kept = null
+    },
+  }
+  assert.equal(await finishPendingVerify(c, store, NOW), true)
+  assert.deepEqual((seen[0] as [string, { update: unknown }])[1].update, { P1: { verificationCode: '123' } })
+  assert.equal(kept, null, 'kept until used once')
+  assert.equal(await finishPendingVerify(c, store, NOW), false, 'nothing kept')
+  kept = { id: 'P1', code: '123', at: NOW - 11 * 60_000 }
+  assert.equal(await finishPendingVerify(c, store, NOW), false, 'too old')
+  assert.equal(seen.length, 1)
+  kept = { id: 'P1', code: 'x', at: NOW }
+  await assert.rejects(finishPendingVerify(c, store, NOW), /bad code/)
+  assert.equal(kept, null, 'a refused code is not tried again')
 })
 
 test('verifyPush', async () => {

@@ -7,6 +7,7 @@ import {
   handleNotify,
   oneAtATime,
   openNotice,
+  type PendingVerify,
   type PushIo,
   type PushMark,
   pushAction,
@@ -89,6 +90,7 @@ sw.addEventListener('push', (e) => {
         sw.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((all) => {
           for (const c of all) c.postMessage({ type: 'push-verify', id: action.id, code: action.code })
         }),
+        keepVerify({ id: action.id, code: action.code, at: Date.now() }),
         inTurn(() =>
           showNotice(sw.registration, {
             title: 'Notifications are on',
@@ -110,6 +112,14 @@ sw.addEventListener('push', (e) => {
   // (userVisibleOnly), so every failure still shows the generic one.
   e.waitUntil(inTurn(() => handleNotify(action, lookups, sw.registration, appIcon(sw.navigator), scope.href)))
 })
+
+/** The page may be closed or not listening when the push comes: it finds the verification here when it next looks. */
+function keepVerify(pending: PendingVerify): Promise<void> {
+  return idbRequest('webmail-prefs', 'prefs', 'readwrite', (store) => store.put(pending, 'pendingVerify')).then(
+    () => {},
+    () => {},
+  )
+}
 
 /** The whole lookup's budget, well inside the push event's lifetime. */
 const LOOKUP_MS = 4000

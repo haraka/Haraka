@@ -1,10 +1,19 @@
 import type { JSX } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import type { JmapClient } from '../../src/webmail/jmap/client.ts'
-import { type PushRegistration, needsHomeScreen, registerPush, vapidKey, verifyPush } from '../../src/webmail/push.ts'
+import {
+  finishPendingVerify,
+  type PushRegistration,
+  needsHomeScreen,
+  registerPush,
+  vapidKey,
+  type VerifyStore,
+  verifyPush,
+} from '../../src/webmail/push.ts'
 import { errorText } from '../../src/webmail/state/mail.ts'
 import { appBadge } from './app-badge.ts'
 import { useApp } from './hooks.ts'
+import { idbRequest } from './idb.ts'
 import { onReturn } from './page-return.ts'
 
 const DEVICE_KEY = 'webmail.device'
@@ -38,8 +47,48 @@ async function register(client: JmapClient, browser: PushSubscription): Promise<
   return created
 }
 
-/** Told the outcome of each verification the page finishes: null, or what went wrong. */
-const verified = new Set<(error: string | null) => void>()
+/** Told how each verification the page finishes goes: under way, done (null), or what went wrong. */
+type Progress =
+  | { readonly kind: 'confirming' }
+  | { readonly kind: 'done' }
+  | { readonly kind: 'failed'; readonly error: string }
+const verified = new Set<(p: Progress) => void>()
+const tellAll = (p: Progress): void => {
+  for (const tell of verified) tell(p)
+}
+
+/** The verification push the service worker kept for this page (sw.ts `keepVerify`). */
+const keptVerify: VerifyStore = {
+  read: async () =>
+    ((await idbRequest('webmail-prefs', 'prefs', 'readonly', (s) => s.get('pendingVerify'))) as never) ?? null,
+  clear: async () => {
+    await idbRequest('webmail-prefs', 'prefs', 'readwrite', (s) => s.delete('pendingVerify'))
+  },
+}
+
+/** After a subscription is made, looks for the kept verification every two seconds for two minutes. */
+function awaitKept(client: JmapClient): void {
+  const until = Date.now() + 120_000
+  const timer = setInterval(() => {
+    if (Date.now() > until) return clearInterval(timer)
+    checkKept(client).then(
+      (done) => done && clearInterval(timer),
+      () => {},
+    )
+  }, 2000)
+}
+
+/** Finishes a verification the worker kept, when the message to the page was lost; true when one was finished. */
+async function checkKept(client: JmapClient): Promise<boolean> {
+  try {
+    if (!(await finishPendingVerify(client, keptVerify))) return false
+    tellAll({ kind: 'done' })
+    return true
+  } catch (err) {
+    tellAll({ kind: 'failed', error: errorText(err) })
+    return false
+  }
+}
 
 /**
  * On load: finishes the verifications the service worker passes on, and keeps the server's subscription in step with
@@ -50,16 +99,16 @@ export function refreshPush(client: JmapClient): () => void {
   const onMessage = (e: MessageEvent): void => {
     const m = e.data as { type?: string; id?: string; code?: string }
     if (m.type !== 'push-verify' || !m.id || !m.code) return
+    tellAll({ kind: 'confirming' })
     verifyPush(client, m.id, m.code).then(
-      () => {
-        for (const tell of verified) tell(null)
-      },
-      (err) => {
-        for (const tell of verified) tell(errorText(err))
-      },
+      () => tellAll({ kind: 'done' }),
+      (err) => tellAll({ kind: 'failed', error: errorText(err) }),
     )
   }
   navigator.serviceWorker.addEventListener('message', onMessage)
+  // WebKit holds a page's messages from its worker until it is told to start: addEventListener does not do it.
+  navigator.serviceWorker.startMessages?.()
+  checkKept(client).catch(() => {})
   let syncing = false
   const sync = (): void => {
     if (syncing || Notification.permission !== 'granted' || vapidKey(client) === null) return
@@ -74,7 +123,10 @@ export function refreshPush(client: JmapClient): () => void {
   }
   sync()
   // a home-screen app resumes without a load
-  const stop = onReturn(sync)
+  const stop = onReturn(() => {
+    sync()
+    checkKept(client).catch(() => {})
+  })
   return () => {
     navigator.serviceWorker.removeEventListener('message', onMessage)
     stop()
@@ -98,7 +150,8 @@ export function Notifications(): JSX.Element {
   const key = vapidKey(model.client)
 
   useEffect(() => {
-    const tell = (error: string | null): void => setStatus(error ?? 'Notifications are on')
+    const tell = (p: Progress): void =>
+      setStatus(p.kind === 'failed' ? p.error : p.kind === 'confirming' ? 'Confirming…' : 'Notifications are on')
     verified.add(tell)
     return () => {
       verified.delete(tell)
@@ -115,7 +168,10 @@ export function Notifications(): JSX.Element {
       }
       const reg = await navigator.serviceWorker.ready
       const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key) })
-      setStatus((await register(model.client, sub)) ? 'Waiting for the server to confirm…' : 'Notifications are on')
+      if (await register(model.client, sub)) {
+        setStatus('Waiting for the server to confirm…')
+        awaitKept(model.client)
+      } else setStatus('Notifications are on')
       appBadge.again()
     } catch (err) {
       setStatus(errorText(err))

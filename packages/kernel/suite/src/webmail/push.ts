@@ -120,6 +120,32 @@ export async function verifyPush(client: JmapClient, id: Id, code: string): Prom
   if (err !== undefined) throw new JmapError(err.type, err.description ?? err.type)
 }
 
+/** A verification push the service worker kept for the page, which may be closed or deaf when the push arrives. */
+export interface PendingVerify {
+  readonly id: Id
+  readonly code: string
+  /** ms since epoch */
+  readonly at: number
+}
+
+export interface VerifyStore {
+  read(): Promise<PendingVerify | null>
+  clear(): Promise<void>
+}
+
+/** A verification push older than this is not worth answering: the subscription it names has been replaced. */
+const PENDING_VERIFY_MS = 10 * 60_000
+
+/** Answers the verification the worker kept, once; false when none is kept or it is too old. Throws if refused. */
+export async function finishPendingVerify(client: JmapClient, store: VerifyStore, now = Date.now()): Promise<boolean> {
+  const pending = await store.read()
+  if (pending === null) return false
+  await store.clear()
+  if (now - pending.at > PENDING_VERIFY_MS) return false
+  await verifyPush(client, pending.id, pending.code)
+  return true
+}
+
 export type PushAction =
   | { readonly kind: 'verify'; readonly id: Id; readonly code: string }
   | ({ readonly kind: 'notify'; readonly accounts: readonly Id[] } & MailNotice)
