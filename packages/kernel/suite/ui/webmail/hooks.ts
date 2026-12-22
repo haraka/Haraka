@@ -1,5 +1,5 @@
 import { createContext } from 'preact'
-import { useContext, useEffect, useRef, useState } from 'preact/hooks'
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { saveFile } from '../shared/save-file.ts'
 import type { AuthClient } from '../../src/webmail/auth.ts'
 import type { RuntimeConfig } from '../../src/webmail/runtime-config.ts'
@@ -18,6 +18,7 @@ import type { SharingModel } from '../../src/webmail/state/sharing.ts'
 import type { SmimeModel } from '../../src/webmail/state/smime.ts'
 import type { Id } from '../../src/webmail/jmap/types.ts'
 import type { Store } from '../../src/webmail/state/store.ts'
+import type { SwipeNav } from './swipe-nav.ts'
 
 /** Re-renders when the selected slice changes (by `Object.is`). */
 export function useStore<S extends object, T>(store: Store<S>, select: (s: S) => T): T {
@@ -73,8 +74,8 @@ export interface AppContext {
   /** The reading pane beside the list (else a conversation opens in place of the list). */
   readonly pane: boolean
   setPane(on: boolean): void
-  /** Opens the folders, a drawer on phones. */
-  openFolders(): void
+  /** Swipes between the screens of a phone. */
+  readonly swipe: SwipeNav
 }
 
 export const Ctx = createContext<AppContext | null>(null)
@@ -83,6 +84,22 @@ export function useApp(): AppContext {
   const ctx = useContext(Ctx)
   if (ctx === null) throw new Error('no app context')
   return ctx
+}
+
+/** While an open message, contact or file covers its list, a right swipe calls `back` (null: none is open). */
+export function useSwipeBack(back: (() => void) | null): void {
+  const { swipe } = useApp()
+  const latest = useRef(back)
+  latest.current = back
+  const open = back !== null
+  // a layout effect: the screen is on screen the moment the handler is there
+  useLayoutEffect(() => {
+    if (!open) return
+    swipe.back = () => latest.current?.()
+    return () => {
+      swipe.back = null
+    }
+  }, [swipe, open])
 }
 
 /** Downloads a blob through the JMAP client (credentials and CSRF stay in the client) and saves it. */

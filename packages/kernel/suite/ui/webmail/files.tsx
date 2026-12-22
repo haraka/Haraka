@@ -14,9 +14,8 @@ import { dropdown } from './shell.tsx'
 import { ConfirmDialogs, ConflictDialog } from './files-dialogs.tsx'
 import { type FileActions, backgroundMenu, rowMenu } from './files-menus.tsx'
 import { FILES_DRAG, openFilesDialog, setPicker } from './files-ui.ts'
-import { useApp, useStore } from './hooks.ts'
+import { useApp, useStore, useSwipeBack } from './hooks.ts'
 import { Icon } from './icons.tsx'
-import { onFolderSwipe } from './folder-swipe.ts'
 import { onLongPress } from './long-press.ts'
 import { contextMenu, copyText, linkTo, openInNewTab, openMenu } from './menu.tsx'
 import { openShare } from './sharing.tsx'
@@ -193,8 +192,7 @@ function droppedFiles(dt: DataTransfer): { files: File[]; folders: number } {
 }
 
 export function FilesScreen({ route }: { route: FilesRoute }): JSX.Element {
-  const ctx = useApp()
-  const { files, uploads, navigate, screenKeys, config, account } = ctx
+  const { files, uploads, navigate, screenKeys, config, account } = useApp()
   const status = useStore(files.store, (s) => s.status)
   const error = useStore(files.store, (s) => s.error)
   const place = useStore(files.store, (s) => s.place)
@@ -262,6 +260,7 @@ export function FilesScreen({ route }: { route: FilesRoute }): JSX.Element {
       navigate(formatRoute({ kind: 'files', place: 'folder', folder: null, node: null, ...patch })),
     [navigate],
   )
+  useSwipeBack(route.node === null ? null : () => go({ place: route.place, folder: route.folder }))
 
   const addFiles = useCallback(
     (picked: readonly File[], parentId: string | null): void => {
@@ -401,11 +400,6 @@ export function FilesScreen({ route }: { route: FilesRoute }): JSX.Element {
       touchSelecting.current = true
     })
   }, [files, status])
-  useEffect(() => {
-    const el = list.current
-    if (el === null) return
-    return onFolderSwipe(el, ctx.openFolders)
-  }, [ctx.openFolders, status])
 
   const targetNodes = (): FileNode[] => files.targets().flatMap((id) => files.nodes.get(id) ?? [])
 

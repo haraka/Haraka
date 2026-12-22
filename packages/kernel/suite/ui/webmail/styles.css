@@ -1561,16 +1561,49 @@ time,
 }
 
 /*
- * Phones: a strip over the left edge of the message frame takes the touch, so a right swipe from there opens the
- * folders. WebKit runs none of the page's listeners inside the frame (sandboxed without scripts).
+ * Phones: a strip over the left edge of the message frame takes the touch, so a right swipe from there goes back to
+ * the list. WebKit runs none of the page's listeners inside the frame (sandboxed without scripts). A full-frame layer
+ * would take the frame's link taps, text selection and sideways scrolling with it.
  */
 .swipe-edge {
   display: none;
 }
 
+.swipe-debug {
+  position: fixed;
+  left: 8px;
+  right: 8px;
+  bottom: calc(8px + env(safe-area-inset-bottom));
+  z-index: 100;
+  pointer-events: none;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.75);
+  color: #fff;
+  font:
+    12px / 1.4 ui-monospace,
+    monospace;
+}
+
 @media (max-width: 700px) {
   .html-body {
     position: relative;
+  }
+
+  /*
+   * Pans along the page are the browser's; sideways ones are the page's swipes, and Chromium keeps the pointer
+   * stream whole. A scroll container takes its own value, not its ancestors': each one that scrolls the page is named.
+   */
+  .app,
+  .sidebar,
+  .list,
+  .reader-col,
+  .settings-body,
+  .cal-scroll,
+  .cal-month,
+  .cal-agenda,
+  .card-list {
+    touch-action: pan-y pinch-zoom;
   }
 
   .swipe-edge {
@@ -1580,8 +1613,8 @@ time,
     bottom: 0;
     left: 0;
     z-index: 1;
-    width: 24px;
-    touch-action: pan-y;
+    width: 40px;
+    touch-action: pan-y pinch-zoom;
   }
 }
 
@@ -3797,12 +3830,40 @@ a.button.join-call {
     visibility: visible;
   }
 
-  .nav-open .scrim {
+  .scrim {
     display: block;
     position: fixed;
     inset: 0;
     z-index: 9;
     background: rgba(15, 23, 42, 0.35);
+    visibility: hidden;
+    opacity: 0;
+    transition:
+      opacity 150ms ease-out,
+      visibility 0s linear 150ms;
+  }
+
+  .nav-open .scrim {
+    visibility: visible;
+    opacity: 1;
+    transition-delay: 0s;
+  }
+
+  /* A swipe drags the drawer and the scrim along with the finger (--nav-p: 0 shut, 1 open); no transition lags it. */
+  .nav-drag .rail,
+  .nav-drag .sidebar {
+    transform: translateX(calc((var(--nav-p) - 1) * var(--nav-w)));
+    transition: none;
+  }
+
+  .nav-drag .sidebar {
+    box-shadow: 8px 0 28px rgba(15, 23, 42, 0.16);
+  }
+
+  .nav-drag .scrim {
+    visibility: visible;
+    opacity: var(--nav-p);
+    transition: none;
   }
 
   .settings,
@@ -4079,6 +4140,15 @@ a.button.join-call {
   *,
   *::before,
   *::after {
+    transition: none;
+  }
+}
+
+/* The drawer's own transitions outrank the rule above. */
+@media (prefers-reduced-motion: reduce) {
+  .rail,
+  .sidebar,
+  .scrim {
     transition: none;
   }
 }

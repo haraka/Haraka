@@ -15,9 +15,9 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      testIgnore: 'phone.spec.ts',
+      testIgnore: ['phone.spec.ts', 'swipe.spec.ts'],
       use: { ...devices['Desktop Chrome'], viewport: { width: 1400, height: 900 } },
     },
-    ...PHONES.map((p) => ({ ...p, testMatch: ['phone.spec.ts', 'resume.spec.ts', 'images.spec.ts'] })),
+    ...PHONES.map((p) => ({ ...p, testMatch: ['phone.spec.ts', 'swipe.spec.ts', 'resume.spec.ts', 'images.spec.ts'] })),
   ],
 })

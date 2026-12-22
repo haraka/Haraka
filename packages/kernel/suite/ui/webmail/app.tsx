@@ -47,6 +47,7 @@ import { UploadTray } from './upload-tray.tsx'
 import { ShareHost } from './sharing.tsx'
 import { Rail, sectionOf, TopBar } from './shell.tsx'
 import { Sidebar } from './sidebar.tsx'
+import { SwipeNav } from './swipe-nav.ts'
 import { inboxOnScreen, tabCount, viewingInbox } from './tab-badge.ts'
 import { composeMode, firstDayOfWeek, readingPane, setReadingPane, setSidebarHidden, sidebarHidden } from './theme.ts'
 
@@ -92,8 +93,37 @@ export function App({
     setReadingPane(on)
     setPaneState(on)
   }, [])
-  const openFolders = useCallback(() => setNavOpen(true), [])
+  // The drawer owns a history entry while it is open, so the system Back closes it instead of leaving the app.
+  const drawerEntry = useRef(false)
+  const openFolders = useCallback(() => {
+    setNavOpen(true)
+    if (drawerEntry.current) return
+    drawerEntry.current = true
+    history.pushState({ drawer: true }, '')
+  }, [])
+  const closeFolders = useCallback(() => {
+    setNavOpen(false)
+    if (!drawerEntry.current) return
+    drawerEntry.current = false
+    history.back()
+  }, [])
+  useEffect(() => {
+    const onPop = (): void => {
+      if (!drawerEntry.current) return
+      drawerEntry.current = false
+      setNavOpen(false)
+    }
+    addEventListener('popstate', onPop)
+    return () => removeEventListener('popstate', onPop)
+  }, [])
   const status = useStore(model.store, (s) => s.status)
+  const screen = useRef({ drawer: navOpen, composing: compose !== null })
+  screen.current = { drawer: navOpen, composing: compose !== null }
+  const swipe = useMemo(
+    () => new SwipeNav({ screen: () => screen.current, openFolders, closeFolders }),
+    [openFolders, closeFolders],
+  )
+  useEffect(() => swipe.attach(), [swipe])
   const search = useRef<HTMLInputElement>(null)
   const keys = useMemo(() => new KeyMap(), [])
   const calendar = useMemo(
@@ -162,9 +192,14 @@ export function App({
   const reopen = useRef<(c: ComposeController) => void>(() => {})
   const pending = useMemo(() => new PendingSends({ reopen: (c) => reopen.current(c) }), [])
 
+  // A link followed from the open drawer replaces its history entry: Back must not return to a closed drawer.
   const navigate = useCallback((hash: string) => {
     if (location.hash === hash) setRoute(parseRoute(hash))
-    else location.hash = hash
+    else if (drawerEntry.current) {
+      drawerEntry.current = false
+      history.replaceState(null, '', hash)
+      setRoute(parseRoute(hash))
+    } else location.hash = hash
   }, [])
 
   const openCompose = useCallback(
@@ -248,7 +283,7 @@ export function App({
       navigate,
       pane,
       setPane,
-      openFolders,
+      swipe,
     }),
     [
       model,
@@ -270,7 +305,7 @@ export function App({
       navigate,
       pane,
       setPane,
-      openFolders,
+      swipe,
     ],
   )
 
@@ -455,6 +490,10 @@ export function App({
         if (e.key === 'Escape') setDialog(null)
         return
       }
+      if (navOpen && e.key === 'Escape') {
+        closeFolders()
+        return
+      }
       // a modal dialog (the Share dialog is one of its own) owns the keyboard: nothing behind it may act
       if (document.querySelector('dialog[open]') !== null) return
       // Enter and Space on a focused button or link press it
@@ -556,6 +595,8 @@ export function App({
     return () => removeEventListener('keydown', onKey)
   }, [
     dialog,
+    navOpen,
+    closeFolders,
     compose,
     keys,
     model,
@@ -587,7 +628,7 @@ export function App({
       >
         <Rail
           section={section}
-          onPick={() => setNavOpen(false)}
+          onPick={closeFolders}
           collapsed={collapsed}
           onCollapse={() => {
             setSidebarHidden(!collapsed)
@@ -600,7 +641,7 @@ export function App({
           search={search}
           onHelp={() => setDialog('help')}
           onSignOut={onSignOut}
-          onNav={() => setNavOpen((v) => !v)}
+          onNav={() => (navOpen ? closeFolders() : openFolders())}
           contactsStore={{
             search: contactsSearch,
             show: (q) => {
@@ -608,8 +649,8 @@ export function App({
             },
           }}
         />
-        <Sidebar route={route} section={section} onPick={() => setNavOpen(false)} />
-        <button type="button" class="scrim" aria-label="Close folders" onClick={() => setNavOpen(false)} />
+        <Sidebar route={route} section={section} onPick={closeFolders} />
+        <button type="button" class="scrim" aria-label="Close folders" onClick={closeFolders} />
         {route.account !== undefined && route.kind !== 'settings' && route.kind !== 'scheduled' ? (
           <SharedScreen
             route={route}

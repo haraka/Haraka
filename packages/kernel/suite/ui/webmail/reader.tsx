@@ -21,7 +21,7 @@ import { FRAME_SANDBOX } from '../../src/webmail/sanitise.ts'
 import { errorText, type MailModel } from '../../src/webmail/state/mail.ts'
 import { maskedLabel } from '../../src/webmail/state/masked.ts'
 import { formatRoute } from '../../src/webmail/routes.ts'
-import { saveBlob, useApp, useStore } from './hooks.ts'
+import { saveBlob, useApp, useStore, useSwipeBack } from './hooks.ts'
 import { Icon } from './icons.tsx'
 import { InviteCards } from './invite.tsx'
 import { addressMenu, emlName, moveItems, responseDraft } from './mail-menus.tsx'
@@ -29,7 +29,6 @@ import { isSmimePart } from '../../src/webmail/state/smime.ts'
 import { DecryptedBody, SmimeBanner, useSmime } from './smime.tsx'
 import { dropdown } from './shell.tsx'
 import { contextMenu, type MenuEntry, openInNewTab } from './menu.tsx'
-import { onFolderSwipe } from './folder-swipe.ts'
 import { useSource } from './source.tsx'
 
 export function Toolbar({ onMove }: { onMove: () => void }): JSX.Element {
@@ -180,7 +179,7 @@ function ToolButton({
  */
 export function Reader({ onBack, onMove }: { onBack: () => void; onMove: () => void }): JSX.Element | null {
   const ctx = useApp()
-  const { model, compose, pane, openFolders } = ctx
+  const { model, compose, pane } = ctx
   const open = useStore(model.store, (s) => s.open)
   useStore(model.store, (s) => s.version)
   const total = useStore(model.store, (s) => s.list.total)
@@ -199,12 +198,7 @@ export function Reader({ onBack, onMove }: { onBack: () => void; onMove: () => v
   useEffect(() => {
     if (!pane && threadId !== undefined) article.current?.focus({ preventScroll: true })
   }, [threadId, pane])
-  const reading = open !== null
-  useEffect(() => {
-    const el = article.current
-    if (!reading || el === null) return
-    return onFolderSwipe(el, openFolders)
-  }, [reading, openFolders])
+  useSwipeBack(open === null ? null : onBack)
   if (open === null)
     return pane ? (
       <div class="reader empty-reader empty">
@@ -610,7 +604,7 @@ export function PlainBody({ text }: { text: string }): JSX.Element {
 
 /** `inline` fetches the parts behind the given `cid:` URLs, as Content-ID and bytes. */
 function HtmlBody({ html, inline, email }: { html: string; inline: Inline; email: Email }): JSX.Element {
-  const { model, own, images, sanitise, compose, openFolders } = useApp()
+  const { model, own, images, sanitise, compose, swipe } = useApp()
   const identities = useStore(model.store, (s) => s.identities)
   const settings = useStore(images.store, (s) => s.settings)
   const [asked, setAsked] = useState(false)
@@ -693,7 +687,7 @@ function HtmlBody({ html, inline, email }: { html: string; inline: Inline; email
     resize.current = new ResizeObserver(fit)
     resize.current.observe(doc.documentElement)
     for (const img of Array.from(doc.images)) img.addEventListener('load', fit)
-    onFolderSwipe(doc, openFolders)
+    swipe.watchFrame(frame)
     doc.addEventListener('click', (e) => {
       const a = (e.target as Element | null)?.closest?.('a')
       const href = a?.getAttribute('href') ?? ''

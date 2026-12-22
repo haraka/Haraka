@@ -22,7 +22,7 @@ import type { Email } from '../../src/webmail/jmap/types.ts'
 import type { Command } from '../../src/webmail/keys.ts'
 import { formatRoute } from '../../src/webmail/routes.ts'
 import { errorText } from '../../src/webmail/state/mail.ts'
-import { useApp, useStore } from './hooks.ts'
+import { useApp, useStore, useSwipeBack } from './hooks.ts'
 import { newEventFor } from './calendar.tsx'
 import { Icon } from './icons.tsx'
 import { contextMenu, copyText, linkTo, openInNewTab } from './menu.tsx'
@@ -115,6 +115,7 @@ export function ContactsScreen({ card }: { card: string | null }): JSX.Element {
   }, [screenKeys, editing, mayCreate])
 
   const open = (id: string | null): void => navigate(formatRoute({ kind: 'contacts', card: id }))
+  useSwipeBack(card === null ? null : () => open(null))
   const cardMenu = (c: Card) =>
     contextMenu(displayName(c), () => {
       const hash = formatRoute({ kind: 'contacts', card: c.id })
