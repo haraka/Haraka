@@ -1,0 +1,81 @@
+import type { ConfigLoader } from '@haraka/config/schema'
+import { type AnyPluginDefinition, loadPlugins, type Logger, parsePluginsFile, ServiceRegistry } from '#core'
+import { renameV3Plugins, v3Fallbacks } from '#v3'
+import { certStoresExtensionPoint } from '#core'
+import { adminRoutesExtensionPoint } from '../server.ts'
+import { builtinPlugins } from '../create-server.ts'
+import type { HarakaExtension } from '../extension.ts'
+import { pluginConfig } from '../plugin-config.ts'
+import { resolveHarakaImports } from '../plugin-imports.ts'
+import { registerCoreBackup } from './contributors.ts'
+import { backupContributorsExtensionPoint, type BackupContributors } from './types.ts'
+
+async function pluginsText(loader: ConfigLoader): Promise<string> {
+  const raw = ((await loader.raw('plugins', 'binary')) as unknown) ?? ''
+  if (Array.isArray(raw)) return raw.join('\n')
+  return Buffer.isBuffer(raw) ? raw.toString('utf8') : String(raw)
+}
+
+/**
+ * The contributors a process without a server can see: the `haraka` package's own, those the extensions register at
+ * boot, and those of the plugins in `config/plugins` that extend `haraka` (their `setup` runs here, with the
+ * extension points it needs published and nothing else started). A plugin whose setup fails is skipped with a
+ * warning: a store it was to cover is then reported as having no contributor. Resolves to the plugins' shutdown steps.
+ */
+export async function discoverBackupContributors(o: {
+  readonly loader: ConfigLoader
+  readonly configDir: string
+  readonly root: string
+  readonly extensions: readonly HarakaExtension[]
+  readonly log: Logger
+  readonly into: BackupContributors
+}): Promise<() => Promise<void>> {
+  const registry = new ServiceRegistry()
+  registry.publish('haraka', backupContributorsExtensionPoint, o.into)
+  // plugins that add to what a server offers must not fail here for lack of the point
+  registry.publish('haraka', adminRoutesExtensionPoint, { add: () => undefined })
+  registry.publish('haraka', certStoresExtensionPoint, { add: () => undefined })
+  registerCoreBackup(o.into)
+  for (const e of o.extensions) e.boot?.(registry)
+
+  const file = renameV3Plugins(
+    parsePluginsFile(await pluginsText(o.loader)),
+    () => undefined,
+    () => false,
+  )
+  resolveHarakaImports()
+  const loaded = await loadPlugins({
+    file,
+    root: o.root,
+    byValue: [],
+    builtins: await builtinPlugins(o.configDir, new Set(file.bindings.map((b) => b.plugin)), o.extensions),
+    ...v3Fallbacks,
+    config: pluginConfig(o.loader),
+  })
+  const shutdown: (() => unknown)[] = []
+  const controller = new AbortController()
+  const seen = new Set<AnyPluginDefinition>()
+  for (const p of loaded.plugins) {
+    const def = p.definition
+    if (seen.has(def) || def.setup === undefined || !def.extends?.includes('haraka')) continue
+    seen.add(def)
+    try {
+      await def.setup({
+        log: o.log.child({ scope: 'boot', origin: def.name }),
+        config: p.config as never,
+        services: registry,
+        signal: controller.signal,
+        provideService: (ref, impl) => registry.provide(ref, impl, def.name),
+        extensionPoint: (point) => registry.extensionPoint(def.name, def.extends ?? [], point),
+        onShutdown: (step) => void shutdown.push(step),
+        onReload: () => undefined,
+      })
+    } catch (err) {
+      o.log.warn(`backup: plugin ${def.name} is skipped: ${(err as Error).message}`)
+    }
+  }
+  return async () => {
+    controller.abort()
+    for (const step of shutdown.toReversed()) await step()
+  }
+}

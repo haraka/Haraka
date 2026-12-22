@@ -68,6 +68,8 @@ import { firstProcess, supervisedWorker } from 'haraka/extension'
 import type { SuiteHooks } from './hooks.ts'
 import { openRetention } from './retention-service.ts'
 import { type AccountUsage, storeAdminRoutes, storeUsageRoutes, type UsageCaller } from './store-admin.ts'
+import { backupConfigShape } from './backup/config.ts'
+import { backupMaintenance } from './backup/job.ts'
 import { createMaintenance, storeMaintenanceRef, sweepFiles } from './store-maintenance.ts'
 import { renamingForgedAuthResults, trustedAuthserv } from './auth-results.ts'
 import { type Factory, type StoreDriverRegistry, storeDriverRegistry } from './store-drivers.ts'
@@ -632,14 +634,33 @@ export async function storeService(
       closers.push(() => retention.retention.stop())
     }
     const sweepEvery = files ? filesCfg.trash.sweep_interval : 0
+    const backupCfg = (await ctx.config.load('backup.ini', schema(backupConfigShape))).current().value.backup
+    // a memory store, or library mode without an install root, has nothing to back up
+    const backups =
+      ctx.root && cfg.main.driver !== 'memory'
+        ? backupMaintenance(ctx, {
+            store: cfg,
+            backup: backupCfg,
+            root: base,
+            kv: () => ctx.services.find(kvServiceRef),
+          })
+        : null
     const maintenance = createMaintenance({
       log: ctx.log.child({ scope: 'admin', origin: 'store' }),
       // a due job starts at the next tick
-      tickMs: Math.min(60_000, ...[cfg.gc.interval, sweepEvery].filter((ms) => ms > 0)),
+      tickMs: Math.min(
+        60_000,
+        ...[cfg.gc.interval, sweepEvery, backups?.backup.intervalMs ?? 0].filter((ms) => ms > 0),
+      ),
       ...(ctx.services.find(metricsServiceRef) ? { metrics: ctx.services.get(metricsServiceRef) } : {}),
       kv: () => ctx.services.find(kvServiceRef),
       schedule: firstProcess(),
-      gc: { intervalMs: cfg.gc.interval, run: (dryRun, signal) => service.gc(signal, { dryRun }) },
+      gc: {
+        intervalMs: cfg.gc.interval,
+        run: (dryRun, signal) => service.gc(signal, { dryRun }),
+        ...(backups ? { enter: backups.enter } : {}),
+      },
+      backup: backups?.backup ?? null,
       sweep: files ? { intervalMs: sweepEvery, run: (signal) => sweepFiles(files, signal) } : null,
     })
     closers.push(() => maintenance.stop())

@@ -21,6 +21,7 @@ export {
   plainHttpRef,
   sendRightsRef,
 } from './server.ts'
+export * from './backup/types.ts'
 export { createServer } from './create-server.ts'
 export { configDirOf, readSmtpConfig } from './config.ts'
 export { type AddressOptions, buildAddress, parseAddress } from './address.ts'

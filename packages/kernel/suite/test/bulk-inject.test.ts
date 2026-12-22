@@ -6,6 +6,7 @@ import path from 'node:path'
 import { after, before, describe, it } from 'node:test'
 import { createConfigLoader } from '@haraka/config/schema'
 import { createMemoryKv } from 'haraka/ban'
+import { backupContributorsExtensionPoint, createBackupContributors } from 'haraka/backup'
 import { createLogger, kvServiceRef, ServiceRegistry, suppressionListRef, type TenantId, textSink } from 'haraka/core'
 import { directoryServiceRef } from '#auth'
 import { dkimKey, dkimKeyStoreRef, memoryKeyStore } from 'haraka/outbound'
@@ -155,9 +156,15 @@ const ini = (sections: Record<string, Record<string, string>>) =>
     )
     .join('\n')
 
+const withBackupPoint = () => {
+  const registry = new ServiceRegistry()
+  registry.publish('haraka', backupContributorsExtensionPoint, createBackupContributors())
+  return registry
+}
+
 describe('bulk-inject service', () => {
   it('is a suite service', () => {
-    assert.equal(typeof suite.boot?.(new ServiceRegistry())['bulk-inject'], 'function')
+    assert.equal(typeof suite.boot?.(withBackupPoint())['bulk-inject'], 'function')
   })
 
   it('reads tokens per request: an edit revokes at once, a broken edit keeps the last good tokens', async () => {

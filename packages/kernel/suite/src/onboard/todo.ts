@@ -43,7 +43,7 @@ export interface TodoCounts {
   readonly certificates: number
   /** The server's sending addresses listed on a DNS blocklist, counted per (address, list), except muted ones. */
   readonly blocklists: number
-  /** 1 when the blob GC or the files sweep failed its last run or has not succeeded in three intervals; operators only. */
+  /** 1 when the blob GC, the files sweep or the scheduled backup failed its last run or has not succeeded in three intervals (the backup: `alert_after`); operators only. */
   readonly storage: number
   /** 1 while the caller signs in with the password quickstart generated for it. */
   readonly password: number

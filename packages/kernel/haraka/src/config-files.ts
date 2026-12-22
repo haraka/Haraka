@@ -371,6 +371,11 @@ export const CONFIG_FILES: readonly ConfigFile[] = [
     shapes: [{ module: 'haraka-suite/config', name: 'retentionConfigShape' }],
   },
   {
+    file: 'backup.ini',
+    services: ['store'],
+    shapes: [{ module: 'haraka-suite/config', name: 'backupConfigShape' }],
+  },
+  {
     file: 'bulk-events.ini',
     services: ['bulk-events'],
     shapes: [{ module: 'haraka/bulk-events', name: 'bulkEventsShape' }],

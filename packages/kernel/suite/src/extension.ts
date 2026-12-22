@@ -1,10 +1,29 @@
 import { createRequire } from 'node:module'
 import { storeDriversExtensionPoint } from '#store'
+import { backupContributorsExtensionPoint } from 'haraka/backup'
 import type { AnyPluginDefinition } from 'haraka/core'
 import type { HarakaExtension, SuitePlugin } from 'haraka/extension'
 import { SUITE_USAGE, suiteCommands } from './commands.ts'
 import { suiteHookTable } from './hooks.ts'
+import { dataFilesBackup } from './backup/data-files.ts'
+import { directoryBackup } from './auth/backup.ts'
+import { blobPackBackup } from './blob-pack/backup.ts'
+import { listsBackup } from './lists/backup.ts'
+import { retentionArchiveBackup } from './retention/backup.ts'
+import { blobFsBackup } from './store-blob-fs-backup.ts'
+import { storeSqliteBackup } from './store-sqlite/backup.ts'
 import { storeDriverRegistry } from './store-drivers.ts'
+
+/** What the suite keeps on disk, each registered by its owner's file; the generic data files come last. */
+const suiteBackupContributors = [
+  storeSqliteBackup,
+  directoryBackup,
+  listsBackup,
+  blobPackBackup,
+  blobFsBackup,
+  retentionArchiveBackup,
+  dataFilesBackup,
+]
 
 /**
  * The mailbox suite as an extension of `haraka`. Each service and plugin loads its packages when the
@@ -29,6 +48,8 @@ export const suite: HarakaExtension = {
       searchIndex: (name, create) => void drivers.searchIndex.set(name, create),
       notifier: (name, create) => void drivers.notifier.set(name, create),
     })
+    const backups = registry.extensionPoint('haraka-suite', ['haraka'], backupContributorsExtensionPoint)
+    for (const c of suiteBackupContributors) backups.add(c)
     return {
       store: async (c) => (await import('./store-service.ts')).storeService(c, drivers),
       deliver: async (c) => (await import('./deliver-service.ts')).deliverService(c),

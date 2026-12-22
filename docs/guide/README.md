@@ -588,33 +588,93 @@ it accepts fewer messages per second than the queue path ([benchmarks](../BENCHM
 
 ## Backups
 
-Paths below are the quickstart layout. Without it, the defaults are `store/accounts` and `store/blobs` (`store.ini
-[sqlite] dir`, `[fs] dir`).
+`haraka backup` copies the install to a destination; `haraka restore` puts it back. Both run as the user that owns the
+data, and `-c <dir>` names the install root (the directory that holds `config/`), as for the other commands.
 
-Stop the server, or back up while it runs in this order:
+```sh
+haraka backup /mnt/backups/haraka        # one backup now
+haraka backup s3://my-bucket/haraka      # to a bucket
+haraka backup --list /mnt/backups/haraka # the dated sets there
+haraka restore /mnt/backups/haraka       # the latest set, into an install with empty directories
+haraka restore /mnt/backups/haraka --set 2026-12-01
+```
 
-1. The databases, each with `sqlite3 <file> ".backup <copy>"`; a plain `cp` of a live SQLite file is unsafe:
-   - `data/directory.sqlite`: users, domains, aliases, app passwords.
-   - `data/accounts/`: mail, calendars, contacts, files (the folder tree, shares, locks) and the quota counters.
-   - `data/sharing.sqlite`: the share index. `haraka store verify --repair` rebuilds it from the accounts.
-   - `data/lists.sqlite`, `data/suppression.sqlite` and `data/bulk-inject.sqlite`: mailing lists, the suppression
-     list and bulk tokens, present when those services are enabled.
-2. `data/blobs-pack/` (or `data/blobs/`): message bodies and file contents. Copy it after step 1; extra blobs are
-   harmless. `data/blobs-pack/index.sqlite` is the pack catalog: `haraka blob rebuild <dir>` rebuilds it from the
-   segments, so a copy taken while the server runs needs that.
-3. `queue/`: mail not yet delivered.
-4. `config/`: includes the DKIM keys, TLS keys and `auth.ini`'s secret key. Keep it private.
-5. The key files in `data/`: `booking.key` (booking links), `image-proxy.key` (webmail image proxy) and `vapid.json`
-   (without it every browser push subscription stops working).
-6. The retention archive directory (`retention.ini [archive] dir`, default `store/archive`): the held copies and the
-   audit log of legal holds. Losing it loses them.
+The destination is a directory, or `s3://bucket/prefix` with the connection of `store.ini [s3]` (`endpoint`,
+`access_key_id`, `secret_access_key`, `region`, `force_path_style`; the bucket and prefix come from the URL). A backup
+holds the install's secrets: the DKIM keys, the TLS keys and `auth.ini`'s secret key. The command creates directories
+`0700` and files `0600`. Keep the destination private; encryption at rest is the destination's job (S3 server-side
+encryption, an encrypted volume).
 
-Do not let the blob garbage collection run between steps 1 and 2: it can delete a blob that the older database copy
-still names. It runs daily (`store.ini [gc] interval`, `0` turns it off) and with `haraka store gc`. Finish the two
-copies before the next run, or turn it off while a backup runs.
+### Schedule
 
-Restore by putting everything back and starting the server. `haraka store export <login>` writes mail, calendars and
-contacts only; it is not a backup.
+`config/backup.ini` runs the backup inside the server, like the blob garbage collection:
+
+```ini
+[backup]
+dest = s3://my-bucket/haraka
+interval = 24h
+keep = 14
+alert_after = 36h
+```
+
+An empty `dest` turns the schedule off; `haraka backup <dest>` still works. A successful run keeps the newest `keep`
+daily sets and deletes the older ones. A failed run, or no success for `alert_after`, mails the operators once, again
+at most once a day while it fails, and once more when a run succeeds. The Dashboard of the admin UI and
+`GET /api/v1/store/maintenance` show the last run and its error. [All keys](../reference/generated/config.md).
+
+### What is copied
+
+Each store has a backup contributor that knows how to copy it consistently. The command runs them in three phases:
+
+1. Databases: every SQLite database through SQLite's online backup, never a plain `cp` of a live file. These are the
+   account databases (mail, calendars, contacts, files, quota counters), `sharing.sqlite` (rebuildable with `haraka
+   store verify --repair`), the directory (users, domains, aliases), lists, the suppression list and bulk-inject's
+   tokens, whichever exist.
+2. Blobs: the blob pack (`data/blobs-pack/`) or the fs store, after the databases, so every blob a database copy names
+   is in the copy; extra blobs are harmless. The pack index and the search index are not copied: a restore rebuilds
+   the first, and the server the second.
+3. Files: `queue/`, `config/`, the retention archive directory, and the rest of `data/` (`booking.key`,
+   `image-proxy.key`, `vapid.json`, `admin.token`).
+
+The blob garbage collection could delete a blob that an older database copy still names, so the command holds it off
+from before the first database copy until the last blob is copied. A collection that is running finishes first, and
+one that comes due meanwhile runs at its next tick. This covers `haraka store gc` and the server's schedule in every
+process of the install.
+
+After copying, each database copy is opened and checked (`PRAGMA integrity_check`) and the size of every object at
+the destination is compared. The command prints a summary and exits non-zero on any failure.
+
+### What the destination holds
+
+```text
+blobs-pack/segments/0000000001.seg   blob segments, shared by every set
+daily/2026-12-01/manifest.json       the contributors and what each wrote
+daily/2026-12-01/<contributor>/...   databases, queue, config and keys, as plain files
+latest.txt                           the newest complete set, written last
+```
+
+Sealed pack segments never change, so a segment already at the destination is not sent again; the segment the server
+is still appending to is sent again when its size differs. Compaction rewrites live blobs into new segments and
+deletes old ones, and the next run sends the new ones; retention never deletes a segment, so the area only grows.
+A second run on the same day replaces that day's set. Dates are UTC. A set without `manifest.json` is incomplete:
+`--list` marks it and `restore` refuses it.
+
+A backup refuses to start when the config selects a store no contributor covers (`postgres has no backup contributor:
+install or enable one, or back it up yourself and set [backup] skip = postgres`). A name in `skip` is backed up by you,
+and the manifest records it. A plugin adds a contributor for its own store: [Backing up what a plugin
+stores](plugins/writing.md#backing-up-what-a-plugin-stores).
+
+### Restore
+
+1. Install `haraka`, `haraka-suite` and every plugin whose contributor the set names, and stop the server. The restore
+   reads which plugins to load from the config of the set.
+2. Put the same paths in place: config files hold absolute paths (`store.ini`, `queue.ini`), and a restore writes each
+   file to the path the backup read it from.
+3. `haraka restore <dest> -c <root>`. It refuses, and changes nothing, when a target directory is not empty. It
+   rebuilds the blob pack index, checks every restored database and prints the problems it finds.
+4. Start the server and run `haraka store verify`.
+
+`haraka store export <login>` writes mail, calendars and contacts only; it is not a backup.
 
 ## Cluster
 
@@ -665,8 +725,9 @@ Secrets can come from the environment instead: `url = ${env:DATABASE_URL}`, or o
 - Each node creates or upgrades the database schemas at start; nodes may start together.
 - Automated outbound backoff (a provider's `421` slowing one node's IPs) reaches every node with `outbound.ini
 [shaping] backend = postgres` (or `redis`, for Redis or Valkey) and the same `url` on each.
-- Each node keeps its own `queue/` and delivers the mail it accepted. Instead of steps 1 and 2 of [Backups](#backups),
-  back up the database with `pg_dump` and the bucket with bucket versioning.
+- Each node keeps its own `queue/` and delivers the mail it accepted. The built-in [backup](#backups) covers the SQLite
+  and fs or pack stores. Back up the database with `pg_dump` and the bucket with bucket versioning, and set
+  `backup.ini [backup] skip = postgres, s3` for the backup of `queue/` and `config/`.
 - Web sessions and ban counters live in the Postgres directory (`auth.ini [kv] backend = auto`); Redis/Valkey is
   optional.
 - The blob garbage collection runs once per install, on whichever node's first process claims it (`store.ini [gc]

@@ -245,6 +245,80 @@ export default definePlugin({
 One provider per server: a second `provideService(videoProviderRef, …)` fails the start with
 `service video.provider is provided by jitsi and zoom`. Add the plugin to `config/plugins` and restart.
 
+## Extension points
+
+A plugin that lists `extends: ['haraka']` can add to what the server itself offers. `env.extensionPoint(point)` returns
+the API of a point the server publishes; the plugin's `setup` runs before the server's services start.
+
+| Point (`import` from `haraka`) | Adds |
+| ------------------------------ | ---- |
+| `adminRoutesExtensionPoint`    | routes on the admin API |
+| `backupContributorsExtensionPoint` | the backup of a store the plugin keeps |
+| `certStoresExtensionPoint`     | a source of TLS certificates |
+
+haraka-suite publishes more (store drivers, SASL mechanisms, directory backends, queue stores, outbound transports).
+
+## Backing up what a plugin stores
+
+`haraka backup` knows the stores that ship with Haraka. A plugin that keeps data of its own, in a database server or in
+files, adds a contributor, and the backup then covers it: the destination, the dated sets, retention, the schedule, the
+failure alert and the pause of the blob garbage collection stay the command's.
+
+```ts
+import { definePlugin, backupContributorsExtensionPoint } from "haraka";
+
+export default definePlugin({
+  name: "my-store-backup",
+  extends: ["haraka"],
+  setup(env) {
+    env.extensionPoint(backupContributorsExtensionPoint).add({
+      name: "my-store",
+      version: 1,
+      phase: "database",
+      covers: ["store.driver:my-store"],
+      targets: async () => [],
+      async backup(ctx, sink) {
+        const dump = path.join(sink.scratch, "my-store.dump");
+        await dumpMyStore(dump); // consistent as of one moment
+        await sink.file("my-store.dump", dump);
+        sink.note("rows", await countRows());
+      },
+      async restore(ctx, source) {
+        await source.readFile("my-store.dump", path.join(ctx.root, "restore", "my-store.dump"));
+        await loadMyStore(path.join(ctx.root, "restore", "my-store.dump"));
+      },
+      async verify() {
+        return (await checkMyStore()) ? [] : ["my-store is damaged"];
+      },
+    });
+  },
+});
+```
+
+- `phase` orders the run: `database` contributors first, then `blob`, then `file`; within a phase, in the order they
+  registered (`fallback: true` runs last, for a contributor that takes what the others left). The garbage collection
+  is held off from before the first `database` contributor to the end of the last `blob` one, so a blob store copied in
+  its phase holds every blob the database copies name. A store that is no database and no blob store uses `file`.
+- `covers` lists the drivers it backs up as `<kind>:<name>`: `store.driver`, `store.blob`, `directory`, `queue`,
+  `lists`, `suppression` and `bulk-inject`. When the config selects a driver no contributor covers, the backup fails
+  before copying anything, unless `[backup] skip` names it.
+- `sink.file(name, source)` copies a local file into the set; stage a dump in `sink.scratch` first. `sink.shared(area,
+  name, source)` copies a write-once file into an area every set shares, once: a name already there with the same size
+  is skipped. `sink.note` records details in the manifest and `source.notes` reads them back. `toName` and `fromName`
+  turn a path into a name relative to `ctx.root` and back.
+- `targets` lists the absolute paths a restore writes into. A restore refuses when one is not empty.
+- `restore` runs only for contributors named in the set's manifest, in the same phase order, and fails when one is not
+  installed or is older than the set (`version`). `ctx.config` is empty during a restore: use the names and notes.
+- `verify` returns the problems it finds in what `restore` wrote.
+
+A throw in `backup` fails the run and leaves the set incomplete: `latest.txt` still names the previous one.
+
+`haraka backup` and `haraka restore` run no server: they load the plugins of `config/plugins` that extend `haraka` and
+run their `setup`, with the extension points of a server published and nothing else started. A restore reads
+`config/plugins` and the plugin settings from the set, so a new machine needs the plugin installed (in `plugins/` or
+`node_modules`) and no config. A plugin whose `setup` throws is skipped with a warning, and the backup then fails for
+the driver it was to cover.
+
 ## The same plugin, v3-style
 
 v3 plugins run unchanged on v4. This is `subject_filter` in the v3 API, as `plugins/subject_filter.js` (remove the

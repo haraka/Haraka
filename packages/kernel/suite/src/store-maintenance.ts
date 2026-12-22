@@ -1,7 +1,7 @@
 import type { FilesService } from '#files'
 import { type Cancellable, createServiceRef, type KeyValueStore, type Logger, type Metrics } from 'haraka/core'
 
-export type MaintenanceJob = 'gc' | 'sweep'
+export type MaintenanceJob = 'gc' | 'sweep' | 'backup'
 
 /** What `GET /api/v1/store/maintenance` reports of one job; times are ms since the epoch. */
 export interface JobStatus {
@@ -12,11 +12,15 @@ export interface JobStatus {
   readonly lastError: string | null
   /** 0: the job is off. */
   readonly intervalMs: number
+  /** The backup job only: no success for this long needs an operator (the other jobs: three intervals). */
+  readonly alertAfterMs?: number
 }
 
 export interface MaintenanceStatus {
   readonly gc: JobStatus
   readonly sweep: JobStatus
+  /** Present when the store keeps files a backup covers (the SQLite store). */
+  readonly backup?: JobStatus
 }
 
 export interface GcOutcome {
@@ -32,9 +36,15 @@ export interface SweepOutcome {
   readonly errors: readonly string[]
 }
 
+export interface BackupOutcome {
+  readonly date: string
+  readonly bytes: number
+  readonly pruned: number
+}
+
 export interface StoreMaintenance {
   status(signal?: Cancellable): Promise<MaintenanceStatus>
-  /** One GC now (`haraka store gc`). A real run is recorded like a scheduled one. Null while one runs in this process. */
+  /** One GC now (`haraka store gc`). A real run is recorded like a scheduled one. Null while a GC or a backup runs. */
   gc(dryRun: boolean, signal?: Cancellable): Promise<GcOutcome | null>
   /** Runs the jobs that are due, if this process schedules; the timer's step. */
   tick(): Promise<void>
@@ -50,11 +60,13 @@ const OVERDUE_INTERVALS = 3
 
 /** Whether `GET /api/v1/todo` counts storage: a job that is on, has run, and failed or went quiet. */
 export function needsAttention(status: MaintenanceStatus, now: number): boolean {
-  return [status.gc, status.sweep].some(
+  return [status.gc, status.sweep, ...(status.backup ? [status.backup] : [])].some(
     (job) =>
       job.intervalMs > 0 &&
       job.lastRunAt !== null &&
-      (job.lastError !== null || job.lastOkAt === null || now - job.lastOkAt > OVERDUE_INTERVALS * job.intervalMs),
+      (job.lastError !== null ||
+        job.lastOkAt === null ||
+        now - job.lastOkAt > (job.alertAfterMs ?? OVERDUE_INTERVALS * job.intervalMs)),
   )
 }
 
@@ -67,7 +79,20 @@ export interface MaintenanceOptions {
   /** This process runs the scheduled jobs: the first process of the install (`firstProcess()`). */
   readonly schedule: boolean
   readonly tickMs?: number
-  readonly gc: { readonly intervalMs: number; run(dryRun: boolean, signal: Cancellable): Promise<GcOutcome> }
+  readonly gc: {
+    readonly intervalMs: number
+    run(dryRun: boolean, signal: Cancellable): Promise<GcOutcome>
+    /** Before a real run: the step that ends it, or null while a backup holds the garbage collection off. */
+    enter?(): Promise<(() => Promise<void>) | null>
+  }
+  /** Null: the store has nothing a backup covers. */
+  readonly backup?: {
+    readonly intervalMs: number
+    readonly alertAfterMs: number
+    run(signal: Cancellable): Promise<BackupOutcome>
+    /** After every tick: tells the operators when the status calls for it. */
+    watch?(status: JobStatus): Promise<void>
+  } | null
   /** Null: files are not offered. */
   readonly sweep: { readonly intervalMs: number; run(signal: Cancellable): Promise<SweepOutcome> } | null
 }
@@ -100,7 +125,7 @@ export function createMaintenance(o: MaintenanceOptions): StoreMaintenance {
     'job',
   ])
   const lastFreed = o.metrics?.gauge('store_gc_last_freed_bytes', 'Bytes the last blob GC run freed')
-  const config = (job: MaintenanceJob) => (job === 'gc' ? o.gc : o.sweep)
+  const config = (job: MaintenanceJob) => (job === 'gc' ? o.gc : job === 'sweep' ? o.sweep : (o.backup ?? null))
 
   async function read(job: MaintenanceJob, signal?: Cancellable): Promise<Record_> {
     const shared = await o
@@ -141,11 +166,29 @@ export function createMaintenance(o: MaintenanceOptions): StoreMaintenance {
     }
   }
 
+  /** Null while a backup holds the garbage collection off: nothing is recorded, so the next tick tries again. */
   async function gcJob(signal: Cancellable) {
-    const outcome = await execute('gc', async () => ({ outcome: await o.gc.run(false, signal), errors: [] }))
-    lastFreed?.set(outcome.bytes)
-    o.log.info(`store gc: removed ${outcome.removed} blobs (${outcome.bytes} bytes)`)
-    return outcome
+    const leave = o.gc.enter ? await o.gc.enter() : async () => undefined
+    if (!leave) {
+      o.log.info('store gc: waiting for a running backup')
+      return null
+    }
+    try {
+      const outcome = await execute('gc', async () => ({ outcome: await o.gc.run(false, signal), errors: [] }))
+      lastFreed?.set(outcome.bytes)
+      o.log.info(`store gc: removed ${outcome.removed} blobs (${outcome.bytes} bytes)`)
+      return outcome
+    } finally {
+      await leave()
+    }
+  }
+
+  async function backupJob(signal: Cancellable) {
+    const outcome = await execute('backup', async () => ({
+      outcome: await (o.backup as NonNullable<MaintenanceOptions['backup']>).run(signal),
+      errors: [],
+    }))
+    o.log.info(`backup ${outcome.date}: ${outcome.bytes} bytes sent, ${outcome.pruned} old sets removed`)
   }
 
   async function sweepJob(signal: Cancellable) {
@@ -167,16 +210,25 @@ export function createMaintenance(o: MaintenanceOptions): StoreMaintenance {
     const kv = o.kv()
     if (kv && (await kv.incr(`${KEY(job)}.claim`, 1, CLAIM_SECONDS, signal)) !== 1) return
     try {
-      await (job === 'gc' ? gcJob(signal) : sweepJob(signal))
+      await (job === 'gc' ? gcJob(signal) : job === 'sweep' ? sweepJob(signal) : backupJob(signal))
     } catch (err) {
       o.log.warn(`store ${job} failed: ${(err as Error).message}`)
+    }
+  }
+
+  async function jobStatus(name: MaintenanceJob, signal?: Cancellable): Promise<JobStatus> {
+    return {
+      ...(await read(name, signal)),
+      intervalMs: config(name)?.intervalMs ?? 0,
+      ...(name === 'backup' && o.backup ? { alertAfterMs: o.backup.alertAfterMs } : {}),
     }
   }
 
   const tick = () => {
     if (!o.schedule) return Promise.resolve()
     ticking ??= (async () => {
-      for (const job of ['gc', 'sweep'] as const) await scheduled(job, stopping.signal)
+      for (const job of ['gc', 'sweep', 'backup'] as const) await scheduled(job, stopping.signal)
+      await o.backup?.watch?.(await jobStatus('backup'))
     })()
       .catch((err: unknown) => o.log.warn(`store maintenance: ${(err as Error).message}`))
       .finally(() => {
@@ -187,11 +239,11 @@ export function createMaintenance(o: MaintenanceOptions): StoreMaintenance {
 
   return {
     async status(signal) {
-      const job = async (name: MaintenanceJob): Promise<JobStatus> => ({
-        ...(await read(name, signal)),
-        intervalMs: config(name)?.intervalMs ?? 0,
-      })
-      return { gc: await job('gc'), sweep: await job('sweep') }
+      return {
+        gc: await jobStatus('gc', signal),
+        sweep: await jobStatus('sweep', signal),
+        ...(o.backup ? { backup: await jobStatus('backup', signal) } : {}),
+      }
     },
     async gc(dryRun, signal) {
       const abort = signal ?? stopping.signal

@@ -102,6 +102,8 @@ import { hostListLookup } from './domains.ts'
 import { queueSender, sendTransEmail } from './legacy/outbound.ts'
 import { isLegacyAuth, type LegacyAuthPlugin } from './legacy/auth.ts'
 import { bindLegacy, legacyPluginDefinition, loadLegacyPlugin } from './legacy/plugins.ts'
+import { backupContributorsExtensionPoint, backupContributorsRef, createBackupContributors } from './backup/types.ts'
+import { registerCoreBackup } from './backup/contributors.ts'
 import { Registry, subscribeMetrics } from './metrics.ts'
 import { followConfig, pluginConfig } from './plugin-config.ts'
 import { skipExpanders } from './smtp/expansion.ts'
@@ -386,6 +388,10 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
   const adminRoutes: AdminRoute[] = []
   registry.publish('haraka', adminRoutesExtensionPoint, { add: (route) => void adminRoutes.push(route) })
   registry.publish('haraka', certStoresExtensionPoint, { add: (store) => void certStores.push(store) })
+  const backups = createBackupContributors()
+  registry.publish('haraka', backupContributorsExtensionPoint, backups)
+  registry.provide(backupContributorsRef, backups)
+  registerCoreBackup(backups)
   const extensions = options.extensions ?? []
   const extensionServices = Object.assign({}, ...extensions.map((e) => e.boot?.(registry) ?? {})) as Record<
     string,

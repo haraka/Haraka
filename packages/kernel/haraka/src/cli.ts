@@ -23,6 +23,7 @@ import {
 } from '#core'
 import { dkimSignConfigShape } from '#outbound'
 import { BUILT_IN_NOTICES, builtInNotices } from '#plugin-bundled'
+import { backupContributorsExtensionPoint, createBackupContributors } from './backup/types.ts'
 import { adminClient } from './admin-client.ts'
 import {
   configDirOf,
@@ -91,6 +92,13 @@ const defaultIo: CliIo = {
 }
 
 /** `haraka -c <dir>`: `<dir>/config` when it exists (v3 layout), else `<dir>` itself. */
+/** A registry with the extension points an extension's `boot` adds to, for reading the services it names. */
+function bootRegistry(): ServiceRegistry {
+  const registry = new ServiceRegistry()
+  registry.publish('haraka', backupContributorsExtensionPoint, createBackupContributors())
+  return registry
+}
+
 export function configDir(dir: string): string {
   return configDirOf(dir)
 }
@@ -259,10 +267,7 @@ export async function checkConfig(dir: string, extensions: readonly HarakaExtens
   let services: readonly string[] = []
   await step('services', async () => {
     services = await readServices(loader)
-    const known = [
-      ...BUILTIN_SERVICES,
-      ...extensions.flatMap((e) => Object.keys(e.boot?.(new ServiceRegistry()) ?? {})),
-    ]
+    const known = [...BUILTIN_SERVICES, ...extensions.flatMap((e) => Object.keys(e.boot?.(bootRegistry()) ?? {}))]
     for (const name of services)
       if (!known.includes(name)) await step('services', () => resolveFactory(name, root, known))
   })
