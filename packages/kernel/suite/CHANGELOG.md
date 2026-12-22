@@ -1,5 +1,16 @@
 # haraka-suite
 
+## 4.0.0-alpha.24
+
+### Patch Changes
+
+- b4db3b5: fix(webmail): finish a push verification the page missed
+- f1a97ba: feat(webmail): unread count on the app icon
+- ba5e389: fix(webmail): show a notice for the push verification
+- 909f076: feat(jmap): log push verification outcomes
+- 196397d: fix(webmail): keep a push subscription awaiting its verification
+- haraka@4.0.0-alpha.24
+
 ## 4.0.0-alpha.23
 
 ### Patch Changes
