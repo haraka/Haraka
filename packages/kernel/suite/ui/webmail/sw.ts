@@ -82,11 +82,22 @@ sw.addEventListener('push', (e) => {
   const action = pushAction(e.data?.text() ?? '', scope.href)
   if (action === null) return
   if (action.kind === 'verify') {
-    // Only a page holds the JMAP session; it finishes the subscription.
+    // Only a page holds the JMAP session; it finishes the subscription. A page just installed is not yet controlled by
+    // this worker. iOS treats a push that shows nothing as abuse, so the confirmation is a notice too.
     e.waitUntil(
-      sw.clients.matchAll({ type: 'window' }).then((all) => {
-        for (const c of all) c.postMessage({ type: 'push-verify', id: action.id, code: action.code })
-      }),
+      Promise.all([
+        sw.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((all) => {
+          for (const c of all) c.postMessage({ type: 'push-verify', id: action.id, code: action.code })
+        }),
+        inTurn(() =>
+          showNotice(sw.registration, {
+            title: 'Notifications are on',
+            body: 'New mail and calendar alerts will appear here.',
+            tag: 'push-verified',
+            url: `${scope.href}#/`,
+          }),
+        ),
+      ]),
     )
     return
   }
