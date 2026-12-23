@@ -364,6 +364,8 @@ export interface RestoreRun {
   readonly contributors: readonly BackupContributor[]
   /** A date; default the one `latest.txt` names. */
   readonly set?: string
+  /** Plugins of the set's config that could not be loaded: named when a contributor of the set is missing. */
+  readonly unavailable?: readonly string[]
   readonly signal?: Cancellable
   readonly log: Logger
 }
@@ -385,7 +387,13 @@ export async function runRestore(run: RestoreRun): Promise<RestoreSummary> {
   const byName = new Map(run.contributors.map((c) => [c.name, c]))
   for (const m of manifest.contributors) {
     const installed = byName.get(m.name)
-    if (!installed) throw new BackupError(`the set needs the backup contributor ${m.name}, which is not installed`)
+    if (!installed)
+      throw new BackupError(
+        `the set needs the backup contributor ${m.name}, which is not installed` +
+          (run.unavailable?.length
+            ? `; it probably comes from a plugin in the set's config/plugins that could not be loaded (${run.unavailable.join(', ')}): install it`
+            : '; install the package or plugin that provides it'),
+      )
     if (installed.version < m.version)
       throw new BackupError(
         `the set was written by ${m.name} version ${m.version}; this install has version ${installed.version}`,

@@ -316,8 +316,10 @@ A throw in `backup` fails the run and leaves the set incomplete: `latest.txt` st
 `haraka backup` and `haraka restore` run no server: they load the plugins of `config/plugins` that extend `haraka` and
 run their `setup`, with the extension points of a server published and nothing else started. A restore reads
 `config/plugins` and the plugin settings from the set, so a new machine needs the plugin installed (in `plugins/` or
-`node_modules`) and no config. A plugin whose `setup` throws is skipped with a warning, and the backup then fails for
-the driver it was to cover.
+`node_modules`) and no config. A plugin that cannot be found or whose `setup` throws is skipped with one warning. A backup then fails for
+a driver it was to cover (`X has no backup contributor`). A restore fails only when the set's manifest names a contributor that
+no loaded plugin registered, and the message names the plugins that were skipped; a plugin that has no contributor
+cannot stop a restore.
 
 ## The same plugin, v3-style
 

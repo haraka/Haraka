@@ -66,6 +66,39 @@ describe('a plugin that adds a backup contributor', () => {
     for (const d of ['fake', 'data', 'queue', 'config']) fs.rmSync(path.join(box.root, d), { recursive: true })
     const gone = await cli(['restore', dest, '-c', box.root])
     assert.equal(gone.code, 1)
-    assert.match(gone.err, /plugin fake-store-backup not found/)
+    assert.match(
+      gone.err,
+      /needs the backup contributor fake-store, which is not installed; it probably comes from a plugin in the set's config\/plugins that could not be loaded \(fake-store-backup\): install it/,
+    )
+    assert.equal(gone.err.match(/plugin fake-store-backup is skipped/g)?.length, 1, 'one warning')
+  })
+
+  it('carries on past a plugin that is not installed and adds nothing: one warning, in a backup and in a restore', async () => {
+    const box = await light(tmp.path, 'q', { segments: 1 })
+    fs.writeFileSync(path.join(box.root, 'config', 'plugins'), '# jitsi has no contributor\nnot-installed-plugin\n')
+    const dest = path.join(tmp.path, 'dest-q')
+    const run = await cli(['backup', dest, '-c', box.root])
+    assert.equal(run.code, 0, run.err)
+    assert.equal(run.err.match(/plugin not-installed-plugin is skipped/g)?.length, 1)
+
+    for (const d of ['data', 'queue', 'config']) fs.rmSync(path.join(box.root, d), { recursive: true })
+    const restored = await cli(['restore', dest, '-c', box.root])
+    assert.equal(restored.code, 0, restored.err)
+    assert.equal(restored.err.match(/plugin not-installed-plugin is skipped/g)?.length, 1)
+    assert.match(restored.out, /: OK$/m)
+    assert.equal(fs.readFileSync(path.join(box.root, 'config', 'secret.key'), 'utf8'), 'hush')
+  })
+
+  it('lists the sets of a destination without loading any plugin', async () => {
+    const box = await light(tmp.path, 'r', { segments: 1 })
+    fs.writeFileSync(path.join(box.root, 'config', 'plugins'), 'not-installed-plugin\n')
+    const dest = path.join(tmp.path, 'dest-r')
+    fs.mkdirSync(path.join(dest, 'daily', '2026-01-01'), { recursive: true })
+    fs.writeFileSync(path.join(dest, 'daily', '2026-01-01', 'config.tgz'), 'tar')
+    const list = await cli(['backup', '--list', dest, '-c', box.root])
+    assert.deepEqual(
+      { code: list.code, out: list.out, err: list.err },
+      { code: 0, out: '2026-01-01  no manifest (unfinished, or not made by haraka backup)\n', err: '' },
+    )
   })
 })

@@ -686,8 +686,8 @@ deletes old ones, and the next run sends the new ones; retention never deletes a
 A second run on the same day writes that day's set again: it first points `latest.txt` at the previous complete set
 (an empty file when there is none) and puts an incomplete marker as `manifest.json`, then overwrites the objects it
 writes and replaces the manifest last. Objects of the earlier run that it does not write again stay; a restore reads
-only what the manifest names. Dates are UTC. A set whose manifest is the marker, or missing, is incomplete: `--list`
-marks it, and `restore` refuses it.
+only what the manifest names. Dates are UTC. A set whose manifest is the marker, or missing, is not finished: `--list`
+prints `no manifest (unfinished, or not made by haraka backup)` for it (also for a set an old script wrote), and `restore` refuses it.
 
 A backup refuses to start when the config selects a store no contributor covers (`postgres has no backup contributor:
 install or enable one, or back it up yourself and set [backup] skip = postgres`). A name in `skip` is backed up by you,
