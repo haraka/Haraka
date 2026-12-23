@@ -229,6 +229,68 @@ describe('S3 credentials: the instance role', () => {
   })
 })
 
+describe('S3 credentials: the corners of the chain', () => {
+  it('takes the environment keys without a session token', async () => {
+    const provider = createCredentialProvider({ env: { AWS_ACCESS_KEY_ID: 'K', AWS_SECRET_ACCESS_KEY: 's' } })
+    assert.deepEqual(await provider.get(), { accessKeyId: 'K', secretAccessKey: 's' })
+  })
+
+  it('reads the metadata service at 169.254.169.254 unless told otherwise', async () => {
+    const urls: string[] = []
+    const provider = createCredentialProvider({
+      env: {},
+      fetch: async (url) => {
+        urls.push(String(url))
+        return new Response('', { status: 404 })
+      },
+    })
+    await assert.rejects(provider.get(), /http:\/\/169\.254\.169\.254 \(PUT \/latest\/api\/token: 404\)/)
+    assert.deepEqual(urls, ['http://169.254.169.254/latest/api/token'])
+  })
+
+  it('keeps keys with no expiry and no session token for good', async () => {
+    const meta = await listen((req, res) => {
+      if (req.method === 'PUT') return void res.writeHead(200).end(TOKEN)
+      res.writeHead(200).end(req.url?.endsWith('/') ? 'r' : JSON.stringify({ AccessKeyId: 'K', SecretAccessKey: 's' }))
+    })
+    const provider = createCredentialProvider({ env: { AWS_EC2_METADATA_SERVICE_ENDPOINT: meta.url } })
+    assert.deepEqual(await provider.get(), { accessKeyId: 'K', secretAccessKey: 's' })
+    assert.deepEqual(await provider.get(), { accessKeyId: 'K', secretAccessKey: 's' })
+  })
+
+  it('stops at a signal that is aborted, whatever the metadata service says', async () => {
+    const meta = await imds(() => ({ key: 'ROLEKEY', expiresInMs: 3_600_000 }))
+    const provider = createCredentialProvider({ env: { AWS_EC2_METADATA_SERVICE_ENDPOINT: meta.url } })
+    const stop = AbortSignal.abort(new Error('stopped'))
+    await assert.rejects(provider.get(stop), /stopped/)
+    const first = await provider.get()
+    await assert.rejects(provider.refresh(first, stop), /stopped/)
+    assert.deepEqual(meta.log, [])
+  })
+
+  it('hands every caller the keys the first refresh fetched, and names the sources when a refresh fails', async () => {
+    let n = 0
+    let up = true
+    const meta = await imds(() => ({ key: `KEY${++n}`, expiresInMs: 3_600_000 }))
+    const flaky = await listen((req, res) => {
+      if (!up) return void res.writeHead(500).end()
+      const forward = http.request(`${meta.url}${req.url}`, { method: req.method, headers: req.headers }, (r) => {
+        res.writeHead(r.statusCode ?? 500)
+        r.pipe(res)
+      })
+      req.pipe(forward)
+    })
+    const provider = createCredentialProvider({ env: { AWS_EC2_METADATA_SERVICE_ENDPOINT: flaky.url } })
+    const stale = await provider.get()
+    assert.equal((await provider.refresh(stale))?.accessKeyId, 'KEY2')
+    assert.equal((await provider.refresh(stale))?.accessKeyId, 'KEY2', 'the second caller does not fetch again')
+    assert.equal(meta.fetches(), 2)
+    up = false
+    const current = await provider.get()
+    await assert.rejects(provider.refresh(current), /no S3 credentials.*EC2 instance role/)
+  })
+})
+
 describe('S3 credentials: keys that expired', () => {
   it('fetches new keys once and sends the request again when S3 says ExpiredToken', async () => {
     let n = 0

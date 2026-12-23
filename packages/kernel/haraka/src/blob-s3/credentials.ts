@@ -74,12 +74,12 @@ export function createCredentialProvider(o: CredentialOptions = {}): CredentialP
   let cached: S3Credentials | undefined
   let inflight: Promise<S3Credentials> | undefined
 
-  async function imds(path: string, init: RequestInit, signal: Cancellable): Promise<string> {
+  async function imds(path: string, init: RequestInit & { method: string }, signal: Cancellable): Promise<string> {
     const res = await request(`${base}${path}`, {
       ...init,
       signal: AbortSignal.any([AbortSignal.timeout(timeout), ...(signal ? [signal] : [])]),
     })
-    if (!res.ok) throw new Error(`${init.method ?? 'GET'} ${path}: ${res.status}`)
+    if (!res.ok) throw new Error(`${init.method} ${path}: ${res.status}`)
     return (await res.text()).trim()
   }
 
@@ -89,12 +89,12 @@ export function createCredentialProvider(o: CredentialOptions = {}): CredentialP
       { method: 'PUT', headers: { 'x-aws-ec2-metadata-token-ttl-seconds': TOKEN_TTL_SECONDS } },
       signal,
     )
-    const headers = { 'x-aws-ec2-metadata-token': token }
-    const roles = await imds('/latest/meta-data/iam/security-credentials/', { headers }, signal)
+    const init = { method: 'GET', headers: { 'x-aws-ec2-metadata-token': token } }
+    const roles = await imds('/latest/meta-data/iam/security-credentials/', init, signal)
     const role = roles.split('\n')[0]?.trim()
     if (!role) throw new Error('the instance has no role')
     const body = JSON.parse(
-      await imds(`/latest/meta-data/iam/security-credentials/${encodeURIComponent(role)}`, { headers }, signal),
+      await imds(`/latest/meta-data/iam/security-credentials/${encodeURIComponent(role)}`, init, signal),
     ) as {
       AccessKeyId?: string
       SecretAccessKey?: string
