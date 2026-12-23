@@ -241,7 +241,11 @@ describe('a run that fails halfway', () => {
     await assert.rejects(backup(box, dest, { day: 1, extra: [fake('wal', 'file', [], true)] }))
     assert.equal(fs.readFileSync(path.join(dest, 'latest.txt'), 'utf8'), '2026-12-01\n')
     await assert.rejects(backup(box, dest, { day: 0, extra: [fake('wal', 'file', [], true)] }))
-    assert.equal(fs.existsSync(path.join(dest, 'latest.txt')), false, 'the only set was being replaced')
+    assert.equal(
+      fs.readFileSync(path.join(dest, 'latest.txt'), 'utf8'),
+      '',
+      'the only set was being replaced: none is latest',
+    )
     assert.deepEqual(
       (await listSets(createFsDest(dest))).map((s) => [s.date, s.complete, s.latest]),
       [

@@ -63,7 +63,7 @@ export interface BackupRun {
   /** The drivers the config selects (`store.driver:postgres`): each needs a contributor that covers it, or a skip. */
   readonly drivers: readonly string[]
   readonly skip: readonly string[]
-  /** Daily sets to keep; null keeps all. */
+  /** Daily sets to keep; 0 or null keeps all. */
   readonly keep: number | null
   readonly now?: () => number
   readonly signal?: Cancellable
@@ -91,32 +91,42 @@ function checkName(name: string): string {
 
 const keyOf = (date: string, contributor: string, name: string) => `${DAILY}${date}/${contributor}/${name}`
 
+/**
+ * What a run puts at `manifest.json` before it writes anything: the set is incomplete until the real manifest replaces
+ * it. A real manifest lists contributors, so it is always larger; listing the destination tells them apart without a read.
+ */
+const INCOMPLETE = `${JSON.stringify({ format: 1, incomplete: true })}\n`
+
 async function readManifest(dest: Dest, date: string, signal?: Cancellable): Promise<Manifest | null> {
   const bytes = await dest.getBytes(`${DAILY}${date}/${MANIFEST}`, signal)
-  return bytes && (JSON.parse(Buffer.from(bytes).toString('utf8')) as Manifest)
+  const manifest = bytes && (JSON.parse(Buffer.from(bytes).toString('utf8')) as Partial<Manifest>)
+  return manifest && Array.isArray(manifest.contributors) && manifest.contributors.length > 0
+    ? (manifest as Manifest)
+    : null
 }
 
 export interface BackupSet {
   readonly date: string
+  /** The manifest of a finished run is there. */
   readonly complete: boolean
+  /** The newest complete set: what `latest.txt` names. */
   readonly latest: boolean
 }
 
-/** The dated sets of `dest`, oldest first; a set is complete once its manifest landed. */
+/** The dated sets of `dest`, oldest first, from a listing alone (a destination may refuse reads). */
 export async function listSets(dest: Dest, signal?: Cancellable): Promise<BackupSet[]> {
-  const keys = [...(await dest.list(DAILY, signal)).keys()]
-  const latest = (await readLatest(dest, signal)) ?? ''
   const dates = new Map<string, boolean>()
-  for (const key of keys) {
+  for (const [key, size] of await dest.list(DAILY, signal)) {
     const [date, ...rest] = key.slice(DAILY.length).split('/')
     if (date === undefined || !DATE.test(date)) continue
-    dates.set(date, (dates.get(date) ?? false) || rest.join('/') === MANIFEST)
+    dates.set(date, (dates.get(date) ?? false) || (rest.join('/') === MANIFEST && size > INCOMPLETE.length))
   }
-  return [...dates]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([date, complete]) => ({ date, complete, latest: date === latest }))
+  const sets = [...dates].sort(([a], [b]) => a.localeCompare(b))
+  const newest = sets.filter(([, complete]) => complete).at(-1)?.[0]
+  return sets.map(([date, complete]) => ({ date, complete, latest: date === newest }))
 }
 
+/** The date `latest.txt` names; null when it is absent or empty. */
 async function readLatest(dest: Dest, signal?: Cancellable): Promise<string | null> {
   const bytes = await dest.getBytes(LATEST, signal)
   const text = bytes === null ? '' : Buffer.from(bytes).toString('utf8').trim()
@@ -184,13 +194,14 @@ export async function runBackup(run: BackupRun): Promise<BackupSummary> {
   let unpin: (() => Promise<void>) | null = null
   const lastPinned = ordered.findLastIndex((c) => c.phase !== 'file')
   try {
-    // an earlier set of today is replaced: `latest.txt` must not name it while it is half rewritten
-    if ((await readLatest(dest, run.signal)) === date) {
-      const before = (await listSets(dest, run.signal)).filter((s) => s.complete && s.date < date).at(-1)
-      if (before) await dest.putBytes(LATEST, Buffer.from(`${before.date}\n`), run.signal)
-      else await dest.delete(LATEST, run.signal)
-    }
-    for (const key of (await dest.list(`${DAILY}${date}/`, run.signal)).keys()) await dest.delete(key, run.signal)
+    // The run only lists and puts: the role of a server may be unable to read or delete. A finished set of today is
+    // replaced: `latest.txt` first leaves it (an empty file when there is no earlier set), then its manifest becomes
+    // the incomplete marker, so a restore never reads a set while it is rewritten. Objects of the earlier run that this
+    // run does not overwrite stay; nothing reads them, as a restore reads what the manifest names.
+    const complete = (await listSets(dest, run.signal)).filter((s) => s.complete)
+    if (complete.at(-1)?.date === date)
+      await dest.putBytes(LATEST, Buffer.from(complete.at(-2) ? `${complete.at(-2)?.date}\n` : ''), run.signal)
+    await dest.putBytes(`${DAILY}${date}/${MANIFEST}`, Buffer.from(INCOMPLETE), run.signal)
 
     for (const [index, c] of ordered.entries()) {
       if (index === 0 && lastPinned >= 0)
@@ -275,7 +286,7 @@ export async function runBackup(run: BackupRun): Promise<BackupSummary> {
       run.signal,
     )
     await dest.putBytes(LATEST, Buffer.from(`${date}\n`), run.signal)
-    const pruned = run.keep === null ? [] : await prune(dest, run.keep, date, run.signal)
+    const pruned = run.keep ? await pruneAfter(dest, run.keep, date, run.signal) : []
     return {
       date,
       contributors: entries.map((e) => ({ name: e.name, files: e.files.length, shared: e.shared.length })),
@@ -288,6 +299,19 @@ export async function runBackup(run: BackupRun): Promise<BackupSummary> {
   } finally {
     await unpin?.()
     await scratch.remove()
+  }
+}
+
+/** Prune, after `latest.txt` landed: a destination that refuses deletes fails the run, and says what to do. */
+async function pruneAfter(dest: Dest, keep: number, date: string, signal?: Cancellable): Promise<string[]> {
+  try {
+    return await prune(dest, keep, date, signal)
+  } catch (err) {
+    throw new BackupError(
+      `the backup ${date} is complete, but the old sets could not be deleted: ${(err as Error).message}. ` +
+        'A destination that refuses deletes needs [backup] keep = 0 and a lifecycle rule on daily/ that expires old sets',
+      { cause: err },
+    )
   }
 }
 

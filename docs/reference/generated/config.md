@@ -512,7 +512,7 @@ Keys from [`storeShape`](../../../packages/kernel/suite/src/store-service.ts), [
 | `[s3] endpoint` | `string` | unset | S3 endpoint URL (`blob = s3`). |
 | `[s3] bucket` | `string` | unset | S3 bucket. |
 | `[s3] region` | `string` | `us-east-1` | S3 region. |
-| `[s3] access_key_id` | `string` | unset | S3 access key; `blob = s3` and an S3 retention archive need it with `secret_access_key`. |
+| `[s3] access_key_id` | `string` | unset | S3 access key; `blob = s3` and an S3 retention archive need it with `secret_access_key`. A backup to `s3://` without keys uses AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY (and AWS_SESSION_TOKEN), then the role of the EC2 instance. |
 | `[s3] secret_access_key` | `secret` | unset | S3 secret key. |
 | `[s3] session_token` | `secret` | unset | S3 session token of temporary credentials. |
 | `[s3] prefix` | `string` | empty | Key prefix in the bucket. |
@@ -607,9 +607,9 @@ Keys from [`backupConfigShape`](../../../packages/kernel/suite/src/backup/config
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `[backup] dest` | `string` | empty | Where the scheduled backup goes: a directory, or `s3://bucket/prefix` with the connection of `store.ini [s3]` (endpoint, access_key_id, secret_access_key). Empty: no scheduled backup; `haraka backup <dest>` still works. |
+| `[backup] dest` | `string` | empty | Where the scheduled backup goes: a directory, or `s3://bucket/prefix` with the connection of `store.ini [s3]` (`endpoint`; the keys, else AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY, else the role of the EC2 instance). Empty: no scheduled backup; `haraka backup <dest>` still works. |
 | `[backup] interval` | `duration` (≥ 0) | `24h` | Time between scheduled backups; 0 turns them off. |
-| `[backup] keep` | `int` (≥ 1) | `14` | Daily sets kept; a successful run deletes the older ones. The blob segments they share are never deleted. |
+| `[backup] keep` | `int` (≥ 0) | `14` | Daily sets kept; a successful run deletes the older ones (the blob segments they share are never deleted). 0 never deletes: use it when the destination refuses deletes, and expire `daily/` with a bucket lifecycle rule. |
 | `[backup] alert_after` | `duration` (≥ 0) | `36h` | A failed run, or no success for this long, mails the operators (at most once a day) until a run succeeds. |
 | `[backup] skip` | `list` | empty | Drivers you back up another way (`postgres`, `ldap`): without a contributor for each driver in use, a backup fails. |
 
