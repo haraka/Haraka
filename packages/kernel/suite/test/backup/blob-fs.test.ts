@@ -12,6 +12,14 @@ import { light, tmpdir, tree } from './support.ts'
 const tmp = tmpdir('haraka-backup-blobfs-')
 after(() => tmp.remove())
 let n = 0
+const noopSink = {
+  scratch: '',
+  file: async () => undefined,
+  shared: async () => 'copied' as const,
+  note: () => undefined,
+  exclude: () => undefined,
+  excluded: () => false,
+}
 
 async function fsBox() {
   const box = await light(tmp.path, `fs-${n++}`, {
@@ -104,6 +112,16 @@ describe('the fs blob store in a backup', () => {
     }
     const problems = await blobFsBackup.verify(ctx, source, undefined)
     assert.deepEqual(problems, [`${first} is missing`, `ab/${'f'.repeat(64)} is missing`])
+    const present = Object.keys(tree(path.join(box.dataDir, 'blobs'))).find((f) =>
+      /^[0-9a-f]{2}\/[0-9a-f]{64}$/.test(f),
+    ) as string
+    const short = { ...source, shared: () => [{ area: 'blobs', name: present, size: 1_000_000 }] }
+    assert.match((await blobFsBackup.verify(ctx, short, undefined))[0] as string, /has \d+ bytes, not 1000000/)
+    const broken = {
+      ...noopSink,
+      shared: async () => Promise.reject(Object.assign(new Error('disk'), { code: 'EIO' })),
+    }
+    await assert.rejects(blobFsBackup.backup(ctx, broken, undefined), /disk/)
     assert.deepEqual(await blobFsBackup.verify(ctx, { ...source, notes: {} }, undefined), [])
     await blobFsBackup.restore(ctx, { ...source, notes: {} }, undefined)
     assert.deepEqual(await blobFsBackup.targets(ctx), [path.join(box.dataDir, 'blobs')])
