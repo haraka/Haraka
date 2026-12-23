@@ -1,5 +1,5 @@
 import { Fragment, type JSX } from 'preact'
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { emptyDraft, parseAddresses, unsubscribeOf } from '../../src/webmail/compose.ts'
 import {
   displayName,
@@ -173,6 +173,19 @@ function ToolButton({
   )
 }
 
+/** Scrolls the card to just below the sticky toolbar, whichever ancestor scrolls; the first card, to the top. */
+function scrollToMessage(root: HTMLElement, id: string): void {
+  const card = root.querySelector<HTMLElement>(`[data-email="${CSS.escape(id)}"]`)
+  const bar = root.querySelector<HTMLElement>('.reader-bar')
+  if (card === null || bar === null) return
+  if (root.querySelector('[data-email]') === card) {
+    root.scrollIntoView({ block: 'start', behavior: 'instant' })
+    return
+  }
+  card.style.scrollMarginTop = `${bar.offsetHeight + Number.parseFloat(getComputedStyle(card).marginTop)}px`
+  card.scrollIntoView({ block: 'start', behavior: 'instant' })
+}
+
 /**
  * The open conversation: Back, the actions and "n of N" above; the subject; one card per message, the unread ones
  * and the last open; Reply, Reply all and Forward below.
@@ -188,13 +201,23 @@ export function Reader({ onBack, onMove }: { onBack: () => void; onMove: () => v
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const threadId = open?.threadId
   const loaded = open !== null && !open.loading
-  // Unread messages open expanded; captured once per thread, so marking them read does not fold them away.
-  useEffect(() => {
-    if (!loaded || open === null) return
-    setExpanded(new Set(open.emailIds.filter((id) => !model.emails.get(id)?.keywords.$seen)))
-  }, [threadId, loaded])
-  // in place of the list, the conversation takes the focus the list (or the search box) had
   const article = useRef<HTMLElement>(null)
+  const scrollTo = useRef<string | null>(null)
+  // Unread messages open expanded, and the first of them is where to scroll; before paint, so the top never shows.
+  useLayoutEffect(() => {
+    if (!loaded || open === null) return
+    scrollTo.current = open.unread[0] ?? open.emailIds.at(-1) ?? null
+    setExpanded(new Set(open.unread))
+  }, [threadId, loaded])
+  // Once per opened thread, after its expanded cards have their final height.
+  useLayoutEffect(() => {
+    const id = scrollTo.current
+    const root = article.current
+    if (id === null || root === null) return
+    scrollTo.current = null
+    scrollToMessage(root, id)
+  }, [expanded])
+  // in place of the list, the conversation takes the focus the list (or the search box) had
   useEffect(() => {
     if (!pane && threadId !== undefined) article.current?.focus({ preventScroll: true })
   }, [threadId, pane])
@@ -224,6 +247,7 @@ export function Reader({ onBack, onMove }: { onBack: () => void; onMove: () => v
       </div>
     ) : null
   const emails = open.emailIds.flatMap((id) => model.emails.get(id) ?? [])
+  const waiting = open.loading && emails.some((e) => e.bodyValues === undefined)
   const subject = emails[0]?.subject || '(no subject)'
   const last = emails.at(-1)
   const step = (delta: number) => () => {
@@ -276,8 +300,8 @@ export function Reader({ onBack, onMove }: { onBack: () => void; onMove: () => v
           <Icon name="external" label="Open in a new tab" />
         </button>
       </header>
-      {open.loading && emails.every((e) => e.bodyValues === undefined) ? <div class="loading">Loading…</div> : null}
-      {emails.map((e) => {
+      {waiting ? <div class="loading">Loading…</div> : null}
+      {(waiting && emails.length > 1 ? [] : emails).map((e) => {
         const isOpen = e === last || expanded.has(e.id) || e.bodyValues === undefined
         return (
           <MessageView

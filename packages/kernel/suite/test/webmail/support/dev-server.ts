@@ -89,8 +89,13 @@ export async function devServer(opts: DevServerOptions = {}): Promise<DevServer>
       return Response.json({ ok: true })
     }
     if (path === '/__test/deliver') {
-      const { subject, from, fromEmail, html, authResults, inReplyTo } = (await req.json()) as {
+      const { subject, from, fromEmail, html, text, read, at, authResults, inReplyTo } = (await req.json()) as {
         subject: string
+        text?: string
+        /** Arrives with `$seen`. */
+        read?: boolean
+        /** The receivedAt and sentAt, an ISO time; messages of a conversation show in this order. */
+        at?: string
         /** The Message-ID of a message this one answers: it joins that message's conversation. */
         inReplyTo?: string
         from?: string
@@ -98,11 +103,11 @@ export async function devServer(opts: DevServerOptions = {}): Promise<DevServer>
         html?: string
         authResults?: string[]
       }
-      const at = new Date().toISOString()
+      const when = at ?? new Date().toISOString()
       const e = fake.deliver('alice@example.com', {
-        keywords: {},
-        receivedAt: at,
-        sentAt: at,
+        keywords: read ? { $seen: true } : {},
+        receivedAt: when,
+        sentAt: when,
         messageId: [`${Date.now()}@push.example`],
         inReplyTo: inReplyTo === undefined ? null : [inReplyTo],
         references: inReplyTo === undefined ? null : [inReplyTo],
@@ -112,7 +117,7 @@ export async function devServer(opts: DevServerOptions = {}): Promise<DevServer>
         bcc: [],
         replyTo: null,
         subject,
-        text: html === undefined ? 'pushed body' : null,
+        text: html === undefined ? (text ?? 'pushed body') : null,
         html: html ?? null,
         attachments: [],
         ...(authResults ? { authResults } : {}),

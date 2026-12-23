@@ -146,6 +146,8 @@ export interface Snippet {
 export interface OpenThread {
   readonly threadId: Id
   readonly emailIds: readonly Id[]
+  /** Unread when the thread loaded: reading marks them seen at once. */
+  readonly unread: readonly Id[]
   readonly loading: boolean
 }
 
@@ -671,7 +673,10 @@ export class MailModel {
       threadId = res?.list[0]?.threadId
       if (threadId === undefined) return this.notify('That message no longer exists', true)
     }
-    this.store.set({ open: { threadId, emailIds: this.threads.get(threadId) ?? [rep], loading: true }, cursor: rep })
+    this.store.set({
+      open: { threadId, emailIds: this.threads.get(threadId) ?? [rep], unread: [], loading: true },
+      cursor: rep,
+    })
     const b = this.client.batch()
     const t = b.call<GetResponse<Thread>>('Thread/get', { ids: [threadId] })
     const e = b.call<GetResponse<Email>>('Email/get', {
@@ -688,8 +693,8 @@ export class MailModel {
       if (this.state.open?.threadId !== threadId) return
       const ids = tr.list[0]?.emailIds ?? []
       this.#keepBodies(ids)
-      this.store.set((s) => ({ open: { threadId, emailIds: ids, loading: false }, version: s.version + 1 }))
       const unread = ids.filter((id) => !this.emails.get(id)?.keywords.$seen)
+      this.store.set((s) => ({ open: { threadId, emailIds: ids, unread, loading: false }, version: s.version + 1 }))
       if (unread.length) await this.setKeyword(unread, '$seen', true, { undoable: false })
     } catch (err) {
       if (this.state.open?.threadId === threadId) this.store.set({ open: null })
