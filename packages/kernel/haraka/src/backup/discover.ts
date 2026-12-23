@@ -1,5 +1,12 @@
 import type { ConfigLoader } from '@haraka/config/schema'
-import { type AnyPluginDefinition, loadPlugins, type Logger, parsePluginsFile, ServiceRegistry } from '#core'
+import {
+  type AnyPluginDefinition,
+  type KernelPlugin,
+  loadPlugins,
+  type Logger,
+  parsePluginsFile,
+  ServiceRegistry,
+} from '#core'
 import { renameV3Plugins, v3Fallbacks } from '#v3'
 import { certStoresExtensionPoint } from '#core'
 import { adminRoutesExtensionPoint } from '../server.ts'
@@ -20,7 +27,8 @@ async function pluginsText(loader: ConfigLoader): Promise<string> {
  * The contributors a process without a server can see: the `haraka` package's own, those the extensions register at
  * boot, and those of the plugins in `config/plugins` that extend `haraka` (their `setup` runs here, with the
  * extension points it needs published and nothing else started). A plugin whose setup fails is skipped with a
- * warning: a store it was to cover is then reported as having no contributor. Resolves to the plugins' shutdown steps.
+ * warning, as is one that cannot be found; a store they were to cover is then reported as having no contributor.
+ * Resolves to the names of the plugins skipped and the step that stops the others.
  */
 export async function discoverBackupContributors(o: {
   readonly loader: ConfigLoader
@@ -29,7 +37,7 @@ export async function discoverBackupContributors(o: {
   readonly extensions: readonly HarakaExtension[]
   readonly log: Logger
   readonly into: BackupContributors
-}): Promise<() => Promise<void>> {
+}): Promise<{ readonly unavailable: readonly string[]; stop(): Promise<void> }> {
   const registry = new ServiceRegistry()
   registry.publish('haraka', backupContributorsExtensionPoint, o.into)
   // plugins that add to what a server offers must not fail here for lack of the point
@@ -44,18 +52,31 @@ export async function discoverBackupContributors(o: {
     () => false,
   )
   resolveHarakaImports()
-  const loaded = await loadPlugins({
-    file,
-    root: o.root,
-    byValue: [],
-    builtins: await builtinPlugins(o.configDir, new Set(file.bindings.map((b) => b.plugin)), o.extensions),
-    ...v3Fallbacks,
-    config: pluginConfig(o.loader),
-  })
+  const builtins = await builtinPlugins(o.configDir, new Set(file.bindings.map((b) => b.plugin)), o.extensions)
+  // a plugin that cannot be found or loaded is one warning: it may add nothing a backup needs, and a restore fails
+  // only when the set names a contributor that no loaded plugin registered
+  const loaded: KernelPlugin[] = []
+  const unavailable: string[] = []
+  for (const binding of file.bindings) {
+    try {
+      const one = await loadPlugins({
+        file: { ...file, bindings: [binding] },
+        root: o.root,
+        byValue: [],
+        builtins,
+        ...v3Fallbacks,
+        config: pluginConfig(o.loader),
+      })
+      loaded.push(...one.plugins)
+    } catch (err) {
+      unavailable.push(binding.plugin)
+      o.log.warn(`backup: plugin ${binding.plugin} is skipped: ${(err as Error).message}`)
+    }
+  }
   const shutdown: (() => unknown)[] = []
   const controller = new AbortController()
   const seen = new Set<AnyPluginDefinition>()
-  for (const p of loaded.plugins) {
+  for (const p of loaded) {
     const def = p.definition
     if (seen.has(def) || def.setup === undefined || !def.extends?.includes('haraka')) continue
     seen.add(def)
@@ -71,11 +92,15 @@ export async function discoverBackupContributors(o: {
         onReload: () => undefined,
       })
     } catch (err) {
+      unavailable.push(def.name)
       o.log.warn(`backup: plugin ${def.name} is skipped: ${(err as Error).message}`)
     }
   }
-  return async () => {
-    controller.abort()
-    for (const step of shutdown.toReversed()) await step()
+  return {
+    unavailable,
+    async stop() {
+      controller.abort()
+      for (const step of shutdown.toReversed()) await step()
+    },
   }
 }

@@ -29,12 +29,15 @@ and changes nothing, unless the directories it writes are empty. Rebuilds the bl
 database. Run as the user that owns the data.
 `
 
+/** A set without a manifest: a run that did not finish, or one a script made. */
+const NO_MANIFEST = 'no manifest (unfinished, or not made by haraka backup)'
+
 const rootOf = (dir: string) => (path.basename(dir) === 'config' ? path.dirname(dir) : dir)
 
 /** The contributors a process without a server sees: see `discoverBackupContributors`. */
 export async function offlineContributors(root: string, loader: ConfigLoader, log: Logger) {
   const into = createBackupContributors()
-  const stop = await discoverBackupContributors({
+  const found = await discoverBackupContributors({
     loader,
     configDir: path.join(root, 'config'),
     root,
@@ -42,7 +45,7 @@ export async function offlineContributors(root: string, loader: ConfigLoader, lo
     log,
     into,
   })
-  return { contributors: into.list(), stop }
+  return { contributors: into.list(), stop: found.stop, unavailable: found.unavailable }
 }
 
 const loaderOf = (dir: string) =>
@@ -94,7 +97,7 @@ export async function backupCommand(args: readonly string[], io: CliIo): Promise
     const dest = destOf(spec, (await storeSettings(loader)).s3)
     if (values.list) {
       for (const s of await listSets(dest))
-        io.out(`${s.date}  ${s.complete ? 'complete' : 'incomplete'}${s.latest ? '  latest' : ''}\n`)
+        io.out(`${s.date}  ${s.complete ? 'complete' : NO_MANIFEST}${s.latest ? '  latest' : ''}\n`)
       return 0
     }
     const found = await offlineContributors(root, loader, log)
@@ -156,6 +159,7 @@ export async function restoreCommand(args: readonly string[], io: CliIo): Promis
       context: { config: loader, log },
       dest,
       contributors: found.contributors,
+      unavailable: found.unavailable,
       ...(values.set ? { set: values.set } : {}),
       log,
     })
