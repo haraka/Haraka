@@ -44,6 +44,12 @@ describe('the blob pack in a backup', () => {
         // the backup's first look at the blob area: the compaction a collection started runs now
         if (prefix === 'blobs-pack/' && !compacted) {
           compacted = true
+          // a full active segment: the compaction copies the live blobs into a segment the backup has not listed
+          for (let i = 100; i < 130; i++) {
+            const w = store.writer()
+            await w.write(payload(i))
+            await w.commit()
+          }
           assert.ok((await store.compact()).segments >= 1)
         }
         return base.list(prefix, signal)
