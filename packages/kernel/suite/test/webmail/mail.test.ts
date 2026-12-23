@@ -125,6 +125,7 @@ describe('MailModel', () => {
     assert.ok(last.bodyValues !== undefined)
     assert.equal(m.row(i)?.unread, false)
     for (const id of open.emailIds) assert.equal(f.fake.account().emails.get(id)?.keywords.$seen, true)
+    assert.ok(open.unread.length > 0 && open.unread.every((id) => open.emailIds.includes(id)))
     m.closeThread()
     assert.equal(m.state.open, null)
   })
