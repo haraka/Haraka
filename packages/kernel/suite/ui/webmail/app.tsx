@@ -41,7 +41,7 @@ import { type ReplyMode, replyTo, responseDraft } from './mail-menus.tsx'
 import { MenuHost } from './menu.tsx'
 import { PendingSendToasts } from './pending-sends.tsx'
 import { refreshPush } from './notifications.tsx'
-import { onReturn } from './page-return.ts'
+import { onReturn, pageVisible } from './page-return.ts'
 import { Reader, Toolbar } from './reader.tsx'
 import { ScheduledView } from './scheduled.tsx'
 import { Settings } from './settings.tsx'
@@ -165,7 +165,7 @@ export function App({
         const client = model.client.forAccount(accountId)
         const owner = sharing.account(accountId)
         s = {
-          mail: new MailModel(client),
+          mail: new MailModel(client, { visible: pageVisible }),
           calendar: new CalendarModel(client, { notify: (m, e) => model.notify(m, e), firstDay: firstDayOfWeek() }),
           contacts: new ContactsModel(client),
           files: new FilesModel(client, {
@@ -442,13 +442,16 @@ export function App({
   }, [inboxEmails])
   useEffect(
     () =>
-      onReturn(() =>
-        model.loadMailboxes().then(
-          () => appBadge.again(),
-          () => {},
-        ),
-      ),
-    [model],
+      onReturn(() => {
+        const open = [model, ...[...scoped.values()].map((s) => s.mail)].map((mail) => mail.markOpenRead())
+        Promise.all(open)
+          .then(() => model.loadMailboxes())
+          .then(
+            () => appBadge.again(),
+            () => {},
+          )
+      }),
+    [model, scoped],
   )
   // The model moves the open conversation by itself (j/k, after an archive); keep the address in step without a new
   // history entry, so a reload shows the same thread. This runs in the store change itself: an effect runs after

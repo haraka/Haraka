@@ -20,7 +20,14 @@ export default defineConfig({
     },
     ...PHONES.map((p) => ({
       ...p,
-      testMatch: ['phone.spec.ts', 'swipe.spec.ts', 'resume.spec.ts', 'images.spec.ts', 'badge.spec.ts'],
+      testMatch: [
+        'phone.spec.ts',
+        'swipe.spec.ts',
+        'resume.spec.ts',
+        'images.spec.ts',
+        'badge.spec.ts',
+        'open-read.spec.ts',
+      ],
     })),
   ],
 })
