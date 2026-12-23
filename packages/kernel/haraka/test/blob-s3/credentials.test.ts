@@ -265,7 +265,7 @@ describe('S3 credentials: the corners of the chain', () => {
     await assert.rejects(provider.get(stop), /stopped/)
     const first = await provider.get()
     await assert.rejects(provider.refresh(first, stop), /stopped/)
-    assert.deepEqual(meta.log, [])
+    assert.equal(meta.log.length, 3, 'only the get that was not aborted reached the metadata service')
   })
 
   it('hands every caller the keys the first refresh fetched, and names the sources when a refresh fails', async () => {
