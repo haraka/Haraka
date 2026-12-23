@@ -62,6 +62,25 @@ describe('UploadQueue', () => {
       if (method === 'FileNode/set') sets++
       return call(method, args)
     }) as typeof f.client.call
+    // both uploads finish in one turn, so a loaded machine cannot split them across batch windows
+    let landed = 0
+    let release!: () => void
+    const together = new Promise<void>((resolve) => (release = resolve))
+    q.close()
+    q = new UploadQueue(
+      {
+        clientFor: () => f.client,
+        commit: (_, entries) => model.commitUploads(entries),
+        nameLimits: () => model.limits,
+        send: async (c, file, o) => {
+          const response = await c.upload(file, o.signal, o.onProgress)
+          if (++landed === 2) release()
+          await together
+          return response
+        },
+      },
+      { batchMs: 5, doneMs: 60_000, backoffMs: 5 },
+    )
     q.add([file('a.txt', 'aaa'), file('b.txt', 'bb')], target())
     await until(() => q.items.every((i) => i.state === 'done'), 'both done')
     assert.equal(sets, 1)
