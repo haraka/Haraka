@@ -40,6 +40,13 @@ describe('haraka backup and haraka restore', () => {
     )
     const list = await cli(['backup', '--list', '-c', box.root])
     assert.match(list.out, /^\d{4}-\d{2}-\d{2} {2}complete {2}latest\n$/)
+    fs.mkdirSync(path.join(dest, 'daily', '2019-01-01'))
+    fs.writeFileSync(path.join(dest, 'daily', '2019-01-01', 'config.tgz'), 'tar')
+    assert.match(
+      (await cli(['backup', '--list', '-c', box.root])).out,
+      /^2019-01-01 {2}no manifest \(unfinished, or not made by haraka backup\)\n\d{4}-\d{2}-\d{2} {2}complete {2}latest\n$/,
+    )
+    fs.rmSync(path.join(dest, 'daily', '2019-01-01'), { recursive: true })
     // two older sets on other days, then a run removes the oldest
     for (const day of ['2020-01-01', '2020-01-02']) {
       fs.cpSync(
