@@ -191,6 +191,28 @@ describe('a rerun of the day', () => {
   })
 })
 
+describe('a manifest that lists no contributors', () => {
+  it('is not a finished set: restore refuses it, whatever its size', async () => {
+    const box = await light(tmp.path, `nolist-${n++}`, { segments: 1 })
+    const dir = path.join(tmp.path, `dest-${n++}`)
+    await run(box, createFsDest(dir))
+    fs.writeFileSync(
+      path.join(dir, 'daily', '2026-12-01', 'manifest.json'),
+      JSON.stringify({ format: 1, date: '2026-12-01', skipped: [], contributors: [], note: 'x'.repeat(200) }),
+    )
+    await assert.rejects(
+      runRestore({
+        root: box.root,
+        context: { config: box.config, log: box.log },
+        dest: createFsDest(dir),
+        contributors: [],
+        log: box.log,
+      }),
+      /did not finish/,
+    )
+  })
+})
+
 describe('keep', () => {
   it('0 deletes nothing, however many sets there are', async () => {
     const box = await light(tmp.path, `keep0-${n++}`, { segments: 1 })
