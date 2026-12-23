@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { after, describe, it } from 'node:test'
-import { cli, light, tmpdir } from './support.ts'
+import { bigDatabase, cli, damageDatabase, light, tmpdir } from './support.ts'
 
 const tmp = tmpdir('haraka-backup-cli-')
 after(() => tmp.remove())
@@ -101,6 +101,29 @@ describe('haraka backup and haraka restore', () => {
     assert.equal(r.code, 1)
     assert.match(r.err, /^directory: data\/directory\.sqlite: /m)
     assert.match(r.out, /: 1 problems$/m)
+  })
+
+  it('exit 1 after a restore whose database fails its integrity check, with the files in place', async () => {
+    const box = await light(tmp.path, `integrity-${n++}`, { segments: 1 })
+    const dest = path.join(tmp.path, `dest-${n++}`)
+    bigDatabase(path.join(box.dataDir, 'directory.sqlite'))
+    assert.equal((await cli(['backup', dest, '-c', box.root])).code, 0)
+    damageDatabase(
+      path.join(
+        dest,
+        'daily',
+        fs.readdirSync(path.join(dest, 'daily'))[0] as string,
+        'directory',
+        'data',
+        'directory.sqlite',
+      ),
+    )
+    for (const d of ['data', 'config', 'queue']) fs.rmSync(path.join(box.root, d), { recursive: true })
+    const r = await cli(['restore', dest, '-c', box.root])
+    assert.equal(r.code, 1)
+    assert.match(r.err, /^directory: data\/directory\.sqlite: row \d+ missing from index t_y$/m)
+    assert.match(r.out, /: 1 problems$/m)
+    assert.ok(fs.existsSync(path.join(box.dataDir, 'directory.sqlite')))
   })
 
   it('name an s3:// destination without a connection', async () => {

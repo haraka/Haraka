@@ -254,3 +254,34 @@ export function tree(dir: string, skip: (rel: string) => boolean = () => false):
   walk(dir)
   return out
 }
+
+const PAGE = 4096
+
+/** A database with a table and an index over 3000 rows, in the rollback-journal mode, replacing `file`. */
+export function bigDatabase(file: string): void {
+  fs.rmSync(file, { force: true })
+  const db = new DatabaseSync(file)
+  db.exec('CREATE TABLE t(x INTEGER PRIMARY KEY, y TEXT); CREATE INDEX t_y ON t(y); BEGIN')
+  const insert = db.prepare('INSERT INTO t(y) VALUES (?)')
+  for (let i = 0; i < 3000; i++) insert.run(`value-${i}-${'z'.repeat(30)}`)
+  db.exec('COMMIT')
+  db.close()
+}
+
+/**
+ * Overwrites eight payload bytes in page 5 of a `bigDatabase`: the file still opens and `PRAGMA integrity_check` answers
+ * with problems ("row N missing from index t_y") instead of failing.
+ */
+export function damageDatabase(file: string): void {
+  const fd = fs.openSync(file, 'r+')
+  fs.writeSync(fd, Buffer.alloc(8, 0x51), 0, 8, 4 * PAGE + 2400)
+  fs.closeSync(fd)
+  const db = new DatabaseSync(file)
+  try {
+    const rows = db.prepare('PRAGMA integrity_check').all() as { integrity_check: string }[]
+    if (rows.length === 0 || rows[0]?.integrity_check === 'ok')
+      throw new Error('the damage is not reported by integrity_check')
+  } finally {
+    db.close()
+  }
+}

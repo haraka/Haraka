@@ -9,7 +9,7 @@ import { withoutCoverage } from '../../../../../conformance/lib/spawn.ts'
 import { createFsDest, type Dest } from '../../src/backup/dest.ts'
 import { BackupError, listSets, runBackup, runRestore } from '../../src/backup/engine.ts'
 import { configuredDrivers } from '../../src/backup/drivers.ts'
-import { light, type Light, sha, tmpdir, tree } from './support.ts'
+import { bigDatabase, damageDatabase, light, type Light, sha, tmpdir, tree } from './support.ts'
 
 const tmp = tmpdir('haraka-backup-engine-')
 after(() => tmp.remove())
@@ -342,6 +342,47 @@ describe('what a restore reads', () => {
       restore(reading((s) => s.readShared('blobs-pack', (segment as string).slice('blobs-pack/'.length), target))),
       /: 5 bytes, expected \d+/,
     )
+  })
+})
+
+describe('a database whose pages are damaged', () => {
+  it('fails the backup with the file named, and latest.txt stays on the last good set', async () => {
+    const box = await light(tmp.path, fresh('dmg-source'), { segments: 1 })
+    const dest = path.join(tmp.path, fresh('dest'))
+    const file = path.join(box.dataDir, 'directory.sqlite')
+    bigDatabase(file)
+    await backup(box, dest)
+    damageDatabase(file)
+    await assert.rejects(
+      backup(box, dest, { day: 1 }),
+      (err: Error) =>
+        err.message.startsWith('directory: the copy of ') && err.message.includes(`${file} is damaged: row `),
+    )
+    assert.equal(fs.readFileSync(path.join(dest, 'latest.txt'), 'utf8'), '2026-12-01\n')
+    assert.deepEqual(await listSets(createFsDest(dest)), [
+      { date: '2026-12-01', complete: true, latest: true },
+      { date: '2026-12-02', complete: false, latest: false },
+    ])
+  })
+
+  it('is reported by a restore, which leaves the restored files in place and returns the problem', async () => {
+    const box = await light(tmp.path, fresh('dmg-copy'), { segments: 1 })
+    const dest = path.join(tmp.path, fresh('dest'))
+    bigDatabase(path.join(box.dataDir, 'directory.sqlite'))
+    await backup(box, dest)
+    damageDatabase(path.join(dest, 'daily', '2026-12-01', 'directory', 'data', 'directory.sqlite'))
+    for (const d of ['data', 'config', 'queue']) fs.rmSync(path.join(box.root, d), { recursive: true })
+    const result = await runRestore({
+      root: box.root,
+      context: { config: box.config, log: box.log },
+      dest: createFsDest(dest),
+      contributors: await box.contributors(),
+      log: box.log,
+    })
+    assert.equal(result.problems.length, 1)
+    assert.match(result.problems[0] as string, /^directory: data\/directory\.sqlite: row \d+ missing from index t_y$/)
+    assert.ok(fs.existsSync(path.join(box.dataDir, 'directory.sqlite')))
+    assert.ok(fs.existsSync(path.join(box.dataDir, 'booking.key')), 'everything else was restored')
   })
 })
 
