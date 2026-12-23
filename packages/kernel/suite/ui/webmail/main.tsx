@@ -10,7 +10,7 @@ import { App } from './app.tsx'
 import { appBadge } from './app-badge.ts'
 import { tabBadge } from './browser-tab.ts'
 import { Login } from './login.tsx'
-import { onReturn } from './page-return.ts'
+import { onReturn, pageVisible } from './page-return.ts'
 import { applyTheme } from './theme.ts'
 import { xhrFetch } from './xhr-upload.ts'
 import './styles.css'
@@ -35,7 +35,7 @@ function Root({
       progressFetch: xhrFetch,
       onUnauthenticated: () => setModel(null),
     })
-    return new MailModel(client)
+    return new MailModel(client, { visible: pageVisible })
   }
   // a session that ended while the page was closed leaves the badge of the last one
   useEffect(() => {

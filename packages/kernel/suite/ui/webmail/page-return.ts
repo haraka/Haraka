@@ -1,3 +1,5 @@
+export const pageVisible = (): boolean => document.visibilityState === 'visible'
+
 /**
  * Calls `fn` when the user comes back to the page: Safari showing it from the back-forward cache (`fromCache`), the
  * tab visible again, or the network back. Returns the unsubscribe.
@@ -7,7 +9,7 @@ export function onReturn(fn: (fromCache: boolean) => void): () => void {
     if (e.persisted) fn(true)
   }
   const visible = (): void => {
-    if (document.visibilityState === 'visible') fn(false)
+    if (pageVisible()) fn(false)
   }
   const online = (): void => fn(false)
   addEventListener('pageshow', shown)

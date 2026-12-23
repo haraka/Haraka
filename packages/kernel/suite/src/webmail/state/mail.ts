@@ -226,11 +226,16 @@ export class MailModel {
   #toastSeq = 0
   readonly #pages = new Set<number>()
   #lastUndo: (() => Promise<void>) | undefined
+  /** Messages of the open thread that were unread when it opened or arrived since, and that nothing has marked read. */
+  #pendingRead = new Set<Id>()
   readonly now: () => Date
+  readonly #visible: () => boolean
 
-  constructor(client: JmapClient, opts: { now?: () => Date } = {}) {
+  /** `visible`: whether the user can see the page; a hidden page reads nothing. */
+  constructor(client: JmapClient, opts: { now?: () => Date; visible?: () => boolean } = {}) {
     this.client = client
     this.now = opts.now ?? (() => new Date())
+    this.#visible = opts.visible ?? (() => true)
     this.store = new Store<MailState>({
       status: 'loading',
       mailboxes: [],
@@ -673,6 +678,7 @@ export class MailModel {
       threadId = res?.list[0]?.threadId
       if (threadId === undefined) return this.notify('That message no longer exists', true)
     }
+    this.#pendingRead.clear()
     this.store.set({
       open: { threadId, emailIds: this.threads.get(threadId) ?? [rep], unread: [], loading: true },
       cursor: rep,
@@ -695,7 +701,8 @@ export class MailModel {
       this.#keepBodies(ids)
       const unread = ids.filter((id) => !this.emails.get(id)?.keywords.$seen)
       this.store.set((s) => ({ open: { threadId, emailIds: ids, unread, loading: false }, version: s.version + 1 }))
-      if (unread.length) await this.setKeyword(unread, '$seen', true, { undoable: false })
+      this.#pendingRead = new Set(unread)
+      await this.markOpenRead()
     } catch (err) {
       if (this.state.open?.threadId === threadId) this.store.set({ open: null })
       this.notify(errorText(err), true)
@@ -756,7 +763,22 @@ export class MailModel {
     })
   }
 
+  /**
+   * Marks read what the open thread holds that was unread when it opened or has arrived since, while the page is
+   * visible. A message the user marked unread afterwards is in no set, so it stays unread.
+   */
+  async markOpenRead(): Promise<void> {
+    const open = this.state.open
+    if (open === null || open.loading || this.#pendingRead.size === 0) return
+    if (!this.#visible() || !this.rights.maySetSeen) return
+    const ids = open.emailIds.filter((id) => this.#pendingRead.has(id) && !this.emails.get(id)?.keywords.$seen)
+    this.#pendingRead.clear()
+    // thread: false, since the default widens each id to its whole thread
+    if (ids.length) await this.setKeyword(ids, '$seen', true, { undoable: false, thread: false })
+  }
+
   closeThread(): void {
+    this.#pendingRead.clear()
     this.#keepBodies([])
     this.store.set({ open: null })
   }
@@ -1174,6 +1196,9 @@ export class MailModel {
           )
         this.threads.set(open.threadId, ids)
         this.store.set((s) => ({ open: s.open === null ? null : { ...s.open, emailIds: ids }, version: s.version + 1 }))
+        for (const id of ids)
+          if (!open.emailIds.includes(id) && !this.emails.get(id)?.keywords.$seen) this.#pendingRead.add(id)
+        await this.markOpenRead()
       }
     }
   }

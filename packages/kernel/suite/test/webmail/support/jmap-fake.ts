@@ -40,6 +40,8 @@ export interface FakeMailbox {
   role: string | null
   sortOrder: number
   isSubscribed: boolean
+  /** The user's right to set `$seen` here (myRights); true when absent. */
+  maySetSeen?: boolean
 }
 
 const TYPES = ['Mailbox', 'Email', 'Thread', 'Identity', 'EmailSubmission', 'VacationResponse', 'FileNode'] as const
@@ -1023,7 +1025,7 @@ function mailboxView(a: FakeAccount, m: FakeMailbox): Obj {
       mayReadItems: true,
       mayAddItems: true,
       mayRemoveItems: true,
-      maySetSeen: true,
+      maySetSeen: m.maySetSeen ?? true,
       maySetKeywords: true,
       mayCreateChild: true,
       mayRename: m.role === null,
