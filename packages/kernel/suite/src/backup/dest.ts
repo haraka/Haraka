@@ -243,8 +243,7 @@ export function createS3Dest(client: S3Client, o: { readonly bucket: string; rea
 /** `s3://bucket/prefix` (the connection comes from store.ini `[s3]`) or a directory. */
 export function openDest(spec: string, s3: S3Settings): Dest {
   if (!spec.startsWith('s3://')) return createFsDest(spec)
-  if (!s3.endpoint || !s3.access_key_id || !s3.secret_access_key)
-    throw new Error('an s3:// destination needs store.ini [s3] endpoint, access_key_id and secret_access_key')
+  if (!s3.endpoint) throw new Error('an s3:// destination needs store.ini [s3] endpoint')
   const slash = spec.indexOf('/', 5)
   const bucket = spec.slice(5, slash < 0 ? undefined : slash)
   let end = spec.length
@@ -255,8 +254,8 @@ export function openDest(spec: string, s3: S3Settings): Dest {
       endpoint: s3.endpoint,
       bucket,
       region: s3.region,
-      accessKeyId: s3.access_key_id,
-      secretAccessKey: s3.secret_access_key,
+      ...(s3.access_key_id ? { accessKeyId: s3.access_key_id } : {}),
+      ...(s3.secret_access_key ? { secretAccessKey: s3.secret_access_key } : {}),
       ...(s3.session_token ? { sessionToken: s3.session_token } : {}),
       forcePathStyle: s3.force_path_style,
     }),

@@ -1,5 +1,6 @@
 import type { Cancellable } from '#core'
 import { StoreError } from '#core/blob'
+import { type CredentialProvider, createCredentialProvider, type S3Credentials } from './credentials.ts'
 import { sha256Hex, signV4, uriEncode } from './sigv4.ts'
 
 export interface S3ClientOptions {
@@ -8,9 +9,17 @@ export interface S3ClientOptions {
   readonly bucket: string
   /** default `us-east-1` */
   readonly region?: string
-  readonly accessKeyId: string
-  readonly secretAccessKey: string
+  /**
+   * The keys of the config. Without them the client uses `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, then the
+   * role of the EC2 instance (`credentials.ts`).
+   */
+  readonly accessKeyId?: string
+  readonly secretAccessKey?: string
   readonly sessionToken?: string
+  /** Replaces the whole chain. */
+  readonly credentials?: CredentialProvider
+  /** The environment the chain reads; default `process.env`. */
+  readonly env?: Readonly<Record<string, string | undefined>>
   /** `<endpoint>/<bucket>/<key>` instead of `<bucket>.<endpoint host>/<key>`; most non-AWS servers need it */
   readonly forcePathStyle?: boolean
 }
@@ -75,13 +84,17 @@ export function parseListPage(xml: string): S3ListPage {
 /** A minimal S3 REST client over fetch: SigV4-signed requests, errors as StoreError `BLOB_IO`. */
 export function createS3Client(opts: S3ClientOptions): S3Client {
   const endpoint = new URL(opts.endpoint)
-  const cred = {
-    accessKeyId: opts.accessKeyId,
-    secretAccessKey: opts.secretAccessKey,
-    sessionToken: opts.sessionToken,
-    region: opts.region ?? 'us-east-1',
-    service: 's3',
-  }
+  const keys =
+    opts.credentials ??
+    createCredentialProvider({
+      explicit: {
+        accessKeyId: opts.accessKeyId,
+        secretAccessKey: opts.secretAccessKey,
+        sessionToken: opts.sessionToken,
+      },
+      ...(opts.env ? { env: opts.env } : {}),
+    })
+  const region = opts.region ?? 'us-east-1'
   const base = opts.forcePathStyle
     ? `${endpoint.origin}${endpoint.pathname.replace(/\/$/, '')}/${uriEncode(opts.bucket)}`
     : `${endpoint.protocol}//${opts.bucket}.${endpoint.host}${endpoint.pathname.replace(/\/$/, '')}`
@@ -92,7 +105,11 @@ export function createS3Client(opts: S3ClientOptions): S3Client {
     return url
   }
 
-  async function request(method: string, key: string | null, o: S3RequestOptions = {}): Promise<Response> {
+  /** The statuses and codes of a request signed with keys that ran out. */
+  const expired = (status: number, code: string) =>
+    status === 403 || code === 'ExpiredToken' || code === 'ExpiredTokenException' || code === 'RequestExpired'
+
+  async function attempt(method: string, key: string | null, o: S3RequestOptions, creds: S3Credentials) {
     const target = url(key, o.query)
     const payloadHash = o.payloadHash ?? (o.body instanceof Uint8Array ? sha256Hex(o.body) : EMPTY_SHA256)
     const { headers } = signV4(
@@ -103,13 +120,15 @@ export function createS3Client(opts: S3ClientOptions): S3Client {
         payloadHash,
         date: new Date(),
       },
-      cred,
+      { ...creds, region, service: 's3' },
     )
     delete headers.host
-    let res: Response
     try {
       // with the DOM lib (the UI packages' typecheck) BodyInit excludes Uint8Array<ArrayBufferLike>
-      res = await fetch(target, { method, headers, body: o.body as RequestInit['body'], signal: o.signal })
+      return {
+        target,
+        res: await fetch(target, { method, headers, body: o.body as RequestInit['body'], signal: o.signal }),
+      }
     } catch (err) {
       o.signal?.throwIfAborted()
       throw new StoreError('BLOB_IO', `s3 ${method} ${target.pathname}: ${(err as Error).message}`, {
@@ -117,12 +136,29 @@ export function createS3Client(opts: S3ClientOptions): S3Client {
         temporary: true,
       })
     }
-    if (res.ok || o.accept?.includes(res.status)) return res
-    const text = await res.text()
-    const code = tag(text, 'Code') || res.statusText
-    throw new StoreError('BLOB_IO', `s3 ${method} ${target.pathname}: ${res.status} ${code}`, {
-      temporary: res.status >= 500 || res.status === 429,
-    })
+  }
+
+  async function request(method: string, key: string | null, o: S3RequestOptions = {}): Promise<Response> {
+    let creds = await keys.get(o.signal)
+    let retried = false
+    for (;;) {
+      const { target, res } = await attempt(method, key, o, creds)
+      if (res.ok || o.accept?.includes(res.status)) return res
+      const body = await res.text()
+      const code = tag(body, 'Code') || res.statusText
+      // keys that ran out between the check and the request: fetch new ones once and send it again
+      if (!retried && expired(res.status, code)) {
+        const fresh = await keys.refresh(creds, o.signal)
+        if (fresh) {
+          retried = true
+          creds = fresh
+          continue
+        }
+      }
+      throw new StoreError('BLOB_IO', `s3 ${method} ${target.pathname}: ${res.status} ${code}`, {
+        temporary: res.status >= 500 || res.status === 429,
+      })
+    }
   }
 
   return {

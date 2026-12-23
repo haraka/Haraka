@@ -118,7 +118,10 @@ export const storeShape = {
     bucket: 'string?',
     /** S3 region. */
     region: 'string=us-east-1',
-    /** S3 access key; `blob = s3` and an S3 retention archive need it with `secret_access_key`. */
+    /**
+     * S3 access key; `blob = s3` and an S3 retention archive need it with `secret_access_key`. A backup to `s3://` without
+     * keys uses AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY (and AWS_SESSION_TOKEN), then the role of the EC2 instance.
+     */
     access_key_id: 'string?',
     /** S3 secret key. */
     secret_access_key: 'secret?',

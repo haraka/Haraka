@@ -599,11 +599,37 @@ haraka restore /mnt/backups/haraka       # the latest set, into an install with 
 haraka restore /mnt/backups/haraka --set 2026-12-01
 ```
 
-The destination is a directory, or `s3://bucket/prefix` with the connection of `store.ini [s3]` (`endpoint`,
-`access_key_id`, `secret_access_key`, `region`, `force_path_style`; the bucket and prefix come from the URL). A backup
-holds the install's secrets: the DKIM keys, the TLS keys and `auth.ini`'s secret key. The command creates directories
-`0700` and files `0600`. Keep the destination private; encryption at rest is the destination's job (S3 server-side
-encryption, an encrypted volume).
+The destination is a directory, or `s3://bucket/prefix`; the bucket and prefix come from the URL, the rest from `store.ini
+[s3]` (`endpoint`, `region`, `force_path_style`). The keys come from the first of these that has them:
+
+1. `store.ini [s3]` `access_key_id` and `secret_access_key` (`session_token`).
+2. The environment: `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` (`AWS_SESSION_TOKEN`).
+3. The role of the EC2 instance, through IMDSv2 (`AWS_EC2_METADATA_SERVICE_ENDPOINT` moves the metadata service). The
+   keys are kept until five minutes before they expire, and fetched again when S3 refuses them as expired. Set `[s3]
+   region` to the region of the bucket.
+
+A backup holds the install's secrets: the DKIM keys, the TLS keys and `auth.ini`'s secret key. The command creates
+directories `0700` and files `0600`. Keep the destination private; encryption at rest is the destination's job (S3
+server-side encryption, an encrypted volume).
+
+#### An append-only role
+
+A backup only lists and puts: it never reads or deletes at the destination. A role that may do nothing else keeps a
+compromised server from reading or wiping its backups:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    { "Effect": "Allow", "Action": "s3:ListBucket", "Resource": "arn:aws:s3:::my-bucket" },
+    { "Effect": "Allow", "Action": ["s3:PutObject", "s3:AbortMultipartUpload"], "Resource": "arn:aws:s3:::my-bucket/haraka/*" }
+  ]
+}
+```
+
+Set `keep = 0` (below), since deleting old sets needs `s3:DeleteObject`, and expire them with a lifecycle rule on
+`haraka/daily/`, never on `haraka/blobs-pack/`. `haraka backup --list` needs `s3:ListBucket` only. A restore needs
+`s3:GetObject`: run it where you have keys that may read.
 
 ### Schedule
 
@@ -618,7 +644,8 @@ alert_after = 36h
 ```
 
 An empty `dest` turns the schedule off; `haraka backup <dest>` still works. A successful run keeps the newest `keep`
-daily sets and deletes the older ones. A failed run, or no success for `alert_after`, mails the operators once, again
+daily sets and deletes the older ones; `keep = 0` deletes nothing. When the destination refuses deletes and `keep` is
+above 0, the run fails after `latest.txt` landed, with a message that names the way out. A failed run, or no success for `alert_after`, mails the operators once, again
 at most once a day while it fails, and once more when a run succeeds. The Dashboard of the admin UI and
 `GET /api/v1/store/maintenance` show the last run and its error. [All keys](../reference/generated/config.md).
 
@@ -656,8 +683,11 @@ latest.txt                           the newest complete set, written last
 Sealed pack segments never change, so a segment already at the destination is not sent again; the segment the server
 is still appending to is sent again when its size differs. Compaction rewrites live blobs into new segments and
 deletes old ones, and the next run sends the new ones; retention never deletes a segment, so the area only grows.
-A second run on the same day replaces that day's set. Dates are UTC. A set without `manifest.json` is incomplete:
-`--list` marks it and `restore` refuses it.
+A second run on the same day writes that day's set again: it first points `latest.txt` at the previous complete set
+(an empty file when there is none) and puts an incomplete marker as `manifest.json`, then overwrites the objects it
+writes and replaces the manifest last. Objects of the earlier run that it does not write again stay; a restore reads
+only what the manifest names. Dates are UTC. A set whose manifest is the marker, or missing, is incomplete: `--list`
+marks it, and `restore` refuses it.
 
 A backup refuses to start when the config selects a store no contributor covers (`postgres has no backup contributor:
 install or enable one, or back it up yourself and set [backup] skip = postgres`). A name in `skip` is backed up by you,
