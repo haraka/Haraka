@@ -81,6 +81,28 @@ describe('haraka backup and haraka restore', () => {
     assert.match(skipped.out, /^skipped, backed up another way: postgres$/m)
   })
 
+  it('count a damaged restored database as a problem and exit 1; -c may name the config directory', async () => {
+    const box = await light(tmp.path, `damaged-${n++}`, { segments: 1 })
+    const dest = path.join(tmp.path, `dest-${n++}`)
+    assert.equal((await cli(['backup', dest, '-c', path.join(box.root, 'config')])).code, 0)
+    const copy = path.join(
+      dest,
+      'daily',
+      fs.readdirSync(path.join(dest, 'daily'))[0] as string,
+      'directory',
+      'data',
+      'directory.sqlite',
+    )
+    const bytes = fs.readFileSync(copy)
+    bytes.fill(0xff, 4096, 8192)
+    fs.writeFileSync(copy, bytes)
+    for (const d of ['data', 'config', 'queue']) fs.rmSync(path.join(box.root, d), { recursive: true })
+    const r = await cli(['restore', dest, '-c', path.join(box.root, 'config')])
+    assert.equal(r.code, 1)
+    assert.match(r.err, /^directory: data\/directory\.sqlite: /m)
+    assert.match(r.out, /: 1 problems$/m)
+  })
+
   it('name an s3:// destination without a connection', async () => {
     const box = await light(tmp.path, `nos3-${n++}`, { segments: 1 })
     const r = await cli(['backup', 's3://bucket/x', '-c', box.root])

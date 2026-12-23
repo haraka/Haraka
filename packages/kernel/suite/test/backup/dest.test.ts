@@ -66,6 +66,22 @@ for (const [kind, open] of kinds) {
       assert.equal(fs.existsSync(scratch.dir), false)
     })
 
+    it('takes a signal on every call', async () => {
+      const dest = await open()
+      const { signal } = new AbortController()
+      const file = path.join(tmp.path, `sig-${n++}`)
+      fs.writeFileSync(file, 'signal')
+      await dest.putFile('s/one', file, 6, signal)
+      await dest.putBytes('s/two', Buffer.from('2'), signal)
+      assert.equal(Buffer.from((await dest.getBytes('s/two', signal)) as Uint8Array).toString(), '2')
+      assert.equal(await dest.getBytes('s/missing', signal), null)
+      assert.deepEqual([...(await dest.list('s/', signal)).keys()].sort(), ['s/one', 's/two'])
+      assert.equal(await dest.getFile('s/one', path.join(tmp.path, `sig-got-${n++}`), 0o600, signal), 6)
+      await dest.delete('s/one', signal)
+      await dest.delete('s/one', signal)
+      assert.deepEqual([...(await dest.list('s/')).keys()], ['s/two'])
+    })
+
     it('refuses a file shorter than its size and keys that could leave the destination', async () => {
       const dest = await open()
       const file = path.join(tmp.path, `short-${n++}`)
@@ -153,5 +169,18 @@ describe('a backup to an S3 bucket', () => {
       force_path_style: true,
     })
     assert.equal(dest.location, 's3://bucket/some/prefix/')
+    const plain = {
+      endpoint: 'http://127.0.0.1:1',
+      region: 'us-east-1',
+      access_key_id: 'a',
+      secret_access_key: 'b',
+      force_path_style: false,
+    }
+    for (const [spec, location] of [
+      ['s3://bucket', 's3://bucket/'],
+      ['s3://bucket/', 's3://bucket/'],
+      ['s3://bucket/a//', 's3://bucket/a/'],
+    ])
+      assert.equal(openDest(spec as string, plain).location, location)
   })
 })

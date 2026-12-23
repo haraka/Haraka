@@ -299,6 +299,52 @@ describe('what a contributor may write', () => {
   })
 })
 
+describe('what a restore reads', () => {
+  it('rejects a name the set lacks and an object that is not the size recorded, and ignores strays in daily/', async () => {
+    const box = await light(tmp.path, fresh('reads'), { segments: 2 })
+    const dest = path.join(tmp.path, fresh('dest'))
+    seedFakes(box.root, ['x'])
+    await backup(box, dest, { extra: [fake('x', 'file', [])] })
+    fs.mkdirSync(path.join(dest, 'daily', 'stray'))
+    fs.writeFileSync(path.join(dest, 'daily', 'stray', 'file'), 'x')
+    assert.deepEqual(
+      (await listSets(createFsDest(dest))).map((s) => s.date),
+      ['2026-12-01'],
+    )
+    const reading = (
+      read: (source: Parameters<BackupContributor['restore']>[1]) => Promise<void>,
+    ): BackupContributor => ({
+      ...fake('x', 'file', []),
+      restore: (_ctx, source) => read(source),
+    })
+    const restore = async (c: BackupContributor) => {
+      for (const d of ['data', 'config', 'queue', 'fake'])
+        fs.rmSync(path.join(box.root, d), { recursive: true, force: true })
+      return runRestore({
+        root: box.root,
+        context: { config: box.config, log: box.log },
+        dest: createFsDest(dest),
+        contributors: await box.contributors([c]),
+        log: box.log,
+      })
+    }
+    const target = path.join(tmp.path, fresh('target'))
+    await assert.rejects(restore(reading((s) => s.readFile('nope.json', target))), /x has no file nope\.json/)
+    await assert.rejects(
+      restore(reading((s) => s.readShared('blobs-pack', 'nope', target))),
+      /x has no shared file blobs-pack\/nope/,
+    )
+    fs.writeFileSync(path.join(dest, 'daily', '2026-12-01', 'x', 'x.json'), 'short')
+    await assert.rejects(restore(fake('x', 'file', [])), /x\/x\.json: 5 bytes, expected \d+/)
+    const [segment] = [...(await createFsDest(dest).list('blobs-pack/')).keys()]
+    fs.writeFileSync(path.join(dest, segment as string), 'short')
+    await assert.rejects(
+      restore(reading((s) => s.readShared('blobs-pack', (segment as string).slice('blobs-pack/'.length), target))),
+      /: 5 bytes, expected \d+/,
+    )
+  })
+})
+
 describe('what the destination holds', () => {
   it('refuses a destination inside a directory that is backed up', async () => {
     const box = await light(tmp.path, fresh('inside'), { segments: 2 })
