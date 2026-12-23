@@ -4,10 +4,12 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { type AdminLinks, adminLinks } from '../../src/webmail/admin-link.ts'
 import { emptyDraft } from '../../src/webmail/compose.ts'
 import { formatRoute, type Route } from '../../src/webmail/routes.ts'
+import { byRole } from '../../src/webmail/state/mailboxes.ts'
 import { calendarQuery } from './calendar.tsx'
 import { useApp, useStore } from './hooks.ts'
 import { pickFiles } from './files-ui.ts'
 import { Icon } from './icons.tsx'
+import { mailIndicator } from './mail-indicator.ts'
 import { contextMenu, copyText, linkTo, type MenuEntry, openInNewTab, openMenu } from './menu.tsx'
 import { ShareNotifications } from './sharing.tsx'
 import { getTheme, setTheme, type Theme } from './theme.ts'
@@ -27,6 +29,21 @@ function useApps(): AppLink[] {
   if (contacts.available) apps.push({ section: 'contacts', label: 'Contacts', hash: '#/contacts' })
   if (files.available) apps.push({ section: 'files', label: 'Files', hash: '#/files' })
   return apps
+}
+
+/** The Inbox's unread conversations for the Mail entry of the switcher; the model keeps syncing in every app. */
+function useMailIndicator(section: Section): ReturnType<typeof mailIndicator> {
+  const { model } = useApp()
+  const unread = useStore(model.store, (s) => byRole(s.mailboxes, 'inbox')?.unreadThreads ?? 0)
+  return mailIndicator(unread, section === 'mail')
+}
+
+function UnreadPill({ text }: { text: string }): JSX.Element {
+  return (
+    <span class="app-unread" aria-hidden="true">
+      {text}
+    </span>
+  )
 }
 
 /** Opens a menu below a button (a dropdown), focused on its first item when opened from the keyboard. */
@@ -50,6 +67,7 @@ export function Rail({
 }): JSX.Element {
   const { navigate, own, config } = useApp()
   const apps = useApps()
+  const mail = useMailIndicator(section)
   return (
     <nav class="rail" aria-label="Apps">
       <img class="rail-logo" src="./favicon.svg" alt={config.title} width={30} height={30} />
@@ -60,6 +78,7 @@ export function Rail({
             type="button"
             role="tab"
             aria-selected={a.section === section}
+            aria-label={a.section === 'mail' && mail !== null ? `${a.label}, ${mail.label}` : undefined}
             class={`rail-app${a.section === section ? ' current' : ''}`}
             onClick={() => {
               navigate(a.hash)
@@ -76,6 +95,7 @@ export function Rail({
           >
             <Icon name={a.section} />
             <span>{a.label}</span>
+            {a.section === 'mail' && mail !== null ? <UnreadPill text={mail.text} /> : null}
           </button>
         ))}
       </div>
@@ -163,6 +183,7 @@ export function TopBar({
 }): JSX.Element {
   const { navigate, auth, config } = useApp()
   const apps = useApps()
+  const mail = useMailIndicator(section)
   const name = apps.find((a) => a.section === section)?.label ?? 'Mail'
   const user = auth.current?.username ?? ''
   const [links, setLinks] = useState<AdminLinks | null>(null)
@@ -185,8 +206,15 @@ export function TopBar({
   const theme = (t: Theme, label: string): MenuEntry => ({ label, checked: getTheme() === t, run: () => setTheme(t) })
   return (
     <header class="topbar">
-      <button type="button" class="icon-btn menu" title="Folders" onClick={onNav}>
+      <button
+        type="button"
+        class="icon-btn menu"
+        title="Folders"
+        aria-label={mail === null ? undefined : `Folders, ${mail.label} in Mail`}
+        onClick={onNav}
+      >
         <Icon name="menu" label="Folders" />
+        {mail === null ? null : <UnreadPill text={mail.text} />}
       </button>
       <button
         type="button"
@@ -201,11 +229,13 @@ export function TopBar({
               icon: a.section,
               checked: a.section === section,
               run: () => navigate(a.hash),
+              ...(a.section === 'mail' && mail !== null ? { badge: { count: mail.text, label: mail.label } } : {}),
             })),
           )
         }
       >
         {name} <Icon name="down" />
+        {mail === null ? null : <UnreadPill text={mail.text} />}
       </button>
       <SearchBox route={route} section={section} input={search} contacts={contactsStore} />
       {section === 'mail' ? <ComposeButton /> : null}
