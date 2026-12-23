@@ -18,6 +18,7 @@
   },
   "exports": {
     ".": "./src/index.ts",
+    "./backup": "./src/backup/index.ts",
     "./ban": "./src/ban/index.ts",
     "./blob-fs": "./src/blob-fs/index.ts",
     "./blob-s3": "./src/blob-s3/index.ts",

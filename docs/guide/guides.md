@@ -14,7 +14,7 @@ Running a Haraka v4 server, one topic per page.
 - [Video calls on booking pages and meetings](README.md#video-calls-in-bookings-and-meetings): Jitsi as a Service or a self-hosted Jitsi, through `haraka-plugin-jitsi`.
 - [Clustering](README.md#cluster): several nodes on one PostgreSQL database and one S3 bucket.
 - [Monitoring](../../packages/observability/otel/README.md): OpenTelemetry traces of sessions and deliveries.
-- [Backups and durability](README.md#backups): what to copy, in what order, and the fsync settings.
+- [Backups and durability](README.md#backups): `haraka backup`, `haraka restore` and the fsync settings.
 - [Retention and legal hold](../../packages/kernel/suite/README.md#retention-holds-and-exports-srcretention): deleting
   old mail by policy, holds and exports.
 - [Upgrades](upgrading.md): moving to a newer v4 release.

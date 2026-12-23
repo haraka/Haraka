@@ -25,6 +25,9 @@ export const SUITE_USAGE = `  haraka mcp [-c <dir>] [--user <login> --password-f
   haraka store gc [--dry-run] [-c <dir>]   remove the blobs no message or file names (store.ini [gc] interval runs it daily)
   haraka store retention [--dry-run] [-c <dir>]   run the retention policies now (retention.ini enabled)
   haraka store export <login> [-c <dir>]   export a principal's mail, calendars and contacts to the archive
+  haraka backup [--list] [-c <dir>] [<dest>]   back up the databases, blobs, queue, config and keys to <dest>, a directory or
+                                  s3://bucket/prefix (backup.ini [backup] dest runs it on a schedule)
+  haraka restore [-c <dir>] <dest> [--set <YYYY-MM-DD>]   restore a backup into an install with empty directories
   haraka quickstart <domain>      write a working suite install (haraka quickstart --help)`
 
 const MCP_USAGE = `usage: haraka mcp [-c <dir>] [--user <login> --password-file <file>]
@@ -290,6 +293,8 @@ export const suiteCommands: Readonly<Record<SuiteCommand, CliCommand>> = {
     return r.code
   },
   store: storeCommand,
+  backup: async (args, io) => (await import('./backup/cli.ts')).backupCommand(args, io),
+  restore: async (args, io) => (await import('./backup/cli.ts')).restoreCommand(args, io),
 }
 
 /** The `haraka` CLI with the suite (`haraka`'s own bin hands over to this one when haraka-suite is installed). */

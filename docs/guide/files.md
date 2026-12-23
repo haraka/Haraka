@@ -198,8 +198,7 @@ Use it for programs. The [reference](../reference/files.md#jmap) lists what is s
 ## Backups and garbage collection
 
 File bytes live in the blob store and the folder tree in the account databases, so the normal
-[backup](README.md#backups) covers files. Keep the blob garbage collection from running between the two backup steps
-(see there).
+[backup](README.md#backups) covers files.
 
 ## Security
 

@@ -36,6 +36,7 @@ verdict rules over the plugin's findings.
 | [`files.ini`](#filesini) | schema |
 | [`lists.ini`](#listsini) | schema |
 | [`retention.ini`](#retentionini) | schema |
+| [`backup.ini`](#backupini) | schema |
 | [`bulk-events.ini`](#bulk-eventsini) | schema |
 | [`bulk-inject.ini`](#bulk-injectini) | schema |
 | [`imap.ini`](#imapini) | schema |
@@ -250,7 +251,7 @@ v3, not used by v4: `[main] docroot`: v4 serves no directory; the admin UI and w
 
 ### `queue.ini`
 
-Read by `haraka`.
+Read by `haraka`, `haraka-suite`.
 
 Keys from [`queueShape`](../../../packages/kernel/haraka/src/config.ts).
 
@@ -597,6 +598,20 @@ Keys from [`retentionConfigShape`](../../../packages/kernel/suite/src/retention/
 | `[archive] prefix` | `string` | `retention/` | s3: the key prefix, empty or ending in `/`. |
 | `[hold] refresh` | `duration` | `10s` | How long a process trusts the holds it read; a hold set on another node applies within this. |
 | `[tombstones] max_age` | `duration` | `0s` | Change-log entries (expunge tombstones, deleted calendar objects) older than this are trimmed; 0 keeps all. |
+
+### `backup.ini`
+
+Read by `haraka-suite`.
+
+Keys from [`backupConfigShape`](../../../packages/kernel/suite/src/backup/config.ts).
+
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `[backup] dest` | `string` | empty | Where the scheduled backup goes: a directory, or `s3://bucket/prefix` with the connection of `store.ini [s3]` (endpoint, access_key_id, secret_access_key). Empty: no scheduled backup; `haraka backup <dest>` still works. |
+| `[backup] interval` | `duration` (≥ 0) | `24h` | Time between scheduled backups; 0 turns them off. |
+| `[backup] keep` | `int` (≥ 1) | `14` | Daily sets kept; a successful run deletes the older ones. The blob segments they share are never deleted. |
+| `[backup] alert_after` | `duration` (≥ 0) | `36h` | A failed run, or no success for this long, mails the operators (at most once a day) until a run succeeds. |
+| `[backup] skip` | `list` | empty | Drivers you back up another way (`postgres`, `ldap`): without a contributor for each driver in use, a backup fails. |
 
 ### `bulk-events.ini`
 
@@ -1069,7 +1084,7 @@ Keys from [`otelConfigShape`](../../../packages/observability/otel/src/service.t
 
 ### `suppression.ini`
 
-Read by `haraka`.
+Read by `haraka`, `haraka-suite`.
 
 Keys from [`suppressionShape`](../../../packages/kernel/haraka/src/suppression/service.ts).
 

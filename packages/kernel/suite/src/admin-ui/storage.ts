@@ -16,7 +16,7 @@ export interface StorageUsage {
   readonly maxNodes: number | null
 }
 
-/** One background job of the store: the blob garbage collection (`gc`) or the Trash sweep (`sweep`). */
+/** One background job of the store: the blob garbage collection (`gc`), the Trash sweep (`sweep`) or the backup. */
 export interface JobHealth {
   /** ms; null before the first run. */
   readonly lastRunAt: number | null
@@ -30,6 +30,8 @@ export interface JobHealth {
 export interface Maintenance {
   readonly gc: JobHealth
   readonly sweep: JobHealth
+  /** Present for a store that keeps files a backup covers. */
+  readonly backup?: JobHealth
 }
 
 export class StorageApi {

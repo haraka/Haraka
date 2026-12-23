@@ -74,7 +74,9 @@
     "#bundle": "./src/bundle/index.ts",
     "#bundle/*": "./src/bundle/*.ts",
     "#sieve": "./src/sieve/index.ts",
-    "#sieve/*": "./src/sieve/*.ts"
+    "#sieve/*": "./src/sieve/*.ts",
+    "#backup": "./src/backup/index.ts",
+    "#backup/*": "./src/backup/*.ts"
   },
   "bin": {
     "haraka-suite": "./src/cli.ts"

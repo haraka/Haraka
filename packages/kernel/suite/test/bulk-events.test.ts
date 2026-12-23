@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { after, describe, it } from 'node:test'
 import { createConfigLoader } from '@haraka/config/schema'
+import { backupContributorsExtensionPoint, createBackupContributors } from 'haraka/backup'
 import {
   createLogger,
   type DeliveryEvent,
@@ -41,9 +42,15 @@ const body = (text: string) =>
     },
   })
 
+const withBackupPoint = () => {
+  const registry = new ServiceRegistry()
+  registry.publish('haraka', backupContributorsExtensionPoint, createBackupContributors())
+  return registry
+}
+
 describe('bulk-events service', () => {
   it('is a suite service', () => {
-    assert.equal(typeof suite.boot?.(new ServiceRegistry())['bulk-events'], 'function')
+    assert.equal(typeof suite.boot?.(withBackupPoint())['bulk-events'], 'function')
   })
 
   it('without a sink records nothing and says so', async () => {

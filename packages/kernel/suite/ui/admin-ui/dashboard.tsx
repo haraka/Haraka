@@ -62,9 +62,10 @@ function Attention(): JSX.Element | null {
 const STORE_JOBS = [
   { key: 'gc', label: 'Blob cleanup' },
   { key: 'sweep', label: 'Trash sweep' },
+  { key: 'backup', label: 'Backup' },
 ] as const
 
-/** The store's background jobs: the blob garbage collection that frees deleted mail and files, and the Trash sweep. */
+/** The store's background jobs: the blob garbage collection that frees deleted mail and files, the Trash sweep and the backup. */
 function StorageJobs(): JSX.Element {
   const { session, now } = useApp()
   const jobs = useLoad(() => session.storage.maintenance(), [])

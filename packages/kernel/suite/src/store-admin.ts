@@ -94,15 +94,14 @@ export function storeAdminRoutes(o: StoreAdminOptions): (request: Request, signa
 
   async function maintenance(request: Request, signal: Cancellable) {
     if (request.method !== 'GET') return answer(405, 'method-not-allowed')
-    const { gc, sweep } = await o.maintenance.status(signal)
-    return Response.json({ gc, sweep })
+    return Response.json(await o.maintenance.status(signal))
   }
 
   async function gc(url: URL, request: Request, signal: Cancellable) {
     if (request.method !== 'POST') return answer(405, 'method-not-allowed')
     const dryRun = url.searchParams.get('dryRun') === 'true'
     const done = await o.maintenance.gc(dryRun, signal)
-    return done ? Response.json({ ...done, dryRun }) : answer(409, 'conflict', 'a blob GC is running')
+    return done ? Response.json({ ...done, dryRun }) : answer(409, 'conflict', 'a blob GC or a backup is running')
   }
 
   async function verify(url: URL, signal: Cancellable) {

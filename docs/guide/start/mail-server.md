@@ -147,6 +147,6 @@ contacts and Android: [Mail clients](../README.md#mail-clients) and
 
 ## Next
 
-- [Backups](../README.md#backups): what to copy, and in what order.
+- [Backups](../README.md#backups): `haraka backup` and `haraka restore`.
 - [Moving from Dovecot and Postfix](../migrating.md): mailboxes, contacts, calendars and filters.
 - [Guides](../guides.md): Sieve filters, vacation replies and every other topic.
