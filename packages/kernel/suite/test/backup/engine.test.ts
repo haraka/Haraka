@@ -5,6 +5,7 @@ import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { after, describe, it } from 'node:test'
 import type { BackupContributor } from 'haraka/backup'
+import { withoutCoverage } from '../../../../../conformance/lib/spawn.ts'
 import { createFsDest, type Dest } from '../../src/backup/dest.ts'
 import { BackupError, listSets, runBackup, runRestore } from '../../src/backup/engine.ts'
 import { configuredDrivers } from '../../src/backup/drivers.ts'
@@ -396,6 +397,7 @@ describe('a database written during the backup', () => {
     db.close()
     const writer = fork(path.join(import.meta.dirname, 'writer.ts'), [file], {
       stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
+      env: withoutCoverage(process.env),
     })
     await new Promise((resolve) => writer.once('message', resolve))
     const dest = path.join(tmp.path, fresh('dest'))
