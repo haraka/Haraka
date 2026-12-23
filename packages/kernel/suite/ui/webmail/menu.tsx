@@ -11,7 +11,7 @@ export interface MenuItem {
   readonly swatch?: string
   readonly hint?: string
   /** A count in a red badge at the end of the item; screen readers get `label` (the count and what it counts). */
-  readonly badge?: { readonly count: number; readonly label: string }
+  readonly badge?: { readonly count: number | string; readonly label: string }
   readonly run?: () => unknown
   readonly items?: readonly MenuEntry[]
   readonly disabled?: boolean

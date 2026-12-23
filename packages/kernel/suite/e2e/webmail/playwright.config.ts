@@ -28,6 +28,7 @@ export default defineConfig({
         'badge.spec.ts',
         'thread-scroll.spec.ts',
         'open-read.spec.ts',
+        'mail-indicator.spec.ts',
       ],
     })),
   ],

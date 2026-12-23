@@ -435,6 +435,42 @@ time,
   height: 19px;
 }
 
+/* Unread Mail while another app is open: on the corner of the Mail icon, the app name or the Folders button. */
+.app-unread {
+  position: absolute;
+  top: 2px;
+  left: calc(50% + 3px);
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--danger);
+  color: var(--danger-fg);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.app-name,
+.menu {
+  position: relative;
+}
+
+.app-name .app-unread {
+  top: 2px;
+  left: auto;
+  right: 0;
+}
+
+.menu .app-unread {
+  top: 4px;
+  left: auto;
+  right: 2px;
+}
+
 .topbar {
   grid-area: top;
   display: flex;
@@ -3755,6 +3791,18 @@ a.button.join-call {
 /* Responsive breakpoints */
 
 /* Wider than --shell-max: the shell is a centred column, edged so the page colour either side reads as margin */
+@media (min-width: 1001px) {
+  .app-name .app-unread {
+    display: none;
+  }
+}
+
+@media (min-width: 701px) {
+  .menu .app-unread {
+    display: none;
+  }
+}
+
 @media (min-width: 1681px) {
   body {
     background: var(--page);
