@@ -68,7 +68,8 @@ export function createCredentialProvider(o: CredentialOptions = {}): CredentialP
       ...(text(env.AWS_SESSION_TOKEN) ? { sessionToken: text(env.AWS_SESSION_TOKEN) as string } : {}),
     })
 
-  const base = (text(env.AWS_EC2_METADATA_SERVICE_ENDPOINT) ?? DEFAULT_IMDS).replace(/\/+$/, '')
+  let base = text(env.AWS_EC2_METADATA_SERVICE_ENDPOINT) ?? DEFAULT_IMDS
+  while (base.endsWith('/')) base = base.slice(0, -1)
   const timeout = o.imdsTimeoutMs ?? 2000
   let cached: S3Credentials | undefined
   let inflight: Promise<S3Credentials> | undefined
