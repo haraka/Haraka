@@ -67,7 +67,7 @@ export async function discoverBackupContributors(o: {
         ...v3Fallbacks,
         config: pluginConfig(o.loader),
       })
-      loaded.push(...one.plugins)
+      for (const p of one.plugins) loaded.push(p)
     } catch (err) {
       unavailable.push(binding.plugin)
       o.log.warn(`backup: plugin ${binding.plugin} is skipped: ${(err as Error).message}`)
