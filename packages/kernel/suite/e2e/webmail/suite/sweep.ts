@@ -76,8 +76,11 @@ export async function showWebmail(page: Page, lang: string, screen: string): Pro
   // a phone opens no pane for the new-contact editor: `has-open` in app.tsx follows the route only
   const phone = (page.viewportSize()?.width ?? 0) < 700
   if (screen === 'new event' || (screen === 'new contact' && !phone)) {
-    await page.keyboard.press('c')
-    await expect(page.locator('dialog[open], .contact-pane form').first()).toBeVisible()
+    // the key does nothing until the address books and calendars are loaded
+    await expect(async () => {
+      await page.keyboard.press('c')
+      await expect(page.locator('dialog[open], .contact-pane form').first()).toBeVisible({ timeout: 2000 })
+    }).toPass({ timeout: 15_000 })
   }
   if (screen === 'contact card') await page.locator('.contacts-list article, .contacts-list .card-row').first().click()
   await page.waitForTimeout(250)
@@ -109,7 +112,6 @@ export const TOKENS: readonly string[] = [
   'alice@suite.test',
   'postmaster@suite.test',
   'alice@suite.test <postmaster@suite.test>',
-  'Suite message 29',
   'Intro call',
   'name@example.com, …',
   // the names the server and the person gave the calendar and the address books
@@ -117,3 +119,6 @@ export const TOKENS: readonly string[] = [
   'Contacts',
   'Directory',
 ]
+
+/** The subject of a message the suite server was seeded with. */
+export const isSeededMail = (text: string): boolean => /^Suite message \d+$/.test(text)

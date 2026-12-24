@@ -297,6 +297,9 @@ The guard also reports what makes text depend on the host's locale, in the same 
 
 A hit that is not text for a person (an ISO timestamp, an id) goes into `allowed.json` with a `why`.
 
+A pending entry may name only a package whose branch is not merged: `UNMERGED` in `test/tools/i18n.test.ts` lists them. Empty the
+list when the last package lands; from then on no pending entry may remain.
+
 `english-only.json` lists files (or globs) that stay English, with a reason. Run the guard alone with
 `node tools/i18n/check.ts`.
 

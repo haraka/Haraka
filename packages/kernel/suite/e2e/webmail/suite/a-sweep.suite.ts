@@ -4,7 +4,7 @@ import { bareTexts, screenText } from '../../support/screen-text.ts'
 import { suiteLogin } from '../phone.ts'
 import { ALICE } from './global-setup.ts'
 import { destroyContact, seedContact } from './localized.ts'
-import { DATA, showWebmail, TOKENS, WEBMAIL_SCREENS } from './sweep.ts'
+import { DATA, isSeededMail, showWebmail, TOKENS, WEBMAIL_SCREENS } from './sweep.ts'
 
 test.use({ serviceWorkers: 'block', timezoneId: 'Europe/London' })
 
@@ -42,7 +42,11 @@ test('every text of every screen of the webmail comes from the catalog in the ps
   await withContact(request, async () => {
     for (const screen of Object.keys(WEBMAIL_SCREENS)) {
       await showWebmail(page, 'en-XA', screen)
-      for (const text of bareTexts(await screenText(page, 'body', DATA), TOKENS)) bare.push(`${screen}: ${text}`)
+      for (const text of bareTexts(
+        (await screenText(page, 'body', DATA)).filter((t) => !isSeededMail(t)),
+        TOKENS,
+      ))
+        bare.push(`${screen}: ${text}`)
     }
   })
   expect(bare, 'text that bypasses the catalog').toEqual([])
