@@ -3,6 +3,8 @@ import { SOURCE_LIMIT, sourceText } from '../../src/webmail/source.ts'
 import { errorText } from '../../src/webmail/state/mail.ts'
 import { Dialog } from './dialogs.tsx'
 import { saveBlob, useApp } from './hooks.ts'
+import { Trans, useT } from './i18n.tsx'
+import { mail } from './mail.i18n.ts'
 
 interface Source {
   readonly text: string
@@ -11,6 +13,7 @@ interface Source {
 }
 
 export function useSource() {
+  const t = useT(mail)
   const { model } = useApp()
   const [source, setSource] = useState<Source | null>(null)
   const request = useRef(0)
@@ -23,7 +26,7 @@ export function useSource() {
 
   const showSource = async (blobId: string, name: string): Promise<void> => {
     const current = ++request.current
-    setSource({ text: 'Loading…' })
+    setSource({ text: mail.t('loading') })
     try {
       const blob = await model.client.download(blobId, name, 'message/rfc822')
       const { text, truncated } = await sourceText(blob)
@@ -45,18 +48,26 @@ export function useSource() {
   const whole = source?.whole
   const sourceDialog =
     source !== null ? (
-      <Dialog title="Message source" onClose={closeSource} wide>
+      <Dialog title={t('source.title')} onClose={closeSource} wide>
         <pre class="source-view">{source.text}</pre>
         {whole ? (
           <p class="source-truncated">
-            Truncated at {SOURCE_LIMIT / 1024 / 1024} MiB —{' '}
-            <button type="button" class="link" onClick={() => saveWhole(whole)}>
-              Download .eml
-            </button>
+            <Trans
+              ns={mail}
+              k="source.truncated"
+              values={{ size: SOURCE_LIMIT / 1024 / 1024 }}
+              slots={{
+                link: (
+                  <button type="button" class="link" onClick={() => saveWhole(whole)}>
+                    {t('source.download')}
+                  </button>
+                ),
+              }}
+            />
           </p>
         ) : null}
         <button type="button" class="link" onClick={closeSource}>
-          Close
+          {t('source.close')}
         </button>
       </Dialog>
     ) : null
