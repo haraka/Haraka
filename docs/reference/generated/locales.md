@@ -32,7 +32,7 @@ The locales with a catalog. Any `fr` or `fr-*` tag resolves to `fr-CA`; any othe
 
 ## Namespaces
 
-61 namespaces and 2,967 keys in English. A namespace is `agent` until people of the community review its French and record it in `docs/l10n/fr-CA/review.json` ([how to review](../../dev/localization.md#review-a-translation)).
+61 namespaces and 2,966 keys in English. A namespace is `agent` until people of the community review its French and record it in `docs/l10n/fr-CA/review.json` ([how to review](../../dev/localization.md#review-a-translation)).
 
 | Namespace | Keys | fr-CA review | Module |
 | --- | --- | --- | --- |
@@ -42,7 +42,7 @@ The locales with a catalog. Any `fr` or `fr-*` tag resolves to `fr-CA`; any othe
 | `admin-bulk` | 56 | agent | [suite/src/admin-ui/bulk.i18n.ts](../../../packages/kernel/suite/src/admin-ui/bulk.i18n.ts) |
 | `admin-certificates` | 28 | agent | [suite/ui/admin-ui/certificates.i18n.ts](../../../packages/kernel/suite/ui/admin-ui/certificates.i18n.ts) |
 | `admin-connected` | 12 | agent | [suite/ui/admin-ui/connected.i18n.ts](../../../packages/kernel/suite/ui/admin-ui/connected.i18n.ts) |
-| `admin-core` | 45 | agent | [suite/ui/admin-ui/core.i18n.ts](../../../packages/kernel/suite/ui/admin-ui/core.i18n.ts) |
+| `admin-core` | 44 | agent | [suite/ui/admin-ui/core.i18n.ts](../../../packages/kernel/suite/ui/admin-ui/core.i18n.ts) |
 | `admin-dashboard` | 44 | agent | [suite/ui/admin-ui/dashboard.i18n.ts](../../../packages/kernel/suite/ui/admin-ui/dashboard.i18n.ts) |
 | `admin-directory` | 72 | agent | [suite/ui/admin-ui/directory.i18n.ts](../../../packages/kernel/suite/ui/admin-ui/directory.i18n.ts) |
 | `admin-dns` | 67 | agent | [suite/src/admin-ui/dns.i18n.ts](../../../packages/kernel/suite/src/admin-ui/dns.i18n.ts) |
