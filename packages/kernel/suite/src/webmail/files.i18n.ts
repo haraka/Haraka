@@ -4,7 +4,6 @@ import { defineNamespace, registerCatalog } from 'haraka/i18n'
 export const filesText = defineNamespace('webmail-files', {
   'app.name': 'Files',
   'place.mine': 'My files',
-  'place.sharedFiles': 'Shared files',
   'place.shared': 'Shared with me',
   'place.trash': 'Trash',
 
