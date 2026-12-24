@@ -268,10 +268,6 @@
   },
   {
     "file": "packages/kernel/suite/src/jmap/push/alert-notice.ts",
-    "pending": "MC-5"
-  },
-  {
-    "file": "packages/kernel/suite/src/jmap/push/alert-notice.ts",
     "text": "'@type': 'CalendarAlert',",
     "why": "JMAP or code type name"
   },
@@ -717,12 +713,18 @@
   },
   {
     "file": "packages/kernel/suite/src/webmail/push.ts",
-    "pending": "MC-5"
+    "text": "export const PUSH_TYPES: readonly string[] = ['EmailDelivery', 'CalendarAlert']",
+    "why": "JMAP or code type name"
   },
   {
     "file": "packages/kernel/suite/src/webmail/push.ts",
-    "text": "export const PUSH_TYPES: readonly string[] = ['EmailDelivery', 'CalendarAlert']",
-    "why": "JMAP or code type name"
+    "text": "throw new JmapError(err?.type ?? 'serverFail', err?.description ?? 'The server refused the push subscription')",
+    "why": "JMAP error description: stays English and the UI maps the error type to its own sentence"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/push.ts",
+    "text": ".filter(([, types]) => 'EmailDelivery' in types || 'Email' in types)",
+    "why": "JMAP data type names"
   },
   {
     "file": "packages/kernel/suite/src/webmail/schedule.ts",
@@ -1051,10 +1053,6 @@
   {
     "file": "packages/kernel/suite/ui/webmail/source.tsx",
     "pending": "WM-B"
-  },
-  {
-    "file": "packages/kernel/suite/ui/webmail/sw.ts",
-    "pending": "MC-5"
   },
   {
     "file": "packages/kernel/suite/ui/webmail/xhr-upload.ts",
@@ -1418,5 +1416,15 @@
     "file": "packages/kernel/suite/ui/webmail/xhr-upload.ts",
     "text": "xhr.onerror = () => reject(new TypeError('network error'))",
     "why": "mimics the TypeError that fetch throws on a network failure; the client maps it by type"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/sw.ts",
+    "text": "if (config.auth !== 'cookie') throw new Error('no session in the worker')",
+    "why": "Internal error the worker catches and never shows; the generic notice replaces it"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/sw.ts",
+    "text": "if (user === null) throw new Error('signed out')",
+    "why": "Internal error the worker catches and never shows; the generic notice replaces it"
   }
 ]

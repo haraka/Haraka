@@ -17,8 +17,10 @@ import type { RuntimeConfig } from '../../src/webmail/runtime-config.ts'
 import { cacheRule, type LanguageChunks, prefetchCatalogs, SHELL } from '../../src/webmail/offline.ts'
 import { LANGUAGE_PREF, workerLocale } from '../../src/webmail/sw-language.ts'
 import { matchLocale, type Locale } from 'haraka/i18n'
+import { swText } from '../../src/webmail/sw.i18n.ts'
 import { appIcon } from './app-icon.ts'
 import { idbRequest } from './idb.ts'
+import { workerText } from './worker-text.ts'
 
 /** The app script of this build (`build.ts` defines it). */
 declare const BUILD: string
@@ -108,14 +110,15 @@ sw.addEventListener('push', (e) => {
           for (const c of all) c.postMessage({ type: 'push-verify', id: action.id, code: action.code })
         }),
         keepVerify({ id: action.id, code: action.code, at: Date.now() }),
-        inTurn(() =>
-          showNotice(sw.registration, {
-            title: 'Notifications are on',
-            body: 'New mail and calendar alerts will appear here.',
+        inTurn(async () => {
+          const text = await workerText(swText, sw.navigator.languages)
+          await showNotice(sw.registration, {
+            title: text.t('verified.title'),
+            body: text.t('verified.body'),
             tag: 'push-verified',
             url: `${scope.href}#/`,
-          }),
-        ),
+          })
+        }),
       ]),
     )
     return
@@ -127,7 +130,18 @@ sw.addEventListener('push', (e) => {
   }
   // iOS revokes the subscription of a web app that receives a push without showing a notification
   // (userVisibleOnly), so every failure still shows the generic one.
-  e.waitUntil(inTurn(() => handleNotify(action, lookups, sw.registration, appIcon(sw.navigator), scope.href)))
+  e.waitUntil(
+    inTurn(async () =>
+      handleNotify(
+        action,
+        lookups,
+        sw.registration,
+        appIcon(sw.navigator),
+        scope.href,
+        await workerText(swText, sw.navigator.languages),
+      ),
+    ),
+  )
 })
 
 /** The page may be closed or not listening when the push comes: it finds the verification here when it next looks. */

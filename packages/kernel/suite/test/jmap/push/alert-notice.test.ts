@@ -3,8 +3,12 @@ import { describe, it } from 'node:test'
 import type { CalendarAlert } from '#groupware'
 import type { Due } from '../../../src/jmap/calendars/alerts.ts'
 import { zonedToUtc } from '../../../src/jmap/calendars/time.ts'
-import { alertNotice } from '../../../src/jmap/push/alert-notice.ts'
+import { loadCatalogs, type Locale } from 'haraka/i18n'
+import { alertNotice as notice } from '../../../src/jmap/push/alert-notice.ts'
+import { alertText } from '../../../src/jmap/push/alert-notice.i18n.ts'
 import { ALICE } from '../support.ts'
+
+const alertNotice = (a: CalendarAlert, d: Due, user: typeof ALICE) => notice(a, d, user, 'en')
 
 const alert = (extra: Partial<CalendarAlert> = {}): CalendarAlert => ({
   '@type': 'CalendarAlert',
@@ -115,5 +119,63 @@ describe('alertNotice', () => {
     const shared = alert({ accountId: 'acc-team' as never })
     assert.equal(alertNotice(...due(TORONTO, 10, shared), ALICE)?.url, '#/account/acc-team/calendar/day/2030-06-01')
     assert.equal(alertNotice(...due({ title: 'x' }, 10), ALICE), null)
+  })
+})
+
+describe('alertNotice in French', () => {
+  const fr = (event: Record<string, unknown>, minutesBefore: number) => {
+    const [a, d] = due(event, minutesBefore)
+    return notice(a, d, ALICE, 'fr-CA')
+  }
+  const frBody = (event: Record<string, unknown>, minutesBefore: number) => fr(event, minutesBefore)?.body
+  const nbsp = (s: string) => s.replaceAll('\u00a0', ' ')
+
+  it('loads before it is used', async () => {
+    assert.deepEqual(await loadCatalogs('fr-CA', [alertText.name]), [])
+  })
+
+  it('writes the time in 24 hours with the French clock, and the units with their French plural', () => {
+    const at = (m: number) => nbsp(frBody(TORONTO, m) ?? '')
+    assert.equal(at(10), 'Commence dans 10 minutes (15 h 30 America/Toronto)')
+    assert.equal(at(1), 'Commence dans 1 minute (15 h 30 America/Toronto)')
+    assert.equal(at(0), 'Commence maintenant (15 h 30 America/Toronto)')
+    assert.equal(at(60), 'Commence dans 1 heure (15 h 30 America/Toronto)')
+    assert.equal(at(90), 'Commence dans 1 heure et 30 minutes (15 h 30 America/Toronto)')
+    assert.equal(at(1500), 'Commence dans 1 jour et 1 heure (15 h 30 America/Toronto)')
+    assert.equal(at(2880), 'Commence dans 2 jours (15 h 30 America/Toronto)')
+    assert.equal(at(-5), 'A commencé il y a 5 minutes (15 h 30 America/Toronto)')
+  })
+
+  it('gives a floating event the French clock without a zone, and an all-day event by day', () => {
+    const floating = { start: '2030-06-01T15:30:00', title: 'Lunch' }
+    const a = alert()
+    const body = (d: Due) => nbsp(notice(a, d, ALICE, 'fr-CA')?.body ?? '')
+    assert.equal(
+      body({ at: Date.parse('2030-06-01T15:20:00Z'), alert: a, event: floating }),
+      'Commence dans 10 minutes (15 h 30)',
+    )
+    const allDay = { start: '2030-06-01T00:00:00', showWithoutTime: true, title: 'Holiday' }
+    const day = (at: string) => body({ at: Date.parse(at), alert: a, event: allDay })
+    assert.equal(day('2030-06-01T08:00:00Z'), 'Aujourd’hui, toute la journée')
+    assert.equal(day('2030-05-31T23:45:00Z'), 'Demain, toute la journée')
+    assert.equal(day('2030-05-29T09:00:00Z'), 'Dans 3 jours, toute la journée')
+  })
+
+  it('names an untitled event in French and keeps a title as it is', () => {
+    assert.equal(fr({ ...TORONTO, title: undefined }, 10)?.title, '(Sans titre)')
+    assert.equal(fr(TORONTO, 10)?.title, 'Standup')
+  })
+
+  it('keeps the English wording for English, 12 hours', () => {
+    const [a, d] = due(TORONTO, 10)
+    const en: Locale = 'en'
+    assert.equal(notice(a, d, ALICE, en)?.body, 'Starts in 10 minutes (3:30 PM America/Toronto)')
+  })
+
+  it('shows an evening hour on the 12-hour clock in English and on the 24-hour one in French', () => {
+    const evening = { start: '2030-06-01T21:05:00', timeZone: 'America/Toronto', title: 'x' }
+    const [a, d] = due(evening, 5)
+    assert.match(notice(a, d, ALICE, 'en')?.body ?? '', /9:05 PM/)
+    assert.match(nbsp(notice(a, d, ALICE, 'fr-CA')?.body ?? ''), /21 h 05/)
   })
 })
