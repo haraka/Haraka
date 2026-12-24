@@ -1,4 +1,5 @@
 import { type ApiClient, ApiError, seg } from './api.ts'
+import { adminSuppression } from './suppression.i18n.ts'
 
 export type SuppressionReason = 'bounce' | 'complaint' | 'unsubscribe' | 'manual'
 export const REASONS: readonly SuppressionReason[] = ['bounce', 'complaint', 'unsubscribe', 'manual']
@@ -63,6 +64,8 @@ export class SuppressionApi {
 
 /** The import's answer in a sentence. */
 export function importSummary(r: ImportResult): string {
-  const added = `${r.added} ${r.added === 1 ? 'entry' : 'entries'} added`
-  return r.invalid.length === 0 ? added : `${added}; ${r.invalid.length} line(s) skipped`
+  const added = adminSuppression.t('import.added', { count: r.added })
+  if (r.invalid.length === 0) return added
+  const skipped = adminSuppression.t('import.skipped', { count: r.invalid.length })
+  return `${added}; ${skipped}`
 }

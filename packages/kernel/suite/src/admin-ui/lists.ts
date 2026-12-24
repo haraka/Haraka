@@ -18,6 +18,8 @@ export interface MailingListSettings {
   /** The web archive at `/lists/<address>/archive/`; unless off, members also read it in their mail clients. */
   readonly archiveAccess: 'public' | 'members' | 'off'
   readonly description: string
+  /** The language of the list's notices: `''` is the domain's, else the server's. */
+  readonly language: '' | 'en' | 'fr-CA'
 }
 
 export interface ListSubscriber {
@@ -85,6 +87,7 @@ export function settingsFromForm(f: Readonly<Record<string, string>>): Partial<M
     moderators: addresses(f.moderators),
     archive: f.archive === 'on',
     archiveAccess: f.archiveAccess as MailingListSettings['archiveAccess'],
+    language: f.language as MailingListSettings['language'],
   }
 }
 
