@@ -1,7 +1,14 @@
 import { randomBytes } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { directoryServiceRef, openSqliteDb, type SqlDb, SqlKeyValueStore, webAuthServiceRef } from '#auth'
+import {
+  directoryServiceRef,
+  domainLanguage,
+  openSqliteDb,
+  type SqlDb,
+  SqlKeyValueStore,
+  webAuthServiceRef,
+} from '#auth'
 import { schema } from '@haraka/config/schema'
 import { clockServiceRef, dnsServiceRef, importOptional, listBouncesRef, type TraceId } from 'haraka/core'
 import { mailingListsRef } from '#deliver'
@@ -23,6 +30,7 @@ import { type Destination, type QueueItem, queueStoreRef } from 'haraka/queue'
 import { sharingServiceRef, storeServiceRef } from '#store'
 import type { HarakaService, ServiceContext } from 'haraka'
 import { trustedAuthserv } from './auth-results.ts'
+import { languageOfRef } from './i18n-server.ts'
 import { arcForwardSeal, dkimKeys } from './signing.ts'
 
 export const listsSchema = schema({
@@ -159,6 +167,8 @@ export async function listsService(ctx: ServiceContext): Promise<HarakaService> 
       return (queued as QueueItem).id
     },
     dmarc: (domain, signal) => dmarcPolicy(domain, dns, signal),
+    domainLanguage: (domain) => domainLanguage(directory, domain),
+    serverLanguage: () => ctx.services.find(languageOfRef)?.serverDefault() ?? 'en',
     async sign(bytes, domain, signal) {
       const found = await keys.keys(domain, signal)
       return signMessage(bytes, found)

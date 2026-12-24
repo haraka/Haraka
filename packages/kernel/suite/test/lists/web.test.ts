@@ -365,6 +365,25 @@ describe('lists admin API', () => {
     assert.equal((await s.admin('PUT', `/api/v1/lists/${LIST.id}`, {})).status, 200)
   })
 
+  it('saves the language of the list, reads it back and refuses an unknown one', async () => {
+    const s = await web()
+    const url = `/api/v1/lists/${LIST.id}`
+    const read = async () => ((await (await s.admin('GET', url)).json()) as { settings: { language: string } }).settings
+    assert.equal((await read()).language, '')
+    const put = await s.admin('PUT', url, { language: 'fr' })
+    assert.equal(((await put.json()) as { language: string }).language, 'fr-CA')
+    assert.equal((await read()).language, 'fr-CA')
+    assert.equal((await s.admin('PUT', url, { subjectPrefix: '[t]' })).status, 200)
+    assert.equal((await read()).language, 'fr-CA')
+    const refused = await s.admin('PUT', url, { language: 'klingon' })
+    assert.equal(refused.status, 400)
+    assert.match(((await refused.json()) as { detail: string }).detail, /^language: en or fr-CA/)
+    assert.equal((await s.admin('PUT', url, { language: '' })).status, 200)
+    assert.equal((await read()).language, '')
+    const all = (await (await s.admin('GET', '/api/v1/lists')).json()) as { items: { language: string }[] }
+    assert.equal(all.items[0]?.language, '')
+  })
+
   it('lists every mailing list with the number of posts held on it; a decision changes it', async () => {
     const s = await web()
     await s.deliver('From: eve@else.test\r\n\r\nx\r\n', null, 'eve@else.test')
