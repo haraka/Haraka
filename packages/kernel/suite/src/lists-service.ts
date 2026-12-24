@@ -186,6 +186,10 @@ export async function listsService(ctx: ServiceContext): Promise<HarakaService> 
     ownAuthservId: (await trustedAuthserv(ctx)).own(),
     ...(now && { now }),
   })
+  const language = {
+    languageOf: () => ctx.services.find(languageOfRef),
+    domainLanguage: (domain: string) => domainLanguage(directory, domain),
+  }
   const archive =
     mail &&
     listsArchiveHandler({
@@ -193,6 +197,7 @@ export async function listsService(ctx: ServiceContext): Promise<HarakaService> 
       store,
       directory,
       mail,
+      ...language,
       async viewer(request, signal) {
         const verified = await ctx.services.find(webAuthServiceRef)?.verifyRequest(request, undefined, signal)
         return verified?.ok ? verified.principal.emails : null
@@ -204,6 +209,7 @@ export async function listsService(ctx: ServiceContext): Promise<HarakaService> 
     directory,
     limiter,
     url,
+    ...language,
     ...(archive && { archive }),
     ...(archives && { listArchive: archives }),
   }

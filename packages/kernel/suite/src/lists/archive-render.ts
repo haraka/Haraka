@@ -1,8 +1,38 @@
+import { type DisplayLocale, formatDateWith, intlTag, type Part, type Translator } from 'haraka/i18n'
 import type { ArchivedMessage, ArchiveThread } from './archive.ts'
 import { archiveSegment } from './archive-url.ts'
+import { listPages } from './pages.i18n.ts'
 
 export const html = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string)
+
+type PageText = Translator<typeof listPages.en>['t']
+
+/** The text of a page message in `locale`, as plain text. */
+export const textIn = (locale: DisplayLocale): PageText => listPages.in(locale).t
+
+/** The text of a page message, escaped whole: a value from outside needs no escaping of its own. */
+export function sayIn(locale: DisplayLocale): PageText {
+  const t = textIn(locale) as (...args: unknown[]) => string
+  return ((...args: unknown[]) => html(t(...args))) as PageText
+}
+
+/** A message with elements in it: its text is escaped, each slot takes the HTML of its element. */
+export function sayWith(
+  locale: DisplayLocale,
+  key: 'home.post' | 'members.signin',
+  slots: Readonly<Record<string, string>>,
+  values: Readonly<Record<string, string>> = {},
+): string {
+  return (listPages.in(locale).parts as (key: string, values: object) => Part[])(key, values)
+    .map((part) => (typeof part === 'string' ? html(part) : (slots[part.slot] ?? '')))
+    .join('')
+}
+
+export const paragraph = (inner: string, cls = '') => `<p${cls ? ` class="${cls}"` : ''}>${inner}</p>`
+
+/** `text` is HTML already: a catalog text, escaped. */
+export const link = (href: string, text: string) => `<a href="${html(href)}">${text}</a>`
 
 const LOCAL = /[A-Za-z0-9._%+=-]/
 const DOMAIN = /[A-Za-z0-9.-]/
@@ -50,19 +80,25 @@ export function textHtml(text: string): string {
     .join('\n')}</div>`
 }
 
-const pad = (n: number) => String(n).padStart(2, '0')
+/** Dates in the archive are UTC: the server does not know where a reader is. */
+export const when = (ms: number, locale: DisplayLocale): string =>
+  formatDateWith(locale, ms, {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZone: 'UTC',
+    timeZoneName: 'short',
+  })
 
-export function when(ms: number): string {
-  const d = new Date(ms)
-  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())} UTC`
-}
-
-export function monthName(month: string): string {
+export function monthName(month: string, locale: DisplayLocale): string {
   const [y, m] = month.split('-').map(Number) as [number, number]
-  return new Date(Date.UTC(y, m - 1)).toLocaleString('en', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+  return formatDateWith(locale, Date.UTC(y, m - 1), { month: 'long', year: 'numeric', timeZone: 'UTC' })
 }
 
-export const author = (m: ArchivedMessage) => obscure(m.from.name ?? m.from.address ?? 'unknown')
+export const author = (m: ArchivedMessage, locale: DisplayLocale) =>
+  obscure(m.from.name ?? m.from.address ?? textIn(locale)('message.author.unknown'))
 
 const CSS = `
 :root{color-scheme:light dark;--fg:#1d1d1f;--muted:#5f6368;--bg:#fff;--line:#d8dadf;--link:#0b57d0;--quote:#6b5f00;--soft:#f4f5f7}
@@ -98,6 +134,8 @@ footer{padding-top:1rem;padding-bottom:2rem;font-size:.85rem;color:var(--muted)}
 `.replace(/\n/g, '')
 
 export interface Frame {
+  /** The language of the page's text, dates and `<html lang>`. */
+  readonly locale: DisplayLocale
   /** The list's name, shown in every page header. */
   readonly title: string
   /** `/lists/<address>/archive/`; '' for an error page, which links nowhere. */
@@ -109,37 +147,44 @@ export interface Frame {
   readonly wide?: boolean
 }
 
-const nav = (f: Frame) =>
-  `<a class="list" href="${html(f.base)}">${html(f.title)} archive</a>` +
-  `<form class="search" method="get" action="${html(f.base)}search" role="search">` +
-  `<input type="search" name="q" value="${html(f.query ?? '')}" aria-label="Search the archive" maxlength="200">` +
-  '<button type="submit">Search</button></form>'
+const nav = (f: Frame) => {
+  const say = sayIn(f.locale)
+  const [name, label, button] = [say('archive.name', { title: f.title }), say('search.label'), say('search.button')]
+  return (
+    `<a class="list" href="${html(f.base)}">${name}</a>` +
+    `<form class="search" method="get" action="${html(f.base)}search" role="search">` +
+    `<input type="search" name="q" value="${html(f.query ?? '')}" aria-label="${label}" maxlength="200">` +
+    `<button type="submit">${button}</button></form>`
+  )
+}
 
 export function page(
   f: Frame,
   heading: string,
   body: string,
-  title = heading === f.title ? `${f.title} archive` : `${heading} · ${f.title}`,
+  title = heading === f.title ? textIn(f.locale)('archive.name', { title: f.title }) : `${heading} · ${f.title}`,
 ): string {
+  const footer = f.wide ? '' : sayIn(f.locale)('archive.footer')
   return (
-    '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">' +
+    `<!doctype html><html lang="${intlTag(f.locale)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">` +
     `<meta name="color-scheme" content="light dark"><title>${html(title)}</title>` +
     `<style>${CSS}</style>${f.script ? `<script src="${html(f.base)}archive.js" defer></script>` : ''}</head>` +
     `<body${f.wide ? ' class="wide"' : ''}><header>${f.base ? nav(f) : ''}</header>` +
     `<main><h1>${html(heading)}</h1>${body}</main>` +
-    `<footer>${f.wide ? '' : 'Addresses are shortened to keep them from address harvesters.'}</footer></body></html>`
+    `<footer>${footer}</footer></body></html>`
   )
 }
 
 export const messageHref = (f: Frame, m: ArchivedMessage) =>
   m.messageId === null ? null : `${f.base}msg/${archiveSegment(m.messageId)}`
 
-const subjectOf = (m: ArchivedMessage) => obscure(m.subject.trim() || '(no subject)')
+export const subjectOf = (m: ArchivedMessage, locale: DisplayLocale) =>
+  obscure(m.subject.trim() || textIn(locale)('message.subject.none'))
 
 function entry(f: Frame, m: ArchivedMessage): string {
   const href = messageHref(f, m)
-  const subject = html(subjectOf(m))
-  return `${href ? `<a href="${html(href)}">${subject}</a>` : subject} <span class="meta">${html(author(m))}, ${when(m.date)}</span>`
+  const subject = html(subjectOf(m, f.locale))
+  return `${href ? `<a href="${html(href)}">${subject}</a>` : subject} <span class="meta">${html(author(m, f.locale))}, ${html(when(m.date, f.locale))}</span>`
 }
 
 /** Nested lists of a thread tree; a missing parent shows as such. */
@@ -148,25 +193,26 @@ export function threadList(f: Frame, threads: readonly ArchiveThread[], cls = ' 
   return `<ul${cls}>${threads
     .map(
       (t) =>
-        `<li>${t.message ? entry(f, t.message) : '<span class="muted">(earlier message not in the archive)</span>'}${threadList(f, t.children, '')}</li>`,
+        `<li>${t.message ? entry(f, t.message) : `<span class="muted">${sayIn(f.locale)('message.earlier')}</span>`}${threadList(f, t.children, '')}</li>`,
     )
     .join('')}</ul>`
 }
 
 export const searchResults = (f: Frame, found: readonly ArchivedMessage[]) =>
   found.length === 0
-    ? '<p class="muted">Nothing found.</p>'
+    ? paragraph(sayIn(f.locale)('search.none'), 'muted')
     : `<ul class="threads">${found.map((m) => `<li>${entry(f, m)}</li>`).join('')}</ul>`
 
 /** One message with its rendered body (`archive-html.ts`). */
 export function article(f: Frame, m: ArchivedMessage, body: string, depth = 0, heading = true): string {
   const href = messageHref(f, m)
-  const from = m.from.name && m.from.address ? `${m.from.name} <${m.from.address}>` : author(m)
+  const from = m.from.name && m.from.address ? `${m.from.name} <${m.from.address}>` : author(m, f.locale)
+  const permalink = href ? link(href, sayIn(f.locale)('message.permalink')) : ''
   return (
     `<article${depth ? ` class="reply" style="--depth:${Math.min(depth, 8)}"` : ''}>` +
-    (heading ? `<h2>${html(subjectOf(m))}</h2>` : '') +
-    `<div class="meta">${html(obscure(from))} · ${when(m.date)}` +
-    (href ? ` · <a href="${html(href)}">permalink</a>` : '') +
+    (heading ? `<h2>${html(subjectOf(m, f.locale))}</h2>` : '') +
+    `<div class="meta">${html(obscure(from))} · ${html(when(m.date, f.locale))}` +
+    (permalink ? ` · ${permalink}` : '') +
     `</div>${body}</article>`
   )
 }

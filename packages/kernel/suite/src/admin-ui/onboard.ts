@@ -1,5 +1,8 @@
+import { currentLocale, formatDate, type Translator } from 'haraka/i18n'
 import { type ApiClient, seg } from './api.ts'
 import type { DomainStatus } from './dns-status.ts'
+import { onboard } from './onboard.i18n.ts'
+import { type OnboardText, renderOnboard } from './onboard-text.ts'
 
 /** The onboard admin API (docs/reference/onboard-api.md), mounted at `/api/v1/onboard`. */
 export type RecordType = 'MX' | 'TXT' | 'CNAME' | 'SRV' | 'TLSA' | 'A' | 'AAAA'
@@ -12,7 +15,9 @@ export interface DnsRecord {
   /** Presentation form; TXT unquoted. */
   readonly value: string
   readonly ttl: number
+  /** English; show `describeOnboard(purposeText)`. */
   readonly purpose: string
+  readonly purposeText?: OnboardText
   readonly required: boolean
 }
 
@@ -24,8 +29,10 @@ export interface DoctorCheck {
   readonly status: CheckStatus
   readonly expected?: DnsRecord
   readonly found: readonly string[]
-  /** What is wrong, why it matters and what to set. */
+  /** What is wrong, why it matters and what to set, in English; show `describeOnboard(text)` when there is one. */
   readonly message: string
+  /** Absent for an `ok` check, and in reports saved by an older version. */
+  readonly text?: OnboardText
   /** The exact value to set, when there is one. */
   readonly fix?: string
   /** A failing required check (or reverse DNS) fails the report; others are advice. */
@@ -83,7 +90,9 @@ export interface PlannedChange {
   readonly value: string
   readonly replaces: readonly string[]
   readonly removes: readonly RecordSet[]
+  /** English; show `describeOnboard(text)` when there is one. */
   readonly reason: string
+  readonly text?: OnboardText
 }
 
 export interface PublishInfo {
@@ -149,6 +158,10 @@ export interface BlocklistRow {
   readonly meanings: readonly (string | null)[]
   /** Why the latest check could not tell; null when it could. */
   readonly unchecked: string | null
+  /** `unchecked` as a message code; null when it could tell, and for state saved by an older version. */
+  readonly uncheckedText?: OnboardText | null
+  /** `meanings` as message codes, by answer. */
+  readonly meaningTexts?: readonly (OnboardText | null)[]
   readonly checkedAt: string
   readonly listedSince: string | null
   readonly mutedUntil: string | null
@@ -282,3 +295,11 @@ export function recordLabel(id: string): string {
   const label = names[kind] ?? kind
   return arg === undefined ? label : `${label} (${arg})`
 }
+
+/**
+ * The sentence for a message code the onboard API sent (`DoctorCheck.text`, `DnsRecord.purposeText`,
+ * `PlannedChange.text`, `BlocklistRow.uncheckedText` and `meaningTexts`), in the language on screen. A component passes
+ * its own `useT(onboard)` so it renders again when the language changes. Dates are in UTC, as the other admin times.
+ */
+export const describeOnboard = (item: OnboardText, t: Translator<typeof onboard.en>['t'] = onboard.t): string =>
+  renderOnboard(item, t, (iso) => formatDate(currentLocale(), iso, { timeZone: 'UTC' }))

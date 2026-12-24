@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
-import { answerText } from './dialog.ts'
+import { answerConfirm, answerText } from './dialog.ts'
 import { login, reset, rows, serverState } from './support.ts'
 
 test.beforeEach(async ({ request }) => reset(request))
@@ -234,9 +234,9 @@ test('folder and app switcher menus', async ({ page, context }) => {
   await item(page, 'New folder inside…').click()
   await answerText(page, '2027', 'Create')
   await expect(page.locator('[data-mailbox="2027"]')).toBeVisible()
-  page.once('dialog', (d) => d.accept())
   await page.locator('[data-mailbox="2027"]').click({ button: 'right' })
   await item(page, 'Delete…').click()
+  await answerConfirm(page, 'Delete')
   await expect(page.locator('[data-mailbox="2027"]')).toHaveCount(0)
   // the app switcher
   await page.getByRole('tab', { name: 'Contacts' }).focus()

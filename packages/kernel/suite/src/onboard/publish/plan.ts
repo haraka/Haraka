@@ -1,4 +1,6 @@
+import type { OnboardText } from '#admin-ui/onboard-text'
 import type { DnsRecord } from '../records.ts'
+import { english, say } from '../text.ts'
 
 /** The values of one name and type in a zone (an RRset), in presentation form; TXT unquoted. */
 export interface RecordSet {
@@ -28,7 +30,9 @@ export interface PlannedChange {
   readonly replaces: readonly string[]
   /** Sets of another type at the name the change deletes (a CNAME shares its name with nothing). */
   readonly removes: readonly RecordSet[]
+  /** English, for API clients; `text` is the same sentence as a message code for the admin UI. */
   readonly reason: string
+  readonly text: OnboardText
 }
 
 export interface AppliedPlan {
@@ -76,14 +80,16 @@ export function mergeSpf(existing: readonly string[], wanted: string): string {
   return ['v=spf1', ...mechanisms, ...added, ...modifiers, ...(redirect && !have.some(isAll) ? [] : [all])].join(' ')
 }
 
-function conflictReason(r: DnsRecord, found: readonly string[], value: string): string {
+/** The reason of a change: the English sentence and the message code. */
+const reasoned = (text: OnboardText): Pick<PlannedChange, 'reason' | 'text'> => ({ reason: english(text), text })
+
+function conflictReason(r: DnsRecord, found: readonly string[], value: string): OnboardText {
   const shown = found.join(', ')
   if (r.type === 'MX') {
     const exchanges = found.map((f) => lower(f.split(/\s+/)[1] ?? f))
-    const now = exchanges.every((e) => e === '')
-      ? `${r.name} publishes a null MX: it accepts no mail.`
-      : `Mail for ${r.name} goes to ${exchanges.join(', ')} now.`
-    return `${now} Replacing the MX sends all mail for ${r.name} to this server: do it only when moving the domain's mail here.`
+    return exchanges.every((e) => e === '')
+      ? say('plan.conflict.mx-null', { name: r.name })
+      : say('plan.conflict.mx', { name: r.name, exchanges: exchanges.join(', ') })
   }
   if (r.type === 'TXT' && txtKind(r.value) === 'v=spf1') {
     const kept = [...new Set(found.flatMap((f) => f.trim().split(/\s+/).slice(1)))].filter((t) => !isAll(t))
@@ -91,11 +97,15 @@ function conflictReason(r: DnsRecord, found: readonly string[], value: string): 
       .split(/\s+/)
       .slice(1)
       .filter((t) => !isAll(t) && !kept.includes(t))
-    return `SPF record${found.length > 1 ? 's' : ''} ${shown} already published; a domain may have only one. The merge keeps ${kept.join(' ')} and adds ${added.join(' ') || 'nothing new'}.`
+    return say('plan.conflict.spf', {
+      count: found.length,
+      found: shown,
+      kept: kept.join(' '),
+      added: added.length ? added.join(' ') : say('plan.nothing-new'),
+    })
   }
-  if (r.type === 'TXT' && txtKind(r.value) === 'v=dmarc1')
-    return `A DMARC record exists (${shown}). Replacing it publishes this server's policy.`
-  return `${r.name} has ${r.type} ${shown}. Replacing it publishes this server's value.`
+  if (r.type === 'TXT' && txtKind(r.value) === 'v=dmarc1') return say('plan.conflict.dmarc', { found: shown })
+  return say('plan.conflict.other', { name: r.name, type: r.type, found: shown })
 }
 
 /**
@@ -126,7 +136,7 @@ export function planChanges(
         ...base,
         kind: 'manual',
         found: [],
-        reason: `${r.name} is outside the zone ${apex}: publish it where that name's zone is hosted.`,
+        ...reasoned(say('plan.manual', { name: r.name, zone: apex })),
       }
     const here = at(name)
     const blocking = here.filter((s) => (r.type === 'CNAME') !== (s.type === 'CNAME') && s.values.length > 0)
@@ -147,9 +157,11 @@ export function planChanges(
         kind: mine ? 'update' : 'conflict',
         found,
         removes: blocking,
-        reason: mine
-          ? `Replaces ${found.join(', ')}, which this server published.`
-          : `${r.name} has ${found.join(', ')}; a CNAME shares its name with no other record, so publishing ${r.type} ${r.value} removes it.`,
+        ...reasoned(
+          mine
+            ? say('plan.replaces-owned', { found: found.join(', ') })
+            : say('plan.cname-conflict', { name: r.name, found: found.join(', '), type: r.type, value: r.value }),
+        ),
       }
     }
     if (r.type === 'TXT' && txtKind(r.value) === 'v=spf1' && mates.length === 1 && same)
@@ -160,10 +172,10 @@ export function planChanges(
         kind: 'conflict',
         found: values,
         replaces: [r.value],
-        reason: `Cloudflare proxies ${r.name} (orange cloud): mail servers and mail clients reach Cloudflare, not this server. Publishing sets it to DNS only.`,
+        ...reasoned(say('plan.proxied', { name: r.name })),
       }
     if (present && (r.type !== 'TXT' || mates.length === 1))
-      return { ...base, kind: 'unchanged', found: values, reason: 'Already published' }
+      return { ...base, kind: 'unchanged', found: values, ...reasoned(say('plan.unchanged')) }
     if (present || (r.type === 'TXT' && mates.length > 1)) {
       // several records of one kind (two SPF records) are an error at receivers: one merged record replaces them
       const value = txtKind(r.value) === 'v=spf1' ? mergeSpf(mates, r.value) : r.value
@@ -173,19 +185,19 @@ export function planChanges(
         found: mates,
         value,
         replaces: mates,
-        reason: conflictReason(r, mates, value),
+        ...reasoned(conflictReason(r, mates, value)),
       }
     }
     const extras = r.type === 'TXT' ? mates : mates.filter((v) => !claimed.has(`${name} ${r.type} ${v}`))
     for (const v of extras) claimed.add(`${name} ${r.type} ${v}`)
-    if (extras.length === 0) return { ...base, kind: 'create', found: values, reason: r.purpose }
+    if (extras.length === 0) return { ...base, kind: 'create', found: values, reason: r.purpose, text: r.purposeText }
     if (same && extras.every((v) => isOwned(same, v)))
       return {
         ...base,
         kind: 'update',
         found: values,
         replaces: extras,
-        reason: `Replaces ${extras.join(', ')}, which this server published.`,
+        ...reasoned(say('plan.replaces-owned', { found: extras.join(', ') })),
       }
     const value = r.type === 'TXT' && txtKind(r.value) === 'v=spf1' ? mergeSpf(extras, r.value) : r.value
     return {
@@ -194,7 +206,7 @@ export function planChanges(
       found: extras,
       value,
       replaces: extras,
-      reason: conflictReason(r, extras, value),
+      ...reasoned(conflictReason(r, extras, value)),
     }
   })
 }
@@ -229,9 +241,8 @@ function planSpf(
   const value = mergeSpf([['v=spf1', ...kept].join(' ')], r.value)
   const change = { ...base, found: [current], value, replaces: [current] }
   if (sameTerms(value, current))
-    return { ...change, kind: 'unchanged', value: current, replaces: [], reason: 'Already published' }
-  if (mine)
-    return { ...change, kind: 'update', reason: `Updates ${current}, which this server published, to ${value}.` }
+    return { ...change, kind: 'unchanged', value: current, replaces: [], ...reasoned(say('plan.unchanged')) }
+  if (mine) return { ...change, kind: 'update', ...reasoned(say('plan.spf-updates', { current, value })) }
   const have = new Set(spfTerms(current).map((t) => t.toLowerCase()))
   const covered = spfTerms(r.value).every((t) => isAll(t) || have.has(t.toLowerCase()))
   if (covered)
@@ -240,9 +251,9 @@ function planSpf(
       kind: 'unchanged',
       value: current,
       replaces: [],
-      reason: 'The SPF record already lists this server',
+      ...reasoned(say('plan.spf-covered')),
     }
-  return { ...change, kind: 'conflict', reason: conflictReason(r, [current], value) }
+  return { ...change, kind: 'conflict', ...reasoned(conflictReason(r, [current], value)) }
 }
 
 /**

@@ -175,7 +175,7 @@ describe('the list homepage', () => {
 
     const action = /<form method="post" action="([^"]+)"/.exec(body)?.[1]
     const list = /name="l" value="([^"]+)"/.exec(body)?.[1]
-    assert.equal(action, '/lists/subscribe')
+    assert.equal(action, '/lists/subscribe?lang=en')
     const sent = await s.pub(
       'POST',
       action,

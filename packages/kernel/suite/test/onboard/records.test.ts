@@ -12,6 +12,7 @@ import {
 import { generateKeyPairSync } from 'node:crypto'
 import { client, onboardConfig } from './support.ts'
 
+const NO_TEXT = { code: 'purpose.mx', params: {} }
 const rsa = generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey
 const key = (selector: string, state: DkimKeyFile['state']): DkimKeyFile => ({
   domain: 'example.test',
@@ -159,10 +160,29 @@ describe('domain records', () => {
         value: '10 mail.example.test',
         ttl: 60,
         purpose: '',
+        purposeText: NO_TEXT,
         required: true,
       },
-      { id: 'spf', type: 'TXT', name: 'example.test', value: 'v=spf1 mx -all', ttl: 60, purpose: '', required: true },
-      { id: 'a', type: 'A', name: 'mail.example.test', value: '192.0.2.1', ttl: 60, purpose: '', required: true },
+      {
+        id: 'spf',
+        type: 'TXT',
+        name: 'example.test',
+        value: 'v=spf1 mx -all',
+        ttl: 60,
+        purpose: '',
+        purposeText: NO_TEXT,
+        required: true,
+      },
+      {
+        id: 'a',
+        type: 'A',
+        name: 'mail.example.test',
+        value: '192.0.2.1',
+        ttl: 60,
+        purpose: '',
+        purposeText: NO_TEXT,
+        required: true,
+      },
       {
         id: 'srv:imaps',
         type: 'SRV',
@@ -170,6 +190,7 @@ describe('domain records', () => {
         value: '0 1 993 mail.example.test',
         ttl: 60,
         purpose: '',
+        purposeText: NO_TEXT,
         required: false,
       },
       {
@@ -179,6 +200,7 @@ describe('domain records', () => {
         value: '0 0 0 .',
         ttl: 60,
         purpose: '',
+        purposeText: NO_TEXT,
         required: false,
       },
       {
@@ -188,6 +210,7 @@ describe('domain records', () => {
         value: 'mail.example.test',
         ttl: 60,
         purpose: '',
+        purposeText: NO_TEXT,
         required: false,
       },
     ])

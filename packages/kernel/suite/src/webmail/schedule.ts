@@ -1,3 +1,6 @@
+import { compose } from './compose.i18n.ts'
+import { dateFormatter } from './format.ts'
+
 /** Send-later presets (RFC 4865 FUTURERELEASE through JMAP `HOLDUNTIL`). Times are local; `now` is injectable. */
 
 /** Local `hour`:00 on the day `days` after `now`'s day, as epoch milliseconds. */
@@ -20,8 +23,12 @@ export const holdUntil = (at: number): string => `${new Date(at).toISOString().s
 
 /** Why `at` cannot be scheduled, or null. `maxSeconds` is the server's `maxDelayedSend`. */
 export function scheduleProblem(at: number, now: number, maxSeconds: number): string | null {
-  if (maxSeconds <= 0) return 'This server cannot send later'
-  if (Number.isNaN(at) || at <= now + 60_000) return 'Pick a time at least a minute from now'
-  if (at - now > maxSeconds * 1000) return `The server holds mail for at most ${Math.floor(maxSeconds / 86_400)} days`
+  if (maxSeconds <= 0) return compose.t('schedule.unsupported')
+  if (Number.isNaN(at) || at <= now + 60_000) return compose.t('schedule.too-soon')
+  if (at - now > maxSeconds * 1000) return compose.t('schedule.too-far', { count: Math.floor(maxSeconds / 86_400) })
   return null
 }
+
+/** A time of the day in the language on screen: `Dec 25, 2026, 8:00 AM`, `25 déc. 2026, 8 h 00`. */
+export const sendTime = (at: number): string =>
+  dateFormatter({ year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(at)
