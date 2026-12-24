@@ -142,7 +142,7 @@ test.describe('French', () => {
     const main = page.locator('main#main section.page')
     await expect(page.getByRole('region', { name: 'Exécutions' })).toBeVisible()
     await expect(page.getByRole('region', { name: 'Politiques' })).toBeVisible()
-    await expect(page.getByRole('region', { name: 'Conservations juridiques' })).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Conservations à des fins juridiques' })).toBeVisible()
     await expect(page.getByRole('region', { name: 'Exportations' })).toBeVisible()
     await expect(page.getByRole('region', { name: 'Journal de vérification' })).toBeVisible()
     await expect(main).toContainText(/Exécution toutes les \d+ h/)
@@ -162,9 +162,9 @@ test.describe('French', () => {
       ['name', 'Un dossier par son nom'],
     ])
     await mailbox.selectOption('Junk')
-    await policies.getByLabel('Supprimer les messages plus anciens que (jours)').fill('14')
+    await policies.getByLabel('Supprimer les messages de plus de (jours)').fill('14')
     await policies.getByLabel('Archiver chaque message avant de le supprimer').check()
-    await policies.getByRole('button', { name: 'Ajouter la politique' }).click()
+    await policies.getByRole('button', { name: 'Ajouter une politique' }).click()
     const row = policies.getByRole('row').filter({ hasText: 'Pourriels (usage spécial)' })
     await expect(row).toContainText('14 jours')
     await expect(row).toContainText('Oui')
@@ -177,14 +177,14 @@ test.describe('French', () => {
     )
     await expect(runs.getByRole('table', { name: 'Par dossier' })).toHaveCount(0)
 
-    const holds = page.getByRole('region', { name: 'Conservations juridiques' })
+    const holds = page.getByRole('region', { name: 'Conservations à des fins juridiques' })
     await holds.getByLabel('Compte (identifiant ou adresse)').fill(user.name)
     await holds.getByLabel('Motif').fill('dossier de test')
     await holds.getByRole('button', { name: 'Placer sous conservation' }).click()
     const hold = holds.getByRole('row').filter({ hasText: user.name })
     await expect(hold).toContainText('Active')
     await hold.getByRole('button', { name: 'Lever' }).click()
-    await expect(hold).toContainText(`Lever la conservation juridique visant «${NB}${user.name}${NB}»?`)
+    await expect(hold).toContainText(`Lever la conservation à des fins juridiques visant «${NB}${user.name}${NB}»?`)
     await hold.getByRole('button', { name: 'Confirmer' }).click()
     await expect(hold).toContainText(`par ${OPERATOR.username}`)
 
@@ -197,7 +197,7 @@ test.describe('French', () => {
       /\d+ messages?, \d+ éléments? de calendrier ou de contacts?, \d+(,\d+)?\u00a0\p{L}+/u,
     )
 
-    for (const region of ['Exécutions', 'Politiques', 'Conservations juridiques', 'Exportations'])
+    for (const region of ['Exécutions', 'Politiques', 'Conservations à des fins juridiques', 'Exportations'])
       await expectNoEnglish(page.getByRole('region', { name: region }), ENGLISH.retention)
     await page.reload()
     await expect(page.getByRole('region', { name: 'Journal de vérification' })).toContainText('hold-release')
@@ -260,8 +260,8 @@ test.describe('French', () => {
     await expect(held.locator('tbody tr')).toHaveCount(2)
     await expect(held.locator('tbody tr').last()).toContainText('(sans objet)')
     await expect(held.getByRole('columnheader', { name: 'Reçu' })).toBeVisible()
-    await expect(page.getByRole('region', { name: 'Abonnements' })).toContainText(
-      /Les membres ci-dessus reçoivent aussi les messages \(\d+\)/,
+    await expect(page.getByRole('region', { name: 'Personnes abonnées' })).toContainText(
+      /Les membres ci-dessus \(\d+\) reçoivent aussi les messages/,
     )
 
     const settings = page.getByRole('region', { name: 'Paramètres de la liste de diffusion' })
@@ -278,7 +278,7 @@ test.describe('French', () => {
     expect((await lists.list(id)).settings.language).toBe('fr-CA')
     await page.reload()
     await expect(settings.getByRole('combobox', { name: 'Langue des avis' })).toHaveValue('fr-CA')
-    await expect(settings.getByRole('combobox', { name: 'Qui peut publier' })).toBeVisible()
+    await expect(settings.getByRole('combobox', { name: 'Qui peut envoyer des messages' })).toBeVisible()
     await expectNoEnglish(page.locator('main#main section.page'), ENGLISH.lists)
 
     await held
@@ -309,7 +309,7 @@ test.describe('French', () => {
     await page.getByRole('button', { name: 'Revenir à une liste simple' }).click()
     await expect(
       page.getByText(
-        'Abandonner les abonnements et les messages retenus, et livrer les messages aux membres tels quels?',
+        'Supprimer les abonnements et les messages retenus, puis livrer les messages aux membres tels quels?',
       ),
     ).toBeVisible()
     await page.getByRole('button', { name: 'Confirmer' }).click()
@@ -463,7 +463,7 @@ for (const phone of [
     test('retention, suppression and a mailing list fit: no sideways scroll, no clipped button', async ({ page }) => {
       const { id } = await listWithHeldPosts()
       await signInFrench(page, 'retention')
-      await expect(page.getByRole('region', { name: 'Conservations juridiques' })).toBeVisible()
+      await expect(page.getByRole('region', { name: 'Conservations à des fins juridiques' })).toBeVisible()
       const widths: string[] = []
       for (const [label, view, ready] of [
         ['retention', 'retention', page.getByRole('button', { name: 'Placer sous conservation' })],

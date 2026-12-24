@@ -69,11 +69,11 @@ describe('the run summary of a retention run', () => {
     setLocale('fr-CA')
     assert.equal(
       runSummary(all),
-      `3 messages supprimés (2${NB}Ko) dans 2 comptes, 1 archivé, 1 compte sous conservation juridique ignoré, 1 marqueur de suppression purgé, 1 erreur`,
+      `3 messages supprimés (2${NB}Ko) dans 2 comptes, 1 archivé, 1 compte ignoré (conservation à des fins juridiques), 1 marqueur de suppression purgé, 1 erreur`,
     )
     assert.equal(
       runSummary({ ...all, archived: 2, held: 2, tombstones: 2, errors: ['x', 'y'] }),
-      `3 messages supprimés (2${NB}Ko) dans 2 comptes, 2 archivés, 2 comptes sous conservation juridique ignorés, 2 marqueurs de suppression purgés, 2 erreurs`,
+      `3 messages supprimés (2${NB}Ko) dans 2 comptes, 2 archivés, 2 comptes ignorés (conservation à des fins juridiques), 2 marqueurs de suppression purgés, 2 erreurs`,
     )
   })
 

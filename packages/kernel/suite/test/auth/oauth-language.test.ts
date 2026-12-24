@@ -199,7 +199,7 @@ describe('OAuth pages in the language of the visitor', () => {
       const script = /<script nonce="[^"]+">(.*?)<\/script>/s.exec(html)?.[1] ?? ''
       const messages = JSON.parse(/s=(\{.*?\});/s.exec(script)?.[1] ?? '{}') as Record<string, string>
       const hint =
-        'Vérifiez votre mot de passe. Après plusieurs tentatives échouées, la connexion est suspendue pendant quelques minutes.'
+        'Vérifiez votre mot de passe. Après de nombreuses tentatives échouées, la connexion est suspendue pendant quelques minutes.'
       assert.deepEqual(messages, {
         code: 'Saisissez le code de votre application d’authentification.',
         tooMany: `Trop de tentatives; réessayez plus tard. ${hint}`,
@@ -254,7 +254,7 @@ describe('OAuth pages in the language of the visitor', () => {
         html,
         /value="mail:send" > Envoyer des courriels en votre nom <small>\(mail:send\)<\/small> <span class="warn">— accordé seulement si vous cochez la case<\/span>/,
       )
-      assert.match(html, new RegExp(`<p class="warn">Accès non disponibles pour vous${NB}: admin</p>`))
+      assert.match(html, new RegExp(`<p class="warn">Accès qui ne vous sont pas offerts${NB}: admin</p>`))
       assert.match(html, /Vous pouvez la déconnecter à tout moment dans vos paramètres\./)
     })
 
@@ -311,7 +311,7 @@ describe('OAuth pages in the language of the visitor', () => {
       assert.equal(noHistory.status, 400)
       assert.match(
         await noHistory.text(),
-        /<h1>Impossible d’autoriser cette application<\/h1><p class="err">Choisissez la quantité de courriels que l’application peut voir\.<\/p>/,
+        /<h1>Impossible d’autoriser cette application<\/h1><p class="err">Choisissez la période de courriels que l’application peut voir\.<\/p>/,
       )
       const gone = await post({ ...form, history: '90' }, { cookie: claire })
       assert.equal(gone.status, 400)
@@ -355,7 +355,7 @@ describe('OAuth pages in the language of the visitor', () => {
       )
       assert.match(
         await rejected({ redirect_uri: 'http://127.0.0.1:1/other' }),
-        /L’URI de redirection n’est pas enregistrée pour ce client\./,
+        /L’adresse de redirection \(URI\) n’est pas enregistrée pour ce client\./,
       )
     })
 

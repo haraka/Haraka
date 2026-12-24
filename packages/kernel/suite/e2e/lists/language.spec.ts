@@ -14,7 +14,7 @@ const SCREENS = [
   {
     name: 'a month',
     path: `${ARCHIVE}2026-12`,
-    french: ['Télécharger 2026-12.mbox', '(sans objet)', 'source inconnue, 9 déc. 2026, 14 h 00 UTC', 'Rechercher'],
+    french: ['Télécharger 2026-12.mbox', '(sans objet)', 'personne inconnue, 9 déc. 2026, 14 h 00 UTC', 'Rechercher'],
   },
   {
     name: 'a message',

@@ -8,7 +8,7 @@ const fr: Translation<typeof passwordNotice.en> = {
   'signed-out':
     'Les sessions Web et les applications de courriel connectées avec l’ancien mot de passe ont été déconnectées. Les clés d’accès permettent toujours de se connecter.',
   'app-passwords.revoked': 'Les mots de passe d’application ont été révoqués.',
-  'app-passwords.kept': 'Les mots de passe d’application ont été conservés.',
+  'app-passwords.kept': 'Les mots de passe d’application n’ont pas été révoqués.',
   unexpected: 'Si vous ne vous attendiez pas à ce changement, avertissez sans tarder l’administration du serveur.',
 }
 export default fr

@@ -87,7 +87,7 @@ test('OAuth sign-in and consent in French: sign in, read the consent, refuse', a
   await page.getByLabel('Mot de passe').fill('not the password')
   await page.getByRole('button', { name: 'Se connecter' }).click()
   await expect(page.getByRole('alert')).toHaveText(
-    'Nom d’utilisateur ou mot de passe incorrect. Vérifiez votre mot de passe. Après plusieurs tentatives échouées, la connexion est suspendue pendant quelques minutes.',
+    'Nom d’utilisateur ou mot de passe incorrect. Vérifiez votre mot de passe. Après de nombreuses tentatives échouées, la connexion est suspendue pendant quelques minutes.',
   )
   expect(await englishLeft(page, 'main', ENGLISH_SIGN_IN)).toEqual([])
   await fitsWidth(page, info, 'sign-in with the hint', 'main')
@@ -101,7 +101,7 @@ test('OAuth sign-in and consent in French: sign in, read the consent, refuse', a
   await expect(page.getByText('Lire et rechercher vos courriels')).toBeVisible()
   await expect(page.getByText('Envoyer des courriels en votre nom')).toBeVisible()
   await expect(page.getByText('— accordé seulement si vous cochez la case').first()).toBeVisible()
-  await expect(page.getByText('Accès non disponibles pour vous\u00a0: admin')).toBeVisible()
+  await expect(page.getByText('Accès qui ne vous sont pas offerts\u00a0: admin')).toBeVisible()
   await expect(page.getByLabel('Quelle période de l’historique peut-elle voir?')).toHaveValue('90')
   await expect(page.getByLabel('Quelle période de l’historique peut-elle voir?').locator('option')).toHaveText([
     '7 derniers jours',

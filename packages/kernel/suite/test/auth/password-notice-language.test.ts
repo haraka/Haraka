@@ -51,7 +51,7 @@ describe('the password notice', () => {
 
   test('in French, kept app passwords have their own sentence', () => {
     const raw = passwordNotice({ ...base, appPasswordsRevoked: false, locale: 'fr-CA' })
-    assert.match(bodyOf(raw), /\r\nLes mots de passe d’application ont été conservés\.\r\n/)
+    assert.match(bodyOf(raw), /\r\nLes mots de passe d’application n’ont pas été révoqués\.\r\n/)
   })
 
   test('in English: the date is written for UTC, in English', () => {
