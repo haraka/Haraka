@@ -152,7 +152,7 @@ describe('the upload summary', () => {
 
   it('writes the percentage with the space French puts before the sign', () => {
     setLocale('fr-CA')
-    assert.equal(uploadSummary([item('done'), item('uploading', 0.5)]), `Téléversement de 2 sur 2 · 75${NB}%`)
+    assert.equal(uploadSummary([item('done'), item('uploading', 0.5)]), `Téléversement du fichier 2 sur 2 · 75${NB}%`)
   })
 
   it('has conflict counts that agree', () => {
@@ -243,7 +243,7 @@ describe('sign-in errors', () => {
       'Saisissez le code de votre application d’authentification',
     )
     await assert.rejects(answer(502).session(), { message: 'Le service de connexion a répondu 502' })
-    await assert.rejects(answer(500).signOutEverywhere(), { message: 'Impossible de se déconnecter partout (500)' })
+    await assert.rejects(answer(500).signOutEverywhere(), { message: 'Impossible de vous déconnecter partout (500)' })
   })
 
   it('keep the hint in step with the one the server pages show', () => {

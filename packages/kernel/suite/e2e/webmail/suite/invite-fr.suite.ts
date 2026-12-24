@@ -48,7 +48,7 @@ test('invitation cards in French: date and time in the language, the sentences, 
   await expect(page).toHaveURL(new RegExp(`#/calendar/week/${day}$`))
 
   invite = await open(page, 'fr-CA', 'Updated invitation: Planning')
-  await expect(invite.locator('.badge')).toHaveText('Mise à jour')
+  await expect(invite.locator('.badge')).toHaveText('Modifiée')
   await expect(invite).toContainText('de 15 h 00 à 16 h 00')
   await invite.locator('.rsvp button').nth(1).click()
   await expect(invite.locator('.badge')).toHaveCount(0)

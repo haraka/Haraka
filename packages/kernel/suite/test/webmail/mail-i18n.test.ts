@@ -77,7 +77,7 @@ describe('the mail model in fr-CA', () => {
         done: mailModel.t('toast.read', { count: 3 }),
         failed: mailModel.t('toast.notUpdated', { count: 1 }),
       }),
-      '3 conversations marquées comme lues; 1 non mis à jour',
+      '3 conversations marquées comme lues; mise à jour impossible pour 1',
     )
   })
 

@@ -187,7 +187,7 @@ test.describe('the reader in French', () => {
       'Marquer comme non lu',
       'Ajouter un drapeau',
       'Afficher la source',
-      'Télécharger en fichier .eml',
+      'Télécharger au format .eml',
     ])
       await expect(item(page, name)).toBeVisible()
     await item(page, 'Afficher la source').click()

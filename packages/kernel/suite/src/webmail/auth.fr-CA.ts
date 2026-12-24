@@ -18,6 +18,6 @@ const fr: Translation<typeof signin.en> = {
   'error.tooMany': 'Trop de tentatives; réessayez plus tard',
   'error.failed': 'Échec de la connexion ({status})',
   'error.service': 'Le service de connexion a répondu {status}',
-  'error.signOutEverywhere': 'Impossible de se déconnecter partout ({status})',
+  'error.signOutEverywhere': 'Impossible de vous déconnecter partout ({status})',
 }
 export default fr
