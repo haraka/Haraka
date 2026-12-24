@@ -5,10 +5,10 @@ import { JmapClient } from '../../src/webmail/jmap/client.ts'
 import type { Id } from '../../src/webmail/jmap/types.ts'
 import {
   fetchNewMail,
-  handleNotify,
+  handleNotify as handleNotifyIn,
   type NewMail,
   needsHomeScreen,
-  newMailNotices,
+  newMailNotices as newNotices,
   noticeUrl,
   oneAtATime,
   openNotice,
@@ -19,15 +19,38 @@ import {
   type PushIo,
   type PushMark,
   pushAction,
-  pushNotices,
+  pushNotices as pushNoticesIn,
   registerPush,
   showNotice,
-  showPush,
+  showPush as showPushIn,
   vapidKey,
   verifyPush,
   finishPendingVerify,
   type PendingVerify,
+  type NoticeText,
 } from '../../src/webmail/push.ts'
+import { loadCatalogs } from 'haraka/i18n'
+import { swText } from '../../src/webmail/sw.i18n.ts'
+
+const EN = swText.in('en')
+const newMailNotices = (mail: NewMail, mark: PushMark | null, app: string, account?: Id, text: NoticeText = EN) =>
+  newNotices(mail, mark, app, text, account)
+const pushNotices = (action: Parameters<typeof pushNoticesIn>[0], io: PushIo, app: string, text: NoticeText = EN) =>
+  pushNoticesIn(action, io, app, text)
+const showPush = (
+  board: Parameters<typeof showPushIn>[0],
+  notices: readonly MailNotice[],
+  app: string,
+  text: NoticeText = EN,
+) => showPushIn(board, notices, app, text)
+const handleNotify = (
+  action: Parameters<typeof handleNotifyIn>[0],
+  open: Parameters<typeof handleNotifyIn>[1],
+  board: Parameters<typeof handleNotifyIn>[2],
+  device: BadgeDevice,
+  app: string,
+  text: NoticeText = EN,
+) => handleNotifyIn(action, open, board, device, app, text)
 
 function client(responses: unknown[], caps: Record<string, unknown> = {}, seen: unknown[] = []) {
   return new JmapClient({
@@ -277,8 +300,6 @@ test('pushAction', () => {
     ),
     {
       kind: 'notify',
-      title: 'New mail',
-      body: 'You have new messages',
       tag: 'new-mail',
       url: '/webmail/#/',
       accounts: ['A', 'B'],
@@ -503,8 +524,6 @@ test('newMailNotices: plain text without control characters, and fallbacks for m
 
 const GENERIC = {
   kind: 'notify',
-  title: 'New mail',
-  body: 'You have new messages',
   tag: 'new-mail',
   url: `${APP}#/`,
 } as const
@@ -900,4 +919,53 @@ test('handleNotify: the own Inbox count counts when a shared account is in the s
   const d = icon()
   await notify({ A: { mail: withUnread(3), name: null }, S: { mail: withUnread(9), name: 'Team' } }, d, ['S', 'A'])
   assert.equal(d.value, 3)
+})
+
+test('notices in French: the title keeps the no-break space before the colon, the fallbacks and the generic notice are French', async () => {
+  assert.deepEqual(await loadCatalogs('fr-CA', [swText.name]), [])
+  const FR = swText.in('fr-CA')
+  const r = newMailNotices({ mailboxes: BOXES, emails: [email('e1', 1)] }, null, APP, undefined, FR)
+  assert.equal(r.notices[0]?.title, 'Sender e1\u00a0: Subject e1')
+  const bare = newMailNotices(
+    {
+      mailboxes: BOXES,
+      emails: [email('e1', 1, { from: [{ name: null, email: 'a@example.com' }], subject: null, preview: '' })],
+    },
+    null,
+    APP,
+    undefined,
+    FR,
+  )
+  assert.equal(bare.notices[0]?.title, 'a@example.com\u00a0: (sans objet)')
+  const none = newMailNotices({ mailboxes: BOXES, emails: [email('e1', 1, { from: null })] }, null, APP, undefined, FR)
+  assert.match(none.notices[0]?.title ?? '', /^Provenance inconnue\u00a0: /)
+
+  const shared = pushIo({ B: { mail: { mailboxes: BOXES, emails: [email('b1', 2)] }, name: 'Support' } })
+  const [support] = await pushNotices({ ...GENERIC, accounts: ['B'] }, shared.io, APP, FR)
+  assert.equal(support?.title, 'Support\u00a0: Sender b1\u00a0: Subject b1')
+
+  const generic = {
+    title: 'Nouveau courriel',
+    body: 'Vous avez de nouveaux messages',
+    tag: 'new-mail',
+    url: `${APP}#/`,
+  }
+  assert.deepEqual(await pushNotices({ ...GENERIC, accounts: ['A'] }, pushIo({ A: 'fail' }).io, APP, FR), [generic])
+  const shown = board()
+  await handleNotify({ ...GENERIC, accounts: ['A'] }, async () => pushIo({ A: 'fail' }).io, shown.reg, icon(), APP, FR)
+  assert.deepEqual(shown.onDisplay(), [generic])
+
+  const signedOut = board()
+  const noSession = async (): Promise<PushIo> => {
+    throw new Error('no session in the worker')
+  }
+  await handleNotify({ ...GENERIC, accounts: ['A'] }, noSession, signedOut.reg, icon(), APP, FR)
+  assert.deepEqual(signedOut.onDisplay(), [generic])
+
+  const quiet = board()
+  await showPush(quiet.reg, [], APP, FR)
+  assert.deepEqual(
+    quiet.shown().map((n) => [n.title, n.body]),
+    [['Courriel', 'Aucun nouveau message']],
+  )
 })

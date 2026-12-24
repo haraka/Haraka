@@ -1,3 +1,4 @@
+import type { Translator } from 'haraka/i18n'
 import { type BadgeDevice, badgeAction, inboxUnread, updateBadge } from './badge.ts'
 import type { JmapClient } from './jmap/client.ts'
 import { JmapError } from './jmap/client.ts'
@@ -12,6 +13,10 @@ import type {
   UTCDate,
 } from './jmap/types.ts'
 import { formatRoute } from './routes.ts'
+import type { swText } from './sw.i18n.ts'
+
+/** The text of a notice in the worker's language (`workerText(swText)`). */
+export type NoticeText = Translator<typeof swText.en>
 
 /** RFC 9749: the server's VAPID public key, base64url, or null when it offers none. */
 export function vapidKey(client: JmapClient): string | null {
@@ -148,13 +153,13 @@ export async function finishPendingVerify(client: JmapClient, store: VerifyStore
 
 export type PushAction =
   | { readonly kind: 'verify'; readonly id: Id; readonly code: string }
-  | ({ readonly kind: 'notify'; readonly accounts: readonly Id[] } & MailNotice)
+  | { readonly kind: 'notify'; readonly accounts: readonly Id[]; readonly tag: string; readonly url: string }
   | ({ readonly kind: 'alert' } & MailNotice)
 
 /**
  * What the service worker does with a push payload: a PushVerification goes to an open page to finish the
- * subscription; a StateChange with new mail names the accounts to look in, and the generic "New mail" notification
- * to show when the worker cannot tell more. Email is still accepted from subscriptions made before PUSH_TYPES. A
+ * subscription; a StateChange with new mail names the accounts to look in, and the tag and url of the generic notice
+ * (`genericNotice`) to show when the worker cannot tell more. Email is still accepted from subscriptions made before PUSH_TYPES. A
  * CalendarAlert carries its notification, with a webmail route for `url`.
  */
 export function pushAction(payload: string, appUrl: string): PushAction | null {
@@ -190,13 +195,19 @@ export function pushAction(payload: string, appUrl: string): PushAction | null {
   if (!accounts.length) return null
   return {
     kind: 'notify',
-    title: 'New mail',
-    body: 'You have new messages',
     tag: 'new-mail',
     url: `${appUrl}#/`,
     accounts,
   }
 }
+
+/** The notice for a push that said there is mail the worker could not look up. */
+export const genericNotice = (text: NoticeText, action: Extract<PushAction, { kind: 'notify' }>): MailNotice => ({
+  title: text.t('mail.title'),
+  body: text.t('mail.body'),
+  tag: action.tag,
+  url: action.url,
+})
 
 /**
  * A notification: plain text, `tag` replaces an earlier one with the same tag, `url` opens on click. It is also the
@@ -267,6 +278,7 @@ export function newMailNotices(
   mail: NewMail,
   mark: PushMark | null,
   appUrl: string,
+  text: NoticeText,
   account?: Id,
 ): { readonly notices: readonly MailNotice[]; readonly mark: PushMark | null } {
   const inbox = mail.mailboxes.find((m) => m.role === 'inbox')?.id
@@ -290,7 +302,7 @@ export function newMailNotices(
     const route = formatRoute({ kind: 'mail', mailboxId: inbox as Id, search: '', thread: e.id, account })
     return {
       // the Web Notifications API has no subtitle (a native notification's bold second line)
-      title: `${sender(e)}: ${subject(e)}`,
+      title: text.t('notice.title', { sender: sender(e, text), subject: subject(e, text) }),
       body: clip(plain(e.preview), PREVIEW_CHARS),
       tag: e.id,
       url: `${appUrl}${route}`,
@@ -322,20 +334,25 @@ export async function pushNotices(
   action: Extract<PushAction, { kind: 'notify' }>,
   io: PushIo,
   appUrl: string,
+  text: NoticeText,
 ): Promise<MailNotice[]> {
   const inAccount = async (account: Id): Promise<readonly MailNotice[] | null> => {
     const got = await io.lookUp(account)
     if (got === null) return null
-    const next = newMailNotices(got.mail, got.mark, appUrl, got.name === null ? undefined : account)
+    const next = newMailNotices(got.mail, got.mark, appUrl, text, got.name === null ? undefined : account)
     if (next.mark === null || !next.notices.length) return []
     await io.keep(account, next.mark)
-    return got.name === null ? next.notices : next.notices.map((n) => ({ ...n, title: `${got.name}: ${n.title}` }))
+    return got.name === null
+      ? next.notices
+      : next.notices.map((n) => ({
+          ...n,
+          title: text.t('notice.account', { account: got.name as string, title: n.title }),
+        }))
   }
   const found = await Promise.all(action.accounts.map((a) => inAccount(a).catch(() => null)))
   const fresh = found.flatMap((f) => f ?? [])
   if (fresh.length || !found.includes(null)) return fresh
-  const { title, body, tag, url } = action
-  return [{ title, body, tag, url }]
+  return [genericNotice(text, action)]
 }
 
 /**
@@ -349,6 +366,7 @@ export async function handleNotify(
   board: NoticeBoard,
   device: BadgeDevice,
   appUrl: string,
+  text: NoticeText,
 ): Promise<void> {
   let unread: number | null = null
   const notices = await open()
@@ -364,10 +382,11 @@ export async function handleNotify(
           },
         },
         appUrl,
+        text,
       ),
     )
-    .catch(() => [action])
-  await showPush(board, notices, appUrl)
+    .catch(() => [genericNotice(text, action)])
+  await showPush(board, notices, appUrl, text)
   try {
     const enabled = await device.enabled()
     await updateBadge(
@@ -407,10 +426,15 @@ export async function showNotice(board: NoticeBoard, n: MailNotice): Promise<voi
  * at once: iOS revokes the subscription of a push that shows no notification (userVisibleOnly), and a lasting notice
  * would announce mail that is not there.
  */
-export async function showPush(board: NoticeBoard, notices: readonly MailNotice[], appUrl: string): Promise<void> {
+export async function showPush(
+  board: NoticeBoard,
+  notices: readonly MailNotice[],
+  appUrl: string,
+  text: NoticeText,
+): Promise<void> {
   for (const n of notices) await showNotice(board, n)
   if (notices.length) return
-  const quiet = { title: 'Mail', body: 'No new messages', tag: 'no-new-mail', url: `${appUrl}#/` }
+  const quiet = { title: text.t('quiet.title'), body: text.t('quiet.body'), tag: 'no-new-mail', url: `${appUrl}#/` }
   await showNotice(board, quiet)
   for (const n of await board.getNotifications({ tag: quiet.tag })) n.close()
 }
@@ -468,13 +492,13 @@ export function noticeUrl(data: unknown, appUrl: string): string | null {
   return m.url
 }
 
-function sender(e: PushEmail): string {
+function sender(e: PushEmail, text: NoticeText): string {
   const a = e.from?.[0]
-  return plain(a?.name ?? '') || plain(a?.email ?? '') || 'Unknown sender'
+  return plain(a?.name ?? '') || plain(a?.email ?? '') || text.t('sender.unknown')
 }
 
-function subject(e: PushEmail): string {
-  return plain(e.subject ?? '') || '(no subject)'
+function subject(e: PushEmail, text: NoticeText): string {
+  return plain(e.subject ?? '') || text.t('subject.none')
 }
 
 /** One line of text: control characters and bidi overrides (which could reverse how a name reads) become spaces. */

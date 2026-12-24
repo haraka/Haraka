@@ -285,10 +285,6 @@
   },
   {
     "file": "packages/kernel/suite/src/jmap/push/alert-notice.ts",
-    "pending": "MC-5"
-  },
-  {
-    "file": "packages/kernel/suite/src/jmap/push/alert-notice.ts",
     "text": "'@type': 'CalendarAlert',",
     "why": "JMAP or code type name"
   },
@@ -895,10 +891,6 @@
   },
   {
     "file": "packages/kernel/suite/src/webmail/push.ts",
-    "pending": "MC-5"
-  },
-  {
-    "file": "packages/kernel/suite/src/webmail/push.ts",
     "text": "export const PUSH_TYPES: readonly string[] = ['EmailDelivery', 'CalendarAlert']",
     "why": "JMAP or code type name"
   },
@@ -1449,10 +1441,6 @@
     "why": "brand or protocol name"
   },
   {
-    "file": "packages/kernel/suite/ui/webmail/sw.ts",
-    "pending": "MC-5"
-  },
-  {
     "file": "packages/kernel/suite/ui/webmail/swipe-nav.ts",
     "text": "const PHONE = '(max-width: 700px)'",
     "why": "media queries, CSS selectors and debug-log lines, never shown"
@@ -1819,5 +1807,25 @@
     "file": "packages/kernel/suite/src/lists/web.ts",
     "text": "if (err instanceof URIError) return problem(400, 'a malformed escape in the path')",
     "why": "operator API detail: stays English for API clients"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/push.ts",
+    "text": "throw new JmapError(err?.type ?? 'serverFail', err?.description ?? 'The server refused the push subscription')",
+    "why": "JMAP error description: stays English and the UI maps the error type to its own sentence"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/push.ts",
+    "text": ".filter(([, types]) => 'EmailDelivery' in types || 'Email' in types)",
+    "why": "JMAP data type names"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/sw.ts",
+    "text": "if (config.auth !== 'cookie') throw new Error('no session in the worker')",
+    "why": "Internal error the worker catches and never shows; the generic notice replaces it"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/sw.ts",
+    "text": "if (user === null) throw new Error('signed out')",
+    "why": "Internal error the worker catches and never shows; the generic notice replaces it"
   }
 ]
