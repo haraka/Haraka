@@ -470,10 +470,6 @@
   },
   {
     "file": "packages/kernel/suite/src/webmail/cal/event-form.ts",
-    "pending": "WM-E"
-  },
-  {
-    "file": "packages/kernel/suite/src/webmail/cal/event-form.ts",
     "text": "'@type': 'Participant',",
     "why": "JMAP or code type name"
   },
@@ -481,18 +477,6 @@
     "file": "packages/kernel/suite/src/webmail/cal/event-form.ts",
     "text": "trigger: { '@type': 'OffsetTrigger', offset: formatDuration(-m * 60_000), relativeTo: 'start' },",
     "why": "JMAP or code type name"
-  },
-  {
-    "file": "packages/kernel/suite/src/webmail/cal/join.ts",
-    "pending": "WM-E"
-  },
-  {
-    "file": "packages/kernel/suite/src/webmail/cal/meeting-hosts.ts",
-    "pending": "WM-E"
-  },
-  {
-    "file": "packages/kernel/suite/src/webmail/cal/recurrence.ts",
-    "pending": "WM-E"
   },
   {
     "file": "packages/kernel/suite/src/webmail/cal/recurrence.ts",
@@ -523,10 +507,6 @@
     "file": "packages/kernel/suite/src/webmail/cal/recurrence.ts",
     "text": "return { '@type': 'RecurrenceRule', frequency: 'yearly' }",
     "why": "JMAP or code type name"
-  },
-  {
-    "file": "packages/kernel/suite/src/webmail/cal/rsvp.ts",
-    "pending": "WM-B"
   },
   {
     "file": "packages/kernel/suite/src/webmail/card.ts",
@@ -586,10 +566,6 @@
   {
     "file": "packages/kernel/suite/src/webmail/state/booking.ts",
     "pending": "WM-F"
-  },
-  {
-    "file": "packages/kernel/suite/src/webmail/state/calendar.ts",
-    "pending": "WM-E"
   },
   {
     "file": "packages/kernel/suite/src/webmail/state/calendar.ts",
@@ -816,18 +792,6 @@
     "pending": "WM-A"
   },
   {
-    "file": "packages/kernel/suite/ui/webmail/calendar-alerts.tsx",
-    "pending": "WM-E"
-  },
-  {
-    "file": "packages/kernel/suite/ui/webmail/calendar-sidebar.tsx",
-    "pending": "WM-E"
-  },
-  {
-    "file": "packages/kernel/suite/ui/webmail/calendar.tsx",
-    "pending": "WM-E"
-  },
-  {
     "file": "packages/kernel/suite/ui/webmail/compose.tsx",
     "pending": "WM-C"
   },
@@ -857,10 +821,6 @@
   {
     "file": "packages/kernel/suite/ui/webmail/dialogs.tsx",
     "pending": "WM-A"
-  },
-  {
-    "file": "packages/kernel/suite/ui/webmail/event-dialog.tsx",
-    "pending": "WM-E"
   },
   {
     "file": "packages/kernel/suite/ui/webmail/files-dialogs.tsx",
@@ -1107,5 +1067,75 @@
     "file": "packages/kernel/suite/ui/webmail/masked.tsx",
     "text": "onClick={() => void copyText(m.email, (text, error) => model.notify(text, error), 'Address')}",
     "why": "A token naming the copied thing; copyText picks a whole catalog sentence by it."
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/cal/event-form.ts",
+    "text": "'@type': 'Alert',",
+    "why": "JMAP or code type name"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/cal/event-form.ts",
+    "text": "locations: f.location.trim() ? { [locationId]: { '@type': 'Location', name: f.location.trim() } } : null,",
+    "why": "JMAP or code type name"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/state/calendar.ts",
+    "text": "if ('Calendar' in types) await this.resync()",
+    "why": "JMAP or code type name"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/cal/meeting-hosts.ts",
+    "text": "const TEAMS = { label: 'Microsoft Teams meeting' }",
+    "why": "meeting provider product name"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/cal/meeting-hosts.ts",
+    "text": "const ZOOM = { label: 'Zoom meeting' }",
+    "why": "meeting provider product name"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/cal/meeting-hosts.ts",
+    "text": "const JITSI = { label: 'Jitsi meeting' }",
+    "why": "meeting provider product name"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/cal/meeting-hosts.ts",
+    "text": "const GOTO = { label: 'GoTo meeting' }",
+    "why": "meeting provider product name"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/cal/meeting-hosts.ts",
+    "text": "['meet.google.com', { label: 'Google Meet' }],",
+    "why": "meeting provider product name"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/cal/meeting-hosts.ts",
+    "text": "['webex.com', { label: 'Webex meeting' }],",
+    "why": "meeting provider product name"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/cal/meeting-hosts.ts",
+    "text": "['whereby.com', { label: 'Whereby meeting' }],",
+    "why": "meeting provider product name"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/calendar-alerts.tsx",
+    "text": "if (!('Notification' in window) || Notification.permission !== 'granted') continue",
+    "why": "browser API name"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/calendar.tsx",
+    "text": "hint: 'Enter',",
+    "why": "key name of a shortcut hint"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/calendar.tsx",
+    "text": "<button type=\"button\" class=\"icon-btn push-right\" title={`${t('action.close')} (Esc)`} onClick={onClose}>",
+    "why": "key name of a shortcut hint"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/event-dialog.tsx",
+    "text": "placeholder=\"name@example.com, …\"",
+    "why": "example address, the same in every language"
   }
 ]
