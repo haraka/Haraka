@@ -1,0 +1,5 @@
+`$s` where {
+  $s <: JsTemplateExpression(),
+  $s <: not within JsxAttribute(name=$n) where $n <: r"^(?:class|className|style|id|key|href|src|htmlFor|name|type|role|rel|target|value|inputMode|autoComplete|accept|sandbox|loading|slot|ref|data-.*|aria-(?:labelledby|describedby|controls|live|current|haspopup|expanded|hidden|selected|checked|pressed|orientation|sort|autocomplete|atomic|relevant|busy|activedescendant|owns|flowto|errormessage|details|modal|multiline|multiselectable|readonly|required|invalid|disabled|level|posinset|setsize|colcount|colindex|colspan|rowcount|rowindex|rowspan|valuemax|valuemin|valuenow))$",
+  register_diagnostic(span=$s, message="template")
+}

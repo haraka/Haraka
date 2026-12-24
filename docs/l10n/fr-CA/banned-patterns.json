@@ -1,0 +1,541 @@
+{
+  "matching": "Text is folded first (NFD, combining marks removed, U+2019 to ', U+00A0 and U+202F to a space), then each pattern is tested with its flags. Patterns are written against folded, lowercase text with the u and i flags, word edges (?<!\\p{L}) and (?!\\p{L}), never \\b. No nested or overlapping quantifiers: use literal alternations only.",
+  "entries": [
+    {
+      "id": "fr.term.email",
+      "pattern": "(?<!\\p{L})(?:e-?mails?)(?!\\p{L})",
+      "flags": "iu",
+      "use": "courriel",
+      "reason": "OQLF: courriel replaces e-mail and email in Quebec French.",
+      "allow": []
+    },
+    {
+      "id": "fr.term.mail",
+      "pattern": "(?<!\\p{L})(?:mails?)(?!\\p{L})",
+      "flags": "iu",
+      "use": "courriel (or message)",
+      "reason": "France French or anglicism; Quebec says courriel for the medium and message for one item.",
+      "allow": ["Haraka Mail"]
+    },
+    {
+      "id": "fr.term.mel",
+      "pattern": "(?<!\\p{L})(?:mel)(?!\\p{L})",
+      "flags": "iu",
+      "use": "courriel",
+      "reason": "« mél » is the France abbreviation; Quebec uses courriel. Review a hit: it could be a person name.",
+      "allow": []
+    },
+    {
+      "id": "fr.term.mailbox",
+      "pattern": "(?<!\\p{L})(?:mail[ -]?box(?:es)?)(?!\\p{L})",
+      "flags": "iu",
+      "use": "boîte aux lettres, or dossier for one mailbox",
+      "reason": "Anglicism; the glossary separates the account store (boîte aux lettres) from one folder (dossier).",
+      "allow": []
+    },
+    {
+      "id": "fr.term.mailing",
+      "pattern": "(?<!\\p{L})(?:mailings?)(?!\\p{L})",
+      "flags": "iu",
+      "use": "envoi en masse, or liste de diffusion",
+      "reason": "Anglicism for a bulk send or a list.",
+      "allow": []
+    },
+    {
+      "id": "fr.term.spam",
+      "pattern": "(?<!\\p{L})(?:spam(?:s|meur|meurs|meuse|meuses|mer|ming)?)(?!\\p{L})",
+      "flags": "iu",
+      "use": "pourriel",
+      "reason": "OQLF: pourriel replaces spam.",
+      "allow": []
+    },
+    {
+      "id": "fr.term.junk",
+      "pattern": "(?<!\\p{L})(?:junks?)(?!\\p{L})",
+      "flags": "iu",
+      "use": "pourriel",
+      "reason": "Untranslated folder name leaking from the server default.",
+      "allow": []
+    },
+    {
+      "id": "fr.term.inbox",
+      "pattern": "(?<!\\p{L})(?:inbox(?:es)?)(?!\\p{L})",
+      "flags": "iu",
+      "use": "boîte de réception",
+      "reason": "Untranslated folder name leaking from the server default; France and English wording.",
+      "allow": []
+    },
+    {
+      "id": "fr.term.trash",
+      "pattern": "(?<!\\p{L})(?:trash(?:es)?)(?!\\p{L})",
+      "flags": "iu",
+      "use": "corbeille",
+      "reason": "Untranslated folder name leaking from the server default.",
+      "allow": []
+    },
+    {
+      "id": "fr.term.drafts",
+      "pattern": "(?<!\\p{L})(?:drafts?)(?!\\p{L})",
+      "flags": "iu",
+      "use": "brouillon",
+      "reason": "Untranslated folder name leaking from the server default.",
+      "allow": []
+    },
+    {
+      "id": "fr.term.snooze",
+      "pattern": "(?<!\\p{L})(?:snooze(?:s|r|e|es|ee|ees|ez)?)(?!\\p{L})",
+      "flags": "iu",
+      "use": "reporter",
+      "reason": "Anglicism; the glossary says reporter.",
+      "allow": []
+    },
+    {
+      "id": "fr.term.bounce",
+      "pattern": "(?<!\\p{L})(?:bounc(?:e|es|ed|er|ing))(?!\\p{L})",
+      "flags": "iu",
+      "use": "message de non-livraison",
+      "reason": "Anglicism; the glossary says message de non-livraison.",
+      "allow": []
+    },
+    {
+      "id": "fr.term.rebond",
+      "pattern": "(?<!\\p{L})(?:rebonds?)(?!\\p{L})",
+      "flags": "iu",
+      "use": "message de non-livraison",
+      "reason": "In mail, rebond reads as a web-analytics bounce rate. Review a hit: the word is correct for a physical bounce.",
+      "allow": []
+    },
+    {
+      "id": "fr.term.upload",
+      "pattern": "(?<!\\p{L})(?:upload(?:s|er|ers|e|es|ee|ees|ez|ons|ant|ing)?)(?!\\p{L})",
+      "flags": "iu",
+      "use": "téléverser",
+      "reason": "Anglicism; OQLF and the glossary say téléverser.",
+      "allow": []
+    },
+    {
+      "id": "fr.term.download",
+      "pattern": "(?<!\\p{L})(?:download(?:s|er|ers|e|es|ee|ees|ez|ons|ant|ing)?)(?!\\p{L})",
+      "flags": "iu",
+      "use": "télécharger",
+      "reason": "Anglicism; the glossary says télécharger.",
+      "allow": []
+    },
+    {
+      "id": "fr.term.forward",
+      "pattern": "(?<!\\p{L})(?:forward(?:s|ed|er|ers|e|es|ee|ees|ez|ons|ant|ing)?)(?!\\p{L})",
+      "flags": "iu",
+      "use": "transférer",
+      "reason": "Anglicism; the glossary says transférer. Header names such as X-Forwarded-For stay English.",
+      "allow": ["X-Forwarded-For", "X-Forwarded-Proto", "X-Forwarded-Host"]
+    },
+    {
+      "id": "fr.term.reset",
+      "pattern": "(?<!\\p{L})(?:reset(?:s|er|ers|e|es|ee|ees|ez|ons|ant|ing)?|resett(?:er|e|es|ee|ees|ez|ons|ent|ing))(?!\\p{L})",
+      "flags": "iu",
+      "use": "réinitialiser",
+      "reason": "Anglicism; the glossary says réinitialiser.",
+      "allow": []
+    },
+    {
+      "id": "fr.term.login",
+      "pattern": "(?<!\\p{L})(?:logins?)(?!\\p{L})",
+      "flags": "iu",
+      "use": "connexion, or identifiant",
+      "reason": "Anglicism; the glossary says se connecter, connexion or identifiant.",
+      "allow": []
+    },
+    {
+      "id": "fr.term.loguer",
+      "pattern": "(?<!\\p{L})(?:(?:logu|logg)(?:er|e|es|ee|ees|ent|ez|ons|ing))(?!\\p{L})",
+      "flags": "iu",
+      "use": "se connecter",
+      "reason": "Anglicism; the glossary says se connecter.",
+      "allow": []
+    },
+    {
+      "id": "fr.term.log",
+      "pattern": "(?<!\\p{L})(?:logs?)(?!\\p{L})",
+      "flags": "iu",
+      "use": "journal",
+      "reason": "Anglicism; the glossary says journal.",
+      "allow": []
+    },
+    {
+      "id": "fr.term.piste_d_audit",
+      "pattern": "(?<!\\p{L})pistes?[ ]d'audit(?!\\p{L})",
+      "flags": "iu",
+      "use": "journal de vérification",
+      "reason": "France French; Quebec says vérification for audit.",
+      "allow": []
+    },
+    {
+      "id": "fr.term.audit_log",
+      "pattern": "(?<!\\p{L})(?:journal(?:ux)?[ ]d'audit)(?!\\p{L})",
+      "flags": "iu",
+      "use": "journal de vérification",
+      "reason": "France French; Quebec says vérification for audit.",
+      "allow": []
+    },
+    {
+      "id": "fr.term.notification_push",
+      "pattern": "(?<!\\p{L})notifications?[ ]push(?!\\p{L})",
+      "flags": "iu",
+      "use": "notification poussée",
+      "reason": "Anglicism; the glossary says notification poussée. Web Push as a protocol name is allowed.",
+      "allow": []
+    },
+    {
+      "id": "fr.term.encrypt",
+      "pattern": "(?<!\\p{L})(?:(?:de|en)?crypt(?:er|ee|ees|ez|ons|ent|age)|(?:de|en)cryptes?)(?!\\p{L})",
+      "flags": "iu",
+      "use": "chiffrer, déchiffrer",
+      "reason": "OQLF: chiffrer and déchiffrer; crypter is an anglicism and décrypter means breaking a code without the key.",
+      "allow": []
+    },
+    {
+      "id": "fr.term.signature_digitale",
+      "pattern": "(?<!\\p{L})(?:(?:signatures?|certificats?|cles?)[ ]digitales?s?)(?!\\p{L})",
+      "flags": "iu",
+      "use": "signature numérique",
+      "reason": "Anglicism: digital means « of the fingers » in French; the word is numérique.",
+      "allow": []
+    },
+    {
+      "id": "fr.term.digitaliser",
+      "pattern": "(?<!\\p{L})(?:digitalis(?:er|e|es|ee|ees|ation|ations))(?!\\p{L})",
+      "flags": "iu",
+      "use": "numériser",
+      "reason": "OQLF: digitaliser is an anglicism; the word is numériser.",
+      "allow": []
+    },
+    {
+      "id": "fr.term.phishing",
+      "pattern": "(?<!\\p{L})(?:phishing)(?!\\p{L})",
+      "flags": "iu",
+      "use": "hameçonnage",
+      "reason": "OQLF: hameçonnage replaces phishing.",
+      "allow": []
+    },
+    {
+      "id": "fr.term.newsletter",
+      "pattern": "(?<!\\p{L})(?:newsletters?)(?!\\p{L})",
+      "flags": "iu",
+      "use": "infolettre",
+      "reason": "OQLF: infolettre replaces newsletter.",
+      "allow": []
+    },
+    {
+      "id": "fr.term.week_end",
+      "pattern": "(?<!\\p{L})(?:week[ -]?ends?)(?!\\p{L})",
+      "flags": "iu",
+      "use": "fin de semaine",
+      "reason": "Warning: week-end is common French usage; Quebec writes fin de semaine (OQLF).",
+      "allow": []
+    },
+    {
+      "id": "fr.term.back_up",
+      "pattern": "(?<!\\p{L})(?:back-?ups?)(?!\\p{L})",
+      "flags": "iu",
+      "use": "sauvegarde",
+      "reason": "Anglicism; the glossary says sauvegarde.",
+      "allow": []
+    },
+    {
+      "id": "fr.term.liste_noire",
+      "pattern": "(?<!\\p{L})(?:listes?[ -](?:noires?|blanches?))(?!\\p{L})",
+      "flags": "iu",
+      "use": "liste de blocage, liste d’autorisation",
+      "reason": "Inclusive wording chosen in the glossary (draft); reviewer to confirm.",
+      "allow": []
+    },
+    {
+      "id": "fr.term.liste_de_suppression",
+      "pattern": "(?<!\\p{L})(?:listes?[ ]de[ ]suppressions?)(?!\\p{L})",
+      "flags": "iu",
+      "use": "liste d’exclusion",
+      "reason": "Calque of suppression list; the glossary says liste d’exclusion (draft).",
+      "allow": []
+    },
+    {
+      "id": "fr.term.retention",
+      "pattern": "(?<!\\p{L})(?:retentions?)(?!\\p{L})",
+      "flags": "iu",
+      "use": "conservation",
+      "reason": "Anglicism in this sense; the glossary says conservation (durée de conservation).",
+      "allow": []
+    },
+    {
+      "id": "fr.term.desinscription",
+      "pattern": "(?<!\\p{L})(?:desinscri(?:re|ption|ptions|vez|vons|t|te|tes))(?!\\p{L})",
+      "flags": "iu",
+      "use": "désabonnement, se désabonner",
+      "reason": "France form; Quebec says désabonner. Warning: both occur in Quebec; reviewer may demote.",
+      "allow": []
+    },
+    {
+      "id": "fr.term.agenda",
+      "pattern": "(?<!\\p{L})(?:agendas?)(?!\\p{L})",
+      "flags": "iu",
+      "use": "calendrier",
+      "reason": "Warning: in Quebec an agenda is a diary or an order of business; the calendar is calendrier. Review a hit: a meeting agenda is correct.",
+      "allow": []
+    },
+    {
+      "id": "fr.term.meeting",
+      "pattern": "(?<!\\p{L})(?:meetings?)(?!\\p{L})",
+      "flags": "iu",
+      "use": "réunion",
+      "reason": "Anglicism; the glossary says réunion.",
+      "allow": []
+    },
+    {
+      "id": "fr.term.slot",
+      "pattern": "(?<!\\p{L})(?:slots?)(?!\\p{L})",
+      "flags": "iu",
+      "use": "plage horaire",
+      "reason": "Anglicism; the glossary says plage horaire.",
+      "allow": []
+    },
+    {
+      "id": "fr.term.pieces_attachees",
+      "pattern": "(?<!\\p{L})(?:pieces?[ ]attachees?s?|fichiers?[ ]attaches?|attachements?)(?!\\p{L})",
+      "flags": "iu",
+      "use": "pièce jointe",
+      "reason": "Anglicism (attachment); OQLF and the glossary say pièce jointe.",
+      "allow": []
+    },
+    {
+      "id": "fr.term.attacher_un_fichier",
+      "pattern": "(?<!\\p{L})(?:attach(?:er|ez|ons|ent|e)[ ](?:un|une|le|la|les|des|ce|cette|ces|vos|votre)[ ](?:fichiers?|pieces?|documents?|images?))(?!\\p{L})",
+      "flags": "iu",
+      "use": "joindre",
+      "reason": "Anglicism; attacher un fichier translates attach a file; the verb is joindre.",
+      "allow": []
+    },
+    {
+      "id": "fr.term.dashboard",
+      "pattern": "(?<!\\p{L})(?:dashboards?)(?!\\p{L})",
+      "flags": "iu",
+      "use": "tableau de bord",
+      "reason": "Anglicism; the glossary says tableau de bord.",
+      "allow": []
+    },
+    {
+      "id": "fr.term.workflow",
+      "pattern": "(?<!\\p{L})(?:workflows?)(?!\\p{L})",
+      "flags": "iu",
+      "use": "flux de travail",
+      "reason": "Anglicism; the glossary says flux de travail.",
+      "allow": []
+    },
+    {
+      "id": "fr.term.template",
+      "pattern": "(?<!\\p{L})(?:templates?)(?!\\p{L})",
+      "flags": "iu",
+      "use": "modèle",
+      "reason": "Anglicism; the glossary says modèle.",
+      "allow": []
+    },
+    {
+      "id": "fr.term.mapping",
+      "pattern": "(?<!\\p{L})(?:mappings?)(?!\\p{L})",
+      "flags": "iu",
+      "use": "correspondance",
+      "reason": "Anglicism; say correspondance or association.",
+      "allow": []
+    },
+    {
+      "id": "fr.term.browser",
+      "pattern": "(?<!\\p{L})(?:browsers?)(?!\\p{L})",
+      "flags": "iu",
+      "use": "navigateur",
+      "reason": "English word; the glossary says navigateur.",
+      "allow": []
+    },
+    {
+      "id": "fr.term.feedback",
+      "pattern": "(?<!\\p{L})(?:feedbacks?)(?!\\p{L})",
+      "flags": "iu",
+      "use": "commentaires, rétroaction",
+      "reason": "Anglicism.",
+      "allow": []
+    },
+    {
+      "id": "fr.term.timeout",
+      "pattern": "(?<!\\p{L})(?:time-?outs?)(?!\\p{L})",
+      "flags": "iu",
+      "use": "délai d’attente",
+      "reason": "Anglicism; say délai d’attente or expiration.",
+      "allow": []
+    },
+    {
+      "id": "fr.term.scroller",
+      "pattern": "(?<!\\p{L})(?:scroll(?:er|e|es|ee|ent|ez|ons|ing)?)(?!\\p{L})",
+      "flags": "iu",
+      "use": "faire défiler",
+      "reason": "Anglicism.",
+      "allow": []
+    },
+    {
+      "id": "fr.term.update",
+      "pattern": "(?<!\\p{L})(?:updat(?:e|es|er|ee|ees|ez|ons|ent|ing))(?!\\p{L})",
+      "flags": "iu",
+      "use": "mise à jour, mettre à jour",
+      "reason": "Anglicism.",
+      "allow": []
+    },
+    {
+      "id": "fr.anglicism.supporter",
+      "pattern": "(?<!\\p{L})(?:support(?:e|es|ent|er|ez|ons|ees?|era|eront))(?!\\p{L})",
+      "flags": "iu",
+      "use": "prendre en charge",
+      "reason": "Anglicism in software: supporter means to endure; the sense « to support » is prendre en charge. Review a hit: the noun support is not matched.",
+      "allow": []
+    },
+    {
+      "id": "fr.anglicism.opportunite",
+      "pattern": "(?<!\\p{L})(?:opportunites?)(?!\\p{L})",
+      "flags": "iu",
+      "use": "occasion",
+      "reason": "OQLF: opportunité means « timeliness »; the sense « chance » is occasion.",
+      "allow": []
+    },
+    {
+      "id": "fr.anglicism.adresser_un_probleme",
+      "pattern": "(?<!\\p{L})(?:adress(?:er|e|es|ent|ez|ons)[ ](?:un|le|ce|ces|les|des|la|une|cette)[ ](?:problemes?|enjeux?))(?!\\p{L})",
+      "flags": "iu",
+      "use": "régler, traiter",
+      "reason": "Anglicism: to address a problem; adresser means to direct a message.",
+      "allow": []
+    },
+    {
+      "id": "fr.anglicism.assumer_que",
+      "pattern": "(?<!\\p{L})(?:assum(?:e|es|ent|er|ons|ez)[ ]que)(?!\\p{L})",
+      "flags": "iu",
+      "use": "supposer que",
+      "reason": "Anglicism: assume means suppose, while assumer means to take on.",
+      "allow": []
+    },
+    {
+      "id": "fr.anglicism.checker",
+      "pattern": "(?<!\\p{L})(?:check(?:s|er|e|es|ent|ez|ons|ee|ees|ing)?)(?!\\p{L})",
+      "flags": "iu",
+      "use": "vérifier",
+      "reason": "Anglicism.",
+      "allow": []
+    },
+    {
+      "id": "fr.anglicism.booker",
+      "pattern": "(?<!\\p{L})(?:book(?:s|er|e|es|ent|ez|ons|ee|ees|ing|ings)?)(?!\\p{L})",
+      "flags": "iu",
+      "use": "réserver",
+      "reason": "Anglicism.",
+      "allow": []
+    },
+    {
+      "id": "fr.anglicism.driver",
+      "pattern": "(?<!\\p{L})(?:drivers?)(?!\\p{L})",
+      "flags": "iu",
+      "use": "pilote",
+      "reason": "English word for a device or protocol driver.",
+      "allow": []
+    },
+    {
+      "id": "fr.anglicism.customiser",
+      "pattern": "(?<!\\p{L})(?:customis(?:er|e|es|ee|ees|ez|ons|ent|ation|ations))(?!\\p{L})",
+      "flags": "iu",
+      "use": "personnaliser",
+      "reason": "Anglicism.",
+      "allow": []
+    },
+    {
+      "id": "fr.anglicism.impacter",
+      "pattern": "(?<!\\p{L})(?:impact(?:er|e|es|ee|ees|ez|ons|ent))(?!\\p{L})",
+      "flags": "iu",
+      "use": "avoir une incidence sur",
+      "reason": "Anglicism; impact is a noun in French.",
+      "allow": []
+    },
+    {
+      "id": "fr.register.tu",
+      "pattern": "(?<!\\p{L})(?:tu|toi)(?!\\p{L})",
+      "flags": "iu",
+      "use": "vous",
+      "reason": "The guide says vous everywhere, never tu.",
+      "allow": []
+    },
+    {
+      "id": "fr.register.te",
+      "pattern": "(?<!\\p{L})(?:te)(?!\\p{L})",
+      "flags": "iu",
+      "use": "vous",
+      "reason": "Second-person singular pronoun; the guide says vous. Review a hit: te is not a word in a vous text.",
+      "allow": []
+    },
+    {
+      "id": "fr.register.t_apostrophe",
+      "pattern": "(?<!\\p{L})t'\\p{L}",
+      "flags": "iu",
+      "use": "vous",
+      "reason": "Elided te or tu (t’as, t’es, t’inquiète); the guide says vous.",
+      "allow": []
+    },
+    {
+      "id": "fr.register.possessive_tu",
+      "pattern": "(?<!\\p{L})(?:ton|ta|tes)(?!\\p{L})",
+      "flags": "iu",
+      "use": "votre, vos",
+      "reason": "Informal possessive; the guide says vous. Review a hit: ton can be the noun « tone ».",
+      "allow": []
+    },
+    {
+      "id": "fr.inclusive.point_median",
+      "pattern": "\\p{L}\\u00B7\\p{L}",
+      "flags": "iu",
+      "use": "a doublet or an epicene word",
+      "reason": "OQLF does not accept the point médian; use the epicene or doublet rules of the style guide.",
+      "allow": []
+    },
+    {
+      "id": "fr.inclusive.rice_point",
+      "pattern": "\\p{L}[.-](?:rice|rices|trice|trices)(?!\\p{L})",
+      "flags": "iu",
+      "use": "a doublet or an epicene word",
+      "reason": "Abbreviated doublets with a dot or hyphen are not accepted by OQLF.",
+      "allow": []
+    },
+    {
+      "id": "fr.format.am_pm",
+      "pattern": "\\p{N}[ ]?(?:am|pm|a\\.m\\.|p\\.m\\.)(?!\\p{L})",
+      "flags": "iu",
+      "use": "24-hour time, formatted with Intl",
+      "reason": "French uses the 24-hour clock (9 h 00, 14 h 30); times come from Intl, never typed in a message.",
+      "allow": []
+    },
+    {
+      "id": "fr.format.octets",
+      "pattern": "\\p{N}[ ]?(?:kb|mb|gb|tb|kib|mib|gib)(?!\\p{L})",
+      "flags": "iu",
+      "use": "Ko, Mo, Go, To from formatBytes",
+      "reason": "French sizes use octets (Ko, Mo, Go, To) from formatBytes, never typed. Bit rates such as Mb/s are allowed.",
+      "allow": ["Mb/s", "Gb/s", "Kb/s", "Tb/s"]
+    },
+    {
+      "id": "fr.style.cliquez_ici",
+      "pattern": "(?<!\\p{L})(?:cliquez[ ]ici|cliquer[ ]ici)(?!\\p{L})",
+      "flags": "iu",
+      "use": "a link that names the action",
+      "reason": "Link text must name its target for screen readers and translators.",
+      "allow": []
+    },
+    {
+      "id": "fr.style.oups",
+      "pattern": "(?<!\\p{L})(?:oops|oups|ooops)(?!\\p{L})",
+      "flags": "iu",
+      "use": "a plain statement of what happened",
+      "reason": "Error tone: no interjections; say what happened and what to do.",
+      "allow": []
+    }
+  ]
+}

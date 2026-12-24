@@ -1,0 +1,6 @@
+`$a` where {
+  $a <: JsxAttribute(name=$n, initializer=$v),
+  $n <: r"^(?:title|aria-label|placeholder|alt|label|aria-description|aria-placeholder|aria-roledescription|aria-valuetext|what|confirm|empty|detail|description|current|parent)$",
+  $v <: contains JsxString(),
+  register_diagnostic(span=$a, message="jsx-attr")
+}

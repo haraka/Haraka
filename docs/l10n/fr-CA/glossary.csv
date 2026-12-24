@@ -1,0 +1,185 @@
+en,fr-CA,forbidden,part of speech,note,source
+accept (invitation),accepter,,verb,RSVP answer. Past participle in status text: « accepté ».,usage
+account,compte,,noun,User account. « Mon compte » for the signed-in person’s page.,Inlet-AP
+add,ajouter,,verb,,usage
+address book,carnet d’adresses,répertoire | annuaire,noun,« Annuaire » is the directory (LDAP/GAL) in Quebec offices; do not use it for the user’s own contacts.,GDT carnet d’adresses
+administrator,administrateur / administratrice,,noun,In running text prefer « personne administratrice » or the role name « administration ». Role label: « Administration ».,Inlet-AP; OQLF épicène
+alias,alias,pseudonyme,noun,Extra address that delivers to the same mailbox. « Alias » is accepted in Quebec IT usage.,usage
+all-day,toute la journée,journée entière,adjective,Calendar event without a time. Label for the toggle: « Toute la journée ».,usage
+allowlist,liste d’autorisation,liste blanche,noun,draft: inclusive wording; « liste blanche » is attested in Quebec but not recommended here. Reviewer to confirm.,usage
+alternate text,texte de remplacement,,noun,Image alt text in compose and docs.,usage
+API token,jeton d’API,clé d’API | token,noun,draft: « jeton » is the common Quebec word for a security token. « Clé d’API » is a different object (key).,usage
+app password,mot de passe d’application,mot de passe d’app,noun,Per-client password for IMAP/SMTP/CalDAV apps that cannot do two-step sign-in. Never shortened.,usage
+archive,archive,,noun,Folder and action. Verb: « archiver ». Folder label: « Archives ».,GDT archive
+archive (list),archives de la liste,,noun,Public archive of a mailing list.,usage
+attachment,pièce jointe,pièce attachée | fichier attaché | attachement,noun,"Short form « p. j. » only in tight tables. Verb: « joindre un fichier », not « attacher ».",Inlet-AP; GDT pièce jointe
+attendee,participant / participante,invité,noun,"Calendar. In running text prefer « personne invitée ». « Invité » is the one who received an invitation, not every attendee.",usage
+audit,vérification,audit,noun,Quebec accounting and IT usage: « vérification ». Adjective for the log: « de vérification ».,Inlet-AP
+audit log,journal de vérification,journal d’audit | piste d’audit | log,noun,Admin. Inlet-AP uses « piste de vérification » for a trail and « journal d’activité » for the page name; for Haraka use « journal de vérification ».,Inlet-AP
+availability,disponibilité,,noun,Calendar free/busy and booking hours.,usage
+backup,sauvegarde,backup | back-up,noun,"Copy of the data. « Sauvegarder » for « save » is not banned, but use « enregistrer » for save.",GDT sauvegarde
+bcc,Cci,copie cachée | cc invisible,noun,Header field label. « Cci » = copie carbone invisible; Quebec form. RFC header name « Bcc » stays in raw headers.,GDT Cci; RFC 5322
+blocklist,liste de blocage,liste noire,noun,draft: inclusive wording. DNSBL names (Spamhaus) keep their names.,usage
+body (message),corps du message,contenu | texte,noun,RFC 5322 body. Not « corps de texte ».,RFC 5322; usage
+booking page,page de réservation,page de prise de rendez-vous | page de booking,noun,draft: Public page where visitors pick a time. « Prise de rendez-vous » is natural Quebec but longer; use « réservation » for the page and « rendez-vous » for the result. Reviewer to confirm.,usage
+bounce (message),message de non-livraison,rebond | bounce,noun,draft: « rebond » reads as web analytics. DSN text itself stays English (plan scope).,RFC 3464; usage
+bulk mail,envoi en masse,mailing | publipostage,noun,draft: « publipostage » means mail merge.,usage
+CalDAV,CalDAV,,noun,"Protocol name, never translated.",RFC 4791
+calendar,calendrier,agenda,noun,« Agenda » means a diary or an order of business in Quebec. A single calendar and the app are both « calendrier ».,GDT calendrier
+cancel,annuler,,verb,Button that abandons a dialog: « Annuler ». Cancel an event: « annuler l’événement ».,usage
+cc,Cc,copie conforme,noun,Header field label. Raw header name stays « Cc ».,RFC 5322
+certificate,certificat,,noun,TLS and S/MIME certificates.,GDT certificat
+certificate trust,confiance envers le certificat,,phrase,draft: S/MIME screen. Verb: « faire confiance à ce certificat ».,usage
+chat,clavardage,chat | tchat,noun,Quebec form. Verb: « clavarder ». Not used in Haraka UI today.,GDT clavardage
+compose,rédiger,composer,verb,Button and shortcut for a new message: « Rédiger » or « Nouveau message ». « Composer » is a calque.,usage
+confirm,confirmer,,verb,,usage
+contact,contact,,noun,Entry in the address book. Plural « contacts ».,usage
+conversation,conversation,fil de discussion | fil | thread,noun,JMAP/IMAP thread. UI says « conversation »; protocol docs may add « (thread) » once.,RFC 8621; usage
+copy,copier,,verb,Also for « copy to folder »: « copier vers ».,usage
+dashboard,tableau de bord,dashboard,noun,Admin home page.,GDT tableau de bord
+decline (invitation),refuser,décliner,verb,RSVP answer. « Décliner » is a calque of the English « decline » for invitations; « refuser » is the common word.,usage
+decrypt,déchiffrer,décrypter | decrypter,verb,« Décrypter » means to break a code without the key.,GDT déchiffrer
+deferred,différé,reporté,adjective,Queue state: delivery postponed after a temporary failure (4xx). « Reporté » is reserved for snooze.,RFC 5321; usage
+delegate (noun),personne déléguée,délégué,noun,draft: person who acts for another mailbox. Short form « délégué ou déléguée » in tables.,usage
+delegate (verb),déléguer l’accès,,verb,draft: grant another account access to act in a mailbox or calendar.,usage
+delete,supprimer,effacer | enlever,verb,Permanent removal: « supprimer définitivement ». Moving to Trash is « mettre à la corbeille ».,usage
+delivery,livraison,,noun,,GDT livraison
+digest (mailing list),condensé,digest | résumé,noun,draft: one message that bundles several list messages (RFC 1153). Reviewer to confirm.,RFC 1153; usage
+DKIM,DKIM,,noun,"Protocol name. « Clé DKIM », « signature DKIM ».",RFC 6376
+DKIM key,clé DKIM,,noun,,RFC 6376
+DMARC,DMARC,,noun,Protocol name. « Politique DMARC ».,RFC 7489
+DNS record,enregistrement DNS,,noun,,GDT enregistrement
+domain,domaine,,noun,Mail domain. Full form « nom de domaine » on first mention in docs.,GDT nom de domaine
+download,télécharger,,verb,Noun: « téléchargement ». Never use these words for upload.,GDT télécharger
+draft,brouillon,,noun,Folder « Brouillons ». Auto-saved text: « brouillon enregistré ».,GDT brouillon
+edit,modifier,éditer,verb,« Éditer » is an anglicism in this sense (OQLF).,OQLF
+email,courriel,e-mail | email | mail | mél,noun,"Quebec form, OQLF. Verb: « envoyer un courriel ». « Courrier électronique » is allowed in formal text.",OQLF; Inlet-AP
+email address,adresse courriel,adresse e-mail | adresse mail | adresse email,noun,« Adresse électronique » is allowed in formal text.,OQLF
+encrypt,chiffrer,crypter | encrypter,verb,Past participle « chiffré ». Noun: « chiffrement ».,GDT chiffrer
+envelope (SMTP),enveloppe,,noun,MAIL FROM and RCPT TO. Admin and docs only.,RFC 5321
+event,événement,évènement,noun,Calendar. OQLF accepts both spellings; the catalog uses « événement ».,OQLF
+file,fichier,,noun,Files app. Plural « fichiers ».,usage
+filter,filtre,,noun,Verb: « filtrer ». Mail filter rule in Sieve: « filtre ». Search narrowing: « filtre » too.,usage
+flag,drapeau,indicateur,noun,"draft: the $flagged keyword. Pick either flag or star in one screen, never both words.",usage
+folder,dossier,répertoire,noun,What the user sees for an IMAP or JMAP mailbox. Subfolder: « sous-dossier ». See « mailbox (account) » for the whole store.,GDT dossier
+forward,transférer,forwarder | faire suivre,verb,Noun: « transfert ». Subject prefix stays « Fwd: ».,usage; Inlet-AP
+forwarding address,adresse de transfert,adresse de réexpédition,noun,,usage
+free / busy,libre / occupé,disponible / pris,phrase,Calendar status words. RFC 5545 FREEBUSY.,RFC 5545
+from (header),De,,noun,Header field label. Raw header name stays « From ».,RFC 5322
+group (contacts),groupe,,noun,,usage
+header,en-tête,header | entête,noun,Message header. Plural « en-têtes ».,RFC 5322; OQLF
+HTML,HTML,,noun,Never translated. « Message HTML ».,usage
+identity (sender),identité d’envoi,identité,noun,"JMAP Identity: name, address and signature used to send.",RFC 8621; usage
+IMAP,IMAP,,noun,Protocol name.,RFC 9051
+inbox,boîte de réception,inbox | boîte d’arrivée,noun,Folder name « Boîte de réception ».,GDT boîte de réception
+invitation,invitation,,noun,Calendar invitation.,usage
+JMAP,JMAP,,noun,Protocol name.,RFC 8620
+junk / spam,pourriel,spam | courrier indésirable | junk,noun,"Quebec form, OQLF. Folder « Pourriels ». « Courrier indésirable » is acceptable in formal text but the catalog uses « pourriel ».",OQLF; GDT pourriel
+keyword (JMAP),mot-clé,keyword | tag,noun,Protocol term for flags and labels on a message; the UI says « étiquette » for user keywords.,RFC 8621; usage
+label,étiquette,tag | label,noun,User-created tag on a message or file. Verb: « étiqueter ».,GDT étiquette
+language,langue,,noun,,usage
+legal hold,conservation à des fins juridiques,gel légal | rétention légale | legal hold,noun,draft: no established Quebec term found. Alternative: « blocage juridique ». Reviewer to confirm.,usage
+lock,verrouiller,,verb,Noun for an account: « verrouillage ».,usage
+log,journal,log | logs,noun,Plural « journaux ».,GDT journal
+mailbox (account),boîte aux lettres,boîte aux courriels | boîte courriel | boîte mail,noun,"The whole store of one account, with its quota. Decision: « boîte aux lettres » here; « dossier » for one IMAP/JMAP mailbox inside it. « Boîte aux courriels » is not attested (draft). Docs may write « boîte aux lettres (mailbox) » once.",GDT boîte aux lettres électronique; RFC 8621
+mailbox (folder),dossier,boîte | boîte aux lettres,noun,Decision: an IMAP or JMAP « Mailbox » is a « dossier » in the UI because users see a folder tree. Use « boîte aux lettres » only for the account’s whole store. Admin docs may add « (mailbox) » once.,RFC 8621; GDT dossier
+mailing list,liste de diffusion,mailing list | liste d’envoi | liste de distribution,noun,,GDT liste de diffusion
+mark as read,marquer comme lu,,phrase,Mirror: « marquer comme non lu ».,usage
+mark as spam,signaler comme pourriel,marquer comme spam,phrase,draft: « signaler » matches the report action; « marquer comme pourriel » is also fine. Mirror: « Ce n’est pas un pourriel ». Reviewer to confirm.,usage
+masked address,adresse masquée,adresse anonyme | adresse jetable | alias masqué,noun,Disposable address that forwards to the mailbox. « Jetable » implies a short life; masked addresses are not.,usage
+meeting,réunion,meeting,noun,,usage
+message,message,,noun,Not « mail » and not « courriel » when the item is one message. « Courriel » is the medium or the item as a whole.,usage
+moderator,modérateur / modératrice,,noun,Mailing lists. In running text prefer « personne qui modère ».,usage
+move,déplacer,bouger,verb,« Déplacer vers » a folder.,usage
+MX record,enregistrement MX,,noun,,RFC 5321
+new message,nouveau message,,phrase,Title of the compose window.,usage
+notification,notification,avis,noun,"UI label. « Avis » is reserved for a notice sent by the system to a person (list notices, password notice).",Inlet-AP
+offline,hors ligne,offline | hors-ligne,adjective,No hyphen.,usage
+operator,exploitant,opérateur,noun,draft: person or company running the mail server. « Exploitation » for the activity. « Opérateur » points to telecom carriers in Quebec.,usage
+organizer,organisateur / organisatrice,,noun,Calendar. In running text prefer « personne organisatrice ».,RFC 5545; OQLF épicène
+owner,propriétaire,,noun,"Owner of a file, calendar, list or domain. Epicene.",Inlet-AP
+passkey,clé d’accès,passkey | clé de passe,noun,draft: vendor wording in Canadian French is « clé d’accès »; no GDT entry found. Reviewer to confirm.,usage
+password,mot de passe,passe | password,noun,,GDT mot de passe
+permission,droit d’accès,autorisation | permission,noun,draft: « permission » is also used in Quebec; « droit d’accès » (« droit » in tight tables). Pick one per screen.,usage
+phishing,hameçonnage,phishing | filoutage,noun,« Filoutage » is a French France alternative.,GDT hameçonnage
+plain text,texte brut,texte simple | texte plat,noun,Message format. HTML and plain text are the two body formats.,usage
+plugin,module d’extension,plugin | plugiciel,noun,draft: Haraka plugins. In prose use « module d’extension »; the word « plugin » stays only in code and file names.,OQLF; usage
+POP3,POP3,,noun,Protocol name.,RFC 1939
+principal,compte,principal,noun,"draft: JMAP/directory object (user, group, list). Say « compte » for a person and the specific noun otherwise.",usage
+print,imprimer,,verb,,usage
+push notification,notification poussée,notification push,noun,Inlet-AP. « Web Push » as a protocol name stays.,Inlet-AP
+quarantine,quarantaine,,noun,Messages held for review.,GDT quarantaine
+queue,file d’attente,queue | file,noun,Mail queue. « File » alone is ambiguous with « fichier » in this UI; write « file d’attente ».,GDT file d’attente
+queue (outbound),file d’envoi,file de sortie,noun,draft: Admin page for messages waiting to leave. Alternative: « file d’attente sortante ».,usage
+quota,quota,contingent,noun,« Quota de stockage » or « espace de stockage » in user-facing text.,GDT quota
+rate limit,limite de débit,taux limite | limitation de débit,noun,draft: « limitation de débit » is the action. Reviewer to confirm.,usage
+read (permission),lecture,,noun,Shown as « Lecture seule » for the whole set.,usage
+read receipt,accusé de lecture,confirmation de lecture | reçu de lecture,noun,MDN (RFC 8098). « Accusé de réception » is a different thing.,GDT accusé de lecture; RFC 8098
+recipient,destinataire,,noun,Epicene.,GDT destinataire
+recurrence,récurrence,périodicité,noun,Calendar. Verb for the control: « répéter ». Label: « Se répète ».,RFC 5545; usage
+relay,relais,,noun,"Mail relay. « Serveur relais », « relayer ».",GDT relais
+reminder,rappel,alarme | alerte,noun,Calendar reminder. Never « alerte » (reserved).,usage
+remove,retirer,enlever,verb,Take out of a list or group without deleting the object itself. « Supprimer » deletes it.,usage
+reply,répondre,,verb,Noun: « réponse ». Subject prefix stays « Re: ».,usage
+reply all,répondre à tous,répondre à tout le monde,phrase,Quebec UI form; epicene enough.,usage
+reply-to,Répondre à,adresse de réponse,noun,Header field label.,RFC 5322
+reset (password),réinitialiser,reseter | resetter,verb,Noun: « réinitialisation ».,GDT réinitialiser
+restore (backup),restaurer,,verb,Admin: put back a backup.,usage
+restore (from trash),restaurer,récupérer,verb,Move from Trash back to the folder it came from.,usage
+retention,conservation,rétention | retention,noun,"« Durée de conservation », « politique de conservation ». « Rétention » is an anglicism here.",GDT conservation des données; OQLF
+retry,réessayer,réitérer,verb,Button: « Réessayer ». Queue noun: « nouvelle tentative ».,usage
+role,rôle,,noun,,usage
+RSVP (reply to invitation),répondre à l’invitation,RSVP | confirmer sa présence,phrase,Do not leave « RSVP » in the UI. « R.S.V.P. » is used in print invitations only.,usage
+rule,règle,,noun,Mail rule in the webmail filters. Default name « Règle 3 » is written once at creation.,usage
+S/MIME,S/MIME,,noun,Standard name. « Certificat S/MIME ».,RFC 8551
+save,enregistrer,sauvegarder,verb,Use « enregistrer » for save; « sauvegarder » is not banned but reserved for backup.,OQLF
+schedule send,programmer l’envoi,planifier l’envoi,phrase,draft: « programmer » is the usual Quebec verb for a time-delayed action.,usage
+search,rechercher,chercher,verb,Noun and field label: « Recherche ». Placeholder: « Rechercher dans les courriels ».,usage
+send,envoyer,,verb,Noun: « envoi ».,usage
+sender,expéditeur / expéditrice,,noun,In running text prefer « personne expéditrice » or the address itself.,GDT expéditeur
+sent,envoyé,,adjective,Folder label « Envoyés »; status « Envoyé ».,usage
+session,session,,noun,Signed-in session on a device.,Inlet-AP
+setting,paramètre,réglage | setting,noun,« Paramètres » is our screen. « Réglages » is Apple’s iOS name; never use it for ours.,Inlet-AP
+share,partager,,verb,Noun: « partage ». « Partagé avec vous » for incoming shares.,usage
+share link,lien de partage,lien de partage public | lien de share,noun,,usage
+shortcut (keyboard),raccourci clavier,raccourci,noun,Say « raccourci clavier » on first mention in a screen.,GDT raccourci clavier
+sieve,Sieve,,noun,Filter language name (RFC 5228). Never translated.,RFC 5228
+sign (digital signature),signer,,verb,"S/MIME. Noun: « signature numérique », never « signature digitale ».",GDT signature numérique
+sign in,se connecter,se loguer | s’identifier,verb,Noun: « connexion ». « Ouvrir une session » is also correct Quebec French; the catalog uses « se connecter ».,Inlet-AP
+sign out,se déconnecter,se délogger | fermer la session,verb,Noun: « déconnexion ». « Se déconnecter partout » for all sessions.,Inlet-AP
+signature,signature,,noun,Mail signature text block.,usage
+SMTP,SMTP,,noun,Protocol name.,RFC 5321
+snooze,reporter,snooze | mettre en veille | rappeler plus tard,verb,draft: no established Quebec term found. Menu: « Reporter à plus tard »; status: « Reporté jusqu’à… ». Reviewer to confirm.,usage
+sort,trier,,verb,Noun: « tri ».,usage
+source (message),source du message,code source,noun,View raw message. « Afficher la source ».,usage
+spam score,cote de pourriel,score de pourriel | score de spam,noun,draft: « score » is not recommended by OQLF guidance outside sports; « cote » is the safe word. Reviewer to confirm.,OQLF; usage
+SPF,SPF,,noun,Protocol name. « Enregistrement SPF ».,RFC 7208
+star,étoile,,noun,Verb: « ajouter une étoile ». « Marquer d’une étoile » is acceptable.,usage
+storage,stockage,,noun,« Espace de stockage ». Not « entreposage ».,usage
+subject,objet,sujet,noun,Message subject: « objet » in Quebec. Never « sujet ».,GDT objet
+subscribe,s’abonner,s’inscrire,verb,Mailing lists. Noun: « abonnement ».,usage
+subscriber,abonné / abonnée,inscrit,noun,In running text prefer « personne abonnée ».,usage
+suppression list,liste d’exclusion,liste de suppression | liste de blocage,noun,draft: addresses that must not receive bulk mail. « Liste de blocage » is the blocklist and is a different object.,usage
+sync,synchroniser,,verb,Allowed here (unlike Inlet-AP). Noun: « synchronisation ». Never « synchro » in UI.,usage
+tenant,locataire,tenant,noun,draft: multi-tenant hosting (« multilocataire » in cloud vocabulary). In Quebec « locataire » also means renter; add « (organisation) » in docs if confusing.,usage
+tentative (RSVP),peut-être,provisoire | incertain,adjective,RSVP answer (PARTSTAT TENTATIVE). Past participle in status: « peut-être ».,RFC 5545; usage
+theme,thème,,noun,"Light, dark and system themes: « clair », « sombre », « automatique ».",usage
+time slot,plage horaire,slot | créneau,noun,Booking. « Créneau horaire » is understood but longer.,usage
+time zone,fuseau horaire,zone horaire,noun,,GDT fuseau horaire
+TLS,TLS,,noun,Protocol name.,RFC 8446
+to (header),À,,noun,Header field label. Raw header name stays « To ».,RFC 5322
+trash,corbeille,poubelle | trash,noun,Folder « Corbeille ». Verb: « mettre à la corbeille ». « Vider la corbeille ».,usage
+two-factor authentication,authentification à deux facteurs,double authentification | 2FA,noun,Use only where the product really asks for two different factors (password plus passkey or code).,GDT authentification à deux facteurs
+two-step sign-in,connexion en deux étapes,authentification en deux temps | double authentification,noun,draft: label of the sign-in setting.,usage
+undo send,annuler l’envoi,défaire l’envoi,phrase,Toast action. Short form: « Annuler ».,usage
+unread,non lu,non-lu | pas lu,adjective,Plural « non lus ». Counts: « 3 non lus ».,usage
+unsubscribe,se désabonner,se désinscrire,verb,Noun: « désabonnement ». « Désinscription » is the France form.,OQLF; usage
+upload,téléverser,uploader | télécharger vers le serveur | charger,verb,Noun: « téléversement ». Quebec form.,GDT téléverser; Inlet-AP
+usage,utilisation,usage,noun,draft: « utilisation du stockage ». « Usage » is acceptable in speech but use « utilisation » in UI.,usage
+vacation reply,réponse automatique d’absence,répondeur de vacances | réponse de vacances | out of office,noun,draft: Sieve vacation. UI short label « Réponse d’absence ». Reviewer to confirm.,RFC 5230; usage
+webmail,messagerie Web,webmail | courriel Web,noun,draft: generic noun only. The product name « Haraka Mail » never changes.,OQLF; usage
+week start,premier jour de la semaine,début de semaine,phrase,Calendar setting.,usage
+weekend,fin de semaine,week-end | weekend,noun,Quebec form.,OQLF
+welcome (message),message de bienvenue,,noun,,usage
+working hours,heures ouvrables,heures de bureau | heures de travail,phrase,Availability. « Heures de travail » is acceptable when it is the user’s own schedule.,usage
+write (permission),écriture,,noun,Shown as « Lecture et écriture » for the set. « Peut modifier » in sharing menus.,usage

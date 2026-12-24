@@ -26,6 +26,7 @@
     "packages/kernel/suite/src/dav/{paths,privileges}.ts",
     "packages/kernel/suite/src/files/{names,limits,etag,http}.ts",
     "packages/kernel/haraka/src/core/rights.ts",
+    "packages/kernel/haraka/src/i18n/**",
     "packages/kernel/suite/src/imap/namespace.ts"
   ],
   "testTimeoutMs": 300000

@@ -1,0 +1,1095 @@
+[
+  {
+    "file": "packages/kernel/haraka/src/suppression/http.ts",
+    "pending": "AP-6"
+  },
+  {
+    "file": "packages/kernel/haraka/src/suppression/http.ts",
+    "text": "'content-security-policy': \"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'\",",
+    "why": "security header value"
+  },
+  {
+    "file": "packages/kernel/haraka/src/suppression/http.ts",
+    "text": "'content-type': 'text/csv; charset=utf-8',",
+    "why": "content type"
+  },
+  {
+    "file": "packages/kernel/haraka/src/suppression/http.ts",
+    "text": "'content-type': 'text/html; charset=utf-8',",
+    "why": "content type"
+  },
+  {
+    "file": "packages/kernel/suite/src/admin-ui/blocklists.ts",
+    "pending": "AP-2"
+  },
+  {
+    "file": "packages/kernel/suite/src/admin-ui/bulk.ts",
+    "pending": "AP-3"
+  },
+  {
+    "file": "packages/kernel/suite/src/admin-ui/dns-status.ts",
+    "pending": "AP-2"
+  },
+  {
+    "file": "packages/kernel/suite/src/admin-ui/format.ts",
+    "pending": "AP-0"
+  },
+  {
+    "file": "packages/kernel/suite/src/admin-ui/nav.ts",
+    "pending": "AP-0"
+  },
+  {
+    "file": "packages/kernel/suite/src/admin-ui/onboard.ts",
+    "pending": "AP-2"
+  },
+  {
+    "file": "packages/kernel/suite/src/admin-ui/onboard.ts",
+    "text": "autoconfig: 'Autoconfig',",
+    "why": "brand or protocol name"
+  },
+  {
+    "file": "packages/kernel/suite/src/admin-ui/onboard.ts",
+    "text": "autodiscover: 'Autodiscover',",
+    "why": "brand or protocol name"
+  },
+  {
+    "file": "packages/kernel/suite/src/admin-ui/outbound.ts",
+    "pending": "AP-3"
+  },
+  {
+    "file": "packages/kernel/suite/src/admin-ui/publish-wait.ts",
+    "pending": "AP-2"
+  },
+  {
+    "file": "packages/kernel/suite/src/admin-ui/queue.ts",
+    "pending": "AP-3"
+  },
+  {
+    "file": "packages/kernel/suite/src/admin-ui/retention.ts",
+    "pending": "AP-4"
+  },
+  {
+    "file": "packages/kernel/suite/src/admin-ui/server-api.ts",
+    "pending": "AP-0"
+  },
+  {
+    "file": "packages/kernel/suite/src/admin-ui/session.ts",
+    "pending": "AP-0"
+  },
+  {
+    "file": "packages/kernel/suite/src/admin-ui/sharing.ts",
+    "pending": "AP-1"
+  },
+  {
+    "file": "packages/kernel/suite/src/admin-ui/storage.ts",
+    "pending": "AP-3"
+  },
+  {
+    "file": "packages/kernel/suite/src/admin-ui/suppression.ts",
+    "pending": "AP-4"
+  },
+  {
+    "file": "packages/kernel/suite/src/admin-ui/validate.ts",
+    "pending": "AP-0"
+  },
+  {
+    "file": "packages/kernel/suite/src/admin-ui/wizard.ts",
+    "pending": "AP-2"
+  },
+  {
+    "file": "packages/kernel/suite/src/auth/notice.ts",
+    "pending": "F1"
+  },
+  {
+    "file": "packages/kernel/suite/src/auth/oauth/page.ts",
+    "pending": "AP-6"
+  },
+  {
+    "file": "packages/kernel/suite/src/auth/oauth/page.ts",
+    "text": "'content-security-policy': `default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'; connect-src 'self'; frame-ancestors 'none'`,",
+    "why": "security header value"
+  },
+  {
+    "file": "packages/kernel/suite/src/auth/oauth/page.ts",
+    "text": "'content-type': 'text/html; charset=utf-8',",
+    "why": "content type"
+  },
+  {
+    "file": "packages/kernel/suite/src/auth/oauth/server.ts",
+    "pending": "AP-6"
+  },
+  {
+    "file": "packages/kernel/suite/src/auth/oauth/server.ts",
+    "text": "{ access_token: access, token_type: 'Bearer', expires_in: ttl, refresh_token: refresh, scope: scopes.join(' ') },",
+    "why": "brand or protocol name"
+  },
+  {
+    "file": "packages/kernel/suite/src/auth/web/sign-in-hint.ts",
+    "pending": "AP-6"
+  },
+  {
+    "file": "packages/kernel/suite/src/autoconfig/mobileconfig.ts",
+    "pending": "AP-6"
+  },
+  {
+    "file": "packages/kernel/suite/src/autoconfig/mobileconfig.ts",
+    "text": "'<?xml version=\"1.0\" encoding=\"UTF-8\"?>',",
+    "why": "XML markup"
+  },
+  {
+    "file": "packages/kernel/suite/src/autoconfig/mobileconfig.ts",
+    "text": "'<plist version=\"1.0\">',",
+    "why": "XML markup"
+  },
+  {
+    "file": "packages/kernel/suite/src/autoconfig/mobileconfig.ts",
+    "text": "EmailAccountType: s.imap ? 'EmailTypeIMAP' : 'EmailTypePOP',",
+    "why": "configuration profile key"
+  },
+  {
+    "file": "packages/kernel/suite/src/autoconfig/mobileconfig.ts",
+    "text": "IncomingMailServerAuthentication: 'EmailAuthPassword',",
+    "why": "configuration profile key"
+  },
+  {
+    "file": "packages/kernel/suite/src/autoconfig/mobileconfig.ts",
+    "text": "OutgoingMailServerAuthentication: 'EmailAuthPassword',",
+    "why": "configuration profile key"
+  },
+  {
+    "file": "packages/kernel/suite/src/autoconfig/mobileconfig.ts",
+    "text": "['caldav', 'CalDAV', 'calendars'],",
+    "why": "brand or protocol name"
+  },
+  {
+    "file": "packages/kernel/suite/src/autoconfig/mobileconfig.ts",
+    "text": "['carddav', 'CardDAV', 'contacts'],",
+    "why": "brand or protocol name"
+  },
+  {
+    "file": "packages/kernel/suite/src/autoconfig/mobileconfig.ts",
+    "text": "[`${prefix}AccountDescription`]: `${label} ${what}`,",
+    "why": "configuration profile key"
+  },
+  {
+    "file": "packages/kernel/suite/src/autoconfig/mobileconfig.ts",
+    "text": "[`${prefix}HostName`]: s.dav.host,",
+    "why": "configuration profile key"
+  },
+  {
+    "file": "packages/kernel/suite/src/autoconfig/mobileconfig.ts",
+    "text": "[`${prefix}Port`]: s.dav.port,",
+    "why": "configuration profile key"
+  },
+  {
+    "file": "packages/kernel/suite/src/autoconfig/mobileconfig.ts",
+    "text": "[`${prefix}PrincipalURL`]: s.dav.url,",
+    "why": "configuration profile key"
+  },
+  {
+    "file": "packages/kernel/suite/src/autoconfig/mobileconfig.ts",
+    "text": "[`${prefix}UseSSL`]: s.dav.secure,",
+    "why": "configuration profile key"
+  },
+  {
+    "file": "packages/kernel/suite/src/autoconfig/mobileconfig.ts",
+    "text": "[`${prefix}Username`]: email,",
+    "why": "configuration profile key"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/engine.ts",
+    "pending": "MC-3"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/engine.ts",
+    "text": "'@type': 'Participant',",
+    "why": "JMAP or code type name"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/engine.ts",
+    "text": "...(hostUrl ? { video: { '@type': 'VirtualLocation', uri: hostUrl } } : {}),",
+    "why": "JMAP or code type name"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/engine.ts",
+    "text": "...(page.location && isUrl(page.location) ? { v: { '@type': 'VirtualLocation', uri: page.location } } : {}),",
+    "why": "JMAP or code type name"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/engine.ts",
+    "text": "override readonly name = 'BookingError'",
+    "why": "JMAP or code type name"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/http.ts",
+    "pending": "MC-3"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/http.ts",
+    "text": "\"default-src 'none'\",",
+    "why": "security header value"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/http.ts",
+    "text": "'content-type': 'text/calendar; charset=utf-8',",
+    "why": "content type"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/http.ts",
+    "text": "'content-type': 'text/html; charset=utf-8',",
+    "why": "content type"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/http.ts",
+    "text": "'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()',",
+    "why": "security header value"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/http.ts",
+    "text": "? respond(200, html as Uint8Array<ArrayBuffer>, { 'content-type': 'text/html; charset=utf-8' })",
+    "why": "content type"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/http.ts",
+    "text": "respond(status, JSON.stringify(body), { 'content-type': 'application/json; charset=utf-8', ...extra })",
+    "why": "content type"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/meetings.ts",
+    "pending": "MC-3"
+  },
+  {
+    "file": "packages/kernel/suite/src/dav/scheduling/scheduler.ts",
+    "pending": "MC-4"
+  },
+  {
+    "file": "packages/kernel/suite/src/dav/scheduling/scheduler.ts",
+    "text": "const CALENDAR_TYPE = 'text/calendar; charset=utf-8'",
+    "why": "content type"
+  },
+  {
+    "file": "packages/kernel/suite/src/jmap/calendars/video.ts",
+    "pending": "MC-3"
+  },
+  {
+    "file": "packages/kernel/suite/src/jmap/calendars/video.ts",
+    "text": "e.virtualLocations = { ...virtualLocations, video: { '@type': 'VirtualLocation', uri: url } }",
+    "why": "JMAP or code type name"
+  },
+  {
+    "file": "packages/kernel/suite/src/jmap/mail/mdn.ts",
+    "pending": "MC-4"
+  },
+  {
+    "file": "packages/kernel/suite/src/jmap/push/alert-notice.ts",
+    "pending": "MC-5"
+  },
+  {
+    "file": "packages/kernel/suite/src/jmap/push/alert-notice.ts",
+    "text": "'@type': 'CalendarAlert',",
+    "why": "JMAP or code type name"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/archive-html.ts",
+    "pending": "AP-5"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/archive-http.ts",
+    "pending": "AP-5"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/archive-http.ts",
+    "text": "\"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'\"",
+    "why": "security header value"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/archive-http.ts",
+    "text": "'content-type': 'text/html; charset=utf-8',",
+    "why": "content type"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/archive-render.ts",
+    "pending": "AP-5"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/engine.ts",
+    "pending": "MC-2"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/engine.ts",
+    "text": "'List-Archive',",
+    "why": "header name"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/engine.ts",
+    "text": "'List-Help',",
+    "why": "header name"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/engine.ts",
+    "text": "'List-Owner',",
+    "why": "header name"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/engine.ts",
+    "text": "'List-Post',",
+    "why": "header name"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/engine.ts",
+    "text": "'List-Subscribe',",
+    "why": "header name"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/engine.ts",
+    "text": "'List-Unsubscribe',",
+    "why": "header name"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/engine.ts",
+    "text": "'List-Unsubscribe-Post',",
+    "why": "header name"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/engine.ts",
+    "text": "'Precedence',",
+    "why": "header name"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/engine.ts",
+    "text": "'Return-Path',",
+    "why": "header name"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/engine.ts",
+    "text": "'X-Loop',",
+    "why": "header name"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/engine.ts",
+    "text": "const fields = msg.all('Authentication-Results')",
+    "why": "header name"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/web.ts",
+    "pending": "AP-5"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/web.ts",
+    "text": "'content-security-policy': \"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'\",",
+    "why": "security header value"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/web.ts",
+    "text": "'content-type': 'text/html; charset=utf-8',",
+    "why": "content type"
+  },
+  {
+    "file": "packages/kernel/suite/src/mcp/tools.ts",
+    "pending": "AP-6"
+  },
+  {
+    "file": "packages/kernel/suite/src/onboard/dns-host.ts",
+    "pending": "AP-8"
+  },
+  {
+    "file": "packages/kernel/suite/src/onboard/dns-host.ts",
+    "text": "name: 'Cloudflare',",
+    "why": "brand or protocol name"
+  },
+  {
+    "file": "packages/kernel/suite/src/onboard/dns-host.ts",
+    "text": "name: 'DigitalOcean',",
+    "why": "brand or protocol name"
+  },
+  {
+    "file": "packages/kernel/suite/src/onboard/dns-host.ts",
+    "text": "name: 'Fastmail',",
+    "why": "brand or protocol name"
+  },
+  {
+    "file": "packages/kernel/suite/src/onboard/dns-host.ts",
+    "text": "name: 'Gandi',",
+    "why": "brand or protocol name"
+  },
+  {
+    "file": "packages/kernel/suite/src/onboard/dns-host.ts",
+    "text": "name: 'GoDaddy',",
+    "why": "brand or protocol name"
+  },
+  {
+    "file": "packages/kernel/suite/src/onboard/dns-host.ts",
+    "text": "name: 'Hetzner',",
+    "why": "brand or protocol name"
+  },
+  {
+    "file": "packages/kernel/suite/src/onboard/dns-host.ts",
+    "text": "name: 'Namecheap',",
+    "why": "brand or protocol name"
+  },
+  {
+    "file": "packages/kernel/suite/src/onboard/dns-host.ts",
+    "text": "name: 'Porkbun',",
+    "why": "brand or protocol name"
+  },
+  {
+    "file": "packages/kernel/suite/src/onboard/dns-host.ts",
+    "text": "name: 'Vultr',",
+    "why": "brand or protocol name"
+  },
+  {
+    "file": "packages/kernel/suite/src/onboard/dnsbl.ts",
+    "pending": "AP-8"
+  },
+  {
+    "file": "packages/kernel/suite/src/onboard/doctor.ts",
+    "pending": "AP-8"
+  },
+  {
+    "file": "packages/kernel/suite/src/onboard/publish/plan.ts",
+    "pending": "AP-8"
+  },
+  {
+    "file": "packages/kernel/suite/src/onboard/records.ts",
+    "pending": "AP-8"
+  },
+  {
+    "file": "packages/kernel/suite/src/onboard/routes.ts",
+    "pending": "AP-8"
+  },
+  {
+    "file": "packages/kernel/suite/src/sieve/runner.ts",
+    "pending": "MC-4"
+  },
+  {
+    "file": "packages/kernel/suite/src/sieve/runner.ts",
+    "text": "name: 'Haraka',",
+    "why": "brand or protocol name"
+  },
+  {
+    "file": "packages/kernel/suite/src/system-mail.ts",
+    "pending": "F1"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/auth.ts",
+    "pending": "WM-A"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/auth.ts",
+    "text": "this.name = 'AuthError'",
+    "why": "JMAP or code type name"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/book.ts",
+    "pending": "AP-7"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/book.ts",
+    "text": "override readonly name = 'BookingApiError'",
+    "why": "JMAP or code type name"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/cal/event-form.ts",
+    "pending": "WM-E"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/cal/event-form.ts",
+    "text": "'@type': 'Participant',",
+    "why": "JMAP or code type name"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/cal/event-form.ts",
+    "text": "trigger: { '@type': 'OffsetTrigger', offset: formatDuration(-m * 60_000), relativeTo: 'start' },",
+    "why": "JMAP or code type name"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/cal/join.ts",
+    "pending": "WM-E"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/cal/meeting-hosts.ts",
+    "pending": "WM-E"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/cal/recurrence.ts",
+    "pending": "WM-E"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/cal/recurrence.ts",
+    "text": "'@type': 'RecurrenceRule',",
+    "why": "JMAP or code type name"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/cal/recurrence.ts",
+    "text": "return { '@type': 'RecurrenceRule', frequency: 'daily' }",
+    "why": "JMAP or code type name"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/cal/recurrence.ts",
+    "text": "return { '@type': 'RecurrenceRule', frequency: 'monthly' }",
+    "why": "JMAP or code type name"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/cal/recurrence.ts",
+    "text": "return { '@type': 'RecurrenceRule', frequency: 'monthly', byDay: [{ '@type': 'NDay', day, nthOfPeriod: -1 }] }",
+    "why": "JMAP or code type name"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/cal/recurrence.ts",
+    "text": "return { '@type': 'RecurrenceRule', frequency: 'weekly' }",
+    "why": "JMAP or code type name"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/cal/recurrence.ts",
+    "text": "return { '@type': 'RecurrenceRule', frequency: 'yearly' }",
+    "why": "JMAP or code type name"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/cal/rsvp.ts",
+    "pending": "WM-B"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/card.ts",
+    "pending": "WM-F"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/compose.ts",
+    "pending": "WM-C"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/files.ts",
+    "pending": "WM-G"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/grants.ts",
+    "pending": "WM-H"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/grants.ts",
+    "text": "this.name = 'GrantsError'",
+    "why": "JMAP or code type name"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/jmap/client.ts",
+    "pending": "WM-A"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/jmap/client.ts",
+    "text": "this.name = 'JmapError'",
+    "why": "JMAP or code type name"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/keys.ts",
+    "pending": "WM-A"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/push.ts",
+    "pending": "MC-5"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/push.ts",
+    "text": "export const PUSH_TYPES: readonly string[] = ['EmailDelivery', 'CalendarAlert']",
+    "why": "JMAP or code type name"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/schedule.ts",
+    "pending": "WM-C"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/search.ts",
+    "pending": "WM-B"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/sharing.ts",
+    "pending": "WM-H"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/sieve-rules.ts",
+    "pending": "WM-D"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/smime/cms.ts",
+    "pending": "WM-D"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/smime/p12.ts",
+    "pending": "WM-D"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/smime/rsa.ts",
+    "pending": "WM-D"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/smime/vault.ts",
+    "pending": "WM-D"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/state/booking.ts",
+    "pending": "WM-F"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/state/calendar.ts",
+    "pending": "WM-E"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/state/calendar.ts",
+    "text": "else if ('CalendarEvent' in types && this.state.status === 'ready') await this.load()",
+    "why": "JMAP or code type name"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/state/calendar.ts",
+    "text": "relatedTo: { ...base.relatedTo, [uid]: { '@type': 'Relation', relation: { next: true } } },",
+    "why": "JMAP or code type name"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/state/calendar.ts",
+    "text": "relatedTo: { [String(base.uid)]: { '@type': 'Relation', relation: { first: true } } },",
+    "why": "JMAP or code type name"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/state/compose.ts",
+    "pending": "WM-C"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/state/contacts.ts",
+    "pending": "WM-F"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/state/contacts.ts",
+    "text": "else if ('ContactCard' in types && this.state.status === 'ready') await this.load()",
+    "why": "JMAP or code type name"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/state/contacts.ts",
+    "text": "if ('AddressBook' in types) await this.resync()",
+    "why": "JMAP or code type name"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/state/files.ts",
+    "pending": "WM-G"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/state/files.ts",
+    "text": "if ('FileNode' in types) tasks.push(this.resync())",
+    "why": "JMAP or code type name"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/state/mail.ts",
+    "pending": "WM-B"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/state/pending-sends.ts",
+    "pending": "WM-C"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/state/settings.ts",
+    "pending": "WM-H"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/state/sharing.ts",
+    "pending": "WM-H"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/state/sharing.ts",
+    "text": "'FileNode' in (change.changed[a.accountId] ?? {}) ? undefined : a.files,",
+    "why": "JMAP or code type name"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/state/sharing.ts",
+    "text": "addressbook: 'AddressBook',",
+    "why": "JMAP or code type name"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/state/sharing.ts",
+    "text": "files: 'FileNode',",
+    "why": "JMAP or code type name"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/state/smime.ts",
+    "pending": "WM-D"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/state/uploads.ts",
+    "pending": "WM-A"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/swipe.ts",
+    "pending": "WM-A"
+  },
+  {
+    "file": "packages/kernel/suite/ui/admin-ui/accounts.tsx",
+    "pending": "AP-1"
+  },
+  {
+    "file": "packages/kernel/suite/ui/admin-ui/aliases.tsx",
+    "pending": "AP-1"
+  },
+  {
+    "file": "packages/kernel/suite/ui/admin-ui/app.tsx",
+    "pending": "AP-0"
+  },
+  {
+    "file": "packages/kernel/suite/ui/admin-ui/bans.tsx",
+    "pending": "AP-3"
+  },
+  {
+    "file": "packages/kernel/suite/ui/admin-ui/blocklists.tsx",
+    "pending": "AP-2"
+  },
+  {
+    "file": "packages/kernel/suite/ui/admin-ui/bulk.tsx",
+    "pending": "AP-3"
+  },
+  {
+    "file": "packages/kernel/suite/ui/admin-ui/certificates.tsx",
+    "pending": "AP-2"
+  },
+  {
+    "file": "packages/kernel/suite/ui/admin-ui/connected.tsx",
+    "pending": "AP-1"
+  },
+  {
+    "file": "packages/kernel/suite/ui/admin-ui/dashboard.tsx",
+    "pending": "AP-3"
+  },
+  {
+    "file": "packages/kernel/suite/ui/admin-ui/dashboard.tsx",
+    "text": "<div class=\"kpi-label\">DNS</div>",
+    "why": "brand or protocol name"
+  },
+  {
+    "file": "packages/kernel/suite/ui/admin-ui/dns-banner.tsx",
+    "pending": "AP-2"
+  },
+  {
+    "file": "packages/kernel/suite/ui/admin-ui/dns.tsx",
+    "pending": "AP-2"
+  },
+  {
+    "file": "packages/kernel/suite/ui/admin-ui/dns.tsx",
+    "text": "TTL",
+    "why": "brand or protocol name"
+  },
+  {
+    "file": "packages/kernel/suite/ui/admin-ui/domains.tsx",
+    "pending": "AP-2"
+  },
+  {
+    "file": "packages/kernel/suite/ui/admin-ui/domains.tsx",
+    "text": "<th scope=\"col\">DNS</th>",
+    "why": "brand or protocol name"
+  },
+  {
+    "file": "packages/kernel/suite/ui/admin-ui/domains.tsx",
+    "text": "placeholder=\"example.com\"",
+    "why": "brand or protocol name"
+  },
+  {
+    "file": "packages/kernel/suite/ui/admin-ui/egress.tsx",
+    "pending": "AP-3"
+  },
+  {
+    "file": "packages/kernel/suite/ui/admin-ui/egress.tsx",
+    "text": "<th scope=\"col\">Warm-up</th>",
+    "why": "header name"
+  },
+  {
+    "file": "packages/kernel/suite/ui/admin-ui/groups.tsx",
+    "pending": "AP-1"
+  },
+  {
+    "file": "packages/kernel/suite/ui/admin-ui/hooks.ts",
+    "pending": "AP-0"
+  },
+  {
+    "file": "packages/kernel/suite/ui/admin-ui/login.tsx",
+    "pending": "AP-0"
+  },
+  {
+    "file": "packages/kernel/suite/ui/admin-ui/mailing-list.tsx",
+    "pending": "AP-4"
+  },
+  {
+    "file": "packages/kernel/suite/ui/admin-ui/main.tsx",
+    "pending": "AP-0"
+  },
+  {
+    "file": "packages/kernel/suite/ui/admin-ui/me.tsx",
+    "pending": "AP-1"
+  },
+  {
+    "file": "packages/kernel/suite/ui/admin-ui/passkey.ts",
+    "pending": "AP-0"
+  },
+  {
+    "file": "packages/kernel/suite/ui/admin-ui/publish-wait.tsx",
+    "pending": "AP-2"
+  },
+  {
+    "file": "packages/kernel/suite/ui/admin-ui/publish.tsx",
+    "pending": "AP-2"
+  },
+  {
+    "file": "packages/kernel/suite/ui/admin-ui/publish.tsx",
+    "text": "<input name=\"hostedZoneId\" placeholder=\"Z0123456789ABC\" autocomplete=\"off\" spellcheck={false} />",
+    "why": "brand or protocol name"
+  },
+  {
+    "file": "packages/kernel/suite/ui/admin-ui/queue.tsx",
+    "pending": "AP-3"
+  },
+  {
+    "file": "packages/kernel/suite/ui/admin-ui/reauth.tsx",
+    "pending": "AP-0"
+  },
+  {
+    "file": "packages/kernel/suite/ui/admin-ui/retention.tsx",
+    "pending": "AP-4"
+  },
+  {
+    "file": "packages/kernel/suite/ui/admin-ui/retention.tsx",
+    "text": "<input name=\"mailboxValue\" required autocomplete=\"off\" placeholder=\"Lists/haraka\" />",
+    "why": "brand or protocol name"
+  },
+  {
+    "file": "packages/kernel/suite/ui/admin-ui/sharing.tsx",
+    "pending": "AP-1"
+  },
+  {
+    "file": "packages/kernel/suite/ui/admin-ui/suppression.tsx",
+    "pending": "AP-4"
+  },
+  {
+    "file": "packages/kernel/suite/ui/admin-ui/tenants.tsx",
+    "pending": "AP-1"
+  },
+  {
+    "file": "packages/kernel/suite/ui/admin-ui/widgets.tsx",
+    "pending": "AP-0"
+  },
+  {
+    "file": "packages/kernel/suite/ui/lists/archive.ts",
+    "pending": "AP-5"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/app.tsx",
+    "pending": "WM-A"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/book.tsx",
+    "pending": "AP-7"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/booking.tsx",
+    "pending": "WM-F"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/browser-tab.ts",
+    "pending": "WM-A"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/calendar-alerts.tsx",
+    "pending": "WM-E"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/calendar-sidebar.tsx",
+    "pending": "WM-E"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/calendar.tsx",
+    "pending": "WM-E"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/compose.tsx",
+    "pending": "WM-C"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/connected-apps.tsx",
+    "pending": "WM-H"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/contacts.tsx",
+    "pending": "WM-F"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/contacts.tsx",
+    "text": "<Icon name=\"star\" /> <span class=\"name\">VIPs</span>",
+    "why": "brand or protocol name"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/contacts.tsx",
+    "text": "<Icon name=\"star\" label=\"VIP\" />",
+    "why": "brand or protocol name"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/contacts.tsx",
+    "text": "<span class=\"vip\" title=\"VIP\">",
+    "why": "brand or protocol name"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/dialogs.tsx",
+    "pending": "WM-A"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/event-dialog.tsx",
+    "pending": "WM-E"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/files-dialogs.tsx",
+    "pending": "WM-G"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/files-menus.tsx",
+    "pending": "WM-G"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/files-sidebar.tsx",
+    "pending": "WM-G"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/files.tsx",
+    "pending": "WM-G"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/filters.tsx",
+    "pending": "WM-D"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/hooks.ts",
+    "pending": "F2"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/invite.tsx",
+    "pending": "WM-B"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/list.tsx",
+    "pending": "WM-B"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/login.tsx",
+    "pending": "WM-A"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/mail-indicator.ts",
+    "pending": "WM-A"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/mail-menus.tsx",
+    "pending": "WM-B"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/main.tsx",
+    "pending": "F2"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/masked.tsx",
+    "pending": "WM-D"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/masked.tsx",
+    "text": "<input name=\"forDomain\" maxLength={255} placeholder=\"https://example.com\" />",
+    "why": "brand or protocol name"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/menu.tsx",
+    "pending": "WM-A"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/notifications.tsx",
+    "pending": "WM-H"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/pending-sends.tsx",
+    "pending": "WM-C"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/reader.tsx",
+    "pending": "WM-B"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/rich-editor.tsx",
+    "pending": "WM-C"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/scheduled.tsx",
+    "pending": "WM-C"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/settings.tsx",
+    "pending": "WM-H"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/settings.tsx",
+    "text": "Reply-To",
+    "why": "header name"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/sharing.tsx",
+    "pending": "WM-H"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/shell.tsx",
+    "pending": "WM-A"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/sidebar.tsx",
+    "pending": "WM-A"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/smime.tsx",
+    "pending": "WM-D"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/smime.tsx",
+    "text": "<dt>SHA-256</dt>",
+    "why": "brand or protocol name"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/smime.tsx",
+    "text": "<fieldset class=\"smime-options\" aria-label=\"S/MIME\">",
+    "why": "brand or protocol name"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/smime.tsx",
+    "text": "<h2>S/MIME</h2>",
+    "why": "brand or protocol name"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/source.tsx",
+    "pending": "WM-B"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/sw.ts",
+    "pending": "MC-5"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/swipe-nav.ts",
+    "pending": "WM-A"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/tab-badge.ts",
+    "pending": "WM-A"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/upload-tray.tsx",
+    "pending": "WM-A"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/xhr-upload.ts",
+    "pending": "WM-A"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/xhr-upload.ts",
+    "text": "xhr.onabort = () => reject(new DOMException('aborted', 'AbortError'))",
+    "why": "JMAP or code type name"
+  },
+  {
+    "file": "packages/protocols/sieve/src/notify.ts",
+    "pending": "MC-4"
+  },
+  {
+    "file": "packages/protocols/sieve/src/vacation.ts",
+    "pending": "MC-4"
+  }
+]

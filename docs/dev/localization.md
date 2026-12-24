@@ -1,0 +1,160 @@
+# Localization
+
+Haraka's web apps, public pages and the mail it writes for people come in English (`en`) and Canadian French (`fr-CA`).
+The design is in [the plan](../plans/i18n.md). This page is for contributors: how to add a string, a plural, an element
+inside a sentence, a namespace or a language; how the checks work; how to review a translation.
+
+Text that stays English: protocol replies, logs, metrics, CLI output, DSN text, MCP tool text and JMAP error
+`description` values. The list is `tools/i18n/english-only.json`, and a test fails when a listed file imports the catalog.
+
+## The pieces
+
+| Piece | Where |
+| --- | --- |
+| `haraka/i18n`: locales, `negotiate()`, `t()`, plurals, `Intl` helpers, pseudo-locale | `packages/kernel/haraka/src/i18n/` |
+| The guard for literals that skip `t()` | `tools/i18n/check.ts`, `extract.ts`, `allowed.json`, `english-only.json` |
+| The catalog completeness checks | `tools/i18n/catalog.ts`, `test/i18n/catalog.test.ts` |
+| fr-CA style guide, glossary, banned wording, review status | `docs/l10n/fr-CA/` |
+
+`haraka/i18n` is a leaf module: it imports no `node:` module and touches no `document` or `window`, so browser bundles,
+Node servers and core pages share it.
+
+## Choosing the language
+
+`negotiate()` is one pure function for the browser and the server. First match wins:
+
+1. `explicit`: `?lang=` on the URL
+2. `account`: the signed-in person's own setting
+3. `device`: the language this device remembers
+4. `override`: the owner's language for a booking page or list
+5. `accept`: `Accept-Language`, or `navigator.languages`
+6. `domainDefault`
+7. `serverDefault`
+8. `en`
+
+A source in a language without a catalog has no opinion, so `Accept-Language: de, fr` gives `fr-CA`. Any `fr` or `fr-*` tag
+means `fr-CA`. Server code that writes for a person with no browser at hand (mail, push text) calls
+`languageForPerson({ account, domainDefault, serverDefault })`.
+
+## Add a string
+
+A namespace module holds the English catalog. Name it `<name>.i18n.ts`: the catalog test finds namespaces by that suffix.
+
+```ts
+// mail.i18n.ts
+import { defineNamespace, registerCatalog } from 'haraka/i18n'
+
+export const mail = defineNamespace('webmail-mail', {
+  'list.empty': 'No conversations',
+  'list.count': { one: '{count} conversation', other: '{count} conversations' },
+  'folder.delete': 'Delete the folder “{name}”?',
+  'terms.accept': 'I have read the {terms}.',
+} as const)
+
+registerCatalog('webmail-mail', 'fr-CA', () => import('./mail.fr-CA.ts'))
+```
+
+The French file satisfies the same shape. A missing or extra key, or a plain message where English has a plural one, is
+a type error.
+
+```ts
+// mail.fr-CA.ts
+import type { Translation } from 'haraka/i18n'
+import type { mail } from './mail.i18n.ts'
+
+const fr: Translation<typeof mail.en> = {
+  'list.empty': 'Aucune conversation',
+  'list.count': { one: '{count} conversation', other: '{count} conversations' },
+  'folder.delete': 'Supprimer le dossier «\u00a0{name}\u00a0»\u00a0?',
+  'terms.accept': 'J’ai lu les {terms}.',
+}
+export default fr
+```
+
+Use it:
+
+```ts
+mail.t('list.empty')
+mail.t('list.count', { count: 3 })
+mail.in('fr-CA').t('folder.delete', { name })  // a given locale, for server code
+```
+
+- **Keys** are typed: `mail.t('nope')` does not compile. Placeholders are typed too: `t` requires one value per `{name}`.
+- **Placeholders** are `{name}`; other braces are text. A number value is formatted as a quantity in the locale (`1 234`
+  or `1,234`). Pass a string to print digits as they are (a year).
+- **Plurals** are `{ one, other }`. The `count` value selects the form with `Intl.PluralRules`. French `one` covers 0 and
+  1. A `many` form is optional (fr-CA uses it from 1 000 000); without it `other` applies.
+- **Dates, numbers, sizes, lists and relative times** never go inside a message. Format them with the helpers of
+  `haraka/i18n` (`formatDate`, `formatBytes`, `formatList`, `formatRelative`, `formatDuration`, …) and pass the result in.
+  `parseNumber` and `parseBytes` read what a person typed, with a decimal comma.
+- **An element inside a sentence**: write a placeholder and leave its value out. `parts()` returns text and slots; the
+  caller fills the slots. Messages never hold HTML.
+
+```tsx
+const parts = mail.parts('terms.accept')            // ['I have read the ', { slot: 'terms' }, '.']
+<label>{fillSlots(parts, { terms: <a href="/terms">{mail.t('terms.title')}</a> })}</label>
+```
+
+- **Namespaces** are lowercase words joined by `-` or `.`. A plugin's namespaces start with `plugin.<plugin-name>`
+  (`plugin.spf-report`). Plugins call the same `defineNamespace` and `registerCatalog`.
+- **Loading**: English is bundled with its namespace. Call `await loadCatalogs('fr-CA', ['webmail-mail'])` before
+  rendering French; it resolves with the namespaces that failed to load, which render in English. Do not retry a failed
+  `import()`: browsers cache the failure.
+- **Missing translations** throw under `node --test` and when `HARAKA_I18N_STRICT=1`, and show the English text
+  otherwise. `setStrict()` overrides both.
+- **Keys built at run time** (`status.${id}`) need `defineNamespace(name, catalog, { dynamicPrefixes: ['status.'] })`
+  so the unused-key check skips them.
+
+## The pseudo-locale
+
+`mail.in('en-XA')` renders English with accents, about 30% more length and brackets, placeholders untouched:
+`[Ðéĺéţé ñóŵ lo]`. Text that shows up without brackets, or clipped, bypasses the catalog or the layout.
+
+## Add a language
+
+1. Add the tag to `Locale` and `LOCALES`, and teach `matchLocale` which tags map to it (`packages/kernel/haraka/src/i18n/locale.ts`).
+2. Add its byte unit names to `BYTE_UNITS` in `format.ts`.
+3. Write `docs/l10n/<tag>/` (style guide, glossary, banned patterns, review status) and extend `tools/i18n/catalog.ts`: its
+   typography rules are French rules.
+4. Register `<name>.<tag>.ts` catalogs for every namespace; the completeness test then fails until each is whole.
+
+## The checks
+
+**`tools/i18n/check.ts`** runs in `npm test` (`test/tools/i18n.test.ts`). Biome (a GritQL plugin, `tools/i18n/rules/`) reports
+the spans of JSX text, text attributes (`title`, `aria-label`, `placeholder`, `alt`, `label`, `aria-description` and a few
+component props), string literals and template literals; `extract.ts` keeps those that read as text for a person. Strings given to
+`notify`, `setError`, `confirm`, `prompt` and `alert` count even as one lower-case word. The covered files are listed in
+`check.ts`.
+
+A hit passes in one of two ways in `tools/i18n/allowed.json`:
+
+- `{ "file", "text", "why" }`: the trimmed source line, for text that is not for a person (brand, protocol token).
+- `{ "file", "pending": "<package id>" }`: every hit of the file is allowed until that package of the plan converts it. The
+  converting package deletes the entry. An entry that no longer allows anything fails the check.
+
+`english-only.json` lists files (or globs) that stay English, with a reason. Run the guard alone with
+`node tools/i18n/check.ts`.
+
+**`test/i18n/catalog.test.ts`** loads every `*.i18n.ts` namespace and checks, for each: every `en` key exists in `fr-CA`
+and nothing else; the same placeholder names; whole plural forms; fr-CA typography (U+00A0 before `:` and inside `« »`
+and before `%`, `’` not `'`, `…` not `...`, no space before `;`, `!` or `?`); no banned wording
+(`banned-patterns.json`) and no glossary term written the forbidden way; no unused key (the key must appear as a string
+literal in product code).
+
+## Review a translation
+
+French is written by one agent session, reviewed by another, then by the community. A reviewer:
+
+1. Reads the namespace's `en` and `fr-CA` files side by side, with the app open in both languages.
+2. Checks every term against `docs/l10n/fr-CA/glossary.csv` and the rules in `docs/l10n/fr-CA/style-guide.md`. Glossary rows
+   whose note starts with `draft:` are unverified: confirm or correct them.
+3. Opens the screen with `en-XA` and with fr-CA at phone width, and looks for clipped text.
+4. Fixes the catalog and the glossary together, and runs `npm run test:file -- test/i18n/catalog.test.ts`.
+5. Records the result in `docs/l10n/fr-CA/review.json`: `{ "webmail-mail": "community" }`. A namespace not listed is
+   `agent`. The file stays out of the bundles; a docs page reads it to report what the community has reviewed.
+
+## Clean-room rule
+
+Never read or copy translation files (`.po`, `.json`, `.xlf`, catalogs) of GPL, AGPL or LGPL mail software: Roundcube,
+Dovecot, Pigeonhole, Cyrus, Radicale, Stalwart, WildDuck. Terms come from the Inlet-AP glossary, the OQLF vocabulary, the
+RFCs and Quebec usage. Glossary rows name their source.
