@@ -772,7 +772,7 @@ test('retention forms and text', async () => {
   const r = { dryRun: false, messages: 3, bytes: 2048, accounts: 2, archived: 1, held: 1, tombstones: 4, errors: ['x'] }
   assert.equal(
     runSummary(r as unknown as RunReport),
-    'Deleted 3 messages (2 KB) in 2 accounts, 1 archived, 1 accounts on hold skipped, 4 tombstones trimmed, 1 errors',
+    'Deleted 3 messages (2 KB) in 2 accounts, 1 archived, 1 account on hold skipped, 4 tombstones trimmed, 1 error',
   )
   const answer = (status: number) =>
     new RetentionApi(

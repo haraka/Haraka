@@ -1,24 +1,29 @@
 import type { JSX } from 'preact'
 import { useState } from 'preact/hooks'
 import { formatTime } from '../../src/admin-ui/format.ts'
+import { adminNav } from '../../src/admin-ui/nav.i18n.ts'
 import {
   importSummary,
   REASONS,
   type SuppressionEntry,
   type SuppressionReason,
 } from '../../src/admin-ui/suppression.ts'
+import { adminSuppression } from '../../src/admin-ui/suppression.i18n.ts'
 import { saveFile } from '../shared/save-file.ts'
 import { formValues, useAction, useApp, useLoad } from './hooks.ts'
+import { useT } from './i18n.tsx'
 import { Card, ConfirmButton, EmptyState, ErrorText, Loading, Page, Table } from './widgets.tsx'
 
-const REASON_LABEL: Readonly<Record<SuppressionReason, string>> = {
-  bounce: 'Hard bounce',
-  complaint: 'Complaint',
-  unsubscribe: 'Unsubscribed',
-  manual: 'Added by hand',
-}
+const REASON_LABEL = {
+  bounce: 'reason.bounce',
+  complaint: 'reason.complaint',
+  unsubscribe: 'reason.unsubscribe',
+  manual: 'reason.manual',
+} as const satisfies Readonly<Record<SuppressionReason, string>>
 
 export function Suppression(): JSX.Element {
+  const t = useT(adminSuppression)
+  const title = useT(adminNav)('section.suppression')
   const { session, notify } = useApp()
   const [filter, setFilter] = useState<{ tenant: string; reason: SuppressionReason | ''; search: string }>({
     tenant: '',
@@ -37,14 +42,12 @@ export function Suppression(): JSX.Element {
   const [problem, setProblem] = useState<string | null>(null)
   if (list.data === undefined)
     return (
-      <Page title="Suppression">
-        {list.error ? <ErrorText error={list.error} /> : <Loading what="suppression list" />}
-      </Page>
+      <Page title={title}>{list.error ? <ErrorText error={list.error} /> : <Loading message={t('loading')} />}</Page>
     )
   if (list.data === null)
     return (
-      <Page title="Suppression">
-        <EmptyState icon="suppression" title="Suppression is off. Add suppression to config/services and restart." />
+      <Page title={title}>
+        <EmptyState icon="suppression" title={t('off')} />
       </Page>
     )
   const entries = [...list.data.entries, ...more]
@@ -66,7 +69,7 @@ export function Suppression(): JSX.Element {
     const form = e.currentTarget as HTMLFormElement
     const f = formValues(e)
     const target = (f.target ?? '').trim()
-    setProblem(target.includes('.') ? null : 'Enter an address (user@example.com) or a domain (example.com).')
+    setProblem(target.includes('.') ? null : t('add.problem'))
     if (!target.includes('.')) return
     void action.run(async () => {
       await session.suppression.add(filter.tenant, {
@@ -75,7 +78,7 @@ export function Suppression(): JSX.Element {
         ...(f.expires ? { expires: new Date(f.expires).toISOString() } : {}),
       })
       form.reset()
-      notify(`Suppressed ${target}`)
+      notify(t('added', { target }))
       list.reload()
     })
   }
@@ -88,7 +91,8 @@ export function Suppression(): JSX.Element {
       const result = await session.suppression.import(filter.tenant, await file.text())
       form.reset()
       notify(importSummary(result))
-      if (result.invalid.length) setProblem(result.invalid.map((i) => `Line ${i.line}: ${i.error}`).join('\n'))
+      if (result.invalid.length)
+        setProblem(result.invalid.map((i) => t('import.line', { line: i.line, error: i.error })).join('\n'))
       list.reload()
     })
   }
@@ -99,54 +103,56 @@ export function Suppression(): JSX.Element {
     })
   return (
     <Page
-      title="Suppression"
+      title={title}
       actions={
         <button type="button" class="ghost small" onClick={download} disabled={action.busy}>
-          Export CSV
+          {t('export')}
         </button>
       }
     >
-      <p class="muted">
-        Mail is not sent to these addresses and domains: relayed mail to them is refused at RCPT. Hard bounces,
-        feedback-loop complaints and one-click unsubscribes add to the list.
-      </p>
-      <search aria-label="Suppression filter">
+      <p class="muted">{t('intro')}</p>
+      <search aria-label={t('filter.label')}>
         <form class="toolbar" onSubmit={apply}>
           <label>
-            Tenant
-            <input name="tenant" autocomplete="off" placeholder="(this server)" defaultValue={filter.tenant} />
+            {t('filter.tenant')}
+            <input
+              name="tenant"
+              autocomplete="off"
+              placeholder={t('filter.tenant.placeholder')}
+              defaultValue={filter.tenant}
+            />
           </label>
           <label>
-            Reason
+            {t('field.reason')}
             <select name="reason" defaultValue={filter.reason}>
-              <option value="">Any</option>
+              <option value="">{t('reason.any')}</option>
               {REASONS.map((r) => (
                 <option key={r} value={r}>
-                  {REASON_LABEL[r]}
+                  {t(REASON_LABEL[r])}
                 </option>
               ))}
             </select>
           </label>
           <label>
-            Address or domain contains
+            {t('filter.search')}
             <input name="search" autocomplete="off" defaultValue={filter.search} />
           </label>
-          <button type="submit">Show</button>
+          <button type="submit">{t('filter.show')}</button>
         </form>
       </search>
       <ErrorText error={list.error ?? action.error} />
       {entries.length === 0 ? (
-        <EmptyState icon="suppression" title="Nothing is suppressed." />
+        <EmptyState icon="suppression" title={t('empty')} />
       ) : (
-        <Table label="Suppressed addresses">
+        <Table label={t('table')}>
           <thead>
             <tr>
-              <th scope="col">Address or domain</th>
-              <th scope="col">Reason</th>
-              <th scope="col">Source</th>
-              <th scope="col">Added</th>
-              <th scope="col">Expires</th>
-              <th scope="col">Actions</th>
+              <th scope="col">{t('field.target')}</th>
+              <th scope="col">{t('field.reason')}</th>
+              <th scope="col">{t('col.source')}</th>
+              <th scope="col">{t('col.added')}</th>
+              <th scope="col">{t('col.expires')}</th>
+              <th scope="col">{t('col.actions')}</th>
             </tr>
           </thead>
           <tbody>
@@ -155,20 +161,20 @@ export function Suppression(): JSX.Element {
                 <th scope="row" class="mono">
                   {s.target}
                 </th>
-                <td>{REASON_LABEL[s.reason]}</td>
+                <td>{t(REASON_LABEL[s.reason])}</td>
                 <td>{s.source}</td>
                 <td class="tnum">{formatTime(s.created)}</td>
-                <td class="tnum">{s.expires === null ? 'Never' : formatTime(s.expires)}</td>
+                <td class="tnum">{s.expires === null ? t('expires.never') : formatTime(s.expires)}</td>
                 <td>
                   <div class="actions">
                     <ConfirmButton
-                      label="Remove"
+                      label={t('remove')}
                       class="small"
-                      confirm={`Send mail to ${s.target} again?`}
+                      confirm={t('remove.confirm', { target: s.target })}
                       onConfirm={() =>
                         action.run(async () => {
                           await session.suppression.remove(filter.tenant, s.target)
-                          notify(`Removed ${s.target}`)
+                          notify(t('removed', { target: s.target }))
                           list.reload()
                         })
                       }
@@ -182,44 +188,44 @@ export function Suppression(): JSX.Element {
       )}
       {next ? (
         <button type="button" class="ghost" onClick={loadMore} disabled={action.busy}>
-          More
+          {t('more')}
         </button>
       ) : null}
-      <Card title="Suppress an address">
+      <Card title={t('add.title')}>
         <form class="form" onSubmit={add}>
           <label>
-            Address or domain
-            <input name="target" required autocomplete="off" placeholder="user@example.com or example.com" />
+            {t('field.target')}
+            <input name="target" required autocomplete="off" placeholder={t('add.target.placeholder')} />
           </label>
           <label>
-            Reason
+            {t('field.reason')}
             <select name="reason" defaultValue="manual">
               {REASONS.map((r) => (
                 <option key={r} value={r}>
-                  {REASON_LABEL[r]}
+                  {t(REASON_LABEL[r])}
                 </option>
               ))}
             </select>
           </label>
           <label>
-            Expires (optional)
+            {t('add.expires')}
             <input name="expires" type="date" />
           </label>
           <ErrorText error={problem} />
           <button type="submit" disabled={action.busy}>
-            Suppress
+            {t('add.submit')}
           </button>
         </form>
       </Card>
-      <Card title="Import CSV">
-        <p class="muted">One entry per line: address or domain, then optionally reason, source and expiry.</p>
+      <Card title={t('import.title')}>
+        <p class="muted">{t('import.help')}</p>
         <form class="form" onSubmit={upload}>
           <label>
-            CSV file
+            {t('import.file')}
             <input name="file" type="file" accept=".csv,text/csv" required />
           </label>
           <button type="submit" disabled={action.busy}>
-            Import
+            {t('import.submit')}
           </button>
         </form>
       </Card>

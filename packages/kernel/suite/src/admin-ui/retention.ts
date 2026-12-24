@@ -1,4 +1,5 @@
 import { type ApiClient, ApiError, seg } from './api.ts'
+import { adminRetention } from './retention.i18n.ts'
 import { formatBytes } from './validate.ts'
 
 export type PolicyScope =
@@ -119,7 +120,7 @@ export class RetentionApi {
         (RunReport & { status: 'done' }) | { status: 'running' } | { status: 'failed'; error: string }
       >(`/retention/runs/${seg(id)}`)
       if (r.status === 'done') return r
-      if (r.status === 'failed') throw new Error(`the retention run failed: ${r.error}`)
+      if (r.status === 'failed') throw new Error(adminRetention.t('runs.failed', { error: r.error }))
       await new Promise((resolve) => setTimeout(resolve, RUN_POLL_MS))
     }
   }
@@ -152,7 +153,7 @@ export function policyFromForm(f: Readonly<Record<string, string>>): PolicyInput
       : f.scope === 'principal'
         ? { type: 'principal' as const, principal: target }
         : { type: 'install' as const }
-  if (scope.type !== 'install' && target === '') return 'Name the tenant or account the policy is for.'
+  if (scope.type !== 'install' && target === '') return adminRetention.t('problem.target')
   const which = f.mailboxValue?.trim() ?? ''
   const mailbox: MailboxSelector =
     f.mailbox === 'all'
@@ -160,25 +161,62 @@ export function policyFromForm(f: Readonly<Record<string, string>>): PolicyInput
       : f.mailbox === 'name'
         ? { type: 'name', name: which }
         : { type: 'role', role: f.mailbox ?? '' }
-  if (mailbox.type === 'name' && which === '') return 'Enter the mailbox name, such as Lists/haraka.'
+  if (mailbox.type === 'name' && which === '') return adminRetention.t('problem.mailboxName')
   const days = Number(f.days)
-  if (!Number.isInteger(days) || days < 1) return 'Enter a whole number of days, 1 or more.'
+  if (!Number.isInteger(days) || days < 1) return adminRetention.t('problem.days')
   return { scope, mailbox, days, archive: f.archive === 'on' }
 }
 
 export const scopeText = (s: PolicyScope | Hold['scope']): string =>
-  s.type === 'install' ? 'Everyone' : s.type === 'tenant' ? `Tenant ${s.tenant}` : (s.name ?? s.principal)
+  s.type === 'install'
+    ? adminRetention.t('scope.everyone')
+    : s.type === 'tenant'
+      ? adminRetention.t('scope.tenantName', { id: s.tenant })
+      : (s.name ?? s.principal)
+
+/** The special-use mailboxes a policy can name: the value the API takes, and the key of its name. */
+export const ROLES = [
+  { value: 'Trash', key: 'role.trash' },
+  { value: 'Junk', key: 'role.junk' },
+  { value: 'Sent', key: 'role.sent' },
+  { value: 'Drafts', key: 'role.drafts' },
+  { value: 'Archive', key: 'role.archive' },
+] as const
+
+const OTHER_ROLES = {
+  All: 'role.all',
+  Flagged: 'role.flagged',
+  Important: 'role.important',
+  Snoozed: 'role.snoozed',
+  Scheduled: 'role.scheduled',
+  Memos: 'role.memos',
+} as const
+
+/** The name of a special-use mailbox in the language on screen; one this UI does not know shows as the server writes it. */
+export function roleName(role: string): string {
+  const bare = role.replace(/^\\/, '')
+  const known = ROLES.find((r) => r.value === bare)
+  const key =
+    known?.key ?? (Object.hasOwn(OTHER_ROLES, bare) ? OTHER_ROLES[bare as keyof typeof OTHER_ROLES] : undefined)
+  return key === undefined ? bare : adminRetention.t(key)
+}
+
+/** `Trash (special use)`: the name of the role, with what makes it one. */
+export const roleText = (role: string): string => adminRetention.t('mailbox.special', { role: roleName(role) })
 
 export const mailboxText = (m: MailboxSelector): string =>
-  m.type === 'all' ? 'All mailboxes' : m.type === 'role' ? `${m.role.replace(/^\\/, '')} (special use)` : m.name
+  m.type === 'all' ? adminRetention.t('mailbox.all') : m.type === 'role' ? roleText(m.role) : m.name
 
 /** One line for a run report: what it deleted (or would), archived, skipped. */
 export function runSummary(r: RunReport): string {
-  const verb = r.dryRun ? 'Would delete' : 'Deleted'
-  const parts = [`${verb} ${r.messages} messages (${formatBytes(r.bytes)}) in ${r.accounts} accounts`]
-  if (r.archived) parts.push(`${r.archived} archived`)
-  if (r.held) parts.push(`${r.held} accounts on hold skipped`)
-  if (r.tombstones) parts.push(`${r.tombstones} tombstones trimmed`)
-  if (r.errors.length) parts.push(`${r.errors.length} errors`)
+  const t = adminRetention.t
+  const size = formatBytes(r.bytes)
+  const deleted = t(r.dryRun ? 'summary.wouldDelete' : 'summary.deleted', { count: r.messages, size })
+  const accounts = t('summary.inAccounts', { count: r.accounts })
+  const parts = [`${deleted} ${accounts}`]
+  if (r.archived) parts.push(t('summary.archived', { count: r.archived }))
+  if (r.held) parts.push(t('summary.held', { count: r.held }))
+  if (r.tombstones) parts.push(t('summary.tombstones', { count: r.tombstones }))
+  if (r.errors.length) parts.push(t('summary.errors', { count: r.errors.length }))
   return parts.join(', ')
 }

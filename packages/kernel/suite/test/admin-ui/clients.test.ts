@@ -407,7 +407,7 @@ describe('retention', () => {
     assert.equal((await s.retention.releaseHold(hold.id)).releasedBy, OPERATOR.username)
     assert.equal((await s.retention.holds())[0]?.releasedAt !== null, true)
     const report = await s.retention.run(true)
-    assert.match(runSummary(report), /^Would delete 0 messages \(0 B\) in \d+ accounts$/)
+    assert.match(runSummary(report), /^Would delete 0 messages \(0 B\) in \d+ accounts?$/)
     assert.equal((await s.retention.runs())[0]?.id, report.id)
     const started = await s.retention.startExport(name)
     await waitFor(
@@ -436,7 +436,7 @@ describe('suppression', () => {
     assert.deepEqual([added.target, added.tenant, added.source], ['gone@x.test', tenant, 'admin'])
     await s.suppression.add(tenant, { target: 'y.test', reason: 'manual', expires: '2100-01-01T00:00:00Z' })
     const result = await s.suppression.import(tenant, 'target,reason\na@csv.test,bounce\nnonsense\n')
-    assert.equal(importSummary(result), '1 entry added; 1 line(s) skipped')
+    assert.equal(importSummary(result), '1 entry added; 1 line skipped')
     assert.equal(importSummary({ added: 2, invalid: [] }), '2 entries added')
     const all = await s.suppression.list({ tenant })
     assert.deepEqual(
@@ -939,11 +939,12 @@ describe('mailing lists', () => {
         moderators: '',
         archive: 'on',
         archiveAccess: 'members',
+        language: 'fr-CA',
       }),
     )
     assert.deepEqual(
-      [saved.post, saved.maxSize, saved.owners, saved.archive, saved.archiveAccess],
-      ['moderated', 2 * 1024 * 1024, ['owner@admin.test', 'mod@admin.test'], true, 'members'],
+      [saved.post, saved.maxSize, saved.owners, saved.archive, saved.archiveAccess, saved.language],
+      ['moderated', 2 * 1024 * 1024, ['owner@admin.test', 'mod@admin.test'], true, 'members', 'fr-CA'],
     )
     assert.equal((await s.lists.list(p.id)).homepage, null)
     await s.lists.put(p.id, { archiveAccess: 'public' })

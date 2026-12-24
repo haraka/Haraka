@@ -58,7 +58,28 @@
   },
   {
     "file": "packages/kernel/suite/src/admin-ui/retention.ts",
-    "pending": "AP-4"
+    "text": "{ value: 'Trash', key: 'role.trash' },",
+    "why": "special-use mailbox name the retention API takes as a value; the label comes from the catalog"
+  },
+  {
+    "file": "packages/kernel/suite/src/admin-ui/retention.ts",
+    "text": "{ value: 'Junk', key: 'role.junk' },",
+    "why": "special-use mailbox name the retention API takes as a value; the label comes from the catalog"
+  },
+  {
+    "file": "packages/kernel/suite/src/admin-ui/retention.ts",
+    "text": "{ value: 'Sent', key: 'role.sent' },",
+    "why": "special-use mailbox name the retention API takes as a value; the label comes from the catalog"
+  },
+  {
+    "file": "packages/kernel/suite/src/admin-ui/retention.ts",
+    "text": "{ value: 'Drafts', key: 'role.drafts' },",
+    "why": "special-use mailbox name the retention API takes as a value; the label comes from the catalog"
+  },
+  {
+    "file": "packages/kernel/suite/src/admin-ui/retention.ts",
+    "text": "{ value: 'Archive', key: 'role.archive' },",
+    "why": "special-use mailbox name the retention API takes as a value; the label comes from the catalog"
   },
   {
     "file": "packages/kernel/suite/src/admin-ui/sharing.ts",
@@ -67,10 +88,6 @@
   {
     "file": "packages/kernel/suite/src/admin-ui/storage.ts",
     "pending": "AP-3"
-  },
-  {
-    "file": "packages/kernel/suite/src/admin-ui/suppression.ts",
-    "pending": "AP-4"
   },
   {
     "file": "packages/kernel/suite/src/admin-ui/wizard.ts",
@@ -892,7 +909,8 @@
   },
   {
     "file": "packages/kernel/suite/ui/admin-ui/mailing-list.tsx",
-    "pending": "AP-4"
+    "text": "<Trans ns={adminMailingList} k=\"noService\" slots={{ service: <code>lists</code> }} />",
+    "why": "`lists` is the name of the config/services entry"
   },
   {
     "file": "packages/kernel/suite/ui/admin-ui/me.tsx",
@@ -917,20 +935,12 @@
   },
   {
     "file": "packages/kernel/suite/ui/admin-ui/retention.tsx",
-    "pending": "AP-4"
-  },
-  {
-    "file": "packages/kernel/suite/ui/admin-ui/retention.tsx",
     "text": "<input name=\"mailboxValue\" required autocomplete=\"off\" placeholder=\"Lists/haraka\" />",
     "why": "brand or protocol name"
   },
   {
     "file": "packages/kernel/suite/ui/admin-ui/sharing.tsx",
     "pending": "AP-1"
-  },
-  {
-    "file": "packages/kernel/suite/ui/admin-ui/suppression.tsx",
-    "pending": "AP-4"
   },
   {
     "file": "packages/kernel/suite/ui/admin-ui/tenants.tsx",
