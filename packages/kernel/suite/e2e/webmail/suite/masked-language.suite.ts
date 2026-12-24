@@ -48,7 +48,7 @@ test('French: create, disable, enable and delete an address', async ({ page, bro
   await form.getByRole('button', { name: 'Créer' }).click()
   const row = page.locator('.masked-row').filter({ hasText: 'Boutique' })
   await expect(row).toContainText('Activée')
-  await expect(row).toContainText(/Créée\u00a0: .+ · aucun courriel pour l’instant/)
+  await expect(row).toContainText(/Créée\u00a0: \d{1,2} h \d{2} · aucun courriel pour l’instant/)
   await row.getByRole('button', { name: 'Désactiver' }).click()
   await expect(row).toContainText('Désactivée\u00a0: les courriels vont dans la corbeille')
   await row.getByRole('button', { name: 'Activer' }).click()
