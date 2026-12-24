@@ -73,7 +73,7 @@ test.describe('Settings in French', () => {
       'Raccourcis clavier',
     ])
       await expect(tabs.getByRole('button', { name, exact: true })).toBeVisible()
-    await expect(tabs.getByRole('button', { name: '← Retour aux courriels' })).toBeVisible()
+    await expect(tabs.getByRole('button', { name: '← Retour à Courriel' })).toBeVisible()
     await expect(page.getByRole('region', { name: 'Paramètres' })).toBeVisible()
 
     const form = page.getByRole('form', { name: `Identité ${ALICE.username}` })

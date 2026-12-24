@@ -461,7 +461,10 @@ describe('booking pages on the real server', () => {
       const token = booked.url.split('/').at(-1)
       const event = await eventOf('Léa Visiteuse')
       const lines = String(event.description).split('\n\n')
-      assert.deepEqual(lines.slice(1, 3), ['Réservé par Léa Visiteuse <lea@remote.test>', 'Note\u00a0: À bientôt'])
+      assert.deepEqual(lines.slice(1, 3), [
+        'Réservation faite par Léa Visiteuse <lea@remote.test>',
+        'Note\u00a0: À bientôt',
+      ])
       assert.match(lines.at(-1) as string, /^Annuler ou modifier la réservation\u00a0: http/)
       assert.equal(event[BOOKING_PROPERTY].language, 'fr-CA')
       assert.equal(event.locale, 'fr-CA')

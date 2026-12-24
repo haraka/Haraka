@@ -38,10 +38,10 @@ describe('the booking owner text in French', () => {
   it('capitalises a weekday that stands alone, and no other', () => {
     setLocale('fr-CA')
     assert.equal(weekdayLabel('su'), 'Dimanche')
-    assert.equal(bookingOwner.t('hours.from', { day: weekdayName('su') }), 'Début, dimanche')
+    assert.equal(bookingOwner.t('hours.from', { day: weekdayName('su') }), 'Heure de début, dimanche')
     assert.equal(
       bookingOwner.t('hours.remove', { day: weekdayName('mo'), start: '09:00', end: '17:00' }),
-      'Retirer la plage horaire du lundi, 09:00–17:00',
+      'Retirer la plage horaire du lundi, de 09:00 à 17:00',
     )
     setLocale('en')
     assert.equal(bookingOwner.t('hours.from', { day: weekdayName('su') }), 'Sunday from')

@@ -175,7 +175,7 @@ test('a visitor books, moves and cancels in French', async ({ page }, info) => {
   await page.getByRole('textbox', { name: 'Nom' }).fill('Léa Tremblay')
   await page.getByRole('button', { name: 'Réserver' }).click()
 
-  await expect(page.getByRole('heading', { name: 'Réservée' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Réservation confirmée' })).toBeVisible()
   await expect(page).toHaveURL(new RegExp(`/book/${slug}/b/[A-Za-z0-9_-]{44}$`))
   await expect(page.getByRole('link', { name: 'Ajouter au calendrier' })).toHaveAttribute('href', /event\.ics$/)
   await expect(page.locator('.book-when')).toHaveText(label)
@@ -184,7 +184,7 @@ test('a visitor books, moves and cancels in French', async ({ page }, info) => {
 
   await page.getByRole('button', { name: 'Changer l’heure' }).click()
   await expect(page.getByRole('heading', { name: 'Choisissez une nouvelle plage horaire' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Garder cette plage' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Garder cette heure' })).toBeVisible()
   await fitsWidth(page, info, 'visitor move', SCREEN)
   await page.locator('.book-times button').nth(1).click()
   await expect(page.locator('.book-when')).toHaveText(/ · déplacée$/)
@@ -194,9 +194,9 @@ test('a visitor books, moves and cancels in French', async ({ page }, info) => {
     void d.accept()
   })
   await page.getByRole('button', { name: 'Annuler la réservation' }).click()
-  await expect(page.getByRole('heading', { name: 'Annulée' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Réservation annulée' })).toBeVisible()
   await expect(page.getByText('Votre réservation a été annulée. Un avis a été envoyé à Alice Example.')).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Réserver une autre plage' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Réserver une autre heure' })).toBeVisible()
   expect(await englishLeft(page, SCREEN, ENGLISH)).toEqual([])
   await fitsWidth(page, info, 'visitor cancelled', SCREEN)
 })
@@ -236,7 +236,7 @@ test('the event text and the .ics keep the visitor’s language when the page ch
   // the browser says English, the page says French: the booking is French
   const first = await book('Alex Gagné', { 'accept-language': 'en-US' })
   const french = await eventOf('Alex Gagné')
-  expect(french.description).toContain('Réservé par Alex Gagné <')
+  expect(french.description).toContain('Réservation faite par Alex Gagné <')
   expect(french.description).toContain('Note\u00a0: Merci')
   expect(french.description).toContain('Annuler ou modifier la réservation\u00a0: ')
   expect(french['harakamail.com:booking'].language).toBe('fr-CA')
