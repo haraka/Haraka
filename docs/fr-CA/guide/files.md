@@ -12,8 +12,9 @@ sections:
   "jmap-filenode-experimental": "d6bf59820e21"
   "backups-and-garbage-collection": "e779ba102159"
   "security": "a64eaf7cf511"
-status: machine
+status: reviewed
 translatedBy: agent
+reviewedBy: agent-rd3
 ---
 
 # Fichiers {#files}
@@ -81,7 +82,7 @@ exécutez `defaults write com.apple.desktopservices DSDontWriteNetworkStores tru
 1. Activez le service **WebClient** : Services → WebClient → Démarrer (réglez-le sur Automatique).
 2. Ouvrez **Ce PC → Connecter un lecteur réseau**. Choisissez une lettre de lecteur.
 3. Dans **Dossier**, saisissez l’adresse. Cochez **Se connecter à l’aide d’informations d’identification différentes**,
-   puis **Terminer**.
+   puis cliquez sur **Terminer**.
 4. Saisissez votre adresse courriel et le mot de passe d’application.
 
 À partir d’une invite de commandes :
@@ -90,7 +91,7 @@ exécutez `defaults write com.apple.desktopservices DSDontWriteNetworkStores tru
 net use Z: https://mail.example.com/dav/files/<account>/ /user:you@example.com *
 ```
 
-Windows limite ce que le service WebClient accepte. Ce sont des réglages de Windows, pas du serveur :
+Windows limite ce que le service WebClient accepte. Ce sont des paramètres de Windows, non du serveur :
 
 - Un fichier de plus de 50 000 000 d’octets ne se télécharge pas tant que vous n’avez pas augmenté
   `FileSizeLimitInBytes` (4 Go au plus) dans le registre, sous `HKLM\SYSTEM\CurrentControlSet\Services\WebClient\Parameters`.
@@ -108,8 +109,8 @@ Un verrou abandonné par la personne qui le détenait prend fin de lui-même apr
 
 ### iPhone et iPad {#iphone-and-ipad}
 
-L’app Fichiers se connecte uniquement aux serveurs SMB. Elle ne peut donc pas monter WebDAV. Utilisez une app qui parle
-WebDAV (par exemple Documents, ou Cyberduck pour iOS) avec l’adresse, votre adresse courriel et un mot de passe
+L’app Fichiers se connecte uniquement aux serveurs SMB. Elle ne peut donc pas monter WebDAV. Utilisez une application
+compatible WebDAV (par exemple Documents, ou Cyberduck pour iOS) avec l’adresse, votre adresse courriel et un mot de passe
 d’application. La vue Fichiers de la messagerie Web fonctionne dans Safari.
 
 ### rclone {#rclone}
@@ -151,25 +152,25 @@ Les noms suivent des règles que tous les clients peuvent respecter :
 - Pas de `/`, pas de caractères de contrôle et aucun des caractères `< > : " \ | ? *`. Un nom ne doit pas se terminer
   par une espace ou un point.
 - `Trash` et `Shared with me` sont réservés au premier niveau.
-- Unicode est stocké sous sa forme composée (NFC). Le nom décomposé d’un Mac trouve le même fichier.
+- Les noms sont stockés en Unicode sous leur forme composée (NFC). Le nom décomposé d’un Mac trouve le même fichier.
 
 ## Corbeille {#trash}
 
 Supprimer dans la messagerie Web ou par WebDAV déplace le fichier ou le dossier vers le dossier **Corbeille** du premier
-niveau. La corbeille conserve le dossier d’origine, de sorte que **Restaurer** le remet en place. Si ce dossier n’existe
+niveau. La corbeille garde en mémoire le dossier d’origine, de sorte que **Restaurer** y remet l’élément. Si ce dossier n’existe
 plus, l’élément va au premier niveau et vous en êtes informé.
 
 - La corbeille compte dans votre quota tant qu’elle n’est pas vidée.
 - Les éléments de la corbeille plus anciens que `files.ini [trash] keep` (30 jours) sont supprimés définitivement par un
   balayage toutes les heures.
 - Supprimer dans la corbeille, **Vider la corbeille** et **Supprimer définitivement** retirent les fichiers pour de bon.
-- Les fichiers de verrouillage d’Office et les fichiers temporaires que des programmes créent et jettent à chaque
-  enregistrement (`~$*`, `.~lock.*#`, `*.tmp`, `*.swp`) sont supprimés définitivement, non mis à la corbeille.
+- Les fichiers de verrouillage d’Office et les fichiers temporaires que des programmes créent puis abandonnent à chaque
+  enregistrement (`~$*`, `.~lock.*#`, `*.tmp`, `*.swp`) sont supprimés définitivement, et non mis à la corbeille.
 - Un fichier que vous remplacez en enregistrant par-dessus n’est pas conservé. Il n’y a pas de versions.
 
-L’espace disque est récupéré plus tard : les octets d’un fichier purgé sont retirés à la prochaine récupération de
-blobs inutilisés, qui s’exécute chaque jour (`store.ini [gc] interval`) ou sur demande avec `haraka store gc`. Un blob
-est conservé pendant 48 heures après la dernière chose qui le nommait.
+L’espace disque est libéré plus tard : les octets d’un fichier purgé sont retirés au prochain nettoyage des blobs
+inutilisés (ramasse-miettes), qui s’exécute chaque jour (`store.ini [gc] interval`) ou sur demande avec
+`haraka store gc`. Un blob est conservé pendant 48 heures après la dernière référence qui le désignait.
 
 ## Partage {#sharing}
 
@@ -183,7 +184,7 @@ dossier, choisissez **Partager**, puis choisissez une personne ou un groupe.
 | Peut modifier et partager | aussi partager le dossier plus loin                       |
 
 - Le dossier et tout son contenu reçoivent l’accès. L’accès vient du dossier ou de n’importe quel dossier au-dessus de
-  lui : déplacer un dossier dans un dossier partagé le partage donc.
+  lui : déplacer un dossier dans un dossier partagé revient à le partager.
 - Il n’y a pas de liens publics, et pas de partage avec des personnes d’autres serveurs.
 - Une personne qui supprime quelque chose dans votre dossier partagé le déplace dans **votre** corbeille. Elle ne peut
   pas voir votre corbeille.
@@ -193,11 +194,11 @@ dossier, choisissez **Partager**, puis choisissez une personne ou un groupe.
 
 ## Stockage et quota {#storage-and-quota}
 
-Les fichiers et le courriel partagent **un seul** quota, la limite de stockage du compte. L’administration la règle sous
+Les fichiers et le courriel partagent **un seul** quota, la limite de stockage du compte. La personne administratrice la définit sous
 Comptes → le compte → Quota. Les calendriers et les contacts doivent tenir dans ce que le courriel et les fichiers
 laissent.
 
-- Les fichiers ne causent jamais de message de non-livraison. La livraison du courriel ignore l’espace que les fichiers
+- Les fichiers ne provoquent jamais de non-livraison de courriel. La livraison du courriel ignore l’espace que les fichiers
   utilisent.
 - Un téléversement est refusé quand le courriel et les fichiers dépasseraient ensemble le quota. WebDAV répond
   `507 Insufficient Storage`; la messagerie Web indique qu’il n’y a pas assez d’espace de stockage.
@@ -215,24 +216,24 @@ L’interface d’administration affiche l’utilisation de chaque compte à cô
 | Entrées dans un dossier             | 100 000                                                             |
 | Entrées dans une copie              | 10 000                                                              |
 
-Les téléversements ne sont pas reprenables. Si la connexion tombe pendant un téléversement, rien n’est stocké et
-l’ancien fichier reste.
+Un téléversement interrompu ne peut pas être repris. Si la connexion est coupée pendant un téléversement, rien n’est
+stocké et l’ancien fichier reste.
 
-Derrière un mandataire inverse, augmentez en conséquence la taille maximale du corps des requêtes et les délais de
-lecture et d’envoi du mandataire, sinon les gros téléversements échouent au mandataire.
+Derrière un mandataire inverse, augmentez en conséquence la taille maximale du corps des requêtes et les délais
+d’attente de lecture et d’envoi du mandataire, sinon les gros téléversements échouent au mandataire.
 
 ## JMAP FileNode (expérimental) {#jmap-filenode-experimental}
 
 Le serveur offre `urn:ietf:params:jmap:filenode`, la capacité du
 [projet de norme JMAP FileNode, révision 22](https://datatracker.ietf.org/doc/draft-ietf-jmap-filenode/). Ce projet n’est pas une
-norme. Les noms, les propriétés et le comportement peuvent changer dans le prochain projet, et le serveur le suit. La
+norme. Les noms, les propriétés et le comportement peuvent changer dans la prochaine version du projet, et le serveur suit ces changements. La
 session liste aussi `https://harakamail.com/jmap/filenode-draft` avec `"revision": 22` et `"experimental": true`;
-lisez-la avant de vous appuyer sur un format d’échange.
+consultez cette entrée avant de vous appuyer sur un format d’échange.
 
 Utilisez-le pour les programmes. La [référence](../../reference/files.md#jmap) (en anglais) liste ce qui est pris en
 charge, ce que le serveur ajoute (`harakamail.com:trashedFrom`) et ce qu’il omet.
 
-## Sauvegardes et récupération d’espace {#backups-and-garbage-collection}
+## Sauvegardes et nettoyage des blobs {#backups-and-garbage-collection}
 
 Les octets des fichiers vivent dans le magasin de blobs et l’arborescence des dossiers dans les bases de données des
 comptes, de sorte que la [sauvegarde](README.md#backups) habituelle couvre les fichiers.
@@ -242,7 +243,7 @@ comptes, de sorte que la [sauvegarde](README.md#backups) habituelle couvre les f
 - Chaque téléchargement porte `Content-Disposition: attachment`, un `Content-Security-Policy` valant `default-src 'none';
 sandbox` et `X-Content-Type-Options: nosniff`, avec WebDAV comme avec JMAP. Le serveur sert vos fichiers depuis la
   même adresse que la messagerie Web, si bien qu’un navigateur ne doit jamais les afficher comme une page.
-- `/dav/files` n’accepte que les jetons Basic (mots de passe d’application) et Bearer. Le témoin de la messagerie Web y
+- `/dav/files` n’accepte que l’authentification Basic (mots de passe d’application) et les jetons Bearer. Le témoin de la messagerie Web y
   est refusé.
 - Un lecteur monté sur un ordinateur partagé garde le mot de passe d’application. Révoquez-le sous **Mon compte** si
   vous perdez l’ordinateur.

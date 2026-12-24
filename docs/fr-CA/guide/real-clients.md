@@ -5,27 +5,28 @@ sections:
   "start": "a0739da2acec"
   "client-setup": "e68cd127ac21"
   "checklist": "5df5f1099df7"
-status: machine
+status: reviewed
 translatedBy: agent
+reviewedBy: agent-rd3
 ---
 
 # Essais avec de vrais clients {#testing-with-real-clients}
 
-Courriel, Calendrier et Contacts de macOS et d’iOS sont vérifiés. Thunderbird (ordinateur et Android), K-9 et DAVx⁵
+Apple Mail, Calendrier et Contacts de macOS et d’iOS sont vérifiés. Thunderbird (ordinateur et Android), K-9 et DAVx⁵
 sont laissés à la communauté : signalez vos résultats, avec la liste de vérification ci-dessous, dans un ticket GitHub.
 
-v4 n’offre pas `XAPPLEPUSHSERVICE` d’Apple : il exige un certificat de notification poussée pour Courriel que seul macOS Server
-délivrait. Courriel d’iOS reçoit tout de même les nouveaux messages tout de suite tant qu’il est ouvert (IMAP IDLE);
-en arrière-plan, il les récupère selon son propre calendrier.
+La v4 n’offre pas `XAPPLEPUSHSERVICE` d’Apple : il exige un certificat de notification poussée pour Apple Mail que seul
+macOS Server délivrait. Apple Mail d’iOS reçoit tout de même les nouveaux messages tout de suite tant qu’il est ouvert
+(IMAP IDLE); en arrière-plan, il les récupère selon sa propre fréquence.
 
 `examples/clients` exécute toute la suite pour de vrais clients de courriel, de calendrier et de contacts, sur vos
-appareils, par Tailscale : Courriel, Calendrier et Contacts d’Apple (macOS et iOS), Thunderbird, DAVx⁵ et Thunderbird
+appareils, par Tailscale : Apple Mail, Calendrier et Contacts (macOS et iOS), Thunderbird, DAVx⁵ et Thunderbird
 pour Android / K-9.
 
 ## Démarrer {#start}
 
-Prérequis : Tailscale connecté sur ce Mac et sur chaque appareil, certificats HTTPS activés (console d’administration →
-DNS), Docker.
+Prérequis : Tailscale connecté sur ce Mac et sur chaque appareil, « HTTPS Certificates » activé (Admin console → DNS),
+Docker.
 
 Indiquez à l’exemple le nom et les adresses Tailscale de ce Mac, dans l’environnement ou dans
 `examples/clients/local.env` (ignoré par git; l’environnement l’emporte) :
@@ -39,7 +40,7 @@ HARAKA_CLIENTS_ADDRS=100.x.y.z,fd7a:115c:a1e0::…
 EOF
 ```
 
-Sans eux, `npm run dev:clients -- --tailnet` s’arrête et, quand Tailscale répond, affiche ces deux lignes avec les
+Sans ces valeurs, `npm run dev:clients -- --tailnet` s’arrête et, quand Tailscale répond, affiche ces deux lignes avec les
 valeurs de ce Mac. `tailscale cert` émet le certificat de `HARAKA_CLIENTS_HOST`. La configuration suivie dans git,
 `examples/clients/config`, contient les valeurs fictives `yourmac.tailnet.ts.net` et `100.64.0.1,fd7a:115c:a1e0::1`;
 chaque démarrage l’écrit dans `.work/clients/config` avec les vraies valeurs, alors modifiez `examples/clients/config`
@@ -59,7 +60,7 @@ les adresses ci-dessous.
   démarrez.
 - Retirer Mailpit : `docker rm -f c-clients-mailpit`.
 - Sans `--tailnet`, `npm run dev:clients` écoute sur la boucle locale avec un certificat pour le nom fictif et
-  `localhost`, émis par une autorité locale dans `.work/clients-local/tls/ca.crt`, et n’a besoin d’aucune des deux
+  `localhost`, émis par une autorité de certification locale dans `.work/clients-local/tls/ca.crt`, et n’a besoin d’aucune des deux
   variables (pour les vérifications scriptées seulement : `node examples/clients/check.ts`, qui fait confiance à cette
   autorité). Un navigateur de ce Mac lui fait confiance dès que `ca.crt` est ajouté au trousseau; la clé de l’autorité
   n’est pas conservée, de sorte que l’autorité ne garantit que ce seul certificat.
@@ -71,7 +72,7 @@ cette configuration ne doit pas écouter sur toutes les interfaces. Chaque point
 Tailscale de ce Mac (`HARAKA_CLIENTS_ADDRS`), sur un port 58xxx. Le profil Apple et le fichier d’autoconfiguration de
 Thunderbird portent ces ports.
 
-**Courriel d’iOS exige IMAPS sur le port 993.** Courriel d’iOS 27.2.1 vérifie un compte sur un autre port TLS implicite
+**Apple Mail d’iOS exige IMAPS sur le port 993.** Apple Mail d’iOS 27.2.1 vérifie un compte sur un autre port TLS implicite
 (connexion, ID, fermeture), mais ses connexions de synchronisation vers ce port ouvrent TCP sans jamais envoyer de
 ClientHello TLS. Dovecot sur un port non standard obtient le même résultat. Le journal affiche
 `TLS handshake timeout: the client sent nothing …` pour chaque connexion du téléphone. Activez les ports standards (une
@@ -99,7 +100,7 @@ ce que ce Mac peut joindre.
 | MX entrant (pour injecter du courriel venu d’Internet)               | 127.0.0.1                | 58025            | STARTTLS facultatif   |
 | SMTP / interface de Mailpit                                          | 127.0.0.1                | 58525 / 58825    |                       |
 
-Les identifiants sont l’adresse complète et le mot de passe habituel. PLAIN/LOGIN en clair n’est offert
+Les connexions se font avec l’adresse complète et le mot de passe habituel. PLAIN/LOGIN en clair n’est offert
 qu’à l’intérieur de TLS.
 
 ### Comptes {#accounts}
@@ -122,7 +123,7 @@ refuse le courriel qui prétend en provenir (550 5.7.1).
 ### Journaux {#logs}
 
 Tout se trouve dans `.work/clients/haraka.log` (et dans le terminal), une ligne par commande ou par requête, chacune
-avec une date et l’identifiant de connexion dans le deuxième crochet :
+avec un horodatage et l’identifiant de connexion dans le deuxième crochet :
 
 ```
 2026-…Z [INFO] [8839642F-…] [imap] SELECT tag=c OK ms=0.4
@@ -132,7 +133,7 @@ avec une date et l’identifiant de connexion dans le deuxième crochet :
 
 - Suivre un client : `grep <connection id> .work/clients/haraka.log`. Trouver ses connexions : `grep 'ip=100.x.y.z'`
   (chaque appareil a sa propre adresse Tailscale).
-- Connexions : `grep 'auth ' …` (`auth failed … reason=` en donne la raison).
+- Authentifications : `grep 'auth ' …` (`auth failed … reason=` en donne la raison).
 - IMAP : `[imap] <COMMAND> tag=… OK|NO|BAD`. Un `NO` ou un `BAD` est la première chose à regarder.
 - SMTP et livraison : `[smtp]` (session), `[queue]`, `[deliver]` (dans quel dossier le message est stocké, Sieve),
   `[outbound]` (vers Mailpit). Les transactions portent des identifiants `<conn>.<n>`.
@@ -141,7 +142,7 @@ avec une date et l’identifiant de connexion dans le deuxième crochet :
 
 ## Configuration des clients {#client-setup}
 
-### iPhone (Courriel, Calendrier, Contacts) {#iphone-mail-calendar-contacts}
+### iPhone (Apple Mail, Calendrier, Contacts) {#iphone-mail-calendar-contacts}
 
 1. Dans Safari, ouvrez `https://yourmac.tailnet.ts.net:58443/mobileconfig?email=alice@suite.test` et autorisez le
    téléchargement.
@@ -154,12 +155,12 @@ avec une date et l’identifiant de connexion dans le deuxième crochet :
    « Impossible de vérifier l’identité du serveur », vérifiez que le certificat est celui de Tailscale
    (`.work/clients/tls/`).
 
-**Courriel d’iPhone tourne sans fin et le journal n’affiche que `TLS handshake timeout: the client sent nothing`** pour
+**Apple Mail sur iPhone affiche un indicateur d’activité sans fin et le journal n’indique que `TLS handshake timeout: the client sent nothing`** pour
 l’adresse du téléphone : le compte utilise un port IMAPS non standard. Activez les ports standards (ci-dessus),
 redémarrez `dev:clients`, supprimez le compte (Réglages → Apps → Mail → Comptes) et réinstallez le profil. Une session
 de vérification qui se connecte, envoie ID et se ferme est normale : iOS vérifie ainsi le compte.
 
-### Mac (Courriel, Calendrier, Contacts d’Apple) {#mac-apple-mail-calendar-contacts}
+### Mac (Apple Mail, Calendrier, Contacts) {#mac-apple-mail-calendar-contacts}
 
 Même profil : ouvrez l’adresse dans Safari, puis Réglages Système → Confidentialité et sécurité → Profils (ou
 « Profil téléchargé » en haut des Réglages Système) → Installer. Utilisez le profil de bob sur un appareil si vous
@@ -179,8 +180,8 @@ voulez voir les deux personnes côte à côte.
 
 ### Android : DAVx⁵ (calendriers, contacts) {#android-davx⁵-calendars-contacts}
 
-1. - → Connexion avec une URL et un nom d’utilisateur : URL de base `https://yourmac.tailnet.ts.net:58443/dav/`,
-     utilisateur `alice@suite.test`, mot de passe.
+1. Touchez le bouton + (ajouter un compte), puis « Connexion avec une URL et un nom d’utilisateur » : URL de base
+   `https://yourmac.tailnet.ts.net:58443/dav/`, utilisateur `alice@suite.test`, mot de passe.
 2. Méthode des groupes de contacts : « Les groupes sont des vCards distinctes » (le style d’Apple).
 3. Cochez « Calendar » et « Contacts » (le carnet « Directory », en lecture seule, est facultatif), puis synchronisez.
    Ils apparaissent dans les applications de calendrier et de contacts du téléphone.
@@ -193,7 +194,7 @@ pour la boîte de réception (utilise IDLE).
 
 ## Liste de vérification {#checklist}
 
-Vérifié le 2026-12-01 : Courriel, Calendrier et Contacts de macOS et d’iOS, et la messagerie Web. Thunderbird (ordinateur
+Vérifié le 1er décembre 2026 : Apple Mail, Calendrier et Contacts de macOS et d’iOS, et la messagerie Web. Thunderbird (ordinateur
 et Android), K-9 et DAVx⁵ n’ont pas encore été essayés avec cette configuration; les rapports sont bienvenus.
 
 Faites chaque élément de courriel dans chaque client de courriel que vous configurez; faites les éléments de calendrier
@@ -202,20 +203,20 @@ décrit ce à quoi ressemble une réussite; la colonne « Journaux » indique 
 
 ### Courriel {#mail}
 
-| N°  | À faire                                                                                                          | Résultat attendu                                                                                                                           | Journaux                                                      |
-| --- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------- |
-| M1  | Envoyer alice → bob                                                                                              | Arrive dans la boîte de réception de bob sur tous ses clients; dans les envoyés d’alice                                                    | `[smtp] message … queued`, `[deliver] bob@suite.test: stored` |
-| M2  | Recevoir de l’extérieur (`swaks` ci-dessus)                                                                      | Dans la boîte de réception d’alice, avec un en-tête Authentication-Results                                                                 | `[smtp]` sur 127.0.0.1:58025                                  |
-| M3  | Répondre au courriel « Welcome » de bob, et à Carol (externe)                                                    | bob reçoit la réponse dans la même conversation; la réponse à Carol apparaît dans Mailpit                                                  | `[outbound] … delivered` vers 127.0.0.1:58525                 |
-| M4  | Pièces jointes : envoyer une photo ou un PDF; ouvrir notes.txt à partir de « Welcome »                           | La pièce jointe arrive intacte et s’ouvre                                                                                                  | `[smtp] message … size=`                                      |
-| M5  | Indicateurs : marquer comme lu ou non lu, ajouter un drapeau; vérifier sur un autre client                       | L’état suit en quelques secondes                                                                                                           | `[imap] STORE tag=… OK`                                       |
-| M6  | Déplacer vers un nouveau dossier; créer, renommer, supprimer un dossier                                          | Même résultat sur chaque client                                                                                                            | `[imap] MOVE`/`CREATE`/`RENAME`                               |
-| M7  | Supprimer, puis vider la corbeille                                                                               | Message disparu partout                                                                                                                    | `[imap] EXPUNGE` / `UID EXPUNGE`                              |
-| M8  | Rechercher (objet, expéditeur, mot du corps)                                                                     | Résultats du côté serveur (iOS « Recherche sur le serveur »)                                                                               | `[imap] SEARCH tag=… OK ms=` (repérer les lents)              |
-| M9  | Push IDLE : laisser un client ouvert, lui envoyer un courriel                                                    | Apparaît en 2 secondes environ sans actualisation (Courriel d’iOS : le push n’est pas offert aux serveurs tiers; il récupère les messages) | `[imap] IDLE tag=… OK` quand le client quitte l’attente       |
-| M10 | Messagerie Web → Paramètres → Réponse d’absence : activée; envoyer un courriel à alice depuis bob                | bob reçoit une seule réponse automatique, le deuxième courriel n’en reçoit aucune                                                          | `[deliver]`, `vacation`                                       |
-| M11 | Messagerie Web → Paramètres → Filtres : « l’objet contient invoice → dossier Invoices »; envoyer un tel courriel | Arrive dans Invoices                                                                                                                       | `[deliver] stored in Invoices`                                |
-| M12 | ManageSieve (module Sieve de Thunderbird ou `sieve-connect`) sur 58190                                           | Liste le script que la messagerie Web a écrit                                                                                              | `[managesieve]`                                               |
+| N°  | À faire                                                                                                          | Résultat attendu                                                                                                                             | Journaux                                                      |
+| --- | ---------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| M1  | Envoyer alice → bob                                                                                              | Arrive dans la boîte de réception de bob sur tous ses clients; dans le dossier Envoyés d’alice                                               | `[smtp] message … queued`, `[deliver] bob@suite.test: stored` |
+| M2  | Recevoir de l’extérieur (`swaks` ci-dessus)                                                                      | Dans la boîte de réception d’alice, avec un en-tête Authentication-Results                                                                   | `[smtp]` sur 127.0.0.1:58025                                  |
+| M3  | Répondre au courriel « Welcome » de bob, et à Carol (externe)                                                    | bob reçoit la réponse dans la même conversation; la réponse à Carol apparaît dans Mailpit                                                    | `[outbound] … delivered` vers 127.0.0.1:58525                 |
+| M4  | Pièces jointes : envoyer une photo ou un PDF; ouvrir notes.txt à partir de « Welcome »                           | La pièce jointe arrive intacte et s’ouvre                                                                                                    | `[smtp] message … size=`                                      |
+| M5  | Drapeaux : marquer comme lu ou non lu, ajouter un drapeau; vérifier sur un autre client                          | L’état suit en quelques secondes                                                                                                             | `[imap] STORE tag=… OK`                                       |
+| M6  | Déplacer vers un nouveau dossier; créer, renommer, supprimer un dossier                                          | Même résultat sur chaque client                                                                                                              | `[imap] MOVE`/`CREATE`/`RENAME`                               |
+| M7  | Supprimer, puis vider la corbeille                                                                               | Message disparu partout                                                                                                                      | `[imap] EXPUNGE` / `UID EXPUNGE`                              |
+| M8  | Rechercher (objet, expéditeur, mot du corps du message)                                                          | Résultats du côté serveur (iOS « Recherche sur le serveur »)                                                                                 | `[imap] SEARCH tag=… OK ms=` (repérer les lents)              |
+| M9  | Push IDLE : laisser un client ouvert, lui envoyer un courriel                                                    | Apparaît en 2 secondes environ sans actualisation (Apple Mail d’iOS : le push n’est pas offert aux serveurs tiers; il récupère les messages) | `[imap] IDLE tag=… OK` quand le client quitte l’attente       |
+| M10 | Messagerie Web → Paramètres → Réponse d’absence : activée; envoyer un courriel à alice depuis bob                | bob reçoit une seule réponse automatique, le deuxième courriel n’en reçoit aucune                                                            | `[deliver]`, `vacation`                                       |
+| M11 | Messagerie Web → Paramètres → Filtres : « l’objet contient invoice → dossier Invoices »; envoyer un tel courriel | Arrive dans Invoices                                                                                                                         | `[deliver] stored in Invoices`                                |
+| M12 | ManageSieve (module complémentaire Sieve de Thunderbird ou `sieve-connect`) sur 58190                            | Liste le script que la messagerie Web a écrit                                                                                                | `[managesieve]`                                               |
 
 ### Calendrier {#calendar}
 
@@ -232,22 +233,22 @@ décrit ce à quoi ressemble une réussite; la colonne « Journaux » indique 
 
 ### Contacts {#contacts}
 
-| N°  | À faire                                                                                         | Résultat attendu                                              | Journaux                                                    |
-| --- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------- | ----------------------------------------------------------- |
-| K1  | Créer un contact                                                                                | Apparaît sur les autres clients et dans la messagerie Web     | `PUT /dav/addressbooks/… 201`                               |
-| K2  | Modifier (téléphone, adresse)                                                                   | La modification se synchronise                                | `PUT … 204`                                                 |
-| K3  | Ajouter une photo                                                                               | La photo se synchronise dans les deux sens                    | taille du `PUT` dans `ms=`; un 413 signifie trop volumineux |
-| K4  | Groupes : créer un groupe (Contacts sur Mac / DAVx⁵ « vCards distinctes »), ajouter des membres | Le groupe et ses membres se synchronisent                     | `PUT` de la fiche du groupe                                 |
-| K5  | Carnet « Directory »                                                                            | Le carnet « Directory », en lecture seule, liste alice et bob | `PROPFIND …/directory/`                                     |
+| N°  | À faire                                                                                         | Résultat attendu                                              | Journaux                                                                      |
+| --- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| K1  | Créer un contact                                                                                | Apparaît sur les autres clients et dans la messagerie Web     | `PUT /dav/addressbooks/… 201`                                                 |
+| K2  | Modifier (téléphone, adresse)                                                                   | La modification se synchronise                                | `PUT … 204`                                                                   |
+| K3  | Ajouter une photo                                                                               | La photo se synchronise dans les deux sens                    | taille du `PUT` dans `ms=`; un 413 signifie que la photo est trop volumineuse |
+| K4  | Groupes : créer un groupe (Contacts sur Mac / DAVx⁵ « vCards distinctes »), ajouter des membres | Le groupe et ses membres se synchronisent                     | `PUT` de la fiche du groupe                                                   |
+| K5  | Carnet « Directory »                                                                            | Le carnet « Directory », en lecture seule, liste alice et bob | `PROPFIND …/directory/`                                                       |
 
 ### Partage {#sharing}
 
 | N°  | À faire                                                                                                                                                                    | Résultat attendu                                                                                                                              | Journaux                                                                             |
 | --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
 | S1  | Messagerie Web en tant qu’alice : dossier → Partager → bob, lecture                                                                                                        | bob : barre latérale de la messagerie Web, sous Alice; IMAP `Other Users/alice@suite.test/<folder>` (s’abonner dans le client)                | `[http] POST /jmap…`, `[imap] LIST` de bob                                           |
-| S2  | bob essaie de supprimer ou de déplacer un message à cet endroit                                                                                                            | Refusé (« droit d’accès » ou pas de bouton de suppression)                                                                                    | `[imap] … NO [NOPERM]`                                                               |
+| S2  | bob essaie de supprimer ou de déplacer un message à cet endroit                                                                                                            | Refusé (erreur de droit d’accès, ou pas de bouton de suppression)                                                                             | `[imap] … NO [NOPERM]`                                                               |
 | S3  | alice partage son calendrier avec bob, en lecture seule                                                                                                                    | bob le voit (messagerie Web; Calendrier d’Apple par la délégation ou la liste partagée; DAVx⁵ après actualisation) et ne peut pas le modifier | `PROPFIND /dav/calendars/<alice>/` par bob                                           |
-| S4  | Délégation : Paramètres → Délégation de la messagerie Web, donner à bob « envoyer au nom de »                                                                              | Le sélecteur De de bob propose alice; le destinataire voit « bob au nom d’alice »                                                             | contrôle d’expéditeur `[smtp]` (550 5.7.1 en cas de refus)                           |
+| S4  | Délégation : messagerie Web → Paramètres → Délégation, donner à bob « Peut envoyer de ma part »                                                                            | Le sélecteur « De » de bob propose alice; le destinataire voit « bob de la part d’alice »                                                     | contrôle d’expéditeur `[smtp]` (550 5.7.1 en cas de refus)                           |
 | S5  | support@ : dans la barre latérale de la messagerie Web, Support → Gérer → afficher la boîte de réception; dans les clients IMAP, `Shared Folders/support@suite.test/INBOX` | Le courriel « printer » de Carol; envoyer depuis support@ (sélecteur De ou identité du client IMAP)                                           | `[deliver] support@suite.test: stored`; envoi en tant que : De support@, sans Sender |
 
 Signalez un échec avec le numéro de l’élément, le client et l’identifiant de connexion tiré du journal.
