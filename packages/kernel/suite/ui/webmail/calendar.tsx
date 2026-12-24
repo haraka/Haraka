@@ -33,6 +33,7 @@ import { errorText } from '../../src/webmail/state/mail.ts'
 import { myParticipant, type Partstat, statusWords } from '../../src/webmail/cal/rsvp.ts'
 import { occurrenceLabel, searchHeading, titled, whenWords } from '../../src/webmail/cal/words.ts'
 import { dateFormatter, localeTag } from '../../src/webmail/format.ts'
+import { askConfirm } from './dialogs.tsx'
 import { EventDialog, JoinCall, rsvpChoices, ScopeDialog } from './event-dialog.tsx'
 import { type AppContext, useApp, useStore } from './hooks.ts'
 import { Icon } from './icons.tsx'
@@ -192,10 +193,15 @@ export function CalendarScreen({ view, date }: { view: CalendarView; date: strin
         event: null,
       })
   }
-  const remove = (occ: Occurrence): void => {
+  const remove = async (occ: Occurrence): Promise<void> => {
     const apply = (scope: Scope): Promise<void> => calendar.remove(occ, scope)
-    if (occ.recurring) setDrop({ occ, verb: 'delete', apply })
-    else if (window.confirm(t('event.deleteConfirm', { title: titled(occ.event.title) }))) report(apply('all'))
+    if (occ.recurring) return setDrop({ occ, verb: 'delete', apply })
+    const sure = await askConfirm({
+      title: t('event.deleteConfirm', { title: titled(occ.event.title) }),
+      confirm: t('action.delete'),
+      danger: true,
+    })
+    if (sure) report(apply('all'))
   }
   const rsvp = (occ: Occurrence, status: Partstat): Promise<void> =>
     calendar.rsvp(occ.baseId, status).then(

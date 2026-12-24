@@ -23,7 +23,7 @@ import { zoneList } from '../../src/webmail/cal/time.ts'
 import { titled } from '../../src/webmail/cal/words.ts'
 import type { CalendarEvent } from '../../src/webmail/cal/types.ts'
 import { type Scope, scopesFor } from '../../src/webmail/state/calendar.ts'
-import { Dialog } from './dialogs.tsx'
+import { askConfirm, Dialog } from './dialogs.tsx'
 import { useApp, useStore } from './hooks.ts'
 import { useT } from './i18n.tsx'
 
@@ -114,10 +114,15 @@ export function EventDialog({
     else if (Object.keys(changes).length === 0) onClose()
     else setAsking({ verb: 'save', scopes: scopesFor(changes) })
   }
-  const remove = (): void => {
+  const remove = async (): Promise<void> => {
     if (onDelete === null) return
-    if (recurring) setAsking({ verb: 'delete', scopes: ['this', 'following', 'all'] })
-    else if (window.confirm(t('event.deleteConfirm', { title: titled(f.title) }))) run(() => onDelete('all'))
+    if (recurring) return setAsking({ verb: 'delete', scopes: ['this', 'following', 'all'] })
+    const sure = await askConfirm({
+      title: t('event.deleteConfirm', { title: titled(f.title) }),
+      confirm: t('action.delete'),
+      danger: true,
+    })
+    if (sure) await run(() => onDelete('all'))
   }
 
   if (asking !== null)
