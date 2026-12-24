@@ -64,6 +64,12 @@ describe('the mail model in fr-CA', () => {
     assert.equal(m.state.toast?.message, `Aucun message non lu dans le dossier «${NB}Boîte de réception${NB}»`)
   })
 
+  test('a folder that is not in the list reads as the folder, with no name spliced in', async () => {
+    setLocale('fr-CA')
+    await m.markAllRead('no-such-folder')
+    assert.equal(m.state.toast?.message, 'Aucun message non lu dans le dossier')
+  })
+
   test('a refused update keeps both halves of the sentence, with the semicolon right after the first', () => {
     setLocale('fr-CA')
     assert.equal(
