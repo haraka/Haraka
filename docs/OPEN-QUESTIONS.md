@@ -14,6 +14,7 @@ The French is written and reviewed by agent sessions against the glossary and st
 
 - Options: a Quebec reader reviews the UI catalog and the Tier 1 docs before 4.0.0; release French as machine-reviewed and say so.
 - Decides: Matt.
+- Decision: Open source community checks everything.
 
 ### Language of list notices
 
@@ -22,6 +23,7 @@ together, as Inlet-AP does for vendors.
 
 - Options: one language per list; bilingual notices, French first, when the list language is `fr-CA`.
 - Decides: Matt.
+- Decision: Agreed.
 
 ### Default language per domain
 
@@ -30,6 +32,7 @@ per domain (a directory schema step and an admin field).
 
 - Options: server default only; add `domains.language`.
 - Decides: Matt, later.
+- Decision: Server default, overrideable at the domain level.
 
 ### French search operators
 
@@ -37,6 +40,7 @@ Search operators (`from:`, `to:`, `in:`, `has:`) stay English. A French user cou
 
 - Options: English only; French aliases.
 - Decides: Matt, later.
+- Decision: English only for now.
 
 ## Deferred
 
