@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import net from 'node:net'
 import { after, describe, it } from 'node:test'
 import { type Sink, startSink } from '../../../../../conformance/outbound/sink.ts'
 import { waitFor } from '@haraka/testing'
@@ -25,6 +26,19 @@ const TEXT = [
   '',
 ].join('\n')
 
+/** The extensions a server lists in its EHLO reply. */
+async function ehlo(port: number): Promise<string> {
+  const socket = net.connect(port, '127.0.0.1')
+  let text = ''
+  socket.on('data', (chunk) => {
+    text += chunk
+    if (/^250 /m.test(text) && !socket.writableEnded) socket.end('QUIT\r\n')
+  })
+  socket.write('EHLO client.test\r\n')
+  await new Promise((resolve) => socket.on('close', resolve))
+  return text
+}
+
 const mail = () =>
   buildMail({
     from: { name: 'Équipe Haraka', email: 'a@src.test' },
@@ -40,6 +54,7 @@ describe('a built French mail through the outbound SMTP client', () => {
     it(`arrives byte for byte with 8BITMIME ${eightBitMime ? 'offered' : 'not offered'}`, async () => {
       const sink = await startSink({ eightBitMime })
       sinks.push(sink)
+      assert.equal(/8BITMIME/.test(await ehlo(sink.port)), eightBitMime)
       const h = harness({ zone, ports: { '*': sink.port } })
       const sent = mail()
       await enqueue(h.store, { to: ['b@example.test'], body: sent.toString('latin1') })
@@ -59,4 +74,16 @@ describe('a built French mail through the outbound SMTP client', () => {
       assert.equal(parse(arrived.body).header('Content-Language'), 'fr-CA')
     })
   }
+
+  it('sends an 8bit body as 8-bit bytes even to a server without 8BITMIME, which is why the builder never writes one', async () => {
+    const sink = await startSink({ eightBitMime: false })
+    sinks.push(sink)
+    const h = harness({ zone, ports: { '*': sink.port } })
+    const legacy = Buffer.from(`${mail().toString().split('\r\n\r\n')[0]}\r\n\r\nÉlodie\r\n`)
+    await enqueue(h.store, { to: ['b@example.test'], body: legacy.toString('latin1') })
+    h.runner.start()
+    await waitFor(() => h.store.size === 0 && sink.messages.length === 1, 'delivered')
+    await h.close()
+    assert.ok(sink.messages[0]?.body.some((b) => b >= 0x80))
+  })
 })

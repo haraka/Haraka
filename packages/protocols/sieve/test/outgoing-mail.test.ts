@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { decodeWords, parseAddresses } from '@haraka/message-index'
+import { encodeAddressValue } from '../src/mime-encode.ts'
 import { notifyMessage, type NotifyAction, vacationReply, type VacationAction } from '../src/index.ts'
 import { ACME, ENVELOPE, message } from './support.ts'
 
@@ -140,5 +141,20 @@ describe('French text in the mail Sieve writes', () => {
   it('keeps a line break in a Subject inside the Subject', () => {
     const out = vacationReply(vacation({ subject: 'a\r\nBcc: evil@example.test' }), ACME, ENVELOPE, opts)
     assert.doesNotMatch(head(out), /^Bcc:/m)
+  })
+
+  it('refuses a language that is not a tag', () => {
+    assert.throws(
+      () => vacationReply(vacation(), ACME, ENVELOPE, { ...opts, language: 'fr\r\nBcc: evil@example.test' }),
+      RangeError,
+    )
+  })
+
+  it('encodes an address header with accented names, and a value that is no mailbox list whole', () => {
+    assert.equal(encodeAddressValue('Plain <a@example.test>'), 'Plain <a@example.test>')
+    const mixed = encodeAddressValue('"Doe, J." <a@example.test>, Élodie <b@example.test>')
+    assert.match(mixed, /^"Doe, J\." <a@example\.test>, =\?UTF-8\?B\?[A-Za-z0-9+/=]+\?= <b@example\.test>$/)
+    assert.equal(encodeAddressValue('é: ;'), '=?UTF-8?B?w6k6IDs=?=')
+    assert.ok(sevenBit(Buffer.from(encodeAddressValue('"é\r\nBcc: x"@example.test'))))
   })
 })

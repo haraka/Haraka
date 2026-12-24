@@ -125,7 +125,7 @@ export interface TextPartOptions {
  * A text/plain part, UTF-8: 7bit when the text is printable ASCII in lines of at most 998 characters, else the shorter
  * of quoted-printable and base64. Never 8bit: outbound does not downgrade, and a remote server may not take 8BITMIME.
  */
-export function textPart(text: string, options: TextPartOptions = {}): MailPart {
+export function textPart(text: string, options: TextPartOptions = {}): MailPart & { readonly body: string } {
   const content = crlf(text)
   const [encoding, body] = encodeContent(content, options.encoding)
   return {
@@ -192,8 +192,7 @@ export function buildMail(o: MailInput): Buffer {
   ]
   if (o.text !== undefined) {
     const { headers, body } = textPart(o.text)
-    const text = String(body)
-    return Buffer.from([...head, ...headers, '', text.endsWith(CRLF) ? text : `${text}${CRLF}`].join(CRLF))
+    return Buffer.from([...head, ...headers, '', body.endsWith(CRLF) ? body : `${body}${CRLF}`].join(CRLF))
   }
   const multipart = o.multipart as Multipart
   const boundary = multipart.boundary
