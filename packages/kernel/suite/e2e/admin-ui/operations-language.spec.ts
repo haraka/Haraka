@@ -396,7 +396,9 @@ test.describe('operations in French', () => {
     await form.getByLabel('Adresse ou plage CIDR').fill('203.0.113.77')
     await form.getByLabel('Durée').fill('2 h')
     await form.getByRole('button', { name: 'Bannir' }).click()
-    await expect(page.getByRole('status').filter({ hasText: `Adresse «${NB}203.0.113.77${NB}» bannie` })).toBeVisible()
+    await expect(
+      page.getByRole('status').filter({ hasText: `Bannissement de «${NB}203.0.113.77${NB}» appliqué` }),
+    ).toBeVisible()
     const row = page.getByRole('row').filter({ hasText: '203.0.113.77' })
     await expect(row).toContainText('dans 2 h')
     await form.getByLabel('Durée').fill('2 jours')
@@ -405,7 +407,7 @@ test.describe('operations in French', () => {
     await expect(form.getByRole('alert')).toContainText('Saisissez une durée comme 15 min, 2 h ou 7 j.')
     await expectNoEnglish(page)
     await row.getByRole('button', { name: 'Lever le bannissement' }).click()
-    await expect(row).toContainText(`Lever le bannissement «${NB}203.0.113.77${NB}»?`)
+    await expect(row).toContainText(`Lever le bannissement de «${NB}203.0.113.77${NB}»?`)
     await row.getByRole('button', { name: 'Confirmer' }).click()
     await expect(
       page.getByRole('status').filter({ hasText: `Bannissement de «${NB}203.0.113.77${NB}» levé` }),

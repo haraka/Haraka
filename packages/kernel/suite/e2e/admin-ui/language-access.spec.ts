@@ -161,7 +161,7 @@ test.describe('French: accounts, groups, aliases and tenants', () => {
     const form = page.getByRole('region', { name: 'Nouveau compte' })
     await expect(form.getByLabel('Adresse courriel')).toBeVisible()
     await expect(form.locator('select[name=tenant]')).toBeVisible()
-    await expect(form.getByRole('group', { name: 'Rôles' })).toContainText('Exploitant (tout)')
+    await expect(form.getByRole('group', { name: 'Rôles' })).toContainText('Exploitant (accès complet)')
     await expect(form.getByRole('group', { name: 'Rôles' })).toContainText('Administration du locataire (ce locataire)')
     await expect(form.getByPlaceholder(`p. ex. 2${NB}Go`)).toBeVisible()
     await expect(form.getByRole('group', { name: 'Quota (vide = illimité)' })).toBeVisible()
@@ -187,7 +187,7 @@ test.describe('French: accounts, groups, aliases and tenants', () => {
     await card.getByLabel('Personne ou groupe (adresse)').fill('nobody-here@admin.test')
     await card.getByRole('button', { name: 'Enregistrer l’accès' }).click()
     await expect(card.getByRole('alert')).toContainText(
-      `nobody-here@admin.test ne peut pas recevoir d’accès${NB}: seuls les personnes et les groupes du locataire de ce compte le peuvent.`,
+      `nobody-here@admin.test ne peut pas recevoir d’accès${NB}: seuls les groupes et les personnes du locataire de ce compte le peuvent.`,
     )
     await card.getByLabel('Personne ou groupe (adresse)').fill(team)
     await card.getByRole('button', { name: 'Enregistrer l’accès' }).click()
@@ -246,7 +246,7 @@ test.describe('French: accounts, groups, aliases and tenants', () => {
     await signInFrench(page, OPERATOR.username, OPERATOR.password)
     await open(page, 'groups')
     await expect(page.locator('#page-title')).toHaveText('Groupes et listes')
-    await expect(page.getByText('Un groupe partage les droits de ses membres')).toBeVisible()
+    await expect(page.getByText('Un groupe partage les droits d’accès de ses membres')).toBeVisible()
     const table = page.getByRole('table', { name: 'Groupes et listes' })
     await expect(table.getByRole('row').filter({ hasText: none.name })).toContainText('groupe 0 membre')
     await expect(table.getByRole('row').filter({ hasText: one.name })).toContainText('groupe 1 membre')
@@ -421,7 +421,7 @@ test.describe('French: one account, its credentials and sign-ins', () => {
       `Nouveau mot de passe d’application Tablette. Copiez-le maintenant${NB}: il ne sera plus affiché.`,
     )
     await expect(apps.getByRole('status').locator('strong')).toHaveText('Tablette')
-    await apps.getByRole('button', { name: 'Terminé' }).click()
+    await apps.getByRole('button', { name: 'Terminer' }).click()
     const phone = appsTable.getByRole('row').filter({ hasText: 'Téléphone' })
     await phone.getByRole('button', { name: 'Révoquer' }).click()
     await expect(phone).toContainText(`Révoquer «${NB}Téléphone${NB}»?`)
@@ -432,10 +432,10 @@ test.describe('French: one account, its credentials and sign-ins', () => {
 
     const connected = page.getByRole('region', { name: 'Applications connectées' })
     await expect(connected.getByRole('row').filter({ hasText: 'Assistant' })).toContainText(
-      'limité à 1 jour d’historique',
+      'limité au dernier jour de courriels',
     )
     await expect(connected.getByRole('row').filter({ hasText: 'Autre' })).toContainText(
-      'limité à 30 jours d’historique',
+      'limité aux 30 derniers jours de courriels',
     )
     await expect(connected.getByRole('columnheader', { name: 'Dernière utilisation' })).toBeVisible()
     await connected
@@ -453,7 +453,7 @@ test.describe('French: one account, its credentials and sign-ins', () => {
       .getByRole('button', { name: 'Se déconnecter partout' })
       .click()
     await expect(page.getByRole('region', { name: 'Se déconnecter partout' })).toContainText(
-      `Déconnecter le compte «${NB}${user.name}${NB}» de toutes ses sessions, applications et de tous ses mots de passe d’application?`,
+      `Fermer toutes les sessions du compte «${NB}${user.name}${NB}», déconnecter ses applications et révoquer ses mots de passe d’application?`,
     )
     await page.getByRole('region', { name: 'Se déconnecter partout' }).getByRole('button', { name: 'Annuler' }).click()
     await page.getByRole('region', { name: 'Supprimer' }).getByRole('button', { name: 'Supprimer le compte' }).click()
@@ -503,7 +503,7 @@ test.describe('French: one account, its credentials and sign-ins', () => {
     await expect(keys).toContainText('Aucune clé d’accès.')
     await expect(keys.getByRole('button', { name: 'Ajouter une clé d’accès' })).toBeVisible()
     await expect(page.getByRole('region', { name: 'Applications connectées' })).toContainText(
-      'limité à 7 jours d’historique',
+      'limité aux 7 derniers jours de courriels',
     )
     const change = page.getByRole('region', { name: 'Changer le mot de passe' })
     await change.getByLabel('Mot de passe actuel').fill(user.password)
@@ -520,7 +520,7 @@ test.describe('French: one account, its credentials and sign-ins', () => {
       .getByRole('button', { name: 'Se déconnecter partout' })
       .click()
     await expect(page.getByRole('region', { name: 'Se déconnecter partout' })).toContainText(
-      'Vous déconnecter de toutes les sessions, applications et de tous les mots de passe d’application?',
+      'Fermer toutes vos sessions, déconnecter vos applications et révoquer vos mots de passe d’application?',
     )
     await expectNoEnglish(MAIN(page))
     expect(errors).toEqual([])

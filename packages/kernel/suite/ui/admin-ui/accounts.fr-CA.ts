@@ -20,7 +20,7 @@ const fr: Translation<typeof adminAccounts.en> = {
   'badge.tenant': 'locataire',
   'badge.operator': 'exploitant',
   'badge.tenant-admin': 'administration du locataire',
-  'role.operator': 'Exploitant (tout)',
+  'role.operator': 'Exploitant (accès complet)',
   'role.tenant-admin': 'Administration du locataire (ce locataire)',
   'new.title': 'Nouveau compte',
   'field.email': 'Adresse courriel',
@@ -70,11 +70,11 @@ const fr: Translation<typeof adminAccounts.en> = {
   'signout.note':
     'Met fin à ses sessions, à ses applications connectées et à ses mots de passe d’application. Le mot de passe reste en vigueur.',
   'signout.confirm':
-    'Déconnecter le compte «\u00a0{name}\u00a0» de toutes ses sessions, applications et de tous ses mots de passe d’application?',
+    'Fermer toutes les sessions du compte «\u00a0{name}\u00a0», déconnecter ses applications et révoquer ses mots de passe d’application?',
   'signout.done': 'Compte «\u00a0{name}\u00a0» déconnecté partout',
   'delete.title': 'Supprimer',
   'delete.note':
-    'Supprime définitivement ses courriels, calendriers, contacts, fichiers, scripts Sieve, partages et identifiants. Désactivez le compte pour les conserver. Une conservation à des fins juridiques bloque la suppression.',
+    'Supprime définitivement ses courriels, calendriers, contacts, fichiers, scripts Sieve, partages et informations d’identification. Désactivez le compte pour les conserver. Une conservation juridique bloque la suppression.',
   'delete.button': 'Supprimer le compte',
   'delete.confirm':
     'Supprimer le compte «\u00a0{name}\u00a0» avec tous ses courriels, calendriers, contacts et fichiers? Cette action est irréversible.',
@@ -109,7 +109,7 @@ const fr: Translation<typeof adminAccounts.en> = {
   'apps.default': 'mot de passe d’application',
   'apps.copyName': 'mot de passe d’application',
   'apps.created': 'Nouveau mot de passe d’application {name}. Copiez-le maintenant\u00a0: il ne sera plus affiché.',
-  'apps.done': 'Terminé',
+  'apps.done': 'Terminer',
   'apps.empty': 'Aucun mot de passe d’application.',
   'apps.col.label': 'Étiquette',
   'apps.col.protocols': 'Protocoles',

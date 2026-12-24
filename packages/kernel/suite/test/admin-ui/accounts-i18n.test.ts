@@ -66,9 +66,12 @@ describe('plural messages', () => {
   it('count the days a connected app may read back, with the number grouped in French', () => {
     assert.equal(adminConnected.in('en').t('history', { count: 1 }), 'limited to the last 1 day')
     assert.equal(adminConnected.in('en').t('history', { count: 30 }), 'limited to the last 30 days')
-    assert.equal(adminConnected.in('fr-CA').t('history', { count: 1 }), 'limité à 1 jour d’historique')
-    assert.equal(adminConnected.in('fr-CA').t('history', { count: 30 }), 'limité à 30 jours d’historique')
-    assert.equal(adminConnected.in('fr-CA').t('history', { count: 1000 }), `limité à 1${NB}000 jours d’historique`)
+    assert.equal(adminConnected.in('fr-CA').t('history', { count: 1 }), 'limité au dernier jour de courriels')
+    assert.equal(adminConnected.in('fr-CA').t('history', { count: 30 }), 'limité aux 30 derniers jours de courriels')
+    assert.equal(
+      adminConnected.in('fr-CA').t('history', { count: 1000 }),
+      `limité aux 1${NB}000 derniers jours de courriels`,
+    )
   })
 })
 
@@ -84,7 +87,7 @@ describe('sentences with the name in another place', () => {
       `Personnes autorisées à utiliser le courriel, les calendriers et les contacts du compte «${NB}ana@example.test${NB}», et à envoyer en son nom.`,
     )
     assert.equal(adminDirectory.in('en').t('group.held', { count: 3 }), '3 held for moderation')
-    assert.equal(adminDirectory.in('fr-CA').t('groups.held', { count: 3 }), `En attente${NB}: 3`)
+    assert.equal(adminDirectory.in('fr-CA').t('groups.held', { count: 3 }), `Retenus${NB}: 3`)
     assert.equal(
       adminMe.in('fr-CA').t('passkeys.remove.confirm', { name: 'Portable' }),
       `Retirer la clé d’accès «${NB}Portable${NB}»?`,
@@ -142,7 +145,7 @@ describe('the labels of the sharing helpers follow the language on screen', () =
     assert.equal(granteeLabel({ grantee: 'p2', name: 'b@x.test' }), 'b@x.test')
     assert.equal(
       shareProblem(new ApiError(404, 'not-found', 'not a share target'), 'x@y.test'),
-      `x@y.test ne peut pas recevoir d’accès${NB}: seuls les personnes et les groupes du locataire de ce compte le peuvent.`,
+      `x@y.test ne peut pas recevoir d’accès${NB}: seuls les groupes et les personnes du locataire de ce compte le peuvent.`,
     )
   })
 })
