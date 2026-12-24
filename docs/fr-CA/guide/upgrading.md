@@ -27,7 +27,7 @@ sudo systemctl restart haraka
 
 1. Lisez le [CHANGELOG](../../../CHANGELOG.md) (en anglais) de la version pour connaître les paramètres et les comportements
    modifiés.
-2. Sauvegardez d’abord : [Sauvegardes](../../guide/README.md#backups) (en anglais). C’est le seul moyen de revenir en arrière
+2. Sauvegardez d’abord : [Sauvegardes](README.md#backups). C’est le seul moyen de revenir en arrière
    après un changement de schéma (ci-dessous).
 3. Exécutez le `config check` de la nouvelle version avant de l’installer. Il valide chaque fichier que lisent les services de
    `config/services` et les modules d’extension de `config/plugins`, par rapport aux schémas de la nouvelle version. Une valeur
@@ -63,7 +63,7 @@ l’ancienne version.
 
 ## Une grappe {#a-cluster}
 
-Les nœuds qui partagent Postgres et S3 ([Grappe](../../guide/README.md#cluster) (en anglais)) passent à tour de rôle :
+Les nœuds qui partagent Postgres et S3 ([Grappe](README.md#cluster)) passent à tour de rôle :
 mettez à niveau et redémarrez un nœud à la fois, derrière l’équilibreur de charge ou la liste MX. Le premier nœud mis à
 niveau migre les schémas partagés, sous un verrou de base de données, de sorte que les nœuds qui démarrent en même temps
 s’attendent. Dès lors, un nœud plus ancien refuse de redémarrer : terminez le déploiement, et pour revenir en arrière,

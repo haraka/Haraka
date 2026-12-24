@@ -133,4 +133,4 @@ IMAP : [Migrer des boîtes aux lettres](../migrating.md).
 ## Nouveaux modules d’extension {#new-plugins}
 
 L’API native de v4 est typée, a des schémas de configuration et un serveur de test en processus :
-[Écrire un module d’extension](../../../guide/plugins/writing.md) (en anglais).
+[Écrire un module d’extension](../plugins/writing.md).
