@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { zoneResolver } from '../../../../../conformance/outbound/fake-dns.ts'
+import { meaningTexts } from '../../src/onboard/dnsbl.ts'
 import {
   DEFAULT_DNSBLS,
   type Dnsbl,
@@ -183,6 +184,15 @@ test('Spamhaus ZEN: each listing code with its meaning; NXDOMAIN is clean', asyn
   assert.deepEqual(await lookup({}, ZEN).verdict, { status: 'clean' })
 })
 
+test('the meaning of each answer as a message code, null where the list says nothing', () => {
+  assert.deepEqual(meaningTexts(ZEN, ['127.0.0.2', '127.0.0.10']), [
+    { code: 'dnsbl.meaning.spamhaus-sbl', params: {} },
+    { code: 'dnsbl.meaning.spamhaus-pbl', params: {} },
+  ])
+  assert.deepEqual(meaningTexts(list('bl.blocklist.de'), ['127.0.0.9']), [null])
+  assert.deepEqual(meaningTexts(undefined, ['127.0.0.2']), [null])
+})
+
 test('each answer has its own meaning, or null on a list that gives none', async () => {
   const name = '99.2.0.192.zen.spamhaus.org'
   const xbl = await lookup({ [name]: { A: ['127.0.0.4', '127.0.0.5'] } }, ZEN).verdict
@@ -205,7 +215,13 @@ test('Spamhaus refusals (127.255.255.x) are "could not check", never listed, and
   assert.equal((await lookup({ [name]: { A: ['127.0.0.2', '127.255.255.254'] } }, ZEN).verdict).status, 'unknown')
   const other = await lookup({ '99.2.0.192.bl.spamcop.net': { A: ['127.255.255.255'] } }, list('bl.spamcop.net'))
     .verdict
-  assert.deepEqual(other, { status: 'unknown', reason: 'the list refused the query (127.255.255.255)' })
+  assert.deepEqual(other, {
+    status: 'unknown',
+    reason: 'the list refused the query (127.255.255.255)',
+    text: { code: 'dnsbl.unchecked.refused', params: { answer: '127.255.255.255' } },
+  })
+  assert.deepEqual((open as { text: unknown }).text, { code: 'dnsbl.unchecked.refused-open-resolver', params: {} })
+  assert.deepEqual((limit as { text: unknown }).text, { code: 'dnsbl.unchecked.refused-too-many', params: {} })
 })
 
 test('Mailspike is a reputation list: only its bad levels count as listed, its neutral and good levels are clean', async () => {
@@ -227,22 +243,36 @@ test('odd answers, empty answers, timeouts and SERVFAIL are "could not check"', 
   assert.deepEqual(await lookup({ [name]: { A: ['198.51.100.1'] } }, ZEN).verdict, {
     status: 'unknown',
     reason: 'an unexpected answer: 198.51.100.1',
+    text: { code: 'dnsbl.unchecked.unexpected', params: { answers: '198.51.100.1' } },
   })
   assert.deepEqual(await lookup({ [name]: { A: ['127.0.0.1'] } }, ZEN).verdict, {
     status: 'unknown',
     reason: 'an unexpected answer: 127.0.0.1',
+    text: { code: 'dnsbl.unchecked.unexpected', params: { answers: '127.0.0.1' } },
   })
   assert.deepEqual(await lookup({ [name]: { TXT: ['x'] } }, ZEN).verdict, {
     status: 'unknown',
     reason: 'an empty answer',
+    text: { code: 'dnsbl.unchecked.empty', params: {} },
   })
   assert.deepEqual(await lookup({ [name]: { fail: { code: 'DNS_TIMEOUT' } } }, ZEN).verdict, {
     status: 'unknown',
     reason: 'no answer in time',
+    text: { code: 'dnsbl.unchecked.timeout', params: {} },
   })
   assert.deepEqual(await lookup({ [name]: { fail: { code: 'DNS_SERVFAIL' } } }, ZEN).verdict, {
     status: 'unknown',
     reason: "the list's name servers failed (SERVFAIL)",
+    text: { code: 'dnsbl.unchecked.servfail', params: {} },
+  })
+})
+
+test('a refusing resolver is "could not check", with its own code', async () => {
+  const verdict = await lookup({ '99.2.0.192.zen.spamhaus.org': { fail: { code: 'DNS_REFUSED' } } }, ZEN).verdict
+  assert.deepEqual(verdict, {
+    status: 'unknown',
+    reason: 'the resolver refused the query',
+    text: { code: 'dnsbl.unchecked.resolver-refused', params: {} },
   })
 })
 
@@ -257,7 +287,11 @@ test('a lookup that outlives the timeout is "could not check"', async () => {
     { dns: slow as never, timeoutMs: 10 },
     new AbortController().signal,
   )
-  assert.deepEqual(verdict, { status: 'unknown', reason: 'no answer in time' })
+  assert.deepEqual(verdict, {
+    status: 'unknown',
+    reason: 'no answer in time',
+    text: { code: 'dnsbl.unchecked.timeout', params: {} },
+  })
 })
 
 test('with a Spamhaus DQS key, ZEN is asked at <key>.zen.dq.spamhaus.net; other lists are not', async () => {
@@ -284,6 +318,7 @@ test('a failure message never shows the DQS key', async () => {
   assert.deepEqual(verdict, {
     status: 'unknown',
     reason: 'the lookup failed: FORMERR for 99.2.0.192.<key>.zen.dq.spamhaus.net',
+    text: { code: 'dnsbl.unchecked.failed', params: { detail: 'FORMERR for 99.2.0.192.<key>.zen.dq.spamhaus.net' } },
   })
 })
 

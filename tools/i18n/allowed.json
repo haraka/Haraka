@@ -557,10 +557,6 @@
   },
   {
     "file": "packages/kernel/suite/src/onboard/dns-host.ts",
-    "pending": "AP-8"
-  },
-  {
-    "file": "packages/kernel/suite/src/onboard/dns-host.ts",
     "text": "name: 'Cloudflare',",
     "why": "brand or protocol name"
   },
@@ -605,24 +601,149 @@
     "why": "brand or protocol name"
   },
   {
+    "file": "packages/kernel/suite/src/onboard/dns-host.ts",
+    "text": "name: 'Amazon Route 53',",
+    "why": "DNS host product name, written as the provider writes it"
+  },
+  {
+    "file": "packages/kernel/suite/src/onboard/dns-host.ts",
+    "text": "name: 'Google Cloud DNS',",
+    "why": "DNS host product name, written as the provider writes it"
+  },
+  {
+    "file": "packages/kernel/suite/src/onboard/dns-host.ts",
+    "text": "name: 'Azure DNS',",
+    "why": "DNS host product name, written as the provider writes it"
+  },
+  {
+    "file": "packages/kernel/suite/src/onboard/dns-host.ts",
+    "text": "name: 'Akamai Cloud (Linode)',",
+    "why": "DNS host product name, written as the provider writes it"
+  },
+  {
+    "file": "packages/kernel/suite/src/onboard/dns-host.ts",
+    "text": "{ id: 'he', name: 'Hurricane Electric', ns: /^ns\\d\\.he\\.net$/, docs: 'https://dns.he.net/', publish: false },",
+    "why": "DNS host product name, written as the provider writes it"
+  },
+  {
     "file": "packages/kernel/suite/src/onboard/dnsbl.ts",
-    "pending": "AP-8"
+    "text": "else if (isIP(value) === 0) skipped.push({ value, reason: 'not an address' })",
+    "why": "Stable API token of the skipped list; the admin UI maps it to its own sentence"
+  },
+  {
+    "file": "packages/kernel/suite/src/onboard/dnsbl.ts",
+    "text": "else if (!isPublicAddress(value)) skipped.push({ value, reason: 'not public' })",
+    "why": "Stable API token of the skipped list; the admin UI maps it to its own sentence"
+  },
+  {
+    "file": "packages/kernel/suite/src/onboard/dnsbl.ts",
+    "text": "bad('not a DNS zone')",
+    "why": "Config error line for the log (onboard.ini [dnsbl] lists); logs stay English"
+  },
+  {
+    "file": "packages/kernel/suite/src/onboard/dnsbl.ts",
+    "text": "if (rest.length) bad('too many fields')",
+    "why": "Config error line for the log (onboard.ini [dnsbl] lists); logs stay English"
+  },
+  {
+    "file": "packages/kernel/suite/src/onboard/dnsbl.ts",
+    "text": "else if (!family) bad('the families are v4, v6 or v4+v6')",
+    "why": "Config error line for the log (onboard.ini [dnsbl] lists); logs stay English"
+  },
+  {
+    "file": "packages/kernel/suite/src/onboard/dnsbl.ts",
+    "text": "else if (listedCodes === null || cleanCodes === null) bad('answers are 127.x.x.x addresses or first-last ranges')",
+    "why": "Config error line for the log (onboard.ini [dnsbl] lists); logs stay English"
   },
   {
     "file": "packages/kernel/suite/src/onboard/doctor.ts",
-    "pending": "AP-8"
+    "text": "const command = `aws ec2 modify-address-attribute --allocation-id <eipalloc-...> --domain-name ${mx}`",
+    "why": "Shell command, passed as a value to the sentence; not prose"
   },
   {
     "file": "packages/kernel/suite/src/onboard/publish/plan.ts",
-    "pending": "AP-8"
+    "text": "export const spfTermKey = (name: string, term: string) => `SPF ${lower(name)} ${term.toLowerCase()}`",
+    "why": "Ledger key, never shown"
   },
   {
     "file": "packages/kernel/suite/src/onboard/records.ts",
-    "pending": "AP-8"
+    "text": "value: `v=DMARC1; p=${dm.policy}; adkim=${dm.adkim}; aspf=${dm.aspf}; rua=${rua}`,",
+    "why": "DNS record value; data, not prose"
+  },
+  {
+    "file": "packages/kernel/suite/src/onboard/records.ts",
+    "text": "value: `v=STSv1; id=${mtaStsId(policy)}`,",
+    "why": "DNS record value; data, not prose"
+  },
+  {
+    "file": "packages/kernel/suite/src/onboard/records.ts",
+    "text": "value: `v=TLSRPTv1; rua=${rua}`,",
+    "why": "DNS record value; data, not prose"
   },
   {
     "file": "packages/kernel/suite/src/onboard/routes.ts",
-    "pending": "AP-8"
+    "text": "if (!opts.acme) throw new HttpError(503, 'acme-disabled', 'set [acme] enabled=true in onboard.ini')",
+    "why": "English detail of the problem response for API clients; the admin UI shows its own sentence for the problem type"
+  },
+  {
+    "file": "packages/kernel/suite/src/onboard/routes.ts",
+    "text": "throw new HttpError(403, 'forbidden', \"the server's own AWS identity is the operator's: give an access key\")",
+    "why": "English detail of the problem response for API clients; the admin UI shows its own sentence for the problem type"
+  },
+  {
+    "file": "packages/kernel/suite/src/onboard/routes.ts",
+    "text": "throw new HttpError(400, 'invalid-request', 'accept must be a list of record ids')",
+    "why": "English detail of the problem response for API clients; the admin UI shows its own sentence for the problem type"
+  },
+  {
+    "file": "packages/kernel/suite/src/onboard/routes.ts",
+    "text": "throw new HttpError(400, 'invalid-request', 'algorithm must be rsa-sha256 or ed25519-sha256')",
+    "why": "English detail of the problem response for API clients; the admin UI shows its own sentence for the problem type"
+  },
+  {
+    "file": "packages/kernel/suite/src/onboard/routes.ts",
+    "text": "throw new HttpError(400, 'invalid-request', 'bits must be 1024, 2048, 3072 or 4096')",
+    "why": "English detail of the problem response for API clients; the admin UI shows its own sentence for the problem type"
+  },
+  {
+    "file": "packages/kernel/suite/src/onboard/routes.ts",
+    "text": "`publish ${key.selector}._domainkey.${domain} first: receivers would fail every signature`,",
+    "why": "English detail of the problem response for API clients; the admin UI shows its own sentence for the problem type"
+  },
+  {
+    "file": "packages/kernel/suite/src/onboard/routes.ts",
+    "text": "throw new HttpError(400, 'invalid-request', 'names must be a list of DNS names')",
+    "why": "English detail of the problem response for API clients; the admin UI shows its own sentence for the problem type"
+  },
+  {
+    "file": "packages/kernel/suite/src/onboard/routes.ts",
+    "text": "return problem(400, 'invalid-request', 'malformed percent-encoding')",
+    "why": "English detail of the problem response for API clients; the admin UI shows its own sentence for the problem type"
+  },
+  {
+    "file": "packages/kernel/suite/src/onboard/routes.ts",
+    "text": "opts.log?.info(`admin ${caller.name} ${r.method} ${new URL(request.url).pathname} -> ${response.status}`)",
+    "why": "Log line; logs stay English"
+  },
+  {
+    "file": "packages/kernel/suite/src/onboard/routes.ts",
+    "text": "if (!b.enabled()) throw new HttpError(409, 'dnsbl-disabled', 'set [dnsbl] enabled=true in onboard.ini')",
+    "why": "English detail of the problem response for API clients; the admin UI shows its own sentence for the problem type"
+  },
+  {
+    "file": "packages/kernel/suite/src/onboard/routes.ts",
+    "text": "const res = problem(429, 'rate-limited', `checked moments ago: try again in ${seconds} s`)",
+    "why": "English detail of the problem response for API clients; the admin UI shows its own sentence for the problem type"
+  },
+  {
+    "file": "packages/kernel/suite/src/onboard/routes.ts",
+    "text": "throw new HttpError(400, 'invalid-request', 'give address, list and days (1, 7 or 30)')",
+    "why": "English detail of the problem response for API clients; the admin UI shows its own sentence for the problem type"
+  },
+  {
+    "file": "packages/kernel/suite/src/onboard/routes.ts",
+    "text": "throw new HttpError(404, 'not-found', 'that address has not been checked on that list')",
+    "why": "English detail of the problem response for API clients; the admin UI shows its own sentence for the problem type"
   },
   {
     "file": "packages/kernel/suite/src/sieve/runner.ts",

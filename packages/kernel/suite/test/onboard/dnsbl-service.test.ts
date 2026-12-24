@@ -154,6 +154,13 @@ test('check now: a listing shows on the page and in the to-do count, and the ope
   const zen = res.body.results[0]
   assert.deepEqual(zen.answers, ['127.0.0.2'])
   assert.equal(zen.delist, 'https://check.spamhaus.org/')
+  assert.deepEqual(zen.meaningTexts, [{ code: 'dnsbl.meaning.spamhaus-sbl', params: {} }])
+  assert.deepEqual(res.body.results[1].meaningTexts, [])
+  assert.deepEqual(res.body.results[4].uncheckedText, {
+    code: 'dnsbl.unchecked.refused',
+    params: { answer: '127.255.255.255' },
+  })
+  assert.equal(zen.uncheckedText, null)
   assert.equal(zen.mutedUntil, null)
   assert.match(zen.listedSince, /^\d{4}-\d\d-\d\dT/)
   // nothing but the sending addresses was asked about: no SPF, no range, no private address, no spare source
