@@ -1,5 +1,7 @@
 import type { JSX } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
+import { bookingOwner } from '../../src/webmail/booking-owner.i18n.ts'
+import { dateFormatter } from '../../src/webmail/format.ts'
 import { errorText } from '../../src/webmail/state/mail.ts'
 import {
   type Booking,
@@ -10,34 +12,24 @@ import {
   slugFrom,
   WEEKDAYS,
   type Weekday,
+  weekdayLabel,
+  weekdayName,
 } from '../../src/webmail/state/booking.ts'
 import { useApp, useStore } from './hooks.ts'
+import { useT } from './i18n.tsx'
 import { copyText } from './menu.tsx'
-
-const DAY_NAMES: Readonly<Record<Weekday, string>> = {
-  mo: 'Monday',
-  tu: 'Tuesday',
-  we: 'Wednesday',
-  th: 'Thursday',
-  fr: 'Friday',
-  sa: 'Saturday',
-  su: 'Sunday',
-}
 
 const browserZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
 
 const when = (iso: string) =>
-  new Intl.DateTimeFormat(undefined, {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    hour: 'numeric',
-    minute: '2-digit',
-  }).format(new Date(iso))
+  dateFormatter({ weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }).format(
+    new Date(iso),
+  )
 
 /** Settings → Booking pages: pages people book time with you on, and the bookings they made. */
 export function BookingSettings(): JSX.Element {
   const { booking, calendar, model } = useApp()
+  const t = useT(bookingOwner)
   const pages = useStore(booking.store, (s) => s.pages)
   const bookings = useStore(booking.store, (s) => s.bookings)
   const [editing, setEditing] = useState<BookingPage | 'new' | null>(null)
@@ -49,7 +41,7 @@ export function BookingSettings(): JSX.Element {
     booking.load().catch((err) => model.notify(errorText(err), true))
     if (calendar.state.calendars.length === 0) calendar.loadCalendars().catch(() => {})
   }, [booking, calendar, model, supported])
-  if (!supported) return <p>This server does not offer booking pages.</p>
+  if (!supported) return <p>{t('unsupported')}</p>
   const run = async (p: Promise<unknown>): Promise<boolean> => {
     setBusy(true)
     try {
@@ -77,20 +69,20 @@ export function BookingSettings(): JSX.Element {
   const titleOf = (b: Booking) => pages.find((p) => p.id === b.pageId)?.title ?? b.title
   return (
     <div class="booking-settings">
-      <h2>Booking pages</h2>
+      <h2>{t('title')}</h2>
       <div class="form-foot">
         <button type="button" class="primary" onClick={() => setEditing('new')}>
-          New booking page
+          {t('new')}
         </button>
       </div>
-      {pages.length === 0 ? <p class="muted">No booking pages yet.</p> : null}
+      {pages.length === 0 ? <p class="muted">{t('none')}</p> : null}
       <ul class="booking-pages">
         {pages.map((p) => (
           <li key={p.id} class={`booking-page${p.enabled ? '' : ' off'}`} aria-label={p.title}>
             <div class="booking-page-main">
               <strong>{p.title}</strong>
-              {p.enabled ? null : <span class="chip">Off</span>}
-              <span class="muted small">{p.duration} min</span>
+              {p.enabled ? null : <span class="chip">{t('off')}</span>}
+              <span class="muted small">{t('minutes', { minutes: p.duration })}</span>
             </div>
             <a class="booking-link small" href={booking.link(p)} target="_blank" rel="noopener">
               {booking.link(p)}
@@ -100,36 +92,35 @@ export function BookingSettings(): JSX.Element {
                 type="button"
                 onClick={() => void copyText(booking.link(p), (text, error) => model.notify(text, error), 'Link')}
               >
-                Copy link
+                {t('action.copyLink')}
               </button>
               <button type="button" onClick={() => setEditing(p)}>
-                Edit
+                {t('action.edit')}
               </button>
               <button
                 type="button"
                 disabled={busy}
                 onClick={() => void run(booking.update(p.id, { enabled: !p.enabled }))}
               >
-                {p.enabled ? 'Turn off' : 'Turn on'}
+                {p.enabled ? t('action.turnOff') : t('action.turnOn')}
               </button>
               <button
                 type="button"
                 class="danger"
                 disabled={busy}
                 onClick={() => {
-                  if (window.confirm(`Delete "${p.title}"? Its bookings stay in your calendar.`))
-                    void run(booking.destroy(p.id))
+                  if (window.confirm(t('delete.confirm', { title: p.title }))) void run(booking.destroy(p.id))
                 }}
               >
-                Delete
+                {t('action.delete')}
               </button>
             </div>
           </li>
         ))}
       </ul>
-      <h3>Upcoming bookings</h3>
+      <h3>{t('bookings.title')}</h3>
       {bookings.length === 0 ? (
-        <p class="muted">None yet.</p>
+        <p class="muted">{t('bookings.none')}</p>
       ) : (
         <ul class="booking-list">
           {bookings.map((b) => (
@@ -142,7 +133,7 @@ export function BookingSettings(): JSX.Element {
               {b.note ? <span class="booking-note small">{b.note}</span> : null}
               {b.hostUrl ? (
                 <a class="small" href={b.hostUrl} target="_blank" rel="noopener noreferrer">
-                  Join video call
+                  {t('bookings.join')}
                 </a>
               ) : null}
             </li>
@@ -160,10 +151,11 @@ function HoursEditor({
   hours: BookingPageInput['hours']
   onChange: (h: BookingPageInput['hours']) => void
 }): JSX.Element {
+  const t = useT(bookingOwner)
   const set = (day: Weekday, ranges: readonly HoursRange[]) => onChange({ ...hours, [day]: ranges })
   return (
     <fieldset class="booking-hours">
-      <legend>Available hours</legend>
+      <legend>{t('hours.legend')}</legend>
       {WEEKDAYS.map((day) => {
         const ranges = hours[day] ?? []
         return (
@@ -174,14 +166,14 @@ function HoursEditor({
                 checked={ranges.length > 0}
                 onChange={(e) => set(day, e.currentTarget.checked ? [{ start: '09:00', end: '17:00' }] : [])}
               />
-              {DAY_NAMES[day]}
+              {weekdayLabel(day)}
             </label>
             <div class="booking-ranges">
               {ranges.map((r, i) => (
                 <span class="booking-range" key={i}>
                   <input
                     type="time"
-                    aria-label={`${DAY_NAMES[day]} from`}
+                    aria-label={t('hours.from', { day: weekdayName(day) })}
                     value={r.start}
                     onChange={(e) =>
                       set(
@@ -193,7 +185,7 @@ function HoursEditor({
                   –
                   <input
                     type="time"
-                    aria-label={`${DAY_NAMES[day]} until`}
+                    aria-label={t('hours.until', { day: weekdayName(day) })}
                     value={r.end === '24:00' ? '23:59' : r.end}
                     onChange={(e) =>
                       set(
@@ -205,7 +197,7 @@ function HoursEditor({
                   <button
                     type="button"
                     class="link"
-                    aria-label={`Remove ${DAY_NAMES[day]} ${r.start}–${r.end}`}
+                    aria-label={t('hours.remove', { day: weekdayName(day), start: r.start, end: r.end })}
                     onClick={() =>
                       set(
                         day,
@@ -223,7 +215,7 @@ function HoursEditor({
                   class="link small"
                   onClick={() => set(day, [...ranges, { start: '13:00', end: '17:00' }])}
                 >
-                  Add hours
+                  {t('hours.add')}
                 </button>
               ) : null}
             </div>
@@ -246,6 +238,7 @@ function PageEditor({
   onSave: (input: BookingPageInput) => Promise<void>
 }): JSX.Element {
   const { booking, calendar } = useApp()
+  const t = useT(bookingOwner)
   const calendars = useStore(calendar.store, (s) => s.calendars).filter((c) => c.myRights?.mayWriteAll !== false)
   const [draft, setDraft] = useState<BookingPageInput>(() => {
     if (!page) return newPage(browserZone())
@@ -262,10 +255,10 @@ function PageEditor({
     void onSave(draft)
   }
   return (
-    <form class="booking-editor" onSubmit={save} aria-label={page ? `Edit ${page.title}` : 'New booking page'}>
-      <h2>{page ? page.title : 'New booking page'}</h2>
+    <form class="booking-editor" onSubmit={save} aria-label={page ? t('editor.edit', { title: page.title }) : t('new')}>
+      <h2>{page ? page.title : t('new')}</h2>
       <label>
-        Title
+        {t('editor.title')}
         <input
           value={draft.title}
           required
@@ -277,7 +270,7 @@ function PageEditor({
         />
       </label>
       <label>
-        Address
+        {t('editor.address')}
         <span class="booking-slug">
           <span class="muted">{page ? booking.baseFor(page.domain) : booking.baseUrl}</span>
           <input
@@ -293,16 +286,16 @@ function PageEditor({
         </span>
       </label>
       <label>
-        Shown as
+        {t('editor.shownAs')}
         <input
           maxLength={200}
-          placeholder="Your display name"
+          placeholder={t('editor.shownAs.placeholder')}
           value={draft.shownAs}
           onInput={(e) => put({ shownAs: e.currentTarget.value })}
         />
       </label>
       <label>
-        Description
+        {t('editor.description')}
         <textarea
           rows={3}
           maxLength={4000}
@@ -312,7 +305,7 @@ function PageEditor({
       </label>
       <div class="row2">
         <label>
-          Duration, minutes
+          {t('editor.duration')}
           <input
             type="number"
             min={5}
@@ -326,7 +319,7 @@ function PageEditor({
           />
         </label>
         <label>
-          Start times every, minutes
+          {t('editor.slotStep')}
           <input
             type="number"
             min={5}
@@ -338,7 +331,7 @@ function PageEditor({
         </label>
       </div>
       <label>
-        Time zone
+        {t('editor.timeZone')}
         <select onChange={(e) => put({ timeZone: e.currentTarget.value })}>
           {(zones.includes(draft.timeZone) ? zones : [draft.timeZone, ...zones]).map((z) => (
             <option key={z} value={z} selected={z === draft.timeZone}>
@@ -350,7 +343,7 @@ function PageEditor({
       <HoursEditor hours={draft.hours} onChange={(hours) => put({ hours })} />
       <div class="row2">
         <label>
-          Minimum notice, hours
+          {t('editor.minNotice')}
           <input
             type="number"
             min={0}
@@ -360,7 +353,7 @@ function PageEditor({
           />
         </label>
         <label>
-          Days ahead
+          {t('editor.maxDaysAhead')}
           <input
             type="number"
             min={1}
@@ -372,7 +365,7 @@ function PageEditor({
       </div>
       <div class="row2">
         <label>
-          Buffer before, minutes
+          {t('editor.bufferBefore')}
           <input
             type="number"
             min={0}
@@ -382,7 +375,7 @@ function PageEditor({
           />
         </label>
         <label>
-          Buffer after, minutes
+          {t('editor.bufferAfter')}
           <input
             type="number"
             min={0}
@@ -393,21 +386,21 @@ function PageEditor({
         </label>
       </div>
       <label>
-        Bookings per day
+        {t('editor.maxPerDay')}
         <input
           type="number"
           min={1}
           max={200}
-          placeholder="No limit"
+          placeholder={t('editor.maxPerDay.placeholder')}
           value={draft.maxPerDay ?? ''}
           onInput={(e) => put({ maxPerDay: e.currentTarget.value === '' ? null : num(e.currentTarget.value) })}
         />
       </label>
       <label>
-        Location
+        {t('editor.location')}
         <input
           maxLength={500}
-          placeholder="Address or meeting link"
+          placeholder={t('editor.location.placeholder')}
           value={draft.location}
           onInput={(e) => put({ location: e.currentTarget.value })}
         />
@@ -415,14 +408,14 @@ function PageEditor({
       {booking.videoProvider === null ? null : (
         <label class="check">
           <input type="checkbox" checked={draft.video} onChange={(e) => put({ video: e.currentTarget.checked })} />
-          Video call
+          {t('editor.video')}
         </label>
       )}
       <label>
-        Add bookings to
+        {t('editor.calendar')}
         <select onChange={(e) => put({ calendarId: e.currentTarget.value || null })}>
           <option value="" selected={draft.calendarId === null}>
-            Default calendar
+            {t('editor.calendar.default')}
           </option>
           {calendars.map((c) => (
             <option key={c.id} value={c.id} selected={c.id === draft.calendarId}>
@@ -432,14 +425,14 @@ function PageEditor({
         </select>
       </label>
       <fieldset class="booking-busy">
-        <legend>Check for conflicts in</legend>
+        <legend>{t('editor.conflicts')}</legend>
         <label class="check">
           <input
             type="checkbox"
             checked={busyIds === null}
             onChange={(e) => put({ busyCalendarIds: e.currentTarget.checked ? null : {} })}
           />
-          All calendars
+          {t('editor.conflicts.all')}
         </label>
         {busyIds === null
           ? null
@@ -465,18 +458,18 @@ function PageEditor({
           checked={draft.notifyOwner}
           onChange={(e) => put({ notifyOwner: e.currentTarget.checked })}
         />
-        Email me about bookings
+        {t('editor.notify')}
       </label>
       <label class="check">
         <input type="checkbox" checked={draft.enabled} onChange={(e) => put({ enabled: e.currentTarget.checked })} />
-        Page is on
+        {t('editor.enabled')}
       </label>
       <div class="form-foot">
         <button type="submit" class="primary" disabled={busy}>
-          Save
+          {t('editor.save')}
         </button>
         <button type="button" onClick={onCancel}>
-          Cancel
+          {t('editor.cancel')}
         </button>
       </div>
     </form>
