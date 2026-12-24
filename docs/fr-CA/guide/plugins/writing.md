@@ -1,0 +1,407 @@
+---
+sourceHash: "eae2127a6e1d"
+sections:
+  "writing-a-plugin": "4301f912654a"
+  "set-up-a-project": "d2fc448a0f0a"
+  "the-native-plugin": "b3be88ac5619"
+  "test-it": "fa5fd71bdbef"
+  "install-it": "7d3ae9e7db4d"
+  "a-service-plugin-video-calls-for-bookings": "fe4b0b6931c2"
+  "extension-points": "f2cd3907c880"
+  "backing-up-what-a-plugin-stores": "cb7f959c4409"
+  "the-same-plugin-v3-style": "40da379c6177"
+status: machine
+translatedBy: agent
+---
+
+# Écrire un module d’extension {#writing-a-plugin}
+
+Créez un module d’extension Haraka v4 avec un fichier de configuration et des tests, d’abord comme module TypeScript
+natif, puis dans le style v3.
+
+L’exemple, `subject_filter`, examine l’objet de chaque message après DATA. Quand l’objet contient un mot de la liste, les
+destinataires qui ont demandé un filtrage strict ne reçoivent pas le message; tous les autres le reçoivent quand même.
+
+## Préparer un projet {#set-up-a-project}
+
+Node 24.22 ou une version plus récente. Travaillez dans un dossier où `haraka` est installé, afin que le module
+d’extension et ses tests puissent l’importer :
+
+```sh
+mkdir mail-plugins && cd mail-plugins
+npm init -y
+npm pkg set type=module
+npm i haraka
+npx haraka -p subject_filter
+```
+
+`haraka -p` écrit `plugins/subject_filter.ts`, `test/subject_filter.test.ts` et un README pour le module d’extension.
+`--check` écrit plutôt un module d’extension `defineCheck`, `--legacy` un module de style v3. Node exécute directement les
+fichiers `.ts`, sans étape de compilation.
+
+## Le module d’extension natif {#the-native-plugin}
+
+Remplacez `plugins/subject_filter.ts` :
+
+```ts
+import { definePlugin } from "haraka";
+
+export default definePlugin({
+  name: "subject_filter",
+  config: {
+    file: "subject_filter.ini",
+    schema: {
+      main: {
+        words: "list=",
+        strict: "list<email>=",
+      },
+    },
+  },
+  hooks: {
+    data_post(ctx) {
+      const subject = (ctx.headers.decoded("Subject")[0] ?? "").toLowerCase();
+      const word = ctx.config.main.words.find((w) =>
+        subject.includes(w.toLowerCase()),
+      );
+      if (word === undefined) return;
+      ctx.results.add({ fail: word });
+      const strict = new Set(
+        ctx.config.main.strict.map((a) => a.toLowerCase()),
+      );
+      for (let i = ctx.txn.rcpts.length - 1; i >= 0; i--) {
+        if (strict.has(ctx.txn.rcpts[i]?.address.address.toLowerCase() ?? ""))
+          ctx.txn.envelope.removeRecipient(i);
+      }
+    },
+  },
+});
+```
+
+- `config` nomme le fichier et son schéma. Le serveur valide le fichier selon le schéma; `ctx.config.main.words` est donc un
+  tableau de chaînes. Un fichier invalide empêche le démarrage; une modification invalide par la suite conserve la
+  dernière bonne configuration. Chaque clé peut aussi provenir de l’environnement (`HARAKA_SUBJECT_FILTER__MAIN__WORDS`).
+  Le langage des schémas est décrit dans le [README de @haraka/config](https://github.com/haraka/haraka-config#schema-api);
+  tout Standard Schema (zod, valibot) fonctionne aussi.
+- Un crochet ne renvoie rien pour laisser le message poursuivre son chemin, ou renvoie une décision : `reject(550, '5.7.1', 'text')`,
+  `tempfail()`, `discard()`, tous exportés par `haraka`. Une exception ou un dépassement de délai devient un `451` : le
+  serveur expéditeur réessaie.
+- `ctx.results.add` consigne ce que le module d’extension a trouvé, pour les journaux et pour les modules d’extension
+  suivants.
+- `envelope.removeRecipient(i)` retire un destinataire de la livraison et laisse les autres; le journal des modifications le
+  consigne.
+
+Pour réécrire l’enveloppe (`setMailFrom`, `addRecipient`, `replaceRecipient`), construisez la nouvelle adresse avec
+`parseAddress('user@example.com')` ou `buildAddress(localPart, domain)`, tous deux exportés par `haraka`. Ces fonctions la
+valident comme la session valide les commandes d’enveloppe SMTP (expéditeur et destinataire), et lèvent une erreur devant une adresse invalide; `''` et `<>`
+désignent l’expéditeur nul. Comme `[main] postel` de smtp.ini, elles acceptent une partie locale de plus de 64 octets (SRS,
+VERP), sauf si `{ postel: false }` est passé. Une partie locale qui n’est pas un dot-atom est passée entre guillemets :
+`buildAddress('"a b"', 'example.com')`.
+
+`v3HeadersDecoded(ctx.headers)` renvoie la table `transaction.header.headers_decoded` de Haraka 3, pour un module
+d’extension qui la transmet : les valeurs conservent leurs espaces de fin et reçoivent à la suite les paramètres RFC 2231
+décodés, ce que `headers.decoded()` ne fait pas.
+
+Chaque crochet SMTP, ses arguments et les décisions qu’il accepte : [la table des crochets](../../../../packages/kernel/haraka/src/smtp/hooks.ts).
+
+Ce qu’un module d’extension rédige pour une personne (corps du message d’un courriel, page) passe par un catalogue de messages :
+[Localiser un module d’extension](localizing.md).
+
+`config/subject_filter.ini` :
+
+```ini
+[main]
+words = lottery, prize
+strict = ann@example.com
+```
+
+## Le tester {#test-it}
+
+Remplacez `test/subject_filter.test.ts`. Le test exécute le vrai serveur SMTP dans le même processus, avec la configuration
+sous forme d’objets (nommés d’après le fichier, sans l’extension), et un deuxième module d’extension qui prend chaque
+message à la place de la file d’attente :
+
+```ts
+import assert from "node:assert/strict";
+import { after, before, describe, it } from "node:test";
+import { createServer, definePlugin, type Server } from "haraka";
+import subjectFilter from "../plugins/subject_filter.ts";
+
+/** Takes every message instead of the queue and records who it would reach. */
+const reached: string[][] = [];
+const capture = definePlugin({
+  name: "capture",
+  hooks: {
+    queue(ctx) {
+      reached.push(ctx.txn.rcpts.map((r) => r.address.address));
+      return { id: "test" };
+    },
+  },
+});
+
+describe("subject_filter", () => {
+  let server: Server;
+  before(async () => {
+    server = await createServer({
+      config: {
+        smtp: {
+          main: { host_list: ["example.com"] },
+          "listener:mx": { host: "127.0.0.1", port: 0, tls: "none" },
+        },
+        http: { main: { enabled: false } },
+        log: { main: { level: "emerg" } },
+        subject_filter: {
+          main: { words: "lottery,prize", strict: "ann@example.com" },
+        },
+        plugins: ["subject_filter", "capture"],
+      },
+      plugins: [subjectFilter, capture],
+    });
+  });
+  after(() => server.close());
+
+  async function send(subject: string): Promise<string> {
+    const conn = server.inject("mx");
+    let reply = Buffer.from(await conn.read()).toString();
+    const lines = [
+      "EHLO client.test",
+      "MAIL FROM:<x@sender.test>",
+      "RCPT TO:<ann@example.com>",
+      "RCPT TO:<bob@example.com>",
+      "DATA",
+    ];
+    for (const line of [...lines, `Subject: ${subject}\r\n\r\nHello\r\n.`]) {
+      conn.write(`${line}\r\n`);
+      reply = Buffer.from(await conn.read()).toString();
+    }
+    await conn.end();
+    return reply;
+  }
+
+  it("delivers a clean message to everyone", async () => {
+    reached.length = 0;
+    assert.match(await send("Minutes"), /^250 /);
+    assert.deepEqual(reached, [["ann@example.com", "bob@example.com"]]);
+  });
+
+  it("drops a matching message for strict recipients only", async () => {
+    reached.length = 0;
+    assert.match(await send("You won the LOTTERY"), /^250 /);
+    assert.deepEqual(reached, [["bob@example.com"]]);
+  });
+});
+```
+
+```sh
+node --test
+```
+
+Pour essayer un fichier de message avec le module d’extension et la configuration de `config/` :
+
+```sh
+npx haraka -t subject_filter --message msg.eml --envrcpt ann@example.com,bob@example.com
+```
+
+La commande affiche chaque réponse SMTP, les crochets exécutés et les résultats (`txn.subject_filter: {"fail":["lottery"]}`).
+`@haraka/testing` offre `createTestKernel` pour des tests au niveau des crochets, sans serveur :
+[son README](../../../../packages/kernel/testing/README.md) (en anglais).
+
+## L’installer {#install-it}
+
+Copiez `plugins/subject_filter.ts` dans le dossier `plugins/` du serveur et `config/subject_filter.ini` dans son dossier
+`config/`, ajoutez `subject_filter` à `config/plugins` et redémarrez. Un module d’extension placé là importe `haraka` depuis
+le serveur en cours d’exécution, même avec une installation globale. Un module d’extension publié sur npm sous le nom
+`haraka-plugin-<name>` est livré en JavaScript compilé : Node ne retire pas les types sous `node_modules`.
+
+## Un module d’extension de service : appels vidéo pour les réservations {#a-service-plugin-video-calls-for-bookings}
+
+Un module d’extension peut aussi fournir un service que d’autres parties du serveur demandent par une référence typée. Les
+appels vidéo des pages de réservation en sont un : le moteur demande au service `video.provider` une salle par
+réservation, et l’URL pour la rejoindre. Le contrat se trouve dans `haraka/core` :
+
+<!-- prettier-ignore -->
+```ts
+export interface VideoBooking {
+  readonly id: string        // the booking's stable id: its token's random part
+  readonly slug: string      // the page's address, or `ev` for an event's meeting: the join paths are /book/<slug>/…
+  readonly token: string     // the visitor's signed token
+  readonly title: string
+  readonly start: number     // epoch ms
+  readonly end: number
+  readonly timeZone: string
+}
+export type VideoRole = "host" | "guest";
+export interface VideoMeeting {
+  readonly hostPath: string;   // /book/<slug>/h/<token>
+  readonly guestPath: string;  // /book/<slug>/j/<token>
+}
+export interface VideoProvider {
+  readonly id: string;
+  meeting(booking: VideoBooking, signal?: Cancellable): Promise<VideoMeeting>;
+  join(booking: VideoBooking, role: VideoRole, signal?: Cancellable): Promise<string>;
+}
+export const videoProviderRef = createServiceRef<VideoProvider>("video.provider");
+```
+
+`meeting` renvoie les deux chemins de la réservation : le noyau les sert tous les deux, vérifie le jeton et la fenêtre
+horaire, et n’appelle `join` qu’ensuite. Le fournisseur ne voit donc jamais de session, et l’URL de sa salle n’apparaît pas
+dans l’invitation. Levez `new VideoProviderError("unavailable", "…")` quand aucune salle n’est disponible pour le moment :
+la réservation se poursuit sans appel. Renvoyez les chemins comme ci-dessus; tout autre chemin est refusé, parce que
+l’invitation le contient. L’appel vidéo d’un événement du calendrier se demande de la même façon, avec l’adresse de page
+`ev` et le titre, les heures et le fuseau de l’événement.
+
+Un fournisseur qui n’a besoin d’aucun service de salles (les salles de Jitsi sont nommées, non créées) tient en quelques
+lignes :
+
+```ts
+import { definePlugin } from "haraka";
+import { joinPaths, videoProviderRef } from "haraka/core";
+
+export default definePlugin({
+  name: "jitsi",
+  setup(env) {
+    env.provideService(videoProviderRef, {
+      id: "jitsi",
+      meeting: async (b) => joinPaths(b.slug, b.token),
+      join: async (b, role) =>
+        `https://meet.example/${role === "host" ? "moderated/" : ""}${b.id}`,
+    });
+  },
+});
+```
+
+Un seul fournisseur par serveur : un deuxième `provideService(videoProviderRef, …)` fait échouer le démarrage avec
+`service video.provider is provided by jitsi and zoom`. Ajoutez le module d’extension à `config/plugins` et redémarrez.
+
+## Points d’extension {#extension-points}
+
+Un module d’extension qui déclare `extends: ['haraka']` peut enrichir ce que le serveur offre lui-même.
+`env.extensionPoint(point)` renvoie l’API d’un point que le serveur publie; le `setup` du module d’extension s’exécute avant
+le démarrage des services du serveur.
+
+| Point (`import` depuis `haraka`)   | Ajoute                                                                |
+| ---------------------------------- | --------------------------------------------------------------------- |
+| `adminRoutesExtensionPoint`        | des routes dans l’API d’administration                                |
+| `backupContributorsExtensionPoint` | la sauvegarde d’un magasin de données que le module d’extension tient |
+| `certStoresExtensionPoint`         | une source de certificats TLS                                         |
+
+haraka-suite en publie d’autres (pilotes de magasins de données, mécanismes SASL, services d’annuaire, magasins de files
+d’attente, transports sortants).
+
+## Sauvegarder ce qu’un module d’extension stocke {#backing-up-what-a-plugin-stores}
+
+`haraka backup` connaît les magasins de données livrés avec Haraka. Un module d’extension qui conserve ses propres données,
+dans un serveur de base de données ou dans des fichiers, ajoute un contributeur, et la sauvegarde les couvre alors : la
+destination, les jeux de sauvegarde datés, la conservation, l’horaire, l’alerte d’échec et la pause du ramasse-miettes des
+blobs restent du ressort de la commande.
+
+<!-- prettier-ignore -->
+```ts
+import { definePlugin, backupContributorsExtensionPoint } from "haraka";
+
+export default definePlugin({
+  name: "my-store-backup",
+  extends: ["haraka"],
+  setup(env) {
+    env.extensionPoint(backupContributorsExtensionPoint).add({
+      name: "my-store",
+      version: 1,
+      phase: "database",
+      covers: ["store.driver:my-store"],
+      targets: async () => [],
+      async backup(ctx, sink) {
+        const dump = path.join(sink.scratch, "my-store.dump");
+        await dumpMyStore(dump); // consistent as of one moment
+        await sink.file("my-store.dump", dump);
+        sink.note("rows", await countRows());
+      },
+      async restore(ctx, source) {
+        await source.readFile("my-store.dump", path.join(ctx.root, "restore", "my-store.dump"));
+        await loadMyStore(path.join(ctx.root, "restore", "my-store.dump"));
+      },
+      async verify() {
+        return (await checkMyStore()) ? [] : ["my-store is damaged"];
+      },
+    });
+  },
+});
+```
+
+- `phase` ordonne l’exécution : les contributeurs `database` d’abord, puis `blob`, puis `file`; au sein d’une phase, selon
+  l’ordre d’enregistrement (`fallback: true` s’exécute en dernier, pour un contributeur qui prend ce que les autres ont
+  laissé). Le ramasse-miettes est suspendu depuis avant le premier contributeur `database` jusqu’à la fin du dernier
+  contributeur `blob`; un magasin de blobs copié dans sa phase contient donc tous les blobs que nomment les copies de la
+  base de données. Un magasin qui n’est ni une base de données ni un magasin de blobs utilise `file`.
+- `covers` énumère les pilotes qu’il sauvegarde sous la forme `<kind>:<name>` : `store.driver`, `store.blob`, `directory`,
+  `queue`, `lists`, `suppression` et `bulk-inject`. Quand la configuration choisit un pilote qu’aucun contributeur ne
+  couvre, la sauvegarde échoue avant de rien copier, sauf si `[backup] skip` le nomme.
+- `sink.file(name, source)` copie un fichier local dans le jeu de sauvegarde; préparez d’abord un vidage dans
+  `sink.scratch`. `sink.shared(area, name, source)` copie une seule fois un fichier à écriture unique dans une zone que tous
+  les jeux partagent : un nom déjà présent avec la même taille est ignoré. `sink.note` consigne des détails dans le manifeste
+  et `source.notes` les relit. `toName` et `fromName` convertissent un chemin en nom relatif à `ctx.root`, et inversement.
+- `targets` énumère les chemins absolus dans lesquels une restauration écrit. Une restauration refuse de s’exécuter quand
+  l’un d’eux n’est pas vide.
+- `restore` ne s’exécute que pour les contributeurs nommés dans le manifeste du jeu, dans le même ordre de phases, et échoue
+  quand l’un d’eux n’est pas installé ou est plus ancien que le jeu (`version`). `ctx.config` est vide pendant une
+  restauration : utilisez les noms et les notes.
+- `verify` renvoie les problèmes qu’il trouve dans ce que `restore` a écrit.
+
+Une exception dans `backup` fait échouer l’exécution et laisse le jeu incomplet : `latest.txt` nomme toujours le précédent.
+
+`haraka backup` et `haraka restore` n’exécutent aucun serveur : ils chargent les modules d’extension de `config/plugins` qui
+étendent `haraka` et exécutent leur `setup`, avec les points d’extension d’un serveur publiés et rien d’autre de démarré.
+Une restauration lit `config/plugins` et les paramètres des modules d’extension dans le jeu; une nouvelle machine a donc
+besoin du module d’extension installé (dans `plugins/` ou `node_modules`) et d’aucune configuration. Un module d’extension
+introuvable, ou dont le `setup` lève une exception, est ignoré avec un seul avertissement. La sauvegarde échoue alors pour
+un pilote qu’il devait couvrir (`X has no backup contributor`). Une restauration n’échoue que si le manifeste du jeu nomme
+un contributeur qu’aucun module d’extension chargé n’a enregistré, et le message nomme les modules d’extension ignorés; un
+module d’extension qui n’a aucun contributeur ne peut pas empêcher une restauration.
+
+## Le même module d’extension, dans le style v3 {#the-same-plugin-v3-style}
+
+Les modules d’extension v3 s’exécutent tels quels sur v4. Voici `subject_filter` dans l’API v3, sous le nom
+`plugins/subject_filter.js` (supprimez le `.ts` : il l’emporte sur le `.js`) :
+
+```js
+exports.register = function () {
+  this.load_subject_filter_ini();
+  this.register_hook("data_post", "check_subject");
+};
+
+exports.load_subject_filter_ini = function () {
+  this.cfg = this.config.get("subject_filter.ini", () =>
+    this.load_subject_filter_ini(),
+  );
+};
+
+const list = (value) =>
+  (value ?? "")
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+
+exports.check_subject = function (next, connection) {
+  const txn = connection.transaction;
+  const subject = (txn.header.get_decoded("Subject") ?? "").toLowerCase();
+  const word = list(this.cfg.main.words).find((w) => subject.includes(w));
+  if (!word) return next();
+  txn.results.add(this, { fail: word });
+  const strict = list(this.cfg.main.strict);
+  txn.rcpt_to = txn.rcpt_to.filter(
+    (rcpt) => !strict.includes(rcpt.address.toLowerCase()),
+  );
+  next();
+};
+```
+
+Le même test réussit une fois qu’il cesse d’importer le module d’extension et ne passe que `capture` par valeur : le serveur
+trouve `subject_filter` dans `plugins/` par son nom, comme en production.
+
+- `this.config.get` lit le même fichier, sans schéma : chaque valeur est une chaîne, le module d’extension découpe donc
+  lui-même les listes, et un booléen doit être déclaré (`{ booleans: ['+main.enabled'] }`).
+- `rcpt.address` est une chaîne, comme dans Haraka 3.x. Un module d’extension dont le code appelle l’ancienne
+  méthode `address()` reçoit des adresses de cette forme comme arguments de crochet.
+- La suite de tests d’un module d’extension v3 s’exécute sur `@haraka/test-fixtures`, le remplaçant direct de v4
+  ([README des tests](../../../../packages/kernel/testing/README.md), en anglais).
+
+Ce qui change pour les modules d’extension v3 sur v4, comme un plantage qui devient un `451` :
+[v3-to-v4.md](../../../../packages/kernel/haraka/v3-to-v4.md#plugins) (en anglais).
