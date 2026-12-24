@@ -4,7 +4,6 @@ import type { filesText } from './files.i18n.ts'
 const fr: Translation<typeof filesText.en> = {
   'app.name': 'Fichiers',
   'place.mine': 'Mes fichiers',
-  'place.sharedFiles': 'Fichiers partagés',
   'place.shared': 'Partagé avec vous',
   'place.trash': 'Corbeille',
 
