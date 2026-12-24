@@ -590,13 +590,26 @@ describe('typography and wording of the prose', () => {
     assert.deepEqual(problemsOf(french, english), [])
   })
 
+  it('pairs the blocks of a section when both languages have the same shape, else reads the whole section', () => {
+    const english = EN.replace('Run it.', 'Move it to junk.\n\nThen wait.')
+    const shaped = FR.replace('Lancez-le.', 'Mettez-le au pourriel.\n\nAttendez, pas de spam ici.')
+    assert.deepEqual(problemsOf(shaped, english), [])
+    assert.deepEqual(problemsOf(FR.replace('Lancez-le.', 'Mettez-le au spam.\n\nAttendez.'), english), [
+      'a:7: wording: glossary: "junk" is "pourriel", not "spam" (section "Installer" (#install))',
+    ])
+    const merged = FR.replace('Lancez-le.', 'Mettez-le au pourriel et attendez, pas de spam ici.')
+    assert.deepEqual(problemsOf(merged, english), [
+      'a:5: wording: glossary: "junk" is "pourriel", not "spam" (section "Installer" (#install))',
+    ])
+  })
+
   it('finds banned wording and a glossary term written the forbidden way', () => {
     assert.deepEqual(problemsOf(FR.replace('Lancez-le.', 'Lancez le e-mail.')), [
       'a:7: wording: fr.term.email: use courriel (Lancez le e-mail.)',
     ])
     const english = EN.replace('Run it.', 'Move it to junk.')
     assert.deepEqual(problemsOf(FR.replace('Lancez-le.', 'Mettez-le au spam.'), english), [
-      'a:5: wording: glossary: "junk" is "pourriel", not "spam" (section "Installer" (#install))',
+      'a:7: wording: glossary: "junk" is "pourriel", not "spam" (section "Installer" (#install))',
     ])
     assert.deepEqual(problemsOf(FR.replace('Lancez-le.', 'Mettez-le au pourriel.'), english), [])
     assert.deepEqual(problemsOf(FR.replace('Lancez-le.', 'Mettez-le au spam.')), [])
