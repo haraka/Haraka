@@ -1,10 +1,23 @@
 import type { JSX } from 'preact'
 import { formatTime } from '../../src/admin-ui/format.ts'
 import { domainName } from '../../src/admin-ui/validate.ts'
+import { adminCertificates } from './certificates.i18n.ts'
 import { formValues, useAction, useApp, useLoad } from './hooks.ts'
+import { useT } from './i18n.tsx'
 import { Badge, Card, EmptyState, ErrorText, Loading, Page, Table } from './widgets.tsx'
 
+const SOURCE = { acme: 'source.acme', file: 'source.file' } as const
+const ORDER = {
+  pending: 'order.pending',
+  ready: 'order.ready',
+  valid: 'order.valid',
+  invalid: 'order.invalid',
+} as const
+
+const hostList = (names: readonly string[]): string => names.join(', ')
+
 export function Certificates(): JSX.Element {
+  const t = useT(adminCertificates)
   const { session, notify, reloadStatus } = useApp()
   const list = useLoad(() => session.onboard.certificates(), [])
   const action = useAction()
@@ -13,10 +26,11 @@ export function Certificates(): JSX.Element {
     const names = (formValues(e).names ?? '').split(/[\s,]+/).filter(Boolean)
     void action.run(async () => {
       const bad = names.filter((n) => domainName(n) === null)
-      if (names.length === 0 || bad.length) throw new Error(`Not host names: ${bad.join(', ') || '(none given)'}`)
+      if (names.length === 0 || bad.length)
+        throw new Error(t('form.notHosts', { names: bad.length ? hostList(bad) : t('form.noneGiven') }))
       const o = await session.onboard.orderCertificate(names)
       form.reset()
-      notify(`Ordered a certificate for ${o.names.join(', ')}`)
+      notify(t('form.ordered', { names: hostList(o.names) }))
       list.reload()
       reloadStatus()
     })
@@ -28,28 +42,28 @@ export function Certificates(): JSX.Element {
       reloadStatus()
     })
   return (
-    <Page title="Certificates">
+    <Page title={t('title')}>
       <ErrorText error={list.error ?? action.error} />
       {list.data === undefined ? (
-        <Loading what="certificates" />
+        <Loading message={t('loading')} />
       ) : (
         <>
-          <Card title="Installed">
+          <Card title={t('installed')}>
             {list.data.certificates.length === 0 ? (
               <EmptyState
                 icon="certificates"
                 inline
-                title="No certificates issued through the admin API."
-                detail="Listeners use the files in tls.ini."
+                title={t('installed.empty')}
+                detail={t('installed.empty.detail')}
               />
             ) : (
-              <Table label="Certificates">
+              <Table label={t('table.certificates')}>
                 <thead>
                   <tr>
-                    <th scope="col">Names</th>
-                    <th scope="col">Expires</th>
-                    <th scope="col">Issuer</th>
-                    <th scope="col">Source</th>
+                    <th scope="col">{t('col.names')}</th>
+                    <th scope="col">{t('col.expires')}</th>
+                    <th scope="col">{t('col.issuer')}</th>
+                    <th scope="col">{t('col.source')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -61,7 +75,7 @@ export function Certificates(): JSX.Element {
                       <td class="tnum">{formatTime(c.notAfter)}</td>
                       <td>{c.issuer}</td>
                       <td>
-                        <Badge kind="muted">{c.source}</Badge>
+                        <Badge kind="muted">{t(SOURCE[c.source])}</Badge>
                       </td>
                     </tr>
                   ))}
@@ -69,17 +83,17 @@ export function Certificates(): JSX.Element {
               </Table>
             )}
           </Card>
-          <Card title="ACME orders">
+          <Card title={t('orders')}>
             {list.data.orders.length === 0 ? (
-              <EmptyState icon="certificates" inline title="No orders." />
+              <EmptyState icon="certificates" inline title={t('orders.empty')} />
             ) : (
-              <Table label="ACME orders">
+              <Table label={t('orders')}>
                 <thead>
                   <tr>
-                    <th scope="col">Names</th>
-                    <th scope="col">Status</th>
-                    <th scope="col">Created</th>
-                    <th scope="col">Actions</th>
+                    <th scope="col">{t('col.names')}</th>
+                    <th scope="col">{t('col.status')}</th>
+                    <th scope="col">{t('col.created')}</th>
+                    <th scope="col">{t('col.actions')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -90,7 +104,7 @@ export function Certificates(): JSX.Element {
                       </th>
                       <td>
                         <Badge kind={o.status === 'valid' ? 'ok' : o.status === 'invalid' ? 'error' : 'warn'}>
-                          {o.status}
+                          {t(ORDER[o.status])}
                         </Badge>{' '}
                         {o.error ?? ''}
                       </td>
@@ -98,7 +112,7 @@ export function Certificates(): JSX.Element {
                       <td>
                         <div class="actions">
                           <button type="button" class="small" onClick={() => refresh(o.id)}>
-                            Refresh
+                            {t('order.refresh')}
                           </button>
                         </div>
                       </td>
@@ -110,14 +124,14 @@ export function Certificates(): JSX.Element {
           </Card>
         </>
       )}
-      <Card title="Order a certificate (ACME HTTP-01)">
+      <Card title={t('form.title')}>
         <form class="form" onSubmit={order}>
           <label>
-            Host names (space or comma separated)
+            {t('form.names')}
             <input name="names" required autocomplete="off" placeholder="mail.example.com mta-sts.example.com" />
           </label>
           <button class="primary" type="submit" disabled={action.busy}>
-            Order certificate
+            {t('form.submit')}
           </button>
         </form>
       </Card>

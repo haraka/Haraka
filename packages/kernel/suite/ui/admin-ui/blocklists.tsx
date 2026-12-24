@@ -5,70 +5,78 @@ import {
   answerText,
   blocklistAlerts,
   blocklistsByAddress,
-  SKIP_REASON,
+  skipReasonText,
   usesSpamhausWithoutKey,
 } from '../../src/admin-ui/blocklists.ts'
+import { adminBlocklists } from '../../src/admin-ui/blocklists.i18n.ts'
 import { formatTime } from '../../src/admin-ui/format.ts'
 import type { BlocklistRow, BlocklistStatus, MuteDays } from '../../src/admin-ui/onboard.ts'
 import { formatRoute } from '../../src/admin-ui/routes.ts'
 import { useAction, useApp, useLoad } from './hooks.ts'
+import { Trans, useT } from './i18n.tsx'
 import { Badge, Card, ErrorText, Loading, Table } from './widgets.tsx'
 
 const SHOWN = 6
 
-const MUTES: readonly { days: MuteDays; label: string }[] = [
-  { days: 1, label: '1 day' },
-  { days: 7, label: '1 week' },
-  { days: 30, label: '30 days' },
-]
+const MUTES = [
+  { days: 1, label: 'mute.1' },
+  { days: 7, label: 'mute.7' },
+  { days: 30, label: 'mute.30' },
+] as const satisfies readonly { days: MuteDays; label: string }[]
 
 /**
  * On every page of an operator while a sending address is listed on a blocklist and not muted: red, each line naming
  * the list, its answer and where to ask for removal.
  */
 export function BlocklistBanner({ status }: { status: BlocklistStatus }): JSX.Element | null {
+  const t = useT(adminBlocklists)
   const listed = blocklistAlerts(status)
   if (listed.length === 0) return null
   const addresses = new Set(listed.map((r) => r.address)).size
   return (
-    <aside class="dns-banner dns-banner-error" aria-label="Blocklist status">
+    <aside class="dns-banner dns-banner-error" aria-label={t('banner.label')}>
       <p class="dns-banner-head">
-        <strong>
-          {addresses === 1
-            ? 'A sending address of this server is'
-            : `${addresses} sending addresses of this server are`}{' '}
-          on a DNS blocklist: receivers that use it reject the mail, or file it as spam.
-        </strong>{' '}
+        <strong>{t('banner.head', { count: addresses })}</strong>{' '}
         <a class="dns-banner-link" href={formatRoute({ view: 'domains' })}>
-          See the blocklists
+          {t('banner.see')}
         </a>
       </p>
       <ul>
         {listed.slice(0, SHOWN).map((r) => (
           <li key={`${r.address} ${r.list}`} class="dns-banner-item" data-address={r.address} data-list={r.list}>
-            <strong class="mono">{r.address}</strong> on <strong class="mono">{r.list}</strong>
+            <Trans
+              ns={adminBlocklists}
+              k="banner.item"
+              slots={{
+                address: <strong class="mono">{r.address}</strong>,
+                list: <strong class="mono">{r.list}</strong>,
+              }}
+            />
             <span class="dns-banner-msg">{answerText(r)}</span>
             {r.delist ? (
               <>
                 {' '}
                 <a class="dns-banner-link" href={r.delist} target="_blank" rel="noopener noreferrer">
-                  Ask for removal
+                  {t('banner.removal')}
                 </a>
               </>
             ) : null}
           </li>
         ))}
       </ul>
-      {listed.length > SHOWN ? <p class="dns-banner-more">{listed.length - SHOWN} more on the Domains page</p> : null}
+      {listed.length > SHOWN ? (
+        <p class="dns-banner-more">{t('banner.more', { count: listed.length - SHOWN })}</p>
+      ) : null}
     </aside>
   )
 }
 
 function StatusBadge({ r }: { r: BlocklistRow }): JSX.Element {
+  const t = useT(adminBlocklists)
   if (r.status === 'listed' && r.mutedUntil !== null)
-    return <Badge kind="muted">{`Muted until ${formatTime(r.mutedUntil)}`}</Badge>
-  if (r.status === 'listed') return <Badge kind="error">Listed</Badge>
-  return <Badge kind="warn">Could not check</Badge>
+    return <Badge kind="muted">{t('status.muted', { time: formatTime(r.mutedUntil) })}</Badge>
+  if (r.status === 'listed') return <Badge kind="error">{t('status.listed')}</Badge>
+  return <Badge kind="warn">{t('status.unknown')}</Badge>
 }
 
 function Row({
@@ -84,26 +92,29 @@ function Row({
   onMute: (r: BlocklistRow, days: MuteDays) => void
   onUnmute: (r: BlocklistRow) => void
 }): JSX.Element {
+  const t = useT(adminBlocklists)
   return (
     <tr data-address={r.address} data-list={r.list} data-status={r.status}>
       {first ? (
         <th scope="rowgroup" rowSpan={first.rows.length}>
           <span class="mono">{r.address}</span>
-          <div class="muted small-text">{first.clean ? `not listed on ${first.clean} more` : null}</div>
+          <div class="muted small-text">{first.clean ? t('row.clean', { count: first.clean }) : null}</div>
         </th>
       ) : null}
       <td class="mono">{r.list}</td>
       <td>
         <StatusBadge r={r} />
-        {r.listedSince ? <div class="muted small-text">since {formatTime(r.listedSince)}</div> : null}
+        {r.listedSince ? (
+          <div class="muted small-text">{t('row.since', { time: formatTime(r.listedSince) })}</div>
+        ) : null}
       </td>
       <td class="break">
         {r.status === 'listed' ? answerText(r) : null}
-        {r.unchecked ? <div class="muted small-text">Latest check: {r.unchecked}</div> : null}
+        {r.unchecked ? <div class="muted small-text">{t('row.latest', { reason: r.unchecked })}</div> : null}
         {r.status === 'listed' && r.delist ? (
           <div>
             <a href={r.delist} target="_blank" rel="noopener noreferrer">
-              Ask for removal
+              {t('banner.removal')}
             </a>
           </div>
         ) : null}
@@ -112,12 +123,12 @@ function Row({
         <div class="actions">
           {r.status !== 'listed' ? null : r.mutedUntil !== null ? (
             <button type="button" class="small" disabled={busy} onClick={() => onUnmute(r)}>
-              Unmute
+              {t('row.unmute')}
             </button>
           ) : (
             <select
               class="small"
-              aria-label={`Mute ${r.address} on ${r.list} for`}
+              aria-label={t('row.mute.label', { address: r.address, list: r.list })}
               disabled={busy}
               value=""
               onChange={(e) => {
@@ -125,10 +136,10 @@ function Row({
                 if (days) onMute(r, days)
               }}
             >
-              <option value="">Mute for…</option>
+              <option value="">{t('row.mute.choose')}</option>
               {MUTES.map((m) => (
                 <option key={m.days} value={m.days}>
-                  {m.label}
+                  {t(m.label)}
                 </option>
               ))}
             </select>
@@ -141,6 +152,7 @@ function Row({
 
 /** The Domains page's card for operators: the server's own sending addresses on the DNS blocklists. */
 export function BlocklistsCard(): JSX.Element {
+  const t = useT(adminBlocklists)
   const { session, notify, reloadStatus } = useApp()
   const loaded = useLoad(() => session.onboard.blocklists(), [])
   const [fresh, setFresh] = useState<BlocklistStatus | null>(null)
@@ -153,29 +165,31 @@ export function BlocklistsCard(): JSX.Element {
   const check = () =>
     action.run(async () => {
       show(await session.onboard.checkBlocklists())
-      notify('Checked the sending addresses')
+      notify(t('notify.checked'))
     })
   const mute = (r: BlocklistRow, days: MuteDays) =>
     action.run(async () => {
       show(await session.onboard.muteBlocklist(r.address, r.list, days))
-      notify(`Muted ${r.address} on ${r.list}`)
+      notify(t('notify.muted', { address: r.address, list: r.list }))
     })
   const unmute = (r: BlocklistRow) =>
     action.run(async () => {
       await session.onboard.unmuteBlocklist(r.address, r.list)
       show(await session.onboard.blocklists())
-      notify(`Unmuted ${r.address} on ${r.list}`)
+      notify(t('notify.unmuted', { address: r.address, list: r.list }))
     })
   return (
-    <Card title="Blocklists">
+    <Card title={t('card.title')}>
       <p class="muted">
-        This server's own sending addresses (onboard.ini <code>[main] ipv4</code> and <code>ipv6</code>, and the egress
-        sources of shaping pools) are checked against DNS blocklists once a day. The operators get a mail when an
-        address is listed or delisted.
+        <Trans
+          ns={adminBlocklists}
+          k="card.intro"
+          slots={{ ipv4: <code>[main] ipv4</code>, ipv6: <code>ipv6</code> }}
+        />
       </p>
       <ErrorText error={loaded.error ?? action.error} />
       {status === undefined ? (
-        <Loading what="blocklists" />
+        <Loading message={t('card.loading')} />
       ) : (
         <BlocklistsBody status={status} busy={action.busy} onCheck={check} onMute={mute} onUnmute={unmute} />
       )}
@@ -196,6 +210,7 @@ function BlocklistsBody({
   onMute: (r: BlocklistRow, days: MuteDays) => void
   onUnmute: (r: BlocklistRow) => void
 }): JSX.Element {
+  const t = useT(adminBlocklists)
   const groups = blocklistsByAddress(status)
   const attention = groups.filter((g) => g.rows.length > 0)
   const quiet = groups.filter((g) => g.rows.length === 0)
@@ -204,49 +219,60 @@ function BlocklistsBody({
       <div class="records-bar">
         <span class="muted tnum">
           {!status.enabled
-            ? 'Checks are off: onboard.ini [dnsbl] enabled = false'
+            ? t('card.off')
             : status.checkedAt
-              ? `Last checked ${formatTime(status.checkedAt)}`
-              : 'Not checked yet'}
+              ? t('card.last', { time: formatTime(status.checkedAt) })
+              : t('card.notChecked')}
         </span>
         <button type="button" disabled={busy || !status.enabled || status.addresses.length === 0} onClick={onCheck}>
-          {busy ? 'Checking…' : 'Check now'}
+          {busy ? t('card.checking') : t('card.check')}
         </button>
       </div>
       {status.addresses.length === 0 ? (
         <p data-blocklists="none">
-          No public sending address is configured, so none is checked. Set this server's public addresses in onboard.ini{' '}
-          <code>[main] ipv4</code> and <code>ipv6</code> (what <code>haraka quickstart --ip</code> writes), or the{' '}
-          <code>address</code> of an egress source in shaping.yaml.
+          <Trans
+            ns={adminBlocklists}
+            k="card.none"
+            slots={{
+              ipv4: <code>[main] ipv4</code>,
+              ipv6: <code>ipv6</code>,
+              quickstart: <code>haraka quickstart --ip</code>,
+              address: <code>address</code>,
+            }}
+          />
         </p>
       ) : null}
       {status.skipped.length ? (
         <p class="muted small-text">
-          Not checked:{' '}
-          {status.skipped.map((s, i) => (
-            <span key={s.value}>
-              {i ? '; ' : ''}
-              <span class="mono">{s.value}</span> ({SKIP_REASON[s.reason] ?? s.reason})
-            </span>
-          ))}
-          .
+          <Trans
+            ns={adminBlocklists}
+            k="card.skipped"
+            slots={{
+              items: status.skipped.map((s, i) => (
+                <span key={s.value}>
+                  {i ? '; ' : ''}
+                  <Trans
+                    ns={adminBlocklists}
+                    k="card.skipped.item"
+                    values={{ reason: skipReasonText(s.reason) }}
+                    slots={{ value: <span class="mono">{s.value}</span> }}
+                  />
+                </span>
+              )),
+            }}
+          />
         </p>
       ) : null}
-      {status.more ? (
-        <p class="muted small-text">
-          {status.more} more configured {status.more === 1 ? 'address is' : 'addresses are'} not checked: at most 32
-          are.
-        </p>
-      ) : null}
+      {status.more ? <p class="muted small-text">{t('card.more', { count: status.more })}</p> : null}
       {attention.length ? (
-        <Table label="Blocklist listings">
+        <Table label={t('table.label')}>
           <thead>
             <tr>
-              <th scope="col">Address</th>
-              <th scope="col">List</th>
-              <th scope="col">Status</th>
-              <th scope="col">Answer</th>
-              <th scope="col">Actions</th>
+              <th scope="col">{t('col.address')}</th>
+              <th scope="col">{t('col.list')}</th>
+              <th scope="col">{t('col.status')}</th>
+              <th scope="col">{t('col.answer')}</th>
+              <th scope="col">{t('col.actions')}</th>
             </tr>
           </thead>
           {attention.map((g) => (
@@ -262,21 +288,25 @@ function BlocklistsBody({
         <ul class="blocklist-clean">
           {quiet.map((g) => (
             <li key={g.address} data-address={g.address}>
-              <span class="mono">{g.address}</span>:{' '}
-              {g.unchecked ? (
-                <span class="muted">not checked yet</span>
-              ) : (
-                <Badge kind="ok">{`not listed on ${g.clean} ${g.clean === 1 ? 'list' : 'lists'}`}</Badge>
-              )}
+              <Trans
+                ns={adminBlocklists}
+                k="clean.line"
+                slots={{
+                  address: <span class="mono">{g.address}</span>,
+                  status: g.unchecked ? (
+                    <span class="muted">{t('clean.unchecked')}</span>
+                  ) : (
+                    <Badge kind="ok">{t('clean.count', { count: g.clean })}</Badge>
+                  ),
+                }}
+              />
             </li>
           ))}
         </ul>
       ) : null}
       {usesSpamhausWithoutKey(status) ? (
         <p class="muted small-text" data-note="spamhaus">
-          Spamhaus refuses queries that come through a public resolver (Google, Cloudflare, Quad9 and the like) or that
-          pass its free volume; those answers show as "could not check", never as a listing. Use a resolver of your own,
-          or a free Spamhaus DQS key in onboard.ini <code>[dnsbl] dqs_key</code>.
+          <Trans ns={adminBlocklists} k="spamhaus" slots={{ dqs: <code>[dnsbl] dqs_key</code> }} />
         </p>
       ) : null}
     </>

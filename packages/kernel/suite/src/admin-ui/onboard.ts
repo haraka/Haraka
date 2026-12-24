@@ -1,5 +1,6 @@
 import { type ApiClient, seg } from './api.ts'
 import type { DomainStatus } from './dns-status.ts'
+import { adminDns } from './dns.i18n.ts'
 
 /** The onboard admin API (docs/reference/onboard-api.md), mounted at `/api/v1/onboard`. */
 export type RecordType = 'MX' | 'TXT' | 'CNAME' | 'SRV' | 'TLSA' | 'A' | 'AAAA'
@@ -254,31 +255,39 @@ export function sortKeys(keys: readonly DkimKey[]): DkimKey[] {
   return [...keys].sort((a, b) => rank[a.state] - rank[b.state] || b.createdAt.localeCompare(a.createdAt))
 }
 
+/** Protocol and product names: the same in every language. */
+const RECORD_NAMES: Readonly<Record<string, string>> = {
+  mx: 'MX',
+  a: 'A',
+  aaaa: 'AAAA',
+  spf: 'SPF',
+  dkim: 'DKIM',
+  dmarc: 'DMARC',
+  'mta-sts': 'MTA-STS',
+  'tls-rpt': 'TLS-RPT',
+  autoconfig: 'Autoconfig',
+  autodiscover: 'Autodiscover',
+  srv: 'SRV',
+  tlsa: 'TLSA',
+}
+
+type RecordKey = Extract<keyof typeof adminDns.en, `record.${string}`>
+
+const RECORD_TEXT: Readonly<Record<string, RecordKey>> = {
+  'mta-sts-host': 'record.mta-sts-host',
+  'mta-sts-policy': 'record.mta-sts-policy',
+  ptr: 'record.ptr',
+  'spf-lookups': 'record.spf-lookups',
+  'dmarc-dkim': 'record.dmarc-dkim',
+  'apex-cname': 'record.apex-cname',
+  port25: 'record.port25',
+  fcrdns: 'record.fcrdns',
+}
+
 /** The record's short label, e.g. `DKIM (s202611)` for `dkim:s202611`. */
 export function recordLabel(id: string): string {
   const [kind = id, arg] = id.split(':')
-  const names: Record<string, string> = {
-    mx: 'MX',
-    a: 'A',
-    aaaa: 'AAAA',
-    spf: 'SPF',
-    dkim: 'DKIM',
-    dmarc: 'DMARC',
-    'mta-sts': 'MTA-STS',
-    'mta-sts-host': 'MTA-STS host',
-    'mta-sts-policy': 'MTA-STS policy',
-    'tls-rpt': 'TLS-RPT',
-    autoconfig: 'Autoconfig',
-    autodiscover: 'Autodiscover',
-    srv: 'SRV',
-    tlsa: 'TLSA',
-    ptr: 'Reverse DNS (PTR)',
-    'spf-lookups': 'SPF lookups',
-    'dmarc-dkim': 'DMARC before DKIM',
-    'apex-cname': 'CNAME at the domain',
-    port25: 'Outbound port 25',
-    fcrdns: 'Forward-confirmed reverse DNS',
-  }
-  const label = names[kind] ?? kind
+  const key = RECORD_TEXT[kind]
+  const label = key === undefined ? (RECORD_NAMES[kind] ?? kind) : adminDns.t(key)
   return arg === undefined ? label : `${label} (${arg})`
 }

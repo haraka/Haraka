@@ -19,20 +19,8 @@
     "why": "content type"
   },
   {
-    "file": "packages/kernel/suite/src/admin-ui/blocklists.ts",
-    "pending": "AP-2"
-  },
-  {
     "file": "packages/kernel/suite/src/admin-ui/bulk.ts",
     "pending": "AP-3"
-  },
-  {
-    "file": "packages/kernel/suite/src/admin-ui/dns-status.ts",
-    "pending": "AP-2"
-  },
-  {
-    "file": "packages/kernel/suite/src/admin-ui/onboard.ts",
-    "pending": "AP-2"
   },
   {
     "file": "packages/kernel/suite/src/admin-ui/onboard.ts",
@@ -47,10 +35,6 @@
   {
     "file": "packages/kernel/suite/src/admin-ui/outbound.ts",
     "pending": "AP-3"
-  },
-  {
-    "file": "packages/kernel/suite/src/admin-ui/publish-wait.ts",
-    "pending": "AP-2"
   },
   {
     "file": "packages/kernel/suite/src/admin-ui/queue.ts",
@@ -71,10 +55,6 @@
   {
     "file": "packages/kernel/suite/src/admin-ui/suppression.ts",
     "pending": "AP-4"
-  },
-  {
-    "file": "packages/kernel/suite/src/admin-ui/wizard.ts",
-    "pending": "AP-2"
   },
   {
     "file": "packages/kernel/suite/src/auth/notice.ts",
@@ -826,16 +806,8 @@
     "pending": "AP-3"
   },
   {
-    "file": "packages/kernel/suite/ui/admin-ui/blocklists.tsx",
-    "pending": "AP-2"
-  },
-  {
     "file": "packages/kernel/suite/ui/admin-ui/bulk.tsx",
     "pending": "AP-3"
-  },
-  {
-    "file": "packages/kernel/suite/ui/admin-ui/certificates.tsx",
-    "pending": "AP-2"
   },
   {
     "file": "packages/kernel/suite/ui/admin-ui/connected.tsx",
@@ -848,28 +820,6 @@
   {
     "file": "packages/kernel/suite/ui/admin-ui/dashboard.tsx",
     "text": "<div class=\"kpi-label\">DNS</div>",
-    "why": "brand or protocol name"
-  },
-  {
-    "file": "packages/kernel/suite/ui/admin-ui/dns-banner.tsx",
-    "pending": "AP-2"
-  },
-  {
-    "file": "packages/kernel/suite/ui/admin-ui/dns.tsx",
-    "pending": "AP-2"
-  },
-  {
-    "file": "packages/kernel/suite/ui/admin-ui/dns.tsx",
-    "text": "TTL",
-    "why": "brand or protocol name"
-  },
-  {
-    "file": "packages/kernel/suite/ui/admin-ui/domains.tsx",
-    "pending": "AP-2"
-  },
-  {
-    "file": "packages/kernel/suite/ui/admin-ui/domains.tsx",
-    "text": "<th scope=\"col\">DNS</th>",
     "why": "brand or protocol name"
   },
   {
@@ -897,14 +847,6 @@
   {
     "file": "packages/kernel/suite/ui/admin-ui/me.tsx",
     "pending": "AP-1"
-  },
-  {
-    "file": "packages/kernel/suite/ui/admin-ui/publish-wait.tsx",
-    "pending": "AP-2"
-  },
-  {
-    "file": "packages/kernel/suite/ui/admin-ui/publish.tsx",
-    "pending": "AP-2"
   },
   {
     "file": "packages/kernel/suite/ui/admin-ui/publish.tsx",
@@ -1418,5 +1360,55 @@
     "file": "packages/kernel/suite/ui/webmail/xhr-upload.ts",
     "text": "xhr.onerror = () => reject(new TypeError('network error'))",
     "why": "mimics the TypeError that fetch throws on a network failure; the client maps it by type"
+  },
+  {
+    "file": "packages/kernel/suite/ui/admin-ui/blocklists.tsx",
+    "text": "slots={{ ipv4: <code>[main] ipv4</code>, ipv6: <code>ipv6</code> }}",
+    "why": "a config key of onboard.ini, shown as code inside a translated sentence"
+  },
+  {
+    "file": "packages/kernel/suite/ui/admin-ui/blocklists.tsx",
+    "text": "ipv4: <code>[main] ipv4</code>,",
+    "why": "a config key of onboard.ini, shown as code inside a translated sentence"
+  },
+  {
+    "file": "packages/kernel/suite/ui/admin-ui/blocklists.tsx",
+    "text": "ipv6: <code>ipv6</code>,",
+    "why": "a config key of onboard.ini, shown as code inside a translated sentence"
+  },
+  {
+    "file": "packages/kernel/suite/ui/admin-ui/blocklists.tsx",
+    "text": "quickstart: <code>haraka quickstart --ip</code>,",
+    "why": "a command line, shown as code inside a translated sentence"
+  },
+  {
+    "file": "packages/kernel/suite/ui/admin-ui/blocklists.tsx",
+    "text": "address: <code>address</code>,",
+    "why": "a config key of shaping.yaml, shown as code inside a translated sentence"
+  },
+  {
+    "file": "packages/kernel/suite/ui/admin-ui/blocklists.tsx",
+    "text": "<Trans ns={adminBlocklists} k=\"spamhaus\" slots={{ dqs: <code>[dnsbl] dqs_key</code> }} />",
+    "why": "a config key of onboard.ini, shown as code inside a translated sentence"
+  },
+  {
+    "file": "packages/kernel/suite/ui/admin-ui/certificates.tsx",
+    "text": "<input name=\"names\" required autocomplete=\"off\" placeholder=\"mail.example.com mta-sts.example.com\" />",
+    "why": "example host names"
+  },
+  {
+    "file": "packages/kernel/suite/ui/admin-ui/domains.tsx",
+    "text": "<option value=\"rsa-sha256\">RSA (rsa-sha256)</option>",
+    "why": "DKIM algorithm names (RFC 8463, RFC 6376)"
+  },
+  {
+    "file": "packages/kernel/suite/ui/admin-ui/domains.tsx",
+    "text": "<option value=\"ed25519-sha256\">Ed25519 (ed25519-sha256)</option>",
+    "why": "DKIM algorithm names (RFC 8463, RFC 6376)"
+  },
+  {
+    "file": "packages/kernel/suite/ui/admin-ui/publish.tsx",
+    "text": "scope: <strong>Zone · DNS · Edit</strong>,",
+    "why": "the permission name as the Cloudflare dashboard writes it"
   }
 ]

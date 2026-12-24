@@ -1,21 +1,23 @@
 import type { JSX } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { DoctorReport, HostCertificate, PlannedChange } from '../../src/admin-ui/onboard.ts'
+import { adminPublish } from '../../src/admin-ui/publish.i18n.ts'
 import { cacheNote, elapsed, pollDelay, WAIT_MS, waitDone, waitRows } from '../../src/admin-ui/publish-wait.ts'
 import { useApp } from './hooks.ts'
+import { Trans, useT } from './i18n.tsx'
 import { Badge, Table } from './widgets.tsx'
 
 const STATE = {
-  publishing: { label: 'Publishing…', badge: 'muted' },
-  published: { label: 'Published', badge: 'pending' },
-  visible: { label: 'Visible', badge: 'ok' },
+  publishing: { label: 'wait.state.publishing', badge: 'muted' },
+  published: { label: 'wait.state.published', badge: 'pending' },
+  visible: { label: 'wait.state.visible', badge: 'ok' },
 } as const
 
 const CERT = {
-  waiting: { label: 'Waiting for DNS', badge: 'muted' },
-  ordering: { label: 'Ordering…', badge: 'pending' },
-  issued: { label: 'Issued', badge: 'ok' },
-  failed: { label: 'Failed', badge: 'error' },
+  waiting: { label: 'wait.cert.waiting', badge: 'muted' },
+  ordering: { label: 'wait.cert.ordering', badge: 'pending' },
+  issued: { label: 'wait.cert.issued', badge: 'ok' },
+  failed: { label: 'wait.cert.failed', badge: 'error' },
 } as const
 
 /**
@@ -33,6 +35,7 @@ export function PublishWait({
   report: DoctorReport
   onClose: (report: DoctorReport) => void
 }): JSX.Element {
+  const t = useT(adminPublish)
   const { session } = useApp()
   const dialog = useRef<HTMLDialogElement>(null)
   const [report, setReport] = useState(first)
@@ -94,32 +97,30 @@ export function PublishWait({
         close()
       }}
     >
-      <h2 id="wait-title">Publishing DNS records</h2>
+      <h2 id="wait-title">{t('wait.title')}</h2>
       <p class="wait-head">
-        <span>
-          {done ? 'Every record is published and visible.' : `Waiting for ${domain}'s records to be visible in DNS.`}
-        </span>
+        <span>{done ? t('wait.done') : t('wait.waiting', { domain })}</span>
         <span class="muted tnum" data-elapsed>
           {elapsed(now - started)}
         </span>
       </p>
-      <Table label="Published records">
+      <Table label={t('wait.table')}>
         <tbody>
           {rows.map((r) => (
             <tr key={r.id} data-record={r.id} data-state={r.state}>
               <th scope="row">{r.label}</th>
               <td>
-                <Badge kind={STATE[r.state].badge}>{STATE[r.state].label}</Badge>
+                <Badge kind={STATE[r.state].badge}>{t(STATE[r.state].label)}</Badge>
               </td>
             </tr>
           ))}
           {(certificates ?? []).map((c) => (
             <tr key={c.name} data-certificate={c.name} data-state={c.status}>
               <th scope="row">
-                Certificate <span class="mono">{c.name}</span>
+                <Trans ns={adminPublish} k="wait.cert" slots={{ name: <span class="mono">{c.name}</span> }} />
               </th>
               <td>
-                <Badge kind={CERT[c.status].badge}>{CERT[c.status].label}</Badge>
+                <Badge kind={CERT[c.status].badge}>{t(CERT[c.status].label)}</Badge>
                 {c.error ? <div class="muted small-text break">{c.error}</div> : null}
               </td>
             </tr>
@@ -129,9 +130,7 @@ export function PublishWait({
       {late ? (
         <div role="alert" class="wait-late">
           <p>
-            {unseen.length
-              ? `Not visible yet: ${unseen.map((r) => r.label).join(', ')}.`
-              : 'The certificate is still being ordered.'}{' '}
+            {unseen.length ? t('wait.unseen', { records: unseen.map((r) => r.label).join(', ') }) : t('wait.ordering')}{' '}
             {unseen.length ? cacheNote(report) : null}
           </p>
           <p class="buttons">
@@ -143,17 +142,17 @@ export function PublishWait({
                 setAttempt(0)
               }}
             >
-              Keep waiting 5 more minutes
+              {t('wait.keep')}
             </button>
             <button type="button" onClick={close}>
-              Close
+              {t('wait.close')}
             </button>
           </p>
         </div>
       ) : (
         <p class="buttons">
           <button type="button" class={done ? 'primary' : undefined} onClick={close}>
-            {done ? 'Done' : 'Close'}
+            {done ? t('wait.finish') : t('wait.close')}
           </button>
         </p>
       )}
