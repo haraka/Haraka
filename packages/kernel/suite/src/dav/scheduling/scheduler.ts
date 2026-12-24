@@ -10,6 +10,7 @@ import type {
   KeyValueStore,
   Logger,
   PrincipalId,
+  Services,
   TenantId,
   TraceId,
 } from 'haraka/core'
@@ -32,10 +33,14 @@ import {
   type ScheduleTag,
   type StoredObject,
 } from '#groupware'
+import { loadCatalogs, type Locale, matchLocale } from 'haraka/i18n'
 import { type DkimKeyStore, envelopeAddress, signMessage } from 'haraka/outbound'
 import type { QueueStore } from 'haraka/queue'
 import type { DavConfig } from '../config.ts'
+import { BOOKING_PROPERTY } from '../../booking/calendar.ts'
+import { languageOfRef } from '../../i18n-server.ts'
 import { binaryPart, buildMail, textPart } from '../../mail-builder.ts'
+import { imipTexts } from './imip.i18n.ts'
 import { applyCancel, applyReply, applyRequest, calAddress, organizerOf, sequenceOf, uidOf } from './itip.ts'
 
 /** An iTIP message changed a user's calendar: JMAP records a CalendarEventNotification (draft-35 §7). */
@@ -63,6 +68,8 @@ export interface SchedulerOptions {
   readonly kernel?: HookKernel<ImipHooks>
   /** Counts external iMIP per account (`kvServiceRef`). */
   readonly kv?: () => KeyValueStore | undefined
+  /** The language of text written for an account's owner (`languageOfRef`'s `forAccount`); `en` without it. */
+  readonly language?: (account: AccountId, signal?: Cancellable) => Promise<Locale>
   readonly onApplied?: (applied: ItipApplied, signal?: Cancellable) => Promise<void>
   readonly now?: () => number
 }
@@ -88,13 +95,38 @@ const HOUR = 3_600_000
 
 export const newScheduleTag = (): ScheduleTag => `S${randomBytes(12).toString('base64url')}` as ScheduleTag
 
-const SUBJECT: Readonly<Record<string, string>> = {
-  REQUEST: 'Invitation',
-  CANCEL: 'Cancelled',
-  REPLY: 'Reply',
-  REFRESH: 'Refresh',
-  COUNTER: 'Counter proposal',
-  DECLINECOUNTER: 'Counter proposal declined',
+/** The scheduler's `language` seam from the services: the owner's language, `en` where no language service runs. */
+export const languageFromServices =
+  (services: Pick<Services, 'find'>): NonNullable<SchedulerOptions['language']> =>
+  async (account, signal) =>
+    (await services.find(languageOfRef)?.forAccount(account, signal)) ?? 'en'
+
+const SUBJECT = {
+  REQUEST: 'subject.request',
+  CANCEL: 'subject.cancel',
+  REPLY: 'subject.reply',
+  REFRESH: 'subject.refresh',
+  COUNTER: 'subject.counter',
+  DECLINECOUNTER: 'subject.declinecounter',
+} as const
+
+/**
+ * The language a booking event names in its `harakamail.com:booking` JSPROP (the vendor property as JSON), or null:
+ * a booking's visitor gets the language the booking was made in.
+ */
+export function bookingLanguage(ical: JCal): Locale | null {
+  for (const component of ical[2])
+    for (const [name, params, , value] of component[1]) {
+      if (name !== 'jsprop' || params.jsptr !== BOOKING_PROPERTY) continue
+      let mark: unknown
+      try {
+        mark = JSON.parse(String(value))
+      } catch {
+        return null
+      }
+      return matchLocale((mark as { language?: string } | null)?.language) ?? null
+    }
+  return null
 }
 
 /** RFC 6047 §2: a multipart/alternative mail with a text summary and the iTIP part, `method` on its Content-Type. */
@@ -108,19 +140,24 @@ export function imipMail(o: {
   ical: Uint8Array
   messageId: string
   date: number
+  /** The text's language; its `imip-mail` catalog must be loaded. No `Content-Language` without it. */
+  language?: Locale
 }): Uint8Array {
-  const summary = `${SUBJECT[o.method] ?? o.method}: ${o.summary}`
+  const { t } = imipTexts.in(o.language ?? 'en')
+  const key = SUBJECT[o.method as keyof typeof SUBJECT]
+  const subject = key ? t(key, { summary: o.summary }) : t('subject.other', { method: o.method, summary: o.summary })
   return buildMail({
     from: o.from,
     ...(o.sender && { sender: o.sender }),
     to: o.to,
-    subject: summary,
+    subject,
     now: o.date,
     messageId: o.messageId,
+    ...(o.language && { language: o.language }),
     multipart: {
       subtype: 'alternative',
       parts: [
-        textPart(`${summary}\r\n`, { encoding: 'base64' }),
+        textPart(`${subject}\r\n`, { encoding: 'base64' }),
         binaryPart([`Content-Type: text/calendar; charset=utf-8; method=${o.method}`], o.ical),
       ],
     },
@@ -129,12 +166,12 @@ export function imipMail(o: {
 
 const mailtoOf = (address: string) => (address.startsWith('mailto:') ? address.slice(7) : null)
 
-const summaryOf = (ical: JCal): string => {
+const summaryOf = (ical: JCal): string | null => {
   for (const c of ical[2]) {
     const s = c[1].find((p) => p[0] === 'summary')
     if (s) return String(s[3])
   }
-  return '(no title)'
+  return null
 }
 
 /** The organizer's (or a participant's) stored copy of a UID, outside the scheduling inbox. */
@@ -390,15 +427,19 @@ export function createScheduler(opts: SchedulerOptions): Scheduler {
       limited.until = holdUntil
     }
     const fromDomain = outbound.from.slice(outbound.from.lastIndexOf('@') + 1).toLowerCase()
+    const ical = outbound.message.parsed.ical
+    const language = bookingLanguage(ical) ?? (await opts.language?.(outbound.account, signal)) ?? 'en'
+    await loadCatalogs(language, [imipTexts.name])
     let mail = imipMail({
       from: outbound.from,
       ...((await senderOf(outbound, signal)) ?? {}),
       to,
       method: outbound.message.method,
-      summary: summaryOf(outbound.message.parsed.ical),
-      ical: icalendarCodec.serialize(outbound.message.parsed.ical),
+      summary: summaryOf(ical) ?? imipTexts.in(language).t('summary.untitled'),
+      ical: icalendarCodec.serialize(ical),
       messageId: `<${randomUUID()}@${opts.me}>`,
       date: now(),
+      language,
     })
     const keys = await opts.dkimKeys?.()?.keys(fromDomain, signal)
     if (keys?.length) {

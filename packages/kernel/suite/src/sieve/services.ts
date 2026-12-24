@@ -3,6 +3,7 @@ import { type Address, clockServiceRef, type Logger, type PrincipalId, type Serv
 import type { DeliverServiceOptions, SieveRunner } from '#deliver'
 import { type Destination, queueStoreRef } from 'haraka/queue'
 import { dkimKeyStoreRef } from 'haraka/outbound'
+import { languageOfRef } from '../i18n-server.ts'
 import { storeServiceRef } from '#store'
 import { createQueueForward, createQueueSender, type ForwardSeal } from './forward.ts'
 import { createImapSieveRunner, type ImapSieveRunner } from './imapsieve.ts'
@@ -57,12 +58,15 @@ export function sieveDeliverySeams(opts: {
   const notifyLimiter = opts.runner?.notifyLimiter ?? createNotifyLimiter({}, clock ? () => clock.now() : Date.now)
   // one store for both runners: each serialises its own writes, two would lose each other's
   const tracking = opts.runner?.tracking ?? metadataTrackingStore(store, now)
+  const language: NonNullable<SieveRunnerOptions['language']> = async (account, signal) =>
+    (await services.find(languageOfRef)?.forAccount(account, signal)) ?? 'en'
   const sieve = createSieveRunner({
     scripts,
     store,
     me: opts.me,
     send,
     addresses,
+    language,
     notifyLimiter,
     tracking,
     ...now,
