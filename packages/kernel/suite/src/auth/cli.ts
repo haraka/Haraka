@@ -7,6 +7,7 @@ import { createLogger, type DomainName, type Logger, type PrincipalId, type Tena
 import { type AuthConfig, authConfigSchema } from './config.ts'
 import type { AliasInfo, DirectoryAdmin, DirectoryBackend, DomainInfo, PrincipalRole } from 'haraka/sasl'
 import { type CredentialChange, Credentials } from './credentials.ts'
+import { parseLanguage } from './directory/domain-language.ts'
 import type { SqlDb } from './directory/sql-db.ts'
 import { addRoleAliases, ensureRoleAddresses } from './roles.ts'
 import { openDirectory, openKv } from './service.ts'
@@ -21,8 +22,9 @@ export const AUTH_USAGE = `usage: haraka auth -c <dir> <command>
   user sign-out-everywhere <login>
   sessions <login>   the live web sessions: id, kind, remembered or not, created, last used, end if unused and its reason, latest end
   user list [--tenant <t>]   name, kind, status, addresses, then the roles when it has any
-  domain add <name> [--tenant <t>] [--alias-of <domain>] [--separators <chars>]
-  domain set <name> --separators <chars>|default   subaddress separators, some of +-_=.; empty: none
+  domain add <name> [--tenant <t>] [--alias-of <domain>] [--separators <chars>] [--language <tag>]
+  domain set <name> [--separators <chars>|default] [--language <tag>|default]   separators: some of +-_=.; empty: none;
+      language: en or fr-CA, the default for people of the domain who set none
   domain list
   alias add <address> <target>...
   alias del <address>
@@ -117,6 +119,7 @@ const parseAuthArgs = (argv: readonly string[]) =>
       tenant: { type: 'string' },
       'alias-of': { type: 'string' },
       separators: { type: 'string' },
+      language: { type: 'string' },
       label: { type: 'string' },
       add: { type: 'string', multiple: true, default: [] },
       remove: { type: 'string', multiple: true, default: [] },
@@ -251,6 +254,7 @@ type Values = {
   tenant?: string | undefined
   'alias-of'?: string | undefined
   separators?: string | undefined
+  language?: string | undefined
   label?: string | undefined
   add: string[]
   remove: string[]
@@ -306,7 +310,8 @@ function usageProblem(args: readonly string[], v: Values): string | null {
   if (args.length < least) return `${args.slice(0, 2).join(' ') || 'command'}: missing arguments`
   if (key === 'user role') return roleProblem(v.add, v.remove)
   if (key === 'user passwd' && !v['password-stdin']) return '--password-stdin is required'
-  if (key === 'domain set' && v.separators === undefined) return 'domain set: --separators is required'
+  if (key === 'domain set' && v.separators === undefined && v.language === undefined)
+    return 'domain set: --separators or --language is required'
   return null
 }
 
@@ -325,6 +330,7 @@ async function command(
     d.separators === undefined
       ? `separators ${serverSeparators || 'none'} (default)`
       : `separators ${d.separators || 'none'}`
+  const language = (d: DomainInfo) => `language ${d.language}`
   const writable = (): DirectoryAdmin => {
     if (!admin) throw new Error(`${directory.name} is read-only`)
     return admin
@@ -439,19 +445,23 @@ async function command(
       const aliasOf = v['alias-of']
       const name = arg as DomainName
       const existing = await directory.domain(name)
+      const languageOption = v.language === 'default' ? null : parseLanguage(v.language)
       await writable().upsertDomain({
         name,
         tenant,
         kind: aliasOf ? 'alias' : 'local',
         ...(aliasOf ? { aliasOf: aliasOf as DomainName } : {}),
         ...(v.separators === undefined || v.separators === 'default' ? {} : { separators: v.separators }),
+        ...(languageOption && { language: languageOption }),
       })
       const stored = (await directory.domain(name)) as DomainInfo
-      const of = stored.aliasOf
-        ? ` (alias of ${stored.aliasOf})`
-        : stored.separators === undefined
-          ? ''
-          : ` (${separators(stored)})`
+      const details = stored.aliasOf
+        ? [`alias of ${stored.aliasOf}`]
+        : [
+            ...(stored.separators === undefined ? [] : [separators(stored)]),
+            ...(stored.language ? [language(stored)] : []),
+          ]
+      const of = details.length ? ` (${details.join(', ')})` : ''
       io.out(`${existing ? 'updated' : 'added'} domain ${stored.name}${of}\n`)
       // made once, with the domain: whatever an admin later does to them is not undone
       if (existing === null && stored.kind === 'local') {
@@ -464,12 +474,24 @@ async function command(
     case 'domain set': {
       const found = await directory.domain(arg as string)
       if (!found) throw new Error(`no domain ${arg}`)
-      await writable().upsertDomain({ ...found, separators: v.separators === 'default' ? undefined : v.separators })
-      return io.out(`${found.name}: ${separators((await directory.domain(found.name)) as DomainInfo)}\n`)
+      const next = {
+        ...found,
+        separators:
+          v.separators === undefined ? found.separators : v.separators === 'default' ? undefined : v.separators,
+        language:
+          v.language === undefined
+            ? found.language
+            : (parseLanguage(v.language === 'default' ? null : v.language) ?? undefined),
+      }
+      await writable().upsertDomain(next)
+      const stored = (await directory.domain(found.name)) as DomainInfo
+      return io.out(`${found.name}: ${separators(stored)}${stored.language ? `, ${language(stored)}` : ''}\n`)
     }
     case 'domain list':
       for (const d of await writable().listDomains({}))
-        io.out(`${d.name}\t${d.kind}${d.kind === 'local' ? `\t${separators(d)}` : d.aliasOf ? `\t${d.aliasOf}` : ''}\n`)
+        io.out(
+          `${d.name}\t${d.kind}${d.kind === 'local' ? `\t${separators(d)}${d.language ? `\t${language(d)}` : ''}` : d.aliasOf ? `\t${d.aliasOf}` : ''}\n`,
+        )
       return
     case 'alias add':
       await writable().upsertAlias({ address: arg as string, targets: rest, tenant })

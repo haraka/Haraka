@@ -14,6 +14,7 @@ import {
   startOpenLdap,
 } from '../../../../../conformance/auth/ldap.ts'
 import { DirectoryError } from '../../src/auth/directory/errors.ts'
+import { domainLanguage } from '../../src/auth/directory/domain-language.ts'
 import { directoryPrincipals } from '../../src/auth/sharing.ts'
 import {
   createLdapDirectory,
@@ -226,6 +227,7 @@ describe('resolveAddress and domain', () => {
     assert.deepEqual(await dir.domain('Example.COM.'), { name: 'example.com', tenant: null, kind: 'local' })
     assert.deepEqual(await dir.domain('example.net'), { name: 'example.net', tenant: null, kind: 'local' })
     assert.equal(await dir.domain('example.org'), null)
+    assert.equal(await domainLanguage(dir, 'Example.COM.'), null)
     assert.equal(await dir.firstDomain?.(), 'example.com')
   })
 })

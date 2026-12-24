@@ -10,6 +10,7 @@ import type {
   PrincipalRole,
   Quota,
 } from 'haraka/sasl'
+import { parseLanguage } from '../directory/domain-language.ts'
 import { DirectoryError } from '../directory/errors.ts'
 import { inWritableDirectory } from '../directory/writable.ts'
 import { addRoleAliases, deleteDomainWithRoleAliases } from '../roles.ts'
@@ -298,6 +299,7 @@ export class AdminApi {
         // its mail goes.
         if (!ctx.caller.operator && (!existing || existing.tenant !== ctx.caller.tenant)) throw forbidden()
         const separators = optionalString(b.separators, 'separators')
+        const language = parseLanguage(b.language)
         const { tenant, kind, aliasOf } = ctx.caller.operator
           ? {
               tenant: optionalString(b.tenant, 'tenant') as TenantId | null,
@@ -316,6 +318,7 @@ export class AdminApi {
           ...(typeof b.bookingPages === 'boolean' ? { bookingPages: b.bookingPages } : {}),
           ...(typeof b.videoCalls === 'boolean' ? { videoCalls: b.videoCalls } : {}),
           ...(typeof b.files === 'boolean' ? { files: b.files } : {}),
+          ...(language ? { language } : {}),
         }
         if (domain.catchAll) await this.#managed(ctx.caller, domain.catchAll, ctx.signal)
         await this.#admin.upsertDomain(domain, ctx.signal)

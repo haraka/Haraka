@@ -122,8 +122,9 @@ describe('a server upgraded from directory schema v6 keeps its booking page', ()
         ),
         1,
       )
-      // the v8 migration adds this column again
+      // the v8 and v9 migrations add these columns again
       await db.run('ALTER TABLE domains DROP COLUMN files_enabled')
+      await db.run('ALTER TABLE domains DROP COLUMN language')
       await db.run('UPDATE schema_version SET version = 6')
     } finally {
       await db.close()

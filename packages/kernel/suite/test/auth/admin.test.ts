@@ -167,6 +167,28 @@ describe('operator', () => {
     assert.equal((await put({})).json?.files, undefined)
   })
 
+  test('domains: the language default is set, canonical, cleared by null or empty, and listed', async () => {
+    const put = (body: Record<string, unknown>) => call('ta', 'PUT', 'directory/domains/acme.example', body)
+    assert.equal((await put({ language: 'fr-CA' })).json?.language, 'fr-CA')
+    assert.equal((await call('ta', 'GET', 'directory/domains/acme.example')).json?.language, 'fr-CA')
+    const listed = await call('root', 'GET', 'directory/domains')
+    assert.equal(listed.json?.items?.find((d) => d.name === 'acme.example')?.language, 'fr-CA')
+    assert.equal((await put({ language: 'fr' })).json?.language, 'fr-CA')
+    assert.equal((await put({ language: 'en' })).json?.language, 'en')
+    assert.equal((await put({ language: null })).json?.language, undefined)
+    assert.equal((await put({ language: 'fr-CA' })).json?.language, 'fr-CA')
+    assert.equal((await put({ language: '' })).json?.language, undefined)
+    assert.equal((await put({ language: 'fr-CA' })).json?.language, 'fr-CA')
+    assert.equal((await put({})).json?.language, undefined)
+    const bad = await put({ language: 'de' })
+    assert.equal(bad.status, 400)
+    assert.equal(bad.json?.type, 'invalid-request')
+    assert.match(String(bad.json?.detail), /language must be en or fr-CA/)
+    assert.equal((await put({ language: 5 })).status, 400)
+    assert.equal((await call('ta', 'PUT', 'directory/domains/other.example', { language: 'fr-CA' })).status, 403)
+    assert.equal((await call('root', 'GET', 'directory/domains/other.example')).json?.language, undefined)
+  })
+
   test('principals: create with password, list, patch, password, app passwords, delete', async () => {
     const created = await call('root', 'POST', 'directory/principals', {
       name: 'carol',

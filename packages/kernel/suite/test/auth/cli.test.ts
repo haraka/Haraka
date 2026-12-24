@@ -276,8 +276,48 @@ test('domain separators: set on add, changed with domain set, shown by domain li
   assert.equal((await cli('domain set nowhere.example --separators -')).err, 'no domain nowhere.example\n')
   const missing = await cli('domain set sep.example')
   assert.equal(missing.code, 2)
-  assert.match(missing.err, /^domain set: --separators is required\n/)
-  assert.match((await cli('--help')).out, /domain set <name> --separators <chars>\|default/)
+  assert.match(missing.err, /^domain set: --separators or --language is required\n/)
+  assert.match((await cli('--help')).out, /domain set <name> \[--separators <chars>\|default\]/)
+})
+
+test('domain language: set on add, changed with domain set, kept by a separators change, shown by domain list', async () => {
+  const language = async (name: string) => {
+    const db = openSqliteDb(path.join(root, 'data', 'directory.sqlite'))
+    try {
+      return (await db.all('SELECT language FROM domains WHERE name = $1', [name]))[0]?.language
+    } finally {
+      await db.close()
+    }
+  }
+  const added = await cli('domain add lang.example --language fr')
+  assert.equal(added.out.split('\n')[0], 'added domain lang.example (language fr-CA)')
+  assert.equal(await language('lang.example'), 'fr-CA')
+  assert.equal(
+    (await cli('domain add plain-lang.example --language default')).out.split('\n')[0],
+    'added domain plain-lang.example',
+  )
+  assert.equal(await language('plain-lang.example'), null)
+  assert.match((await cli('domain list')).out, /^lang\.example\tlocal\tseparators \+ \(default\)\tlanguage fr-CA$/m)
+  assert.equal(
+    (await cli('domain set lang.example --separators -')).out,
+    'lang.example: separators -, language fr-CA\n',
+  )
+  assert.equal((await cli('domain set lang.example --language en')).out, 'lang.example: separators -, language en\n')
+  assert.equal((await cli('domain set lang.example --language default')).out, 'lang.example: separators -\n')
+  assert.equal(await language('lang.example'), null)
+  assert.deepEqual(await cli('domain set lang.example --language de'), {
+    code: 1,
+    out: '',
+    err: 'language must be en or fr-CA, or empty for the server default\n',
+  })
+  assert.equal((await cli('domain set nowhere.example --language en')).err, 'no domain nowhere.example\n')
+  const missing = await cli('domain set lang.example')
+  assert.equal(missing.code, 2)
+  assert.match(missing.err, /^domain set: --separators or --language is required\n/)
+  assert.match(
+    (await cli('--help')).out,
+    /domain set <name> \[--separators <chars>\|default\] \[--language <tag>\|default\]/,
+  )
 })
 
 test('sessions lists a principal’s live sessions with the remember flag, the end and its reason, and no token', async () => {
