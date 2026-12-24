@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { loadCatalogs, setLocale } from 'haraka/i18n'
 import type { Mailbox } from '../../src/webmail/jmap/types.ts'
 import { byRole, findMailbox, isDescendant, mailboxTree } from '../../src/webmail/state/mailboxes.ts'
 import { Store } from '../../src/webmail/state/store.ts'
@@ -54,4 +55,20 @@ test('Store notifies subscribers until they unsubscribe', () => {
   off()
   s.set({ n: 4 })
   assert.equal(calls, 2)
+})
+
+test('siblings sort by the name rules of the app language', async (t) => {
+  t.after(() => setLocale('en'))
+  const siblings = [mb('1', 'coté', null), mb('2', 'côte', null)]
+  setLocale('en')
+  assert.deepEqual(
+    mailboxTree(siblings).map((n) => n.path),
+    ['coté', 'côte'],
+  )
+  await loadCatalogs('fr-CA', [])
+  setLocale('fr-CA')
+  assert.deepEqual(
+    mailboxTree(siblings).map((n) => n.path),
+    ['côte', 'coté'],
+  )
 })

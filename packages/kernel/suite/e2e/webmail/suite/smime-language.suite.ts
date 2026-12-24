@@ -1,6 +1,6 @@
 import path from 'node:path'
 import { expect, type Page, test } from '@playwright/test'
-import { expectFitsWidth, expectNoEnglish, expectPseudo, screenText } from '../screen-text.ts'
+import { expectFitsWidth, expectNoEnglish, expectPseudo, screenText } from '../../support/screen-text.ts'
 import { ALICE } from './global-setup.ts'
 
 /** S/MIME in French and in the pseudo-language: Settings, the compose options, the reader's banner, the unlock dialog. */
@@ -74,7 +74,7 @@ test('French: set up, sign and encrypt, read, unlock; then the pseudo-language a
     await page.goto('/webmail/?lang=fr-CA#/')
     await page.keyboard.press('c')
     const compose = page.locator('section.compose')
-    const from = compose.getByLabel('From')
+    const from = compose.getByLabel('De', { exact: true })
     if (await from.isVisible()) {
       const own = from
         .locator('option')

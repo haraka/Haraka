@@ -130,3 +130,32 @@ test.describe('a slow catalog', () => {
     expect(seen).not.toContain('Automatic')
   })
 })
+
+test.describe('a start that cannot finish', () => {
+  test('says so in the language of the device', async ({ page }) => {
+    await seedDeviceLanguage(page, 'fr-CA')
+    await page.route('**/config.json', (route) => route.abort())
+    await page.goto('/webmail/')
+    await expect(page.locator('#app')).toContainText('La messagerie Web n’a pas pu démarrer')
+  })
+
+  test('says so in English when the device has no other language', async ({ page }) => {
+    await page.route('**/config.json', (route) => route.abort())
+    await page.goto('/webmail/')
+    await expect(page.locator('#app')).toContainText('The webmail could not start')
+  })
+
+  test('shows the loading text of the device while the config is slow', async ({ page }) => {
+    await seedDeviceLanguage(page, 'fr-CA')
+    let release = (): void => {}
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    await page.route('**/config.json', async (route) => {
+      await gate
+      await route.continue()
+    })
+    await page.goto('/webmail/', { waitUntil: 'commit' })
+    await expect(page.locator('.boot')).toHaveText('Chargement…')
+    release()
+    await expect(page.getByRole('button', { name: 'Se connecter' })).toBeVisible()
+  })
+})

@@ -1,0 +1,20 @@
+`$n` where {
+  $n <: `new Intl.$ctor($args)`,
+  $ctor <: or {
+    `DateTimeFormat`,
+    `NumberFormat`,
+    `Collator`
+  },
+  $n <: not within or {
+    JsFunctionDeclaration(),
+    JsFunctionExpression(),
+    JsArrowFunctionExpression(),
+    JsMethodClassMember(),
+    JsMethodObjectMember(),
+    JsGetterObjectMember(),
+    JsConstructorClassMember(),
+    JsGetterClassMember(),
+    JsSetterClassMember()
+  },
+  register_diagnostic(span=$n, message="module-intl")
+}

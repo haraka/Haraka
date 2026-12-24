@@ -49,7 +49,7 @@ const page = (
 ) =>
   respond(
     `<!doctype html><html lang="${intlTag(language.locale)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">` +
-      `<title>${html(title)}</title></head><body style="font-family:system-ui;max-width:32rem;margin:3rem auto">` +
+      `<title>${html(title)}</title></head><body style="font-family:system-ui;max-width:32rem;margin:3rem auto;padding:0 1rem">` +
       `<h1>${html(title)}</h1>${body}</body></html>`,
     status,
     { ...language.headers, ...headers },

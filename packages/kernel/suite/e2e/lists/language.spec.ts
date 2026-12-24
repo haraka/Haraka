@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
-import { expectFitsWidth, expectNoEnglish, screenText } from '../webmail/screen-text.ts'
+import { expectFitsWidth, expectNoEnglish, screenText } from '../support/screen-text.ts'
 
 const LIST = '/lists/team@example.com'
 const ARCHIVE = `${LIST}/archive/`

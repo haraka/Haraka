@@ -1,3 +1,4 @@
+import { collator, currentLocale } from 'haraka/i18n'
 import type { Email, EmailAddress } from './jmap/types.ts'
 
 export interface Contact {
@@ -62,7 +63,7 @@ export function suggest(contacts: readonly Contact[], typed: string, limit = 6):
     (c.name ?? '').toLowerCase().startsWith(q)
   return contacts
     .filter(matches)
-    .sort((a, b) => b.score - a.score || a.email.localeCompare(b.email))
+    .sort((a, b) => b.score - a.score || collator(currentLocale()).compare(a.email, b.email))
     .slice(0, limit)
 }
 

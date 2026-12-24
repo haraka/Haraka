@@ -25,6 +25,11 @@
     "why": "brand or protocol name"
   },
   {
+    "file": "packages/kernel/suite/src/admin-ui/onboard.ts",
+    "text": "return [...keys].sort((a, b) => rank[a.state] - rank[b.state] || b.createdAt.localeCompare(a.createdAt))",
+    "why": "ISO 8601 timestamps order the same in every locale"
+  },
+  {
     "file": "packages/kernel/suite/src/admin-ui/retention.ts",
     "text": "{ value: 'Trash', key: 'role.trash' },",
     "why": "special-use mailbox name the retention API takes as a value; the label comes from the catalog"
@@ -638,6 +643,11 @@
     "why": "English detail of the problem response for API clients; the admin UI shows its own sentence for the problem type"
   },
   {
+    "file": "packages/kernel/suite/src/onboard/routes.ts",
+    "text": "return json({ domains: domains.sort((a, b) => a.domain.localeCompare(b.domain)) })",
+    "why": "domain names are ASCII; the order does not depend on a locale"
+  },
+  {
     "file": "packages/kernel/suite/src/sieve/runner.ts",
     "pending": "MC-4"
   },
@@ -672,6 +682,11 @@
     "why": "JMAP or code type name"
   },
   {
+    "file": "packages/kernel/suite/src/webmail/book.ts",
+    "text": "for (const s of [...slots].sort((a, b) => a.start.localeCompare(b.start))) {",
+    "why": "ISO 8601 timestamps order the same in every locale"
+  },
+  {
     "file": "packages/kernel/suite/src/webmail/cal/event-form.ts",
     "text": "'@type': 'Participant',",
     "why": "JMAP or code type name"
@@ -690,6 +705,11 @@
     "file": "packages/kernel/suite/src/webmail/cal/event-form.ts",
     "text": "locations: f.location.trim() ? { [locationId]: { '@type': 'Location', name: f.location.trim() } } : null,",
     "why": "JMAP or code type name"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/cal/layout.ts",
+    "text": "a.start - b.start || b.end - b.start - (a.end - a.start) || a.id.localeCompare(b.id)",
+    "why": "server ids are ASCII; the tie-break needs no locale"
   },
   {
     "file": "packages/kernel/suite/src/webmail/cal/meeting-hosts.ts",
@@ -867,6 +887,11 @@
     "why": "Internal assertion of the crypto code, caught and reported by its caller with a catalog message; it never reaches a person."
   },
   {
+    "file": "packages/kernel/suite/src/webmail/state/booking.ts",
+    "text": "bookings: bookings.list.toSorted((a, b) => a.start.localeCompare(b.start)),",
+    "why": "ISO 8601 timestamps order the same in every locale"
+  },
+  {
     "file": "packages/kernel/suite/src/webmail/state/calendar.ts",
     "text": "else if ('CalendarEvent' in types && this.state.status === 'ready') await this.load()",
     "why": "JMAP or code type name"
@@ -962,6 +987,16 @@
     "why": "JMAP data type names"
   },
   {
+    "file": "packages/kernel/suite/src/webmail/state/mail.ts",
+    "text": ".sort((x, y) => x.sendAt.localeCompare(y.sendAt))",
+    "why": "ISO 8601 timestamps order the same in every locale"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/state/masked.ts",
+    "text": "this.store.set({ list: res.list.toSorted((a, b) => b.createdAt.localeCompare(a.createdAt)) })",
+    "why": "ISO 8601 timestamps order the same in every locale"
+  },
+  {
     "file": "packages/kernel/suite/src/webmail/state/sharing.ts",
     "text": "'FileNode' in (change.changed[a.accountId] ?? {}) ? undefined : a.files,",
     "why": "JMAP or code type name"
@@ -1047,6 +1082,11 @@
     "why": "brand or protocol name"
   },
   {
+    "file": "packages/kernel/suite/ui/webmail/book.tsx",
+    "text": "const notBefore = (day: string, min: string) => (day.localeCompare(min) < 0 ? min : day)",
+    "why": "YYYY-MM-DD strings order the same in every locale"
+  },
+  {
     "file": "packages/kernel/suite/ui/webmail/booking.tsx",
     "text": "onClick={() => void copyText(booking.link(p), (text, error) => model.notify(text, error), 'Link')}",
     "why": "token naming the copied thing"
@@ -1075,6 +1115,11 @@
     "file": "packages/kernel/suite/ui/webmail/calendar.tsx",
     "text": "<button type=\"button\" class=\"icon-btn push-right\" title={`${t('action.close')} (Esc)`} onClick={onClose}>",
     "why": "key name of a shortcut hint"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/calendar.tsx",
+    "text": "const p = new Intl.DateTimeFormat('en-US', {",
+    "why": "the code reads only numeric hour and minute parts, which no locale changes"
   },
   {
     "file": "packages/kernel/suite/ui/webmail/contacts.tsx",
@@ -1128,7 +1173,8 @@
   },
   {
     "file": "packages/kernel/suite/ui/webmail/hooks.ts",
-    "pending": "F2"
+    "text": "if (ctx === null) throw new Error('no app context')",
+    "why": "developer error for a hook used outside the provider; nobody reads it"
   },
   {
     "file": "packages/kernel/suite/ui/webmail/mail-menus.tsx",
@@ -1159,10 +1205,6 @@
     "file": "packages/kernel/suite/ui/webmail/mail-menus.tsx",
     "text": "run: () => copyText(linkTo(hash), model.notify.bind(model), 'Link'),",
     "why": "Token naming the copied thing; it selects a sentence of the catalog in copyText"
-  },
-  {
-    "file": "packages/kernel/suite/ui/webmail/main.tsx",
-    "pending": "F2"
   },
   {
     "file": "packages/kernel/suite/ui/webmail/masked.tsx",
@@ -1479,7 +1521,7 @@
   },
   {
     "file": "packages/kernel/suite/src/lists/web.ts",
-    "text": "`<title>${html(title)}</title></head><body style=\"font-family:system-ui;max-width:32rem;margin:3rem auto\">` +",
+    "text": "`<title>${html(title)}</title></head><body style=\"font-family:system-ui;max-width:32rem;margin:3rem auto;padding:0 1rem\">` +",
     "why": "HTML markup around catalog text, not text for a person"
   },
   {
@@ -1929,7 +1971,7 @@
   },
   {
     "file": "packages/kernel/haraka/src/suppression/http.ts",
-    "text": "`<p>${ask}</p><form method=\"post\"><button type=\"submit\">${button}</button></form>`,",
+    "text": "`<p>${ask}</p><form method=\"post\"><button type=\"submit\" style=\"min-height:44px;padding:0 1.25rem;font:inherit\">${button}</button></form>`,",
     "why": "markup around catalog text"
   },
   {

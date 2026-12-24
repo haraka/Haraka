@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
+import { measureFit } from '../support/fit.ts'
 import { answerConfirm, answerText } from './dialog.ts'
 import { reset } from './support.ts'
 
@@ -248,29 +249,18 @@ test.describe('the shell in the pseudo-language', () => {
 test.describe('French layout', () => {
   test('fits the width and cuts no button short', async ({ page, isMobile }, info) => {
     const measure = async (name: string): Promise<void> => {
-      const m = await page.evaluate(() => {
-        const fits = [...document.querySelectorAll<HTMLElement>('button, a.button, [role=tab], label')]
+      const fit = await measureFit(page, 'button, a.button, [role=tab], label')
+      const primary = await page.evaluate(() =>
+        [...document.querySelectorAll<HTMLElement>('.primary, .compose-btn, [role=tab]')]
           .filter((b) => b.getBoundingClientRect().width > 0)
-          .filter((b) => b.scrollWidth > b.clientWidth + 1)
-          .map(
-            (b) => `${(b.textContent || b.getAttribute('aria-label') || '').trim()} ${b.scrollWidth}>${b.clientWidth}`,
-          )
-        const primary = [...document.querySelectorAll<HTMLElement>('.primary, .compose-btn, [role=tab]')]
-          .filter((b) => b.getBoundingClientRect().width > 0)
-          .map((b) => `${(b.textContent || '').trim()} ${b.clientWidth}px`)
-        return {
-          scrollWidth: document.documentElement.scrollWidth,
-          width: innerWidth,
-          clipped: fits,
-          primary,
-        }
-      })
+          .map((b) => `${(b.textContent || '').trim()} ${b.clientWidth}px`),
+      )
       info.annotations.push({
         type: name,
-        description: `page ${m.scrollWidth}px of ${m.width}px; clipped: ${m.clipped.join('; ') || 'none'}; primary: ${m.primary.join(', ')}`,
+        description: `page ${fit.page}px of ${fit.window}px; clipped: ${fit.clipped.join('; ') || 'none'}; primary: ${primary.join(', ')}`,
       })
-      expect(m.scrollWidth, `${name} overflows`).toBeLessThanOrEqual(m.width)
-      expect(m.clipped, `${name} cuts text short`).toEqual([])
+      expect(fit.page, `${name} overflows`).toBeLessThanOrEqual(fit.window)
+      expect(fit.clipped, `${name} cuts text short`).toEqual([])
     }
     await page.goto('/webmail/?lang=fr-CA')
     await measure('sign-in')

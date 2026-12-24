@@ -124,14 +124,14 @@ test('booking pages in French: make a page, read the bookings, refuse a taken ad
   const booked = await bookingApi(page).post(`/book/${slug}/book`, {
     data: {
       start: slots.slots[0]?.start,
-      name: `Otto ${info.project.name}`,
+      name: `Otto FR ${info.project.name}`,
       email: 'otto@remote.test',
       note: 'À bientôt',
     },
   })
   expect(booked.status()).toBe(201)
   await openIn(page, 'fr-CA', '#/settings/booking')
-  const item = page.locator('.booking-item', { hasText: `Otto ${info.project.name}` })
+  const item = page.locator('.booking-item', { hasText: `Otto FR ${info.project.name}` })
   // WebKit writes `9:00`, Chromium `9 h 00`
   await expect(item.locator('time').first()).toHaveText(
     /^(dim|lun|mar|mer|jeu|ven|sam)\.? \d{1,2} (janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)\.?,? (?:à )?\d{1,2}(?: h |:)\d{2}$/,

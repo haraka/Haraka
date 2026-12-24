@@ -1,5 +1,7 @@
-import { expect, type Locator, type Page, test } from '@playwright/test'
+import { expect, type Page, test } from '@playwright/test'
 import { sendMail } from '../../test/admin-ui/support/smtp.ts'
+import { measureFit as measure } from '../support/fit.ts'
+import { bareTexts, expectNoEnglish as expectNoEnglishIn, visibleTexts } from '../support/screen-text.ts'
 import { newUser, OPERATOR, unique, url, watchErrors } from './support.ts'
 
 const NB = '\u00a0'
@@ -73,15 +75,6 @@ const ENGLISH = [
   'Any',
 ]
 
-const isLetter = (c: string | undefined): boolean => c !== undefined && c.toLowerCase() !== c.toUpperCase()
-
-/** `word` stands in `text` with no letter beside it (`Delete` is not found in `Deleted`... or in `Supprimer`). */
-function hasWord(text: string, word: string): boolean {
-  for (let at = text.indexOf(word); at >= 0; at = text.indexOf(word, at + 1))
-    if (!isLetter(text[at - 1]) && !isLetter(text[at + word.length])) return true
-  return false
-}
-
 async function signInFrench(page: Page): Promise<void> {
   await page.goto('/admin/?lang=fr-CA')
   await page.getByLabel('Nom d’utilisateur ou courriel').fill(OPERATOR.username)
@@ -94,59 +87,22 @@ const open = async (page: Page, view: string, lang = 'fr-CA'): Promise<void> => 
   await page.goto(`/admin/?lang=${lang}#/${view}`)
 }
 
-/** What the person reads in `scope`: visible text nodes and text attributes, minus data the server or the operator wrote. */
-async function visibleTexts(scope: Locator): Promise<string[]> {
-  return scope.evaluateAll((roots) => {
-    const DATA =
-      '.mono, .break, .check-name, .check-detail, .label-pill, [data-kpi=dns], script, style, .brand-name, .who-name, .avatar'
-    const keep = (el: Element | null): boolean => {
-      if (!el || el.closest(DATA)) return false
-      const style = getComputedStyle(el)
-      return style.visibility !== 'hidden' && style.display !== 'none' && el.getClientRects().length > 0
-    }
-    const out: string[] = []
-    for (const root of roots) {
-      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
-      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-        const text = (n.textContent ?? '').trim()
-        if (text && keep(n.parentElement)) out.push(text)
-      }
-      for (const el of root.querySelectorAll('[aria-label], [title], [placeholder]')) {
-        for (const attr of ['aria-label', 'title', 'placeholder']) {
-          const value = el.getAttribute(attr)
-          if (value && keep(el)) out.push(value)
-        }
-      }
-    }
-    return out
-  })
-}
+/** Data the server or the operator wrote. */
+const DATA = '.mono, .break, .check-name, .check-detail, .label-pill, .brand-name, .who-name, .avatar'
 
 const main = (page: Page) => page.locator('main#main')
 
 async function expectNoEnglish(page: Page): Promise<void> {
-  const text = (await visibleTexts(main(page))).join('\n')
-  for (const word of ENGLISH) expect(hasWord(text, word), `"${word}" is left on a French screen`).toBe(false)
+  expectNoEnglishIn(await visibleTexts(main(page), DATA), ENGLISH)
 }
 
-/** Every letter of the text stands inside brackets: the pseudo-language wrapped each message, and what is left is data. */
-const allBracketed = (text: string): boolean => {
-  let depth = 0
-  for (const c of text) {
-    if (c === '[') depth++
-    else if (c === ']') depth = Math.max(0, depth - 1)
-    else if (depth === 0 && /\p{L}/u.test(c)) return false
-  }
-  return true
-}
-
-/** Every visible text of the screen is a catalog message. The DNS figure is the domains package's. */
+/** Every visible text of the screen is a catalog message. */
 async function expectPseudo(page: Page): Promise<void> {
   // example values of technical fields (a site id, two rates), kept as data in allowed.json
   const technical = new Set(['google', '100/m', '10/s'])
-  const texts = await visibleTexts(main(page))
+  const texts = await visibleTexts(main(page), DATA)
   expect(texts.length).toBeGreaterThan(8)
-  expect(texts.filter((t) => !technical.has(t) && /\p{L}/u.test(t) && !allBracketed(t))).toEqual([])
+  expect(bareTexts(texts, [...technical])).toEqual([])
 }
 
 async function enqueue(spec: { rcpts: string[]; tenant: string; campaign: string; pool?: string }): Promise<void> {
@@ -446,16 +402,6 @@ for (const phone of [
 ]) {
   test.describe(`operations in French on ${phone.name} (${phone.viewport.width} px)`, () => {
     test.use({ viewport: phone.viewport, hasTouch: true, isMobile: true })
-
-    /** The widest thing on the page, and the buttons whose text does not fit. */
-    const measure = (page: Page) =>
-      page.evaluate(() => {
-        const clipped = [...document.querySelectorAll<HTMLElement>('button, a.button')]
-          .filter((el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden')
-          .filter((el) => el.scrollWidth > el.clientWidth + 1)
-          .map((el) => `${el.textContent?.trim()} (${el.scrollWidth} > ${el.clientWidth})`)
-        return { page: document.documentElement.scrollWidth, window: document.documentElement.clientWidth, clipped }
-      })
 
     test('each screen fits: no sideways scroll, no clipped button', async ({ page }) => {
       const campaign = await campaignOf()

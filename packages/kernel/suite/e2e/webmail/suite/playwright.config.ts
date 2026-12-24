@@ -30,6 +30,8 @@ export default defineConfig({
         'join-links.suite.ts',
         'keep-signed-in.suite.ts',
         'i18n-wm-h.suite.ts',
+        'compose-language.suite.ts',
+        'files-language.suite.ts',
       ],
     })),
   ],

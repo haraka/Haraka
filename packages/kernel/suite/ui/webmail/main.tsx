@@ -10,6 +10,7 @@ import { App } from './app.tsx'
 import './catalogs.ts'
 import { appLocale } from './i18n.tsx'
 import { appBadge } from './app-badge.ts'
+import { boot as bootText } from './boot.i18n.ts'
 import { tabBadge } from './browser-tab.ts'
 import { Login } from './login.tsx'
 import { onReturn, pageVisible } from './page-return.ts'
@@ -93,13 +94,22 @@ async function boot(): Promise<void> {
     root.textContent = ''
     render(<Root config={config} auth={auth} signedIn={session !== null} target={target} />, root)
   } catch (err) {
-    if (!ac.signal.aborted) root.textContent = `The webmail could not start: ${(err as Error).message}`
+    // the language may still be loading when the start fails; a language that cannot load shows English
+    await language.catch(() => undefined)
+    if (!ac.signal.aborted) root.textContent = bootText.t('failed', { message: (err as Error).message })
   } finally {
     clearTimeout(retry)
   }
 }
 
 const language = appLocale.start()
+void language.then(
+  () => {
+    const placeholder = document.querySelector('.boot')
+    if (placeholder !== null) placeholder.textContent = bootText.t('loading')
+  },
+  () => undefined,
+)
 const stopRetrying = onReturn(() => void boot())
 
 if ('serviceWorker' in navigator) {

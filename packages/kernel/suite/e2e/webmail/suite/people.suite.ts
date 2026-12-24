@@ -71,8 +71,8 @@ test('contacts: letters, the VIPs group, a card with actions, recent mail and up
   await events.getByRole('button', { name: /Coffee with Carol/ }).click()
   await expect(page).toHaveURL(new RegExp(`#/calendar/day/${coffee}$`))
   await page.locator('.event-box[data-event="Coffee with Carol"]').click()
-  page.once('dialog', (d) => d.accept())
   await page.locator('.event-popover').getByRole('button', { name: 'Delete' }).click()
+  await answerConfirm(page, 'Delete')
 
   await page.getByRole('tab', { name: 'Contacts' }).click()
   for (const name of ['Carol Danvers', 'Ann Archer']) {

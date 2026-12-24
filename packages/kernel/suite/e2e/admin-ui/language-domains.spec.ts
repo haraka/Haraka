@@ -5,6 +5,8 @@ import { DirectoryApi } from '../../src/admin-ui/directory.ts'
 import { type BlocklistRow, type BlocklistStatus, OnboardApi } from '../../src/admin-ui/onboard.ts'
 import { cookieFetch } from '../../test/admin-ui/support/http.ts'
 import { ROUTE53_KEY } from '../../test/admin-ui/support/server.ts'
+import { measureFit as measure } from '../support/fit.ts'
+import { expectNoEnglishIn as expectNoEnglish, visibleTexts } from '../support/screen-text.ts'
 import { OPERATOR, publish, TENANT, TENANT_ADMIN, unique, url, watchErrors } from './support.ts'
 
 // The domain screens in French and in the pseudo-language: domains, DNS, publish, certificates and blocklists.
@@ -17,46 +19,6 @@ async function operator() {
   await auth.login(OPERATOR)
   const api = new ApiClient({ base: `${url()}/api/v1`, csrf: auth.csrf, fetch: f })
   return { directory: new DirectoryApi(api), onboard: new OnboardApi(api) }
-}
-
-const isLetter = (c: string | undefined): boolean => c !== undefined && c.toLowerCase() !== c.toUpperCase()
-
-/** `word` stands in `text` with no letter beside it (`Domain` is not found in `Domaine`). */
-function hasWord(text: string, word: string): boolean {
-  for (let at = text.indexOf(word); at >= 0; at = text.indexOf(word, at + 1))
-    if (!isLetter(text[at - 1]) && !isLetter(text[at + word.length])) return true
-  return false
-}
-
-/** Every visible text of `scope` and every text attribute, minus brand, data and the server's English. */
-async function visibleTexts(scope: Locator, skip: string): Promise<string[]> {
-  return scope.evaluateAll((roots, skipSelector) => {
-    const keep = (el: Element | null): boolean => {
-      if (!el || el.closest(skipSelector)) return false
-      const style = getComputedStyle(el)
-      return style.visibility !== 'hidden' && style.display !== 'none' && el.getClientRects().length > 0
-    }
-    const out: string[] = []
-    for (const root of roots) {
-      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
-      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-        const text = (n.textContent ?? '').trim()
-        if (text && keep(n.parentElement)) out.push(text)
-      }
-      for (const el of [root, ...root.querySelectorAll('[aria-label], [title], [placeholder]')]) {
-        for (const attr of ['aria-label', 'title', 'placeholder']) {
-          const value = el.getAttribute(attr)
-          if (value && keep(el)) out.push(value)
-        }
-      }
-    }
-    return out
-  }, skip)
-}
-
-async function expectNoEnglish(scope: Locator, words: readonly string[], skip = 'script, style'): Promise<void> {
-  const text = (await visibleTexts(scope, skip)).join('\n')
-  for (const word of words) expect(hasWord(text, word), `"${word}" is left on a French screen`).toBe(false)
 }
 
 async function signInFrench(page: Page, username: string, password: string): Promise<void> {
@@ -701,16 +663,6 @@ for (const phone of [
 ]) {
   test.describe(`French on ${phone.name} (${phone.viewport.width} px)`, () => {
     test.use({ viewport: phone.viewport, hasTouch: true, isMobile: true })
-
-    /** The widest thing on the page, and the buttons whose text does not fit. */
-    const measure = (page: Page) =>
-      page.evaluate(() => {
-        const clipped = [...document.querySelectorAll<HTMLElement>('button, a.button')]
-          .filter((el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden')
-          .filter((el) => el.scrollWidth > el.clientWidth + 1)
-          .map((el) => `${el.textContent?.trim()} (${el.scrollWidth} > ${el.clientWidth})`)
-        return { page: document.documentElement.scrollWidth, window: document.documentElement.clientWidth, clipped }
-      })
 
     test('the domain screens fit: no sideways scroll, no clipped button', async ({ page }) => {
       await serveBlocklists(page, listed())

@@ -1,3 +1,4 @@
+import { collator, currentLocale } from 'haraka/i18n'
 import type { Id, Mailbox } from '../jmap/types.ts'
 
 const ROLE_ORDER = ['inbox', 'drafts', 'sent', 'archive', 'junk', 'trash']
@@ -15,7 +16,7 @@ const rank = (m: Mailbox): number => {
 }
 
 const compare = (a: Mailbox, b: Mailbox): number =>
-  rank(a) - rank(b) || a.sortOrder - b.sortOrder || a.name.localeCompare(b.name)
+  rank(a) - rank(b) || a.sortOrder - b.sortOrder || collator(currentLocale()).compare(a.name, b.name)
 
 /** Depth-first sidebar order: role folders first in a fixed order, then by sortOrder and name (RFC 8621 §2). */
 export function mailboxTree(mailboxes: readonly Mailbox[]): MailboxNode[] {

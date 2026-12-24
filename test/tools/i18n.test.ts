@@ -5,8 +5,10 @@ import {
   allowedProblems,
   coveredFiles,
   englishOnlyProblems,
+  loadAllowed,
   main,
   type Allowed,
+  type Pending,
   type EnglishOnly,
   review,
 } from '../../tools/i18n/check.ts'
@@ -174,6 +176,83 @@ describe('the extractor', () => {
   })
 })
 
+describe('the locale rules', () => {
+  const kinds = (source: string): string[] => hitsOf(source).map((h) => `${h.kind}: ${h.text}`)
+
+  it('flags Intl formatters built where the module loads, not inside functions', () => {
+    assert.deepEqual(
+      kinds(
+        [
+          "const a = new Intl.DateTimeFormat('fr-CA')",
+          'export const b = new Intl.NumberFormat(locale)',
+          'const c = { d: new Intl.Collator(locale) }',
+          'class K { static e = new Intl.Collator(locale) }',
+          'function f(l: string) { return new Intl.DateTimeFormat(l) }',
+          'const g = (l: string) => new Intl.NumberFormat(l)',
+          'class M { n(l: string) { return new Intl.Collator(l) } get o() { return new Intl.Collator() } }',
+          'const h = { p(l: string) { return new Intl.Collator(l) } }',
+          'const q = new Intl.PluralRules(locale)',
+        ].join('\n'),
+      ),
+      [
+        "module-intl: new Intl.DateTimeFormat('fr-CA')",
+        'module-intl: new Intl.NumberFormat(locale)',
+        'module-intl: new Intl.Collator(locale)',
+        'module-intl: new Intl.Collator(locale)',
+      ],
+    )
+  })
+
+  it('flags date, time and number text and comparisons that take no locale', () => {
+    assert.deepEqual(
+      kinds(
+        [
+          'a.toLocaleString()',
+          'a.toLocaleDateString(undefined, { month: "short" })',
+          'a.toLocaleTimeString([], { hour: "2-digit" })',
+          'a.toLocaleString(undefined)',
+          'a.toLocaleString(locale)',
+          "a.toLocaleDateString('fr-CA', { month: 'short' })",
+          'a.toLocaleTimeString(localeTag(), { hour: "2-digit" })',
+          'a.localeCompare(b)',
+          'a.localeCompare(b, undefined, { numeric: true })',
+          'a.localeCompare(b, locale)',
+          'a.localeCompare(b, locale, { numeric: true })',
+          'a.localeCompare(pick(b, c), fn(d, e))',
+          "a.localeCompare('x, y')",
+          "a.localeCompare('it\\'s, ok', locale)",
+          // biome-ignore lint/suspicious/noTemplateCurlyInString: TypeScript source under test
+          'a.toLocaleString(`${x}`, { month: "short" })',
+        ].join('\n'),
+      ),
+      [
+        'locale-call: a.toLocaleString()',
+        'locale-call: a.toLocaleDateString(undefined, { month: "short" })',
+        'locale-call: a.toLocaleTimeString([], { hour: "2-digit" })',
+        'locale-call: a.toLocaleString(undefined)',
+        'locale-call: a.localeCompare(b)',
+        'locale-call: a.localeCompare(b, undefined, { numeric: true })',
+        "locale-call: a.localeCompare('x, y')",
+      ],
+    )
+  })
+
+  it('flags a hard-coded English locale and nothing else that looks like one', () => {
+    assert.deepEqual(
+      kinds(
+        [
+          "const a = 'en-US'",
+          'const b = { locale: "en-GB" }',
+          "const c = ['en-US', 'fr-CA', 'en-US-u-hc-h23']",
+          "const d = 'en'",
+          'const e = `en-US`',
+        ].join('\n'),
+      ),
+      ["locale-literal: 'en-US'", 'locale-literal: "en-GB"', "locale-literal: 'en-US'"],
+    )
+  })
+})
+
 const hit = (file: string, source: string): Hit => ({ file, line: 1, kind: 'literal', text: source, source })
 
 describe('allowed.json review', () => {
@@ -263,6 +342,19 @@ describe('english-only list', () => {
       [`${UI}/mail.fr.ts`]: '',
     })
     assert.deepEqual(coveredFiles(root, []), [`${UI}/a.tsx`, `${UI}/mail.fr.ts`])
+  })
+})
+
+/** Packages of docs/plans/i18n.md whose branch is not merged yet. Empty this list when the last one lands. */
+const UNMERGED: readonly string[] = ['MC-4']
+
+describe('tools/i18n/allowed.json', () => {
+  it('keeps no pending entry for a package that is merged', () => {
+    const pending = loadAllowed().filter((e): e is Pending => 'pending' in e)
+    assert.deepEqual(
+      pending.filter((e) => !UNMERGED.includes(e.pending)).map((e) => `${e.file} (${e.pending})`),
+      [],
+    )
   })
 })
 

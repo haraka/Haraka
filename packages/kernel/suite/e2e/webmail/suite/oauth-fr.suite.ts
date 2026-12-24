@@ -1,12 +1,10 @@
-import { createHash, randomBytes } from 'node:crypto'
 import { expect, type Page, test } from '@playwright/test'
 import { englishLeft, fitsWidth } from './localized.ts'
-import { unwrapped } from './public-pages.ts'
+import { authorizeUrl, OAUTH_CALLBACK as CALLBACK, unwrapped } from './public-pages.ts'
 import { ALICE } from './global-setup.ts'
 
 test.use({ serviceWorkers: 'block' })
 
-const CALLBACK = 'http://127.0.0.1:33418/callback'
 const ENGLISH_SIGN_IN = ['Sign in', 'Email address', 'Password', 'to authorize', 'Wrong username or password']
 const ENGLISH_CONSENT = [
   'wants to use',
@@ -28,26 +26,6 @@ const ENGLISH_CONSENT = [
 ]
 /** The application and the person are data; so are the scope names beside each ticked line. */
 const DATA = 'b, small'
-
-/** An authorization request of a freshly registered client, in `lang`. */
-async function authorizeUrl(request: Page['request'], lang: string): Promise<string> {
-  const registered = await request.post('/oauth/register', {
-    data: { client_name: 'Assistant de test', redirect_uris: [CALLBACK], application_type: 'native' },
-  })
-  const { client_id } = (await registered.json()) as { client_id: string }
-  const base = process.env.WEBMAIL_SUITE_URL as string
-  const params = new URLSearchParams({
-    response_type: 'code',
-    client_id,
-    redirect_uri: CALLBACK,
-    code_challenge: createHash('sha256').update(randomBytes(32).toString('base64url')).digest('base64url'),
-    code_challenge_method: 'S256',
-    resource: `${base}/mcp`,
-    scope: 'mail:read mail:send admin',
-    lang,
-  })
-  return `/oauth/authorize?${params}`
-}
 
 /**
  * WebKit keeps no Secure cookie from plain http; the session cookie is carried by hand there. A redirect cannot be passed

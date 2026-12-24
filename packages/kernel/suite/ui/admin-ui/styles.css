@@ -1174,6 +1174,10 @@ pre {
   word-break: break-word;
 }
 
+.muted .mono {
+  overflow-wrap: anywhere;
+}
+
 .num {
   text-align: right;
   font-variant-numeric: tabular-nums;
@@ -1589,6 +1593,22 @@ td.value {
   .who,
   .topbar-label {
     display: none;
+  }
+}
+
+/* French labels are longer: "Se déconnecter" needs room that English "Sign out" does not at 360px. */
+@media (max-width: 400px) {
+  :root:lang(fr) .topbar {
+    padding: 0 10px;
+    gap: 8px;
+  }
+
+  :root:lang(fr) .topbar-end {
+    gap: 4px;
+  }
+
+  :root:lang(fr) .topbar-end .small {
+    padding: 0 7px;
   }
 }
 

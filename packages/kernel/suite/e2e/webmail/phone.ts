@@ -74,9 +74,15 @@ export async function suiteLogin(
       return route.fulfill({ response })
     })
   }
-  await page.goto(`/webmail/${hash}`)
+  // a `?lang=` hash would show the sign-in page in that language: sign in first, then go there
+  const language = hash.startsWith('?')
+  await page.goto(`/webmail/${language ? '' : hash}`)
   await page.getByLabel('Email address').fill(user.username)
   await page.getByLabel('Password').fill(user.password)
   await page.getByRole('button', { name: 'Sign in' }).click()
   await expect(page.locator('.app[data-status=ready]')).toBeAttached()
+  if (language) {
+    await page.goto(`/webmail/${hash}`)
+    await expect(page.locator('.app[data-status=ready]')).toBeAttached()
+  }
 }

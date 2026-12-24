@@ -2,6 +2,8 @@ import { expect, type Locator, type Page, test } from '@playwright/test'
 import { AuthClient } from '../../src/admin-ui/auth.ts'
 import { cookieFetch } from '../../test/admin-ui/support/http.ts'
 import { totpNow } from '../../test/admin-ui/support/totp.ts'
+import { measureFit as measure } from '../support/fit.ts'
+import { expectNoEnglishIn, visibleTexts as visibleTextsIn } from '../support/screen-text.ts'
 import { newUser, OPERATOR, url, watchErrors, withFrozenClock } from './support.ts'
 
 const NB = '\u00a0'
@@ -30,19 +32,7 @@ const ENGLISH = [
   'Check your',
 ]
 
-const isLetter = (c: string | undefined): boolean => c !== undefined && c.toLowerCase() !== c.toUpperCase()
-
-/** `word` stands in `text` with no letter beside it (`Confirm` is not found in `Confirmer`). */
-function hasWord(text: string, word: string): boolean {
-  for (let at = text.indexOf(word); at >= 0; at = text.indexOf(word, at + 1))
-    if (!isLetter(text[at - 1]) && !isLetter(text[at + word.length])) return true
-  return false
-}
-
-async function expectNoEnglish(scope: Locator): Promise<void> {
-  const text = (await scope.allTextContents()).join('\n')
-  for (const word of ENGLISH) expect(hasWord(text, word), `"${word}" is left on a French screen`).toBe(false)
-}
+const expectNoEnglish = (scope: Locator) => expectNoEnglishIn(scope, ENGLISH, SKIP)
 
 async function signInFrench(page: Page, username: string, password: string): Promise<void> {
   await page.goto('/admin/?lang=fr-CA')
@@ -55,32 +45,9 @@ async function signInFrench(page: Page, username: string, password: string): Pro
 /** The text of the screen's own chrome; what the signed-in person's name and the brand say is not ours to translate. */
 const chrome = (page: Page) => page.locator('a.skip, header.topbar, nav#nav')
 
-/** Every visible text of `scope` and every text attribute, minus the brand and the person's name. */
-async function visibleTexts(scope: Locator): Promise<string[]> {
-  return scope.evaluateAll((roots) => {
-    const keep = (el: Element | null): boolean => {
-      if (!el || el.closest('script, style, .brand-name, .who-name, .avatar, .login-brand h1')) return false
-      const style = getComputedStyle(el)
-      return style.visibility !== 'hidden' && style.display !== 'none' && el.getClientRects().length > 0
-    }
-    const out: string[] = []
-    for (const root of roots) {
-      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
-      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-        const text = (n.textContent ?? '').trim()
-        if (text && keep(n.parentElement)) out.push(text)
-      }
-      for (const el of [root, ...root.querySelectorAll('[aria-label], [title], [placeholder]')]) {
-        if (el.closest('.who')) continue
-        for (const attr of ['aria-label', 'title', 'placeholder']) {
-          const value = el.getAttribute(attr)
-          if (value && keep(el)) out.push(value)
-        }
-      }
-    }
-    return out
-  })
-}
+/** The brand and the person's name are not ours to translate. */
+const SKIP = '.brand-name, .who, .avatar, .login-brand h1'
+const visibleTexts = (scope: Locator) => visibleTextsIn(scope, SKIP)
 
 const PSEUDO = /^\[.+\]$/
 
@@ -282,20 +249,6 @@ for (const phone of [
 ]) {
   test.describe(`French on ${phone.name} (${phone.viewport.width} px)`, () => {
     test.use({ viewport: phone.viewport, hasTouch: true, isMobile: true })
-
-    /** The widest thing on the page, and the buttons whose text does not fit. */
-    const measure = (page: Page) =>
-      page.evaluate(() => {
-        const clipped = [...document.querySelectorAll<HTMLElement>('button, a.button, a.skip')]
-          .filter((el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden')
-          .filter((el) => el.scrollWidth > el.clientWidth + 1)
-          .map((el) => `${el.textContent?.trim()} (${el.scrollWidth} > ${el.clientWidth})`)
-        return {
-          page: document.documentElement.scrollWidth,
-          window: document.documentElement.clientWidth,
-          clipped,
-        }
-      })
 
     test('the sign-in screen and the shell fit: no sideways scroll, no clipped button', async ({ page }) => {
       await page.goto('/admin/?lang=fr-CA')

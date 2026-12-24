@@ -1,7 +1,7 @@
 import { expect, type Page, test } from '@playwright/test'
 import { suiteLogin } from '../phone.ts'
 import { answerConfirm } from '../dialog.ts'
-import { expectFitsWidth, expectNoEnglish, expectPseudo, screenText } from '../screen-text.ts'
+import { expectFitsWidth, expectNoEnglish, expectPseudo, screenText } from '../../support/screen-text.ts'
 import { ALICE } from './global-setup.ts'
 
 /** Settings → Masked addresses in French and in the pseudo-language. */
