@@ -66,7 +66,7 @@ import type { mail } from './mail.i18n.ts'
 const fr: Translation<typeof mail.en> = {
   'list.empty': 'Aucune conversation',
   'list.count': { one: '{count} conversation', other: '{count} conversations' },
-  'folder.delete': 'Supprimer le dossier «\u00a0{name}\u00a0»\u00a0?',
+  'folder.delete': 'Supprimer le dossier «\u00a0{name}\u00a0»?',
   'terms.accept': 'J’ai lu les {terms}.',
 }
 export default fr
