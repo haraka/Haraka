@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { suiteLogin } from '../phone.ts'
+import { answerConfirm, answerText } from '../dialog.ts'
 import { ALICE } from './global-setup.ts'
 import { destroyContact, englishLeft, fitsWidth, notPseudo, openIn, revealSidebar, seedContact } from './localized.ts'
 
@@ -89,7 +90,7 @@ test.describe('a phone shows no editor for a new contact (has-open follows the r
     await expect(page.getByRole('heading', { name: 'Carnets d’adresses' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Tous les contacts' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'VIP', exact: true })).toBeVisible()
-    await fitsWidth(page, info, 'contacts list')
+    await fitsWidth(page, info, 'contacts list', SCREEN)
     await page.getByRole('button', { name: 'Nouveau contact' }).first().click()
     const form = page.getByRole('form', { name: 'Modifier le contact' })
     await expect(form.getByLabel('Prénom')).toBeFocused()
@@ -112,8 +113,8 @@ test.describe('a phone shows no editor for a new contact (has-open follows the r
     const card = page.getByRole('article', { name: made })
     await expect(card).toBeVisible()
     await expect(card.locator('dt', { hasText: 'Courriel (travail)' })).toBeVisible()
-    page.once('dialog', (d) => void d.accept())
     await card.getByRole('button', { name: 'Supprimer' }).click()
+    await answerConfirm(page, 'Supprimer')
     await expect(page.locator('.card-row', { hasText: made })).toHaveCount(0)
   })
 })
@@ -134,7 +135,7 @@ test('a contact in French: the list, the card, the editor and the address books'
       'E',
     )
     expect(await englishLeft(page, SCREEN, ENGLISH)).toEqual([])
-    await fitsWidth(page, info, 'contacts list')
+    await fitsWidth(page, info, 'contacts list', SCREEN)
 
     await page.locator('.card-row', { hasText: NAME }).click()
     const card = page.getByRole('article', { name: NAME })
@@ -152,7 +153,7 @@ test('a contact in French: the list, the card, the editor and the address books'
     )
     await expect(card.getByRole('heading', { name: 'Courriels récents' })).toBeVisible()
     expect(await englishLeft(page, SCREEN, ENGLISH)).toEqual([])
-    await fitsWidth(page, info, 'contact card')
+    await fitsWidth(page, info, 'contact card', SCREEN)
 
     await card.getByRole('button', { name: 'Modifier' }).click()
     const form = page.getByRole('form', { name: 'Modifier le contact' })
@@ -166,36 +167,35 @@ test('a contact in French: the list, the card, the editor and the address books'
     ])
     await expect(form.getByLabel('Code postal 1')).toHaveValue('H2X 1K4')
     expect(await englishLeft(page, SCREEN, ENGLISH)).toEqual([])
-    await fitsWidth(page, info, 'contact editor')
+    await fitsWidth(page, info, 'contact editor', SCREEN)
     await form.getByRole('button', { name: 'Annuler' }).click()
 
     // an open card hides the top bar of a phone, and with it the button of the folders drawer
     await openIn(page, 'fr-CA', '#/contacts')
-    page.once('dialog', (d) => {
-      expect(d.message()).toBe('Nom du nouveau carnet d’adresses')
-      void d.accept('Travail')
-    })
     await revealSidebar(page, SIDEBAR)
     await page.getByRole('button', { name: 'Nouveau carnet d’adresses' }).click()
+    await expect(
+      page.getByRole('dialog', { name: 'Nouveau carnet d’adresses' }).getByLabel('Nom du nouveau carnet d’adresses'),
+    ).toBeVisible()
+    await answerText(page, 'Travail', 'Créer')
     const book = page.locator('[data-book="Travail"]')
     await expect(book).toBeVisible()
     expect(await englishLeft(page, SCREEN, ENGLISH)).toEqual([])
-    page.once('dialog', (d) => {
-      expect(d.message()).toBe('Supprimer le carnet d’adresses «\u00a0Travail\u00a0» et ses contacts?')
-      void d.accept()
-    })
     await revealSidebar(page, SIDEBAR)
+    await book.hover()
     await book.locator('button[title="Supprimer «\u00a0Travail\u00a0»"]').click()
+    await expect(
+      page.getByRole('dialog', { name: 'Supprimer le carnet d’adresses «\u00a0Travail\u00a0» et ses contacts?' }),
+    ).toBeVisible()
+    await answerConfirm(page, 'Supprimer')
     await expect(book).toHaveCount(0)
 
     // the drawer of the folders covers the list on a phone
     await openIn(page, 'fr-CA', '#/contacts')
     await page.locator('.card-row', { hasText: NAME }).click()
-    page.once('dialog', (d) => {
-      expect(d.message()).toBe(`Supprimer «\u00a0${NAME}\u00a0»?`)
-      void d.accept()
-    })
     await page.getByRole('article', { name: NAME }).getByRole('button', { name: 'Supprimer' }).click()
+    await expect(page.getByRole('dialog', { name: `Supprimer «\u00a0${NAME}\u00a0»?` })).toBeVisible()
+    await answerConfirm(page, 'Supprimer')
     await expect(page.locator('.card-row', { hasText: NAME })).toHaveCount(0)
   } finally {
     await destroyContact(request, id)
@@ -210,6 +210,13 @@ test('contacts in the pseudo-language: every text is wrapped', async ({ page, re
     await expect(page.locator('.contacts-list[data-status=ready]')).toBeVisible()
     await expect(page.locator('.card-row', { hasText: NAME })).toBeVisible()
     expect(await notPseudo(page, SCREEN, DATA, NAMED), 'the list and the address books').toEqual([])
+    await revealSidebar(page, SIDEBAR)
+    await page.locator('button.new-folder').click()
+    await expect(page.getByRole('dialog')).toBeVisible()
+    expect(await notPseudo(page, 'dialog', 'input'), 'the question for a new address book').toEqual([])
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await openIn(page, 'en-XA', '#/contacts')
     await page.locator('.card-row', { hasText: NAME }).click()
     const card = page.getByRole('article', { name: NAME })
     await expect(card).toBeVisible()

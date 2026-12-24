@@ -95,10 +95,11 @@ test('an event without a call does not ask for one when the form is saved unchan
 })
 
 test('a copy of an event drops the line of the original call', () => {
-  assert.equal(withoutVideoLine('Agenda\n\nVideo call: https://mail.test/book/ev/h/a.b.c'), 'Agenda')
-  assert.equal(withoutVideoLine('Video call: https://mail.test/book/ev/h/a.b.c\n\nAgenda'), 'Agenda')
-  assert.equal(withoutVideoLine('Video call: https://mail.test/book/ev/h/a.b.c'), '')
-  assert.equal(withoutVideoLine('Agenda'), 'Agenda')
+  const url = 'https://mail.test/book/ev/h/a.b.c'
+  assert.equal(withoutVideoLine(`Agenda\n\nVideo call: ${url}`, url), 'Agenda')
+  assert.equal(withoutVideoLine(`Video call: ${url}\n\nAgenda`, url), 'Agenda')
+  assert.equal(withoutVideoLine(`Video call: ${url}`, url), '')
+  assert.equal(withoutVideoLine('Agenda', url), 'Agenda')
 })
 
 test('the editor and the invitation join the call through the event’s own link', () => {

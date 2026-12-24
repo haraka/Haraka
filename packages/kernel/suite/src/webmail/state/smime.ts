@@ -2,8 +2,10 @@ import type { JmapClient } from '../jmap/client.ts'
 import type { Email, GetResponse, QueryResponse } from '../jmap/types.ts'
 import type * as pkijs from 'pkijs'
 import { Lru } from 'haraka/core/lru'
+import { currentLocale, formatList } from 'haraka/i18n'
 import type * as Lib from '../smime/index.ts'
 import { fromBase64 } from '../smime/mime.ts'
+import { smime } from '../smime/smime.i18n.ts'
 import { Store } from './store.ts'
 
 /** The user's own certificate and its key, sealed under their passphrase (`vault.ts`). */
@@ -66,7 +68,7 @@ export interface SmimeState {
 /** Sealing or opening needs the private key, and it is locked: the UI asks for the passphrase and retries. */
 export class LockedError extends Error {
   constructor() {
-    super('Unlock your S/MIME key first')
+    super(smime.t('error.locked'))
   }
 }
 
@@ -161,7 +163,7 @@ export class SmimeModel {
         opened++
       } catch {}
     }
-    if (opened === 0) throw new Error('Wrong passphrase')
+    if (opened === 0) throw new Error(smime.t('error.wrongPassphrase'))
     this.#forget()
     await this.load()
   }
@@ -402,7 +404,7 @@ export class SmimeModel {
     let signer: Lib.Signer | undefined
     if (o.sign) {
       const id = own.find((x) => x.info.canSign)
-      if (id === undefined) throw new Error(`You have no certificate for ${o.from}`)
+      if (id === undefined) throw new Error(smime.t('options.noCertificate', { address: o.from }))
       const key = this.#keys.get(id.fp)
       if (key === undefined) throw new LockedError()
       signer = { cert: id.cert, chain: id.chain, key }
@@ -410,7 +412,8 @@ export class SmimeModel {
     let encryptTo: pkijs.Certificate[] | undefined
     if (o.encrypt) {
       const { certs, missing } = await this.recipients(o.recipients)
-      if (missing.length > 0) throw new Error(`No certificate to encrypt to ${missing.join(', ')}`)
+      if (missing.length > 0)
+        throw new Error(smime.t('error.noEncryptionCertificate', { addresses: formatList(currentLocale(), missing) }))
       encryptTo = [...certs, ...own.filter((x) => x.info.canEncrypt).map((x) => x.cert)]
     }
     return seal(raw, { ...(signer ? { sign: signer } : {}), ...(encryptTo ? { encryptTo } : {}) })

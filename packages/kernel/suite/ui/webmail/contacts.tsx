@@ -25,6 +25,7 @@ import { formatRoute } from '../../src/webmail/routes.ts'
 import { errorText } from '../../src/webmail/state/mail.ts'
 import { useApp, useStore, useSwipeBack } from './hooks.ts'
 import { newEventFor } from './calendar.tsx'
+import { askConfirm, askText } from './dialogs.tsx'
 import { useLocale, useT } from './i18n.tsx'
 import { Icon } from './icons.tsx'
 import { contextMenu, copyText, linkTo, openInNewTab } from './menu.tsx'
@@ -170,8 +171,13 @@ export function ContactsScreen({ card }: { card: string | null }): JSX.Element {
           label: t('menu.delete'),
           icon: 'trash',
           danger: true,
-          run: () => {
-            if (!window.confirm(t('delete.confirm', { name: displayName(c) }))) return
+          run: async () => {
+            const sure = await askConfirm({
+              title: t('delete.title', { name: displayName(c) }),
+              confirm: t('action.delete'),
+              danger: true,
+            })
+            if (!sure) return
             contacts.remove(c.id).then(
               () => c.id === card && open(null),
               (err) => model.notify(errorText(err), true),
@@ -401,8 +407,13 @@ function CardPane({
             <button
               type="button"
               class="danger"
-              onClick={() => {
-                if (!window.confirm(t('delete.confirm', { name }))) return
+              onClick={async () => {
+                const sure = await askConfirm({
+                  title: t('delete.title', { name }),
+                  confirm: t('action.delete'),
+                  danger: true,
+                })
+                if (!sure) return
                 contacts.remove(id).then(onDeleted, (err) => model.notify(errorText(err), true))
               }}
             >
@@ -689,12 +700,24 @@ export function AddressBookList(): JSX.Element {
   const report = (p: Promise<unknown>): void => {
     p.catch((err) => model.notify(errorText(err), true))
   }
-  const rename = (b: AddressBook): void => {
-    const name = window.prompt(t('books.namePrompt'), b.name)?.trim()
+  const rename = async (b: AddressBook): Promise<void> => {
+    const name = (
+      await askText({
+        title: t('books.renameTitle', { name: b.name }),
+        label: t('books.namePrompt'),
+        initial: b.name,
+        confirm: t('books.rename.confirm'),
+      })
+    )?.trim()
     if (name && name !== b.name) report(contacts.renameBook(b.id, name))
   }
-  const remove = (b: AddressBook): void => {
-    if (window.confirm(t('books.deleteConfirm', { name: b.name }))) report(contacts.destroyBook(b.id))
+  const remove = async (b: AddressBook): Promise<void> => {
+    const sure = await askConfirm({
+      title: t('books.deleteConfirm', { name: b.name }),
+      confirm: t('action.delete'),
+      danger: true,
+    })
+    if (sure) report(contacts.destroyBook(b.id))
   }
   const menu = (b: AddressBook) =>
     contextMenu(b.name, () => [
@@ -781,8 +804,10 @@ export function AddressBookList(): JSX.Element {
       <button
         type="button"
         class="link new-folder"
-        onClick={() => {
-          const name = window.prompt(t('books.newPrompt'))?.trim()
+        onClick={async () => {
+          const name = (
+            await askText({ title: t('books.new'), label: t('books.newPrompt'), confirm: t('books.create.confirm') })
+          )?.trim()
           if (name) report(contacts.createBook(name))
         }}
       >

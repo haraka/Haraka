@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { setLocale } from 'haraka/i18n'
 import { compile, run, SieveMessage } from '../../../../protocols/sieve/src/index.ts'
 import { type Rule, emptyRule, generate, MARKER, parse, quote } from '../../src/webmail/sieve-rules.ts'
 
@@ -127,7 +128,7 @@ test('custom headers round-trip and match header values', async () => {
 test('custom header names must be valid RFC 5322 field names', () => {
   for (const name of ['', 'X Bad', 'X:Bad', 'X-Bad\nInjected', 'X-ü']) {
     const rule: Rule = {
-      ...emptyRule(),
+      ...emptyRule('Header'),
       conditions: [{ kind: 'header', field: 'custom', name, op: 'is', value: 'x' }],
     }
     assert.equal(parse(generate([rule])), null, name)
@@ -158,8 +159,19 @@ test('anything but an unchanged generated script opens in the raw editor', () =>
     assert.equal(parse(`${MARKER}\n# rule ${JSON.stringify(bad)}\n`), null, JSON.stringify(bad))
 })
 
-test('a new rule', () => {
-  const r = emptyRule()
-  assert.equal(r.name, 'New rule')
+test('a new rule keeps the name its creator gave it', () => {
+  const r = emptyRule('Règle 1')
+  assert.equal(r.name, 'Règle 1')
   assert.deepEqual(parse(generate([r])), [r])
+})
+
+test('the script reads the same in every app language, so a language change never turns it into a raw one', () => {
+  const english = generate(RULES)
+  setLocale('fr-CA')
+  try {
+    assert.equal(generate(RULES), english)
+    assert.deepEqual(parse(english), RULES)
+  } finally {
+    setLocale('en')
+  }
 })

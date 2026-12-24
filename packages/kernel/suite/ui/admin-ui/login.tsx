@@ -2,12 +2,15 @@ import type { JSX } from 'preact'
 import { useEffect, useRef } from 'preact/hooks'
 import type { AdminSession } from '../../src/admin-ui/session.ts'
 import { totpCode } from '../../src/admin-ui/validate.ts'
+import { adminCore } from './core.i18n.ts'
 import { formValues, useStore } from './hooks.ts'
+import { useT } from './i18n.tsx'
 import { Icon } from './icons.tsx'
 import { getPasskey, passkeysSupported } from './passkey.ts'
 import { ErrorText } from './widgets.tsx'
 
 export function Login({ session, title }: { session: AdminSession; title: string }): JSX.Element {
+  const t = useT(adminCore)
   const busy = useStore(session.store, (s) => s.busy)
   const error = useStore(session.store, (s) => s.error)
   const submit = (e: Event): void => {
@@ -21,29 +24,29 @@ export function Login({ session, title }: { session: AdminSession; title: string
           <img class="brand-mark" src="./favicon.svg" alt="" width={36} height={36} />
           <div>
             <h1>{title}</h1>
-            <p class="login-sub">Sign in to manage your mail server.</p>
+            <p class="login-sub">{t('login.subtitle')}</p>
           </div>
         </div>
         <label>
-          Username or email
+          {t('login.username')}
           <input name="username" type="text" autocomplete="username" required autofocus />
         </label>
         <label>
-          Password
+          {t('field.password')}
           <input name="password" type="password" autocomplete="current-password" required />
         </label>
         <label class="check login-remember">
           <input name="remember" type="checkbox" checked />
-          Keep me signed in on this device
+          {t('login.remember')}
         </label>
         <ErrorText error={error} />
         <button class="primary lg" type="submit" disabled={busy}>
-          {busy ? 'Signing in…' : 'Sign in'}
+          {busy ? t('login.busy') : t('login.submit')}
         </button>
         {passkeysSupported() ? (
           <>
             <div class="login-divider" aria-hidden="true">
-              <span>or</span>
+              <span>{t('login.or')}</span>
             </div>
             <button
               type="button"
@@ -57,7 +60,7 @@ export function Login({ session, title }: { session: AdminSession; title: string
               }}
             >
               <Icon name="key" />
-              <span>Sign in with a passkey</span>
+              <span>{t('login.passkey')}</span>
             </button>
           </>
         ) : null}
@@ -67,6 +70,7 @@ export function Login({ session, title }: { session: AdminSession; title: string
 }
 
 export function TotpStep({ session, title }: { session: AdminSession; title: string }): JSX.Element {
+  const t = useT(adminCore)
   const input = useRef<HTMLInputElement>(null)
   // `autofocus` acts only on page load; this step replaces the sign-in form without one
   useEffect(() => input.current?.focus(), [])
@@ -75,7 +79,7 @@ export function TotpStep({ session, title }: { session: AdminSession; title: str
   const submit = (e: Event): void => {
     const code = totpCode(formValues(e).code ?? '')
     if (code === null) {
-      session.store.set({ error: 'Enter the six digits your authenticator app shows.' })
+      session.store.set({ error: t('totp.invalid') })
       return
     }
     void session.submitTotp(code)
@@ -87,12 +91,12 @@ export function TotpStep({ session, title }: { session: AdminSession; title: str
           <img class="brand-mark" src="./favicon.svg" alt="" width={36} height={36} />
           <div>
             <h1>{title}</h1>
-            <p class="login-sub">Two-step verification</p>
+            <p class="login-sub">{t('totp.title')}</p>
           </div>
         </div>
-        <p class="muted">This account uses two-step sign-in. Enter the code from your authenticator app.</p>
+        <p class="muted">{t('totp.intro')}</p>
         <label>
-          Authentication code
+          {t('totp.label')}
           <input
             name="code"
             inputMode="numeric"
@@ -105,10 +109,10 @@ export function TotpStep({ session, title }: { session: AdminSession; title: str
         </label>
         <ErrorText error={error} />
         <button class="primary lg" type="submit" disabled={busy}>
-          {busy ? 'Checking…' : 'Verify'}
+          {busy ? t('totp.busy') : t('totp.submit')}
         </button>
         <button type="button" class="link login-back" onClick={() => session.cancelTotp()}>
-          Back
+          {t('totp.back')}
         </button>
       </form>
     </main>

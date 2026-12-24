@@ -226,6 +226,8 @@ export interface FakeOptions {
   readonly maxObjectsInSet?: number
   /** Serves WebmailSettings and ImageProxy/sign (the webmail capability) with this signer. */
   readonly imageProxy?: { sign(url: string): string | null }
+  /** The session's `defaultLanguage` (the user's domain, else the server's); absent: the session names none. */
+  readonly defaultLanguage?: string
   /**
    * The filenode capability: on by default, `false` leaves it out. `pool: 'shared'` (default) counts files and mail
    * against one Quota; `'separate'` gives the files their own, of `limit` octets (default 1 GiB).
@@ -406,7 +408,14 @@ export class JmapFake {
       ...(this.#options.quota === false ? {} : { 'urn:ietf:params:jmap:quota': {} }),
       'urn:ietf:params:jmap:contacts': {},
       ...(account.files === undefined ? {} : { 'urn:ietf:params:jmap:filenode': {} }),
-      ...(this.#options.imageProxy ? { [WEBMAIL]: { authservIds: ['mail.example'] } } : {}),
+      ...(this.#options.imageProxy
+        ? {
+            [WEBMAIL]: {
+              authservIds: ['mail.example'],
+              ...(this.#options.defaultLanguage ? { defaultLanguage: this.#options.defaultLanguage } : {}),
+            },
+          }
+        : {}),
     }
     return {
       capabilities: caps,

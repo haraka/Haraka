@@ -23,6 +23,7 @@ export default defineConfig({
       testMatch: [
         'phone.spec.ts',
         'language.spec.ts',
+        'shell-language.spec.ts',
         'swipe.spec.ts',
         'resume.spec.ts',
         'images.spec.ts',

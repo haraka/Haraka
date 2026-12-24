@@ -15,6 +15,7 @@ import {
   weekdayLabel,
   weekdayName,
 } from '../../src/webmail/state/booking.ts'
+import { askConfirm } from './dialogs.tsx'
 import { useApp, useStore } from './hooks.ts'
 import { useT } from './i18n.tsx'
 import { copyText } from './menu.tsx'
@@ -108,8 +109,14 @@ export function BookingSettings(): JSX.Element {
                 type="button"
                 class="danger"
                 disabled={busy}
-                onClick={() => {
-                  if (window.confirm(t('delete.confirm', { title: p.title }))) void run(booking.destroy(p.id))
+                onClick={async () => {
+                  const sure = await askConfirm({
+                    title: t('delete.title', { title: p.title }),
+                    message: t('delete.message'),
+                    confirm: t('action.delete'),
+                    danger: true,
+                  })
+                  if (sure) void run(booking.destroy(p.id))
                 }}
               >
                 {t('action.delete')}

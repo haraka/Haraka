@@ -1,6 +1,7 @@
 import type { Id } from '../../src/webmail/jmap/types.ts'
 import type { Route } from '../../src/webmail/routes.ts'
 import type { View } from '../../src/webmail/state/mail.ts'
+import { shell } from './shell.i18n.ts'
 
 /**
  * Whether the Inbox open in the tab is on screen: only in a visible tab. A hidden tab shows none of the page, so its
@@ -32,7 +33,7 @@ export function countLabel(count: number): string {
 }
 
 export function tabTitle(siteTitle: string, count: number | null): string {
-  return count === null ? siteTitle : `Inbox (${countLabel(count)}) – ${siteTitle}`
+  return count === null ? siteTitle : shell.t('tab.inbox', { count: countLabel(count), site: siteTitle })
 }
 
 /** The browser tab, as the badge writes it. */
@@ -61,6 +62,11 @@ export class TabBadge {
   /** The site title, at each start of the app; a count already shown stays in it. */
   site(title: string): void {
     this.#siteTitle = title
+    this.#write()
+  }
+
+  /** The language changed: the title is written again in the new one. */
+  refresh(): void {
     this.#write()
   }
 

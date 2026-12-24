@@ -1,6 +1,7 @@
 import type { JSX } from 'preact'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { canAddHere, kindOf, quotaLevel, rightsFor, safeText, splitName, truncate } from '../../src/webmail/files.ts'
+import { filesText } from '../../src/webmail/files.i18n.ts'
 import { formatSize, fullDate, listDate } from '../../src/webmail/format.ts'
 import type { Command } from '../../src/webmail/keys.ts'
 import type { FileNode } from '../../src/webmail/jmap/types.ts'
@@ -16,6 +17,7 @@ import { type FileActions, backgroundMenu, rowMenu } from './files-menus.tsx'
 import { FILES_DRAG, openFilesDialog, setPicker } from './files-ui.ts'
 import { useApp, useStore, useSwipeBack } from './hooks.ts'
 import { Icon } from './icons.tsx'
+import { Trans, useLocale, useT } from './i18n.tsx'
 import { onLongPress } from './long-press.ts'
 import { contextMenu, copyText, linkTo, openInNewTab, openMenu } from './menu.tsx'
 import { openShare } from './sharing.tsx'
@@ -36,13 +38,13 @@ const samePlace = (a: Place, b: Place): boolean =>
 
 const rowHeight = (): number => (matchMedia(PHONE).matches ? 64 : 52)
 
-const SORT_LABELS: readonly (readonly [FilesSort, string, string])[] = [
-  ['name', 'Name', 'name'],
-  ['modified', 'Modified', 'modified'],
-  ['size', 'Size', 'size'],
-  ['kind', 'Kind', 'mediaType'],
-  ['created', 'Created', 'created'],
-]
+const SORT_LABELS = [
+  ['name', 'field.name', 'name'],
+  ['modified', 'field.modified', 'modified'],
+  ['size', 'field.size', 'size'],
+  ['kind', 'field.kind', 'mediaType'],
+  ['created', 'field.created', 'created'],
+] as const satisfies readonly (readonly [FilesSort, string, string])[]
 
 const HEADER_COLUMNS = ['name', 'size', 'modified'].flatMap((sort) => SORT_LABELS.filter(([s]) => s === sort))
 
@@ -70,6 +72,7 @@ function describe(node: FileNode): { kind: string; size: string; modified: strin
 
 function RenameField({ node }: { node: FileNode }): JSX.Element {
   const { files } = useApp()
+  const t = useT(filesText)
   const [value, setValue] = useState(node.name)
   const [error, setError] = useState('')
   const input = useRef<HTMLInputElement>(null)
@@ -94,7 +97,7 @@ function RenameField({ node }: { node: FileNode }): JSX.Element {
     <span class="files-rename">
       <input
         ref={input}
-        aria-label="Name"
+        aria-label={t('field.name')}
         aria-describedby={error ? `rename-error-${node.id}` : undefined}
         value={value}
         onClick={(e) => e.stopPropagation()}
@@ -128,7 +131,8 @@ function RenameField({ node }: { node: FileNode }): JSX.Element {
 
 function NewFolderRow({ height }: { height: number }): JSX.Element {
   const { files } = useApp()
-  const [value, setValue] = useState('Untitled folder')
+  const t = useT(filesText)
+  const [value, setValue] = useState(t('folder.untitled'))
   const [error, setError] = useState('')
   const input = useRef<HTMLInputElement>(null)
   useEffect(() => {
@@ -148,7 +152,7 @@ function NewFolderRow({ height }: { height: number }): JSX.Element {
       <span class="files-rename">
         <input
           ref={input}
-          aria-label="Folder name"
+          aria-label={t('folder.name')}
           value={value}
           onInput={(e) => {
             setValue(e.currentTarget.value)
@@ -193,6 +197,8 @@ function droppedFiles(dt: DataTransfer): { files: File[]; folders: number } {
 
 export function FilesScreen({ route }: { route: FilesRoute }): JSX.Element {
   const { files, uploads, navigate, screenKeys, config, account } = useApp()
+  const t = useT(filesText)
+  const locale = useLocale()
   const status = useStore(files.store, (s) => s.status)
   const error = useStore(files.store, (s) => s.error)
   const place = useStore(files.store, (s) => s.place)
@@ -233,9 +239,10 @@ export function FilesScreen({ route }: { route: FilesRoute }): JSX.Element {
     const want = placeOf(route)
     const s = files.state
     if (s.status === 'idle') files.start(want, route.node).catch((err) => files.notify(errorText(err), true))
-    else if (!samePlace(s.place, want)) files.show(want, route.node).catch((err) => files.notify(errorText(err), true))
+    else if (files.languageChanged || !samePlace(s.place, want))
+      files.show(want, route.node).catch((err) => files.notify(errorText(err), true))
     else if (s.details !== route.node) files.openDetails(route.node).catch(() => {})
-  }, [files, route.place, route.folder, route.node])
+  }, [files, route.place, route.folder, route.node, locale])
 
   // a folder that has opened takes the keyboard, so j, k and Enter work at once (unless a field has it)
   const ready = status === 'ready'
@@ -294,7 +301,7 @@ export function FilesScreen({ route }: { route: FilesRoute }): JSX.Element {
       if (url === null) return
       if (config.auth === 'basic') {
         if ((node.size ?? 0) > BASIC_DOWNLOAD_MAX) {
-          files.notify('Download this file with the cookie sign-in or WebDAV', true)
+          files.notify(t('toast.bigDownload'), true)
           return
         }
         files.client
@@ -351,7 +358,7 @@ export function FilesScreen({ route }: { route: FilesRoute }): JSX.Element {
         return dir ?? null
       },
     }
-  }, [files, go, config.auth, account, path])
+  }, [files, go, config.auth, account, path, t])
 
   useEffect(() => {
     setPicker(() => input.current?.click())
@@ -524,7 +531,7 @@ export function FilesScreen({ route }: { route: FilesRoute }): JSX.Element {
       return
     }
     const { files: dropped, folders } = droppedFiles(dt)
-    if (folders > 0) files.notify('Folders cannot be uploaded yet. Upload their files instead.', true)
+    if (folders > 0) files.notify(t('toast.folderDrop'), true)
     addFiles(dropped, parentId)
   }
 
@@ -560,7 +567,14 @@ export function FilesScreen({ route }: { route: FilesRoute }): JSX.Element {
     const d = describe(node)
     const droppable = dir && rights.mayAddChildren && !inTrash
     const shared = dir && node.shareWith != null && Object.keys(node.shareWith).length > 0
-    const label = `${safeText(node.name)}, ${kind.label}${readable ? `, ${d.size}, modified ${d.modified}` : ', you can open folders inside'}${shared ? ', shared' : ''}`
+    const labelKey = readable
+      ? shared
+        ? ('row.label.shared' as const)
+        : ('row.label' as const)
+      : shared
+        ? ('row.label.limited.shared' as const)
+        : ('row.label.limited' as const)
+    const label = t(labelKey, { name: safeText(node.name), kind: kind.label, size: d.size, modified: d.modified })
     rows.push(
       <div
         key={id}
@@ -568,7 +582,7 @@ export function FilesScreen({ route }: { route: FilesRoute }): JSX.Element {
         role="option"
         aria-selected={isSel}
         aria-label={label}
-        title={readable ? undefined : 'Only items shared with you are listed inside'}
+        title={readable ? undefined : t('row.limitedHint')}
         data-id={id}
         data-kind={dir ? 'folder' : 'file'}
         class={`row files-row${isSel ? ' selected' : ''}${cursor === id ? ' cursor' : ''}${overRow === id ? ' drop' : ''}${readable ? '' : ' path-only'}`}
@@ -576,7 +590,7 @@ export function FilesScreen({ route }: { route: FilesRoute }): JSX.Element {
         tabIndex={-1}
         draggable={!inTrash && rights.mayRename && renaming !== id}
         data-menu-default={cursor === id ? '' : undefined}
-        onContextMenu={contextMenu('Files', () => {
+        onContextMenu={contextMenu(t('app.name'), () => {
           if (!selected.has(id)) files.select('click', id)
           const ids = files.targets()
           return rowMenu(files, actions, node, ids)
@@ -608,7 +622,7 @@ export function FilesScreen({ route }: { route: FilesRoute }): JSX.Element {
           type="button"
           class="files-pick"
           tabIndex={-1}
-          aria-label={isSel ? 'Deselect' : 'Select'}
+          aria-label={isSel ? t('row.deselect') : t('row.select')}
           onClick={(e) => {
             e.stopPropagation()
             files.select(e.shiftKey ? 'range' : 'toggle', id)
@@ -628,7 +642,7 @@ export function FilesScreen({ route }: { route: FilesRoute }): JSX.Element {
           {shared ? (
             <>
               <Icon name="contacts" />
-              <span class="vh">Shared</span>
+              <span class="vh">{t('row.shared')}</span>
             </>
           ) : null}
         </span>
@@ -642,8 +656,8 @@ export function FilesScreen({ route }: { route: FilesRoute }): JSX.Element {
               type="button"
               class="icon-btn row-act"
               tabIndex={-1}
-              title="Download"
-              aria-label="Download"
+              title={t('action.download')}
+              aria-label={t('action.download')}
               onClick={(e) => {
                 e.stopPropagation()
                 actions.download(node)
@@ -657,8 +671,8 @@ export function FilesScreen({ route }: { route: FilesRoute }): JSX.Element {
               type="button"
               class="icon-btn row-act"
               tabIndex={-1}
-              title="Share"
-              aria-label="Share"
+              title={t('action.share')}
+              aria-label={t('action.share')}
               onClick={(e) => {
                 e.stopPropagation()
                 actions.share(node)
@@ -672,8 +686,8 @@ export function FilesScreen({ route }: { route: FilesRoute }): JSX.Element {
               type="button"
               class="icon-btn row-act"
               tabIndex={-1}
-              title={inTrash ? 'Delete forever' : 'Delete'}
-              aria-label={inTrash ? 'Delete forever' : 'Delete'}
+              title={inTrash ? t('action.deleteForever') : t('action.delete')}
+              aria-label={inTrash ? t('action.deleteForever') : t('action.delete')}
               onClick={(e) => {
                 e.stopPropagation()
                 if (inTrash) actions.destroy([id])
@@ -687,7 +701,7 @@ export function FilesScreen({ route }: { route: FilesRoute }): JSX.Element {
         <button
           type="button"
           class="icon-btn files-more"
-          aria-label="More actions"
+          aria-label={t('action.more')}
           aria-haspopup="menu"
           onClick={(e) => {
             e.stopPropagation()
@@ -697,7 +711,7 @@ export function FilesScreen({ route }: { route: FilesRoute }): JSX.Element {
             openMenu(
               rowMenu(files, actions, node, files.targets()),
               { x: r.left, y: r.bottom },
-              { label: 'Actions', invoker: el, keyboard: e.detail === 0 },
+              { label: t('action.actions'), invoker: el, keyboard: e.detail === 0 },
             )
           }}
         >
@@ -753,30 +767,30 @@ export function FilesScreen({ route }: { route: FilesRoute }): JSX.Element {
         />
         <div class="toolbar files-toolbar">
           {selected.size > 0 ? (
-            <div class="files-selbar" role="toolbar" aria-label="Selection">
+            <div class="files-selbar" role="toolbar" aria-label={t('selection.label')}>
               <span class="sel-count" aria-live="polite">
-                {selected.size} selected
+                {t('selection.count', { count: selected.size })}
               </span>
               {oneFile !== undefined && rightsFor(oneFile, folder).mayRead ? (
                 <button type="button" class="tool" onClick={() => actions.download(oneFile)}>
                   <Icon name="download" />
-                  <span class="tool-label">Download</span>
+                  <span class="tool-label">{t('action.download')}</span>
                 </button>
               ) : null}
               {inTrash ? (
                 <button type="button" class="tool" onClick={() => actions.restore([...selected])}>
                   <Icon name="restore" />
-                  <span class="tool-label">Restore</span>
+                  <span class="tool-label">{t('action.restore')}</span>
                 </button>
               ) : (
                 <>
                   <button type="button" class="tool" disabled={!mayMoveSel} onClick={() => actions.move([...selected])}>
                     <Icon name="move" />
-                    <span class="tool-label">Move</span>
+                    <span class="tool-label">{t('action.move')}</span>
                   </button>
                   <button type="button" class="tool" onClick={() => actions.copy([...selected])}>
                     <Icon name="copy" />
-                    <span class="tool-label">Copy</span>
+                    <span class="tool-label">{t('action.copy')}</span>
                   </button>
                 </>
               )}
@@ -787,12 +801,12 @@ export function FilesScreen({ route }: { route: FilesRoute }): JSX.Element {
                 onClick={() => (inTrash ? actions.destroy([...selected]) : actions.trash([...selected]))}
               >
                 <Icon name="trash" />
-                <span class="tool-label">{inTrash ? 'Delete forever' : 'Delete'}</span>
+                <span class="tool-label">{inTrash ? t('action.deleteForever') : t('action.delete')}</span>
               </button>
               <button
                 type="button"
                 class="icon-btn push-right"
-                aria-label="Clear the selection"
+                aria-label={t('selection.clear')}
                 onClick={() => files.clearSelection()}
               >
                 <Icon name="close" />
@@ -804,14 +818,14 @@ export function FilesScreen({ route }: { route: FilesRoute }): JSX.Element {
                 <button
                   type="button"
                   class="icon-btn files-up"
-                  aria-label="Up one folder"
-                  title="Up one folder (u)"
+                  aria-label={t('nav.up')}
+                  title={t('nav.up.title', { shortcut: 'u' })}
                   onClick={() => (path.length > 1 ? go({ folder: path.at(-2)?.id ?? null }) : go({}))}
                 >
                   <Icon name="back" />
                 </button>
               ) : null}
-              <nav aria-label="Breadcrumb" class="files-crumbs">
+              <nav aria-label={t('nav.breadcrumb')} class="files-crumbs">
                 <ol>
                   {path.map((c, i) => {
                     const lastCrumb = i === path.length - 1
@@ -841,21 +855,21 @@ export function FilesScreen({ route }: { route: FilesRoute }): JSX.Element {
                 type="button"
                 class="tool files-upload"
                 disabled={!canAdd}
-                title={canAdd ? 'Upload files (Shift+U)' : 'You can only view this folder'}
+                title={canAdd ? t('upload.title', { shortcut: 'Shift+U' }) : t('folder.viewOnly')}
                 onClick={() => actions.upload()}
               >
                 <Icon name="upload" />
-                <span class="tool-label">Upload</span>
+                <span class="tool-label">{t('action.upload')}</span>
               </button>
               <button
                 type="button"
                 class="tool files-newfolder"
                 disabled={!canAdd}
-                title={canAdd ? 'New folder (c)' : 'You can only view this folder'}
+                title={canAdd ? t('newFolder.title', { shortcut: 'c' }) : t('folder.viewOnly')}
                 onClick={() => actions.newFolder()}
               >
                 <Icon name="newfolder" />
-                <span class="tool-label">New folder</span>
+                <span class="tool-label">{t('action.newFolder')}</span>
               </button>
             </>
           )}
@@ -864,30 +878,30 @@ export function FilesScreen({ route }: { route: FilesRoute }): JSX.Element {
             class="tool"
             aria-haspopup="menu"
             onClick={(e) =>
-              dropdown(e, 'Actions', [
+              dropdown(e, t('action.actions'), [
                 {
-                  label: 'Sort',
+                  label: t('sort.menu'),
                   items: [
                     ...SORT_LABELS.filter(([, , property]) => sortAllowed(property)).map(([sort, label]) => ({
-                      label,
+                      label: t(label),
                       checked: options.sort === sort,
                       run: () => void files.setOptions({ sort }),
                     })),
                     '-' as const,
                     {
-                      label: 'Descending',
+                      label: t('sort.descending'),
                       checked: !options.ascending,
                       run: () => void files.setOptions({ ascending: !options.ascending }),
                     },
                   ],
                 },
-                { label: 'Undo', icon: 'back', hint: 'z', disabled: !canUndo, run: () => void files.undo() },
-                { label: 'Select all', hint: '* a', run: () => files.selectAll() },
+                { label: t('action.undo'), icon: 'back', hint: 'z', disabled: !canUndo, run: () => void files.undo() },
+                { label: t('action.selectAll'), hint: '* a', run: () => files.selectAll() },
                 '-',
-                { label: 'Details pane', icon: 'info', checked: pane, run: () => togglePane(setPane) },
+                { label: t('action.detailsPane'), icon: 'info', checked: pane, run: () => togglePane(setPane) },
                 inTrash &&
                   total > 0 && {
-                    label: 'Empty Trash',
+                    label: t('action.emptyTrash'),
                     icon: 'trash',
                     danger: true,
                     run: () => openFilesDialog({ kind: 'empty', count: total }),
@@ -896,14 +910,14 @@ export function FilesScreen({ route }: { route: FilesRoute }): JSX.Element {
             }
           >
             <Icon name="more" />
-            <span class="tool-label">Actions</span>
+            <span class="tool-label">{t('action.actions')}</span>
           </button>
           <button
             type="button"
             class="icon-btn files-info"
             aria-pressed={pane}
-            aria-label={pane ? 'Hide the details' : 'Show the details'}
-            title="Details (i)"
+            aria-label={pane ? t('details.hide') : t('details.show')}
+            title={t('details.title', { shortcut: 'i' })}
             onClick={() => togglePane(setPane)}
           >
             <Icon name="info" />
@@ -911,41 +925,49 @@ export function FilesScreen({ route }: { route: FilesRoute }): JSX.Element {
         </div>
         {!online ? (
           <div class="files-banner warn" role="status">
-            You are offline. Changes will fail until you are back.
+            {t('banner.offline')}
           </div>
         ) : null}
         {level === 'full' ? (
           <div class="files-banner error" role="alert">
-            Your storage is full. New files cannot be added.
-            {inTrash ? '' : ' Items in the Trash still count.'}
+            {t(inTrash ? 'banner.full' : 'banner.full.trash')}
           </div>
         ) : level === 'near' ? (
           <div class="files-banner warn" role="status">
-            Your storage is almost full. Delete files or{' '}
-            <button type="button" class="link files-banner-link" onClick={() => go({ place: 'trash' })}>
-              empty the Trash
-            </button>
-            .
+            <Trans
+              ns={filesText}
+              k="banner.near"
+              slots={{
+                empty: (
+                  <button type="button" class="link files-banner-link" onClick={() => go({ place: 'trash' })}>
+                    {t('banner.near.trash')}
+                  </button>
+                ),
+              }}
+            />
           </div>
         ) : null}
-        <section class="list-pane files-pane" aria-label="Files">
-          <div class="files-head" role="toolbar" aria-label="Sort">
+        <section class="list-pane files-pane" aria-label={t('app.name')}>
+          <div class="files-head" role="toolbar" aria-label={t('sort.menu')}>
             <input
               type="checkbox"
               class="select-all"
-              aria-label="Select all"
+              aria-label={t('action.selectAll')}
               checked={total > 0 && selected.size >= total}
               onChange={(e) => (e.currentTarget.checked ? files.selectAll() : files.clearSelection())}
             />
-            {HEADER_COLUMNS.map(([sort, label, property]) => {
+            {HEADER_COLUMNS.map(([sort, labelKey, property]) => {
               const active = options.sort === sort
+              const label = t(labelKey)
               return (
                 <button
                   key={sort}
                   type="button"
                   class={`files-col files-col-${sort}${active ? ' active' : ''}`}
                   disabled={!sortAllowed(property)}
-                  aria-label={`Sort by ${label}${active ? `, sorted ${options.ascending ? 'ascending' : 'descending'}` : ''}`}
+                  aria-label={t(active ? (options.ascending ? 'sort.by.ascending' : 'sort.by.descending') : 'sort.by', {
+                    column: label,
+                  })}
                   onClick={() =>
                     void files.setOptions(active ? { ascending: !options.ascending } : { sort, ascending: true })
                   }
@@ -960,7 +982,7 @@ export function FilesScreen({ route }: { route: FilesRoute }): JSX.Element {
             class="list files-items"
             ref={list}
             role="listbox"
-            aria-label={hereName || 'Files'}
+            aria-label={hereName || t('app.name')}
             aria-multiselectable="true"
             aria-activedescendant={cursor === null ? undefined : `files-row-${cursor}`}
             tabIndex={0}
@@ -968,7 +990,7 @@ export function FilesScreen({ route }: { route: FilesRoute }): JSX.Element {
               cancelAnimationFrame(frame.current)
               frame.current = requestAnimationFrame(measure)
             }}
-            onContextMenu={contextMenu('Files', () =>
+            onContextMenu={contextMenu(t('app.name'), () =>
               backgroundMenu(actions, { canAdd, selectAll: () => files.selectAll() }),
             )}
           >
@@ -981,10 +1003,10 @@ export function FilesScreen({ route }: { route: FilesRoute }): JSX.Element {
               <div class="empty-wrap" role="alert">
                 <div class="empty">
                   <Icon name="spam" />
-                  <p class="empty-title">Could not load this folder: {error}</p>
+                  <p class="empty-title">{t('list.error', { error: error ?? '' })}</p>
                 </div>
                 <button type="button" onClick={() => void files.show(place, route.node)}>
-                  Try again
+                  {t('action.tryAgain')}
                 </button>
               </div>
             ) : null}
@@ -992,12 +1014,10 @@ export function FilesScreen({ route }: { route: FilesRoute }): JSX.Element {
               <div class="empty-wrap">
                 <div class="empty">
                   <Icon name="folder" />
-                  <p class="empty-title">
-                    This folder is not available. It may have been moved, deleted, or no longer shared with you.
-                  </p>
+                  <p class="empty-title">{t('list.gone')}</p>
                 </div>
                 <button type="button" onClick={() => go({})}>
-                  Go to {path[0]?.name ? safeText(path[0].name) : 'My files'}
+                  {t('list.gone.go', { place: path[0]?.name ? safeText(path[0].name) : files.rootName })}
                 </button>
               </div>
             ) : null}
@@ -1007,48 +1027,44 @@ export function FilesScreen({ route }: { route: FilesRoute }): JSX.Element {
                   <Icon name={inTrash ? 'trash' : options.filter ? 'search' : 'folder'} />
                   <p class="empty-title">
                     {inTrash
-                      ? 'Trash is empty'
+                      ? t('list.empty.trash')
                       : options.filter
-                        ? `No files match “${truncate(safeText(options.filter), 40)}”`
-                        : 'This folder is empty'}
+                        ? t('list.empty.filter', { filter: truncate(safeText(options.filter), 40) })
+                        : t('list.empty')}
                   </p>
-                  {canAdd && !options.filter ? <p class="empty-sub">Drop files here</p> : null}
+                  {canAdd && !options.filter ? <p class="empty-sub">{t('list.empty.drop')}</p> : null}
                 </div>
                 {canAdd && !options.filter ? (
                   <p class="empty-hints">
                     <span>
-                      <kbd>Shift+U</kbd> Upload
+                      <kbd>Shift+U</kbd> {t('action.upload')}
                     </span>
                     <span class="empty-dot" aria-hidden="true">
                       ·
                     </span>
                     <span>
-                      <kbd>c</kbd> New folder
+                      <kbd>c</kbd> {t('action.newFolder')}
                     </span>
                     <span class="empty-dot" aria-hidden="true">
                       ·
                     </span>
                     <span>
-                      <kbd>?</kbd> Shortcuts
+                      <kbd>?</kbd> {t('list.hint.shortcuts')}
                     </span>
                   </p>
                 ) : null}
               </div>
             ) : null}
           </div>
-          {total > 0 && last > 0 ? (
-            <div class="count-pill">
-              {first.toLocaleString()}–{last.toLocaleString()} of {total.toLocaleString()}
-            </div>
-          ) : null}
+          {total > 0 && last > 0 ? <div class="count-pill">{t('list.count', { first, last, total })}</div> : null}
           {veil !== null ? (
             <div class="drop-veil" aria-hidden="true">
-              Drop to upload to “{veil}”
+              {t('list.dropVeil', { folder: veil })}
             </div>
           ) : null}
         </section>
         <div class="vh" aria-live="polite">
-          {status === 'ready' ? `${hereName}, ${total} ${total === 1 ? 'item' : 'items'}` : ''}
+          {status === 'ready' ? t('list.summary', { name: hereName, count: total }) : ''}
         </div>
       </div>
       <div class={`reader-col files-details${showDetails ? '' : ' hidden'}`}>
@@ -1097,6 +1113,7 @@ function FileDetails({
   onClose: () => void
 }): JSX.Element {
   const { files, account } = useApp()
+  const t = useT(filesText)
   const path = useStore(files.store, (s) => s.path)
   const selected = useStore(files.store, (s) => s.selected)
   if (selected.size > 1) {
@@ -1104,8 +1121,8 @@ function FileDetails({
     const bytes = nodes.reduce((n, x) => n + (x.size ?? 0), 0)
     return (
       <div class="files-detail">
-        <h2>{selected.size} items</h2>
-        <p class="muted">{formatSize(bytes)} in the files loaded</p>
+        <h2>{t('details.items', { count: selected.size })}</h2>
+        <p class="muted">{t('details.loadedSize', { size: formatSize(bytes) })}</p>
       </div>
     )
   }
@@ -1113,7 +1130,7 @@ function FileDetails({
     return (
       <div class="empty-reader">
         <Icon name="info" />
-        <p>Select an item to see its details.</p>
+        <p>{t('details.empty')}</p>
       </div>
     )
   const dir = node['@type'] === 'Directory'
@@ -1125,7 +1142,7 @@ function FileDetails({
     <div class="files-detail">
       <div class="files-detail-head">
         <h2>{safeText(node.name)}</h2>
-        <button type="button" class="icon-btn" aria-label="Close the details" onClick={onClose}>
+        <button type="button" class="icon-btn" aria-label={t('details.close')} onClick={onClose}>
           <Icon name="close" />
         </button>
       </div>
@@ -1135,11 +1152,11 @@ function FileDetails({
       <dl>
         {dir ? null : (
           <>
-            <dt>Size</dt>
-            <dd>{node.size == null ? '—' : `${formatSize(node.size)} (${node.size.toLocaleString()} bytes)`}</dd>
+            <dt>{t('field.size')}</dt>
+            <dd>{node.size == null ? '—' : t('details.bytes', { size: formatSize(node.size), count: node.size })}</dd>
           </>
         )}
-        <dt>Where</dt>
+        <dt>{t('field.where')}</dt>
         <dd>
           {path.map((c, i) => (
             <span key={c.id ?? 'root'}>
@@ -1148,42 +1165,44 @@ function FileDetails({
             </span>
           ))}
         </dd>
-        <dt>Created</dt>
+        <dt>{t('field.created')}</dt>
         <dd>{node.created ? fullDate(node.created) : '—'}</dd>
-        <dt>Modified</dt>
+        <dt>{t('field.modified')}</dt>
         <dd>{node.modified ? fullDate(node.modified) : '—'}</dd>
         {level !== null ? (
           <>
-            <dt>Access</dt>
+            <dt>{t('field.access')}</dt>
             <dd>{level}</dd>
           </>
         ) : null}
         {dir && node.myRights?.mayShare ? (
           <>
-            <dt>Shared with</dt>
-            <dd>{names.length === 0 ? 'Only you' : `${names.length} ${names.length === 1 ? 'person' : 'people'}`}</dd>
+            <dt>{t('field.sharedWith')}</dt>
+            <dd>
+              {names.length === 0 ? t('details.sharedOnlyYou') : t('details.sharedPeople', { count: names.length })}
+            </dd>
           </>
         ) : null}
       </dl>
       <div class="files-detail-actions">
         {!dir && rights.mayRead && node.blobId != null ? (
           <button type="button" class="primary files-download" onClick={() => actions.download(node)}>
-            <Icon name="download" /> Download
+            <Icon name="download" /> {t('action.download')}
           </button>
         ) : null}
         {rights.mayRename && files.state.place.kind !== 'trash' ? (
           <button type="button" onClick={() => actions.rename(node.id)}>
-            Rename
+            {t('action.rename')}
           </button>
         ) : null}
         {rights.mayRename && files.state.place.kind !== 'trash' ? (
           <button type="button" onClick={() => actions.move([node.id])}>
-            Move to…
+            {t('action.moveTo')}
           </button>
         ) : null}
         {dir && node.myRights?.mayShare ? (
           <button type="button" onClick={() => actions.share(node)}>
-            Share…
+            {t('action.shareEllipsis')}
           </button>
         ) : null}
         {rights.mayDelete ? (
@@ -1192,7 +1211,7 @@ function FileDetails({
             class="danger"
             onClick={() => (files.state.place.kind === 'trash' ? actions.destroy([node.id]) : actions.trash([node.id]))}
           >
-            {files.state.place.kind === 'trash' ? 'Delete forever' : 'Delete'}
+            {files.state.place.kind === 'trash' ? t('action.deleteForever') : t('action.delete')}
           </button>
         ) : null}
       </div>
@@ -1203,14 +1222,15 @@ function FileDetails({
 /** "Shared with me": the folders others share, one group per owner. */
 function SharedOverview(): JSX.Element {
   const { sharing, navigate, own } = useApp()
+  const t = useT(filesText)
   const accounts = useStore(sharing.store, (s) => s.accounts)
     .map((a) => ({ ...a, files: a.files.filter((f) => f.isSubscribed !== false) }))
     .filter((a) => a.files.length > 0)
   return (
-    <section class="files-shared-overview" aria-label="Shared with me">
-      <h2>Shared with me</h2>
+    <section class="files-shared-overview" aria-label={t('place.shared')}>
+      <h2>{t('place.shared')}</h2>
       {accounts.length === 0 ? (
-        <p class="muted">Nothing has been shared with you yet. When someone shares a folder, it appears here.</p>
+        <p class="muted">{t('overview.empty')}</p>
       ) : (
         accounts.map((a) => (
           <div key={a.accountId} class="shared-owner" data-account={a.name}>
@@ -1229,16 +1249,16 @@ function SharedOverview(): JSX.Element {
                     key={f.id}
                     class="folder"
                     onContextMenu={contextMenu(f.name, () => [
-                      { label: 'Open', icon: 'folder', run: () => navigate(hash) },
-                      { label: 'Open in new tab', run: () => openInNewTab(hash) },
+                      { label: t('action.open'), icon: 'folder', run: () => navigate(hash) },
+                      { label: t('action.openNewTab'), run: () => openInNewTab(hash) },
                       {
-                        label: 'Copy link',
+                        label: t('action.copyLink'),
                         icon: 'link',
                         run: () => copyText(linkTo(hash), own.notify.bind(own), 'Link'),
                       },
                       '-',
                       {
-                        label: 'Hide',
+                        label: t('action.hide'),
                         run: () =>
                           sharing
                             .setSubscribed('files', a.accountId, f.id, false)

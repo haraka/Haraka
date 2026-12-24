@@ -55,8 +55,8 @@ describe('the contacts text in French', () => {
   })
 
   it('puts the name inside the guillemets of the confirmation', () => {
-    assert.equal(contactText.in('fr-CA').t('delete.confirm', { name: 'Éva' }), 'Supprimer «\u00a0Éva\u00a0»?')
-    assert.equal(contactText.in('en').t('delete.confirm', { name: 'Éva' }), 'Delete Éva?')
+    assert.equal(contactText.in('fr-CA').t('delete.title', { name: 'Éva' }), 'Supprimer «\u00a0Éva\u00a0»?')
+    assert.equal(contactText.in('en').t('delete.title', { name: 'Éva' }), 'Delete Éva?')
   })
 })
 

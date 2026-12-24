@@ -80,6 +80,8 @@ export interface LanguageOf {
   /** The language of text written for an account's owner: their setting, their domain's, the server's, `en`. */
   forAccount(account: AccountId, signal?: Cancellable): Promise<Locale>
   forPrincipal(id: PrincipalId, signal?: Cancellable): Promise<Locale>
+  /** What the person gets without a choice of their own: their domain's language, else the server's. */
+  defaultForPerson(person: PersonRef | null, signal?: Cancellable): Promise<Locale>
   /** As {@link forPrincipal}, for a person already read from the directory. */
   forPerson(person: PersonRef | null, signal?: Cancellable): Promise<Locale>
   /** The person's own choice: `''` for automatic, also when they have no account. */
@@ -103,17 +105,24 @@ export function createLanguageOf(sources: LanguageSources): LanguageOf {
   const serverDefault = (): Locale => matchLocale(sources.serverDefault()) ?? 'en'
   const settingOf = async (person: PersonRef, signal?: Cancellable): Promise<'' | Locale> =>
     person.account === null ? '' : ((await sources.accounts()?.read(person.account, signal)) ?? '')
+  const domainDefaultOf = async (person: PersonRef, signal?: Cancellable) =>
+    (await sources.domainDefault?.(domainOf(person), signal)) ?? null
+  async function defaultForPerson(person: PersonRef | null, signal?: Cancellable): Promise<Locale> {
+    if (person === null) return serverDefault()
+    return languageForPerson({ domainDefault: await domainDefaultOf(person, signal), serverDefault: serverDefault() })
+  }
   async function forPerson(person: PersonRef | null, signal?: Cancellable): Promise<Locale> {
     if (person === null) return serverDefault()
     return languageForPerson({
       account: await settingOf(person, signal),
-      domainDefault: (await sources.domainDefault?.(domainOf(person), signal)) ?? null,
+      domainDefault: await domainDefaultOf(person, signal),
       serverDefault: serverDefault(),
     })
   }
   return {
     forAccount: async (account, signal) => forPerson(await sources.principalOfAccount(account, signal), signal),
     forPerson,
+    defaultForPerson,
     forPrincipal: async (id, signal) => forPerson(await sources.principal(id, signal), signal),
     setting: settingOf,
     async save(person, language, signal) {

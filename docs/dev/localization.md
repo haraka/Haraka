@@ -120,7 +120,9 @@ The webmail shows no text of a namespace before its catalog is loaded, and chang
 
 **Where the language comes from.** `chooseLocale()` runs `negotiate()` over `?lang=` (also `en-XA`), the signed-in setting
 (`WebmailSettings.language`), the language this device remembers (`localStorage` `haraka.language`), the language the server
-chose for the page, and `navigator.languages`. `main.tsx` starts `appLocale.start()` beside the config and session
+chose for the page, `navigator.languages` (a language without a catalog counts for nothing), and last the default the JMAP
+session names (`defaultLanguage` in the webmail capability: the person's domain, else `i18n.ini`). The device keeps the last
+default (`haraka.defaultLanguage`), so the next start paints it before the session arrives. `main.tsx` starts `appLocale.start()` beside the config and session
 requests and renders nothing before it resolves, so a device that remembers French paints French. After sign-in
 `useAccountLanguage(images)` applies the setting once `WebmailSettings` has loaded, and again when a push says another
 device changed it; the device then remembers it (`DEVICE_KEY`). A device meeting a French setting for the first time
@@ -172,6 +174,37 @@ and above the browser's languages. Without either, the browser decides.
 **Build.** English is bundled with its namespace; each fr-CA catalog is a chunk, `assets/<name>.fr-CA-<hash>.js`. The
 admin UI build splits the same way; its entry file is `assets/app-<hash>.js`.
 
+## The admin UI runtime
+
+The admin UI loads its catalogs the same way and shows no text before they are loaded.
+
+| Piece | Where |
+| --- | --- |
+| The language holder (`AppLocale`, shared with the webmail) | `src/webmail/locale.ts` |
+| `appLocale`, `useLocale()`, `useT(ns)`, `Trans` | `ui/admin-ui/i18n.tsx` |
+| The barrel that imports every admin namespace | `ui/admin-ui/catalogs.ts` |
+| Language of the signed-in person: `session.setLanguage()`, `session.languageChoice`, `session.state.language` | `src/admin-ui/session.ts` |
+| Shared namespaces: `admin-core` (shell, sign-in, widgets), `admin-errors` (`describeError`), `admin-nav`, `admin-format` (times, sizes, validation) | `ui/admin-ui/core.i18n.ts`, `src/admin-ui/*.i18n.ts` |
+
+**Where the language comes from.** `?lang=` (also `en-XA`), the signed-in setting, the language this device remembers
+(`localStorage` `haraka.language`, the webmail's key), `navigator.languages`, then the default `GET /api/v1/me` reports as
+`effectiveLanguage` (the domain's, else the server's), then English. `main.tsx` starts `appLocale.start()` beside the
+config request and renders nothing before it resolves. `AdminSession` waits for the catalogs of a signed-in person's
+language before it reports `ready`, so the first signed-in paint is in that language.
+
+**Saving the choice.** `session.setLanguage('' | 'en' | 'fr-CA')` calls `PUT /api/v1/me/language`. A `409` (a sign-in with
+no mailbox account, or no JMAP service) keeps the choice on the device instead. `session.languageChoice` is what a picker
+shows as chosen: the account's setting, or the device's where the sign-in has no account.
+
+**Add a namespace.** Name it `<name>.i18n.ts` in `ui/admin-ui` or `src/admin-ui`, add its `<name>.fr-CA.ts`, and add one
+import line to `ui/admin-ui/catalogs.ts`; `test/admin-ui/catalogs.test.ts` fails for a namespace that is missing there.
+Components call `useT(ns)`; plain modules call `ns.t(...)`, which follows the language on screen. A helper in
+`src/admin-ui` that returns text (`describeError`, `formatTime`, `formatBytes`) reads the same language, so its callers
+need no locale argument.
+
+**Loading text.** `<Loading message={t('…')} />` takes a whole sentence. The older `what` prop (`Loading {what}…`) cannot be
+translated well and goes when the last call site passes `message`.
+
 ## The server
 
 `src/i18n-server.ts` provides `languageOfRef` (from the auth service) and the shape of `i18n.ini`:
@@ -187,7 +220,8 @@ new Response(html, { headers: { 'content-type': 'text/html', ...page.headers } }
 - `forRequest` takes `?lang=`, the owner's `override`, `Accept-Language`, `domainDefault`, `i18n.ini [main] language`, `en`.
   It reads no cookie. A cache of such pages keys each entry by `page.locale` and puts it in the ETag, never the raw header.
 - The account setting is `WebmailSettings.language`, read and written through JMAP by the JMAP service
-  (`accountLanguagesRef`). The domain default is `domainLanguage()`.
+  (`accountLanguagesRef`). The domain default is `domainLanguage()`. `defaultForPerson()` is the domain default, else the
+  server's: the JMAP session carries it as `defaultLanguage`.
 - `GET /api/v1/me` reports `language` and `effectiveLanguage`; `PUT /api/v1/me/language` saves into the account, or answers
   `409` for a sign-in without one ([auth API](../reference/auth-api.md)).
 

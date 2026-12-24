@@ -1,3 +1,5 @@
+import { shortcuts } from './keys.i18n.ts'
+
 /** Keyboard shortcuts, after Fastmail and Gmail. `?` shows this table in the app. */
 export type Command =
   | 'next'
@@ -51,6 +53,8 @@ export type Command =
   | 'share'
   | 'restore'
 
+export type ShortcutLabel = Exclude<keyof typeof shortcuts.en, `key.${string}`>
+
 export interface KeyInput {
   readonly key: string
   readonly ctrlKey?: boolean
@@ -61,74 +65,124 @@ export interface KeyInput {
   readonly inField?: boolean
 }
 
-export const SHORTCUTS: readonly (readonly [keys: string, command: Command, label: string])[] = [
-  ['j', 'next', 'Next conversation'],
-  ['k', 'prev', 'Previous conversation'],
-  ['o / Enter', 'open', 'Open conversation'],
-  ['u / Esc', 'back', 'Back to the list'],
-  ['r', 'reply', 'Reply'],
-  ['a', 'replyAll', 'Reply all'],
-  ['f', 'forward', 'Forward'],
-  ['e', 'archive', 'Archive'],
-  ['#', 'delete', 'Delete'],
-  ['s', 'flag', 'Flag or unflag'],
-  ['Shift+I', 'markRead', 'Mark read'],
-  ['Shift+U', 'markUnread', 'Mark unread'],
-  ['Shift+C', 'markAllRead', 'Mark all in the folder as read'],
-  ['!', 'spam', 'Report spam'],
-  ['x', 'select', 'Select conversation'],
-  ['* a', 'selectAll', 'Select all'],
-  ['Shift+↓ / Shift+↑', 'extendDown', 'Extend the selection'],
-  ['m', 'move', 'Move to folder'],
-  ['z', 'undo', 'Undo'],
-  ['/', 'search', 'Search'],
-  ['c', 'compose', 'Compose'],
-  ['Ctrl+Enter', 'send', 'Send (in compose)'],
-  ['g i / g d / g s / g a / g t', 'goInbox', 'Go to Inbox, Drafts, Sent, Archive, Trash'],
-  ['g c / g p / g f', 'goCalendar', 'Go to Calendar, Contacts, Files'],
-  ['?', 'help', 'Show shortcuts'],
+/**
+ * The keys of a shortcut, as groups separated by a comma, each a list of alternatives separated by a slash. An
+ * alternative joins a chord with `+` and a sequence with `>`. Key names are lower case (`enter`) and shown by
+ * {@link shortcutKeys}, which writes them in the language on screen.
+ */
+export type KeyGroups = readonly (readonly string[])[]
+
+/** One row of a shortcut table: its keys, the command, and the catalog key of its description. */
+export type ShortcutRow = readonly [keys: KeyGroups, command: Command, label: ShortcutLabel]
+
+export const SHORTCUTS: readonly ShortcutRow[] = [
+  [[['j']], 'next', 'mail.next'],
+  [[['k']], 'prev', 'mail.prev'],
+  [[['o', 'enter']], 'open', 'mail.open'],
+  [[['u', 'esc']], 'back', 'mail.back'],
+  [[['r']], 'reply', 'mail.reply'],
+  [[['a']], 'replyAll', 'mail.replyAll'],
+  [[['f']], 'forward', 'mail.forward'],
+  [[['e']], 'archive', 'mail.archive'],
+  [[['#']], 'delete', 'mail.delete'],
+  [[['s']], 'flag', 'mail.flag'],
+  [[['shift+I']], 'markRead', 'mail.markRead'],
+  [[['shift+U']], 'markUnread', 'mail.markUnread'],
+  [[['shift+C']], 'markAllRead', 'mail.markAllRead'],
+  [[['!']], 'spam', 'mail.spam'],
+  [[['x']], 'select', 'mail.select'],
+  [[['*>a']], 'selectAll', 'mail.selectAll'],
+  [[['shift+↓', 'shift+↑']], 'extendDown', 'mail.extendDown'],
+  [[['m']], 'move', 'mail.move'],
+  [[['z']], 'undo', 'mail.undo'],
+  [[['/']], 'search', 'mail.search'],
+  [[['c']], 'compose', 'mail.compose'],
+  [[['ctrl+enter']], 'send', 'mail.send'],
+  [[['g>i', 'g>d', 'g>s', 'g>a', 'g>t']], 'goInbox', 'mail.goInbox'],
+  [[['g>c', 'g>p', 'g>f']], 'goCalendar', 'mail.goCalendar'],
+  [[['?']], 'help', 'mail.help'],
 ]
 
-export const CALENDAR_SHORTCUTS: readonly (readonly [keys: string, command: Command, label: string])[] = [
-  ['t', 'today', 'Today'],
-  ['n / j / →', 'nextPeriod', 'Next day, week or month'],
-  ['p / k / ←', 'prevPeriod', 'Previous day, week or month'],
-  ['d / 1', 'dayView', 'Day view'],
-  ['w / 2', 'weekView', 'Week view'],
-  ['m / 3', 'monthView', 'Month view'],
-  ['a / 4', 'agendaView', 'Agenda'],
-  ['c', 'newEvent', 'New event'],
-  ['/', 'search', 'Search calendar'],
+export const CALENDAR_SHORTCUTS: readonly ShortcutRow[] = [
+  [[['t']], 'today', 'calendar.today'],
+  [[['n', 'j', '→']], 'nextPeriod', 'calendar.nextPeriod'],
+  [[['p', 'k', '←']], 'prevPeriod', 'calendar.prevPeriod'],
+  [[['d', '1']], 'dayView', 'calendar.dayView'],
+  [[['w', '2']], 'weekView', 'calendar.weekView'],
+  [[['m', '3']], 'monthView', 'calendar.monthView'],
+  [[['a', '4']], 'agendaView', 'calendar.agendaView'],
+  [[['c']], 'newEvent', 'calendar.newEvent'],
+  [[['/']], 'search', 'calendar.search'],
 ]
 
-export const CONTACTS_SHORTCUTS: readonly (readonly [keys: string, command: Command, label: string])[] = [
-  ['c', 'newContact', 'New contact'],
-  ['/', 'search', 'Search contacts'],
+export const CONTACTS_SHORTCUTS: readonly ShortcutRow[] = [
+  [[['c']], 'newContact', 'contacts.newContact'],
+  [[['/']], 'search', 'contacts.search'],
 ]
 
-export const FILES_SHORTCUTS: readonly (readonly [keys: string, command: Command, label: string])[] = [
-  ['j / ↓, k / ↑', 'next', 'Move down, up'],
-  ['Shift+↓ / Shift+↑', 'extendDown', 'Extend the selection'],
-  ['x', 'select', 'Select the item'],
-  ['* a / Ctrl+A', 'selectAll', 'Select all'],
-  ['o / Enter', 'open', 'Open a folder, download a file'],
-  ['u', 'up', 'Up one folder'],
-  ['Esc', 'back', 'Clear the selection, close the details'],
-  ['i', 'details', 'Show or hide the details'],
-  ['d', 'download', 'Download'],
-  ['r / F2', 'rename', 'Rename'],
-  ['m', 'move', 'Move to…'],
-  ['Shift+C', 'copy', 'Copy to…'],
-  ['c', 'newFolder', 'New folder'],
-  ['Shift+U', 'upload', 'Upload files'],
-  ['s', 'share', 'Share the folder'],
-  ['# / Delete', 'delete', 'Delete'],
-  ['Shift+R', 'restore', 'Restore from Trash'],
-  ['z', 'undo', 'Undo'],
-  ['/', 'search', 'Filter this folder'],
-  ['g t', 'goTrash', 'Go to Trash'],
-  ['?', 'help', 'Show shortcuts'],
+export const FILES_SHORTCUTS: readonly ShortcutRow[] = [
+  [
+    [
+      ['j', '↓'],
+      ['k', '↑'],
+    ],
+    'next',
+    'files.next',
+  ],
+  [[['shift+↓', 'shift+↑']], 'extendDown', 'files.extendDown'],
+  [[['x']], 'select', 'files.select'],
+  [[['*>a', 'ctrl+A']], 'selectAll', 'files.selectAll'],
+  [[['o', 'enter']], 'open', 'files.open'],
+  [[['u']], 'up', 'files.up'],
+  [[['esc']], 'back', 'files.back'],
+  [[['i']], 'details', 'files.details'],
+  [[['d']], 'download', 'files.download'],
+  [[['r', 'f2']], 'rename', 'files.rename'],
+  [[['m']], 'move', 'files.move'],
+  [[['shift+C']], 'copy', 'files.copy'],
+  [[['c']], 'newFolder', 'files.newFolder'],
+  [[['shift+U']], 'upload', 'files.upload'],
+  [[['s']], 'share', 'files.share'],
+  [[['#', 'delete']], 'delete', 'files.delete'],
+  [[['shift+R']], 'restore', 'files.restore'],
+  [[['z']], 'undo', 'files.undo'],
+  [[['/']], 'search', 'files.search'],
+  [[['g>t']], 'goTrash', 'files.goTrash'],
+  [[['?']], 'help', 'files.help'],
 ]
+
+const KEY_NAMES: Readonly<Record<string, string>> = { ctrl: 'Ctrl', f2: 'F2' }
+
+/** Key names that differ by language; every other key reads the same. */
+function keyName(key: string): string {
+  switch (key) {
+    case 'enter':
+      return shortcuts.t('key.enter')
+    case 'esc':
+      return shortcuts.t('key.esc')
+    case 'shift':
+      return shortcuts.t('key.shift')
+    case 'delete':
+      return shortcuts.t('key.delete')
+    default:
+      return KEY_NAMES[key] ?? key
+  }
+}
+
+/** A chord (`shift+enter`) or a sequence (`g>i`) with its key names in the language on screen. */
+function combo(alternative: string): string {
+  return alternative
+    .split('>')
+    .map((chord) => chord.split('+').map(keyName).join('+'))
+    .join(' ')
+}
+
+/** The keys of a shortcut as the help table shows them: `o / Entrée`, `j / ↓, k / ↑`. */
+export const shortcutKeys = (groups: KeyGroups): string =>
+  groups.map((alternatives) => alternatives.map(combo).join(' / ')).join(', ')
+
+/** The description of a shortcut in the language on screen. */
+export const shortcutLabel = (label: ShortcutLabel): string => shortcuts.t(label)
 
 /** Which screen the keys are for: each has its own single-key commands; `g` and `?` work everywhere. */
 export type KeyMode = 'mail' | 'calendar' | 'contacts' | 'files'

@@ -181,7 +181,7 @@ test('repeat presets, rules and their descriptions', () => {
     ],
     count: 6,
   })
-  assert.equal(describeRule(rule as NonNullable<typeof rule>, tue), 'Every 2 weeks on Monday, Wednesday, 6 times')
+  assert.equal(describeRule(rule as NonNullable<typeof rule>, tue), 'Every 2 weeks on Monday and Wednesday, 6 times')
   const back = repeatOf(rule, tue)
   assert.deepEqual(
     [back.preset, back.frequency, back.interval, back.byDay, back.ends, back.count],

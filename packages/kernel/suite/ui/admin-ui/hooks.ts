@@ -5,11 +5,16 @@ import type { DomainStatus } from '../../src/admin-ui/dns-status.ts'
 import type { Page } from '../../src/admin-ui/directory.ts'
 import type { Access } from '../../src/admin-ui/nav.ts'
 import type { AdminSession } from '../../src/admin-ui/session.ts'
-import type { Store } from '../../src/admin-ui/store.ts'
 import type { TodoCounts } from '../../src/admin-ui/todo.ts'
 
+/** A store the UI can follow: the admin's own `Store` and the language holder's. */
+interface Observable<S> {
+  get(): S
+  subscribe(listener: () => void): () => void
+}
+
 /** Re-renders when the selected slice changes (by `Object.is`). */
-export function useStore<S extends object, T>(store: Store<S>, select: (s: S) => T): T {
+export function useStore<S extends object, T>(store: Observable<S>, select: (s: S) => T): T {
   const [, force] = useState(0)
   const selectRef = useRef(select)
   selectRef.current = select

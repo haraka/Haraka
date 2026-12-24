@@ -65,20 +65,23 @@ export async function notPseudo(page: Page, roots: string, data: string, named =
 }
 
 /**
- * The page does not scroll sideways and no button, link or chip is cut off. The widths go to the report of the run, so
+ * The page does not scroll sideways and no button, link or chip inside `roots` is cut off. The widths go to the report of the run, so
  * a French screen's room is on record.
  */
-export async function fitsWidth(page: Page, info: TestInfo, screen: string): Promise<void> {
-  const { scrollWidth, width, cut } = await page.evaluate(() => ({
-    scrollWidth: document.documentElement.scrollWidth,
-    width: innerWidth,
-    cut: [...document.querySelectorAll<HTMLElement>('button, a.button, .chip, summary')]
-      .filter((e) => e.checkVisibility() && e.scrollWidth > e.clientWidth + 1)
-      .map(
-        (e) =>
-          `${(e.textContent || e.getAttribute('aria-label') || e.className).slice(0, 40)} ${e.scrollWidth}>${e.clientWidth}`,
-      ),
-  }))
+export async function fitsWidth(page: Page, info: TestInfo, screen: string, roots: string): Promise<void> {
+  const { scrollWidth, width, cut } = await page.evaluate(
+    (within) => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      width: innerWidth,
+      cut: [...document.querySelectorAll<HTMLElement>('button, a.button, .chip, summary')]
+        .filter((e) => e.closest(within) && e.checkVisibility() && e.scrollWidth > e.clientWidth + 1)
+        .map(
+          (e) =>
+            `${(e.textContent || e.getAttribute('aria-label') || e.className).slice(0, 40)} ${e.scrollWidth}>${e.clientWidth}`,
+        ),
+    }),
+    roots,
+  )
   info.annotations.push({ type: 'width', description: `${screen}: page ${scrollWidth} of ${width}` })
   expect(scrollWidth, `${screen}: the page scrolls sideways`).toBeLessThanOrEqual(width)
   expect(cut, `${screen}: text is cut off`).toEqual([])

@@ -31,14 +31,6 @@
     "pending": "AP-2"
   },
   {
-    "file": "packages/kernel/suite/src/admin-ui/format.ts",
-    "pending": "AP-0"
-  },
-  {
-    "file": "packages/kernel/suite/src/admin-ui/nav.ts",
-    "pending": "AP-0"
-  },
-  {
     "file": "packages/kernel/suite/src/admin-ui/onboard.ts",
     "pending": "AP-2"
   },
@@ -69,14 +61,6 @@
     "pending": "AP-4"
   },
   {
-    "file": "packages/kernel/suite/src/admin-ui/server-api.ts",
-    "pending": "AP-0"
-  },
-  {
-    "file": "packages/kernel/suite/src/admin-ui/session.ts",
-    "pending": "AP-0"
-  },
-  {
     "file": "packages/kernel/suite/src/admin-ui/sharing.ts",
     "pending": "AP-1"
   },
@@ -87,10 +71,6 @@
   {
     "file": "packages/kernel/suite/src/admin-ui/suppression.ts",
     "pending": "AP-4"
-  },
-  {
-    "file": "packages/kernel/suite/src/admin-ui/validate.ts",
-    "pending": "AP-0"
   },
   {
     "file": "packages/kernel/suite/src/admin-ui/wizard.ts",
@@ -472,10 +452,6 @@
   },
   {
     "file": "packages/kernel/suite/src/webmail/auth.ts",
-    "pending": "WM-A"
-  },
-  {
-    "file": "packages/kernel/suite/src/webmail/auth.ts",
     "text": "this.name = 'AuthError'",
     "why": "JMAP or code type name"
   },
@@ -490,10 +466,6 @@
   },
   {
     "file": "packages/kernel/suite/src/webmail/cal/event-form.ts",
-    "pending": "WM-E"
-  },
-  {
-    "file": "packages/kernel/suite/src/webmail/cal/event-form.ts",
     "text": "'@type': 'Participant',",
     "why": "JMAP or code type name"
   },
@@ -501,18 +473,6 @@
     "file": "packages/kernel/suite/src/webmail/cal/event-form.ts",
     "text": "trigger: { '@type': 'OffsetTrigger', offset: formatDuration(-m * 60_000), relativeTo: 'start' },",
     "why": "JMAP or code type name"
-  },
-  {
-    "file": "packages/kernel/suite/src/webmail/cal/join.ts",
-    "pending": "WM-E"
-  },
-  {
-    "file": "packages/kernel/suite/src/webmail/cal/meeting-hosts.ts",
-    "pending": "WM-E"
-  },
-  {
-    "file": "packages/kernel/suite/src/webmail/cal/recurrence.ts",
-    "pending": "WM-E"
   },
   {
     "file": "packages/kernel/suite/src/webmail/cal/recurrence.ts",
@@ -545,16 +505,8 @@
     "why": "JMAP or code type name"
   },
   {
-    "file": "packages/kernel/suite/src/webmail/cal/rsvp.ts",
-    "pending": "WM-B"
-  },
-  {
     "file": "packages/kernel/suite/src/webmail/compose.ts",
     "pending": "WM-C"
-  },
-  {
-    "file": "packages/kernel/suite/src/webmail/files.ts",
-    "pending": "WM-G"
   },
   {
     "file": "packages/kernel/suite/src/webmail/grants.ts",
@@ -567,16 +519,8 @@
   },
   {
     "file": "packages/kernel/suite/src/webmail/jmap/client.ts",
-    "pending": "WM-A"
-  },
-  {
-    "file": "packages/kernel/suite/src/webmail/jmap/client.ts",
     "text": "this.name = 'JmapError'",
     "why": "JMAP or code type name"
-  },
-  {
-    "file": "packages/kernel/suite/src/webmail/keys.ts",
-    "pending": "WM-A"
   },
   {
     "file": "packages/kernel/suite/src/webmail/push.ts",
@@ -598,30 +542,6 @@
   {
     "file": "packages/kernel/suite/src/webmail/sharing.ts",
     "pending": "WM-H"
-  },
-  {
-    "file": "packages/kernel/suite/src/webmail/sieve-rules.ts",
-    "pending": "WM-D"
-  },
-  {
-    "file": "packages/kernel/suite/src/webmail/smime/cms.ts",
-    "pending": "WM-D"
-  },
-  {
-    "file": "packages/kernel/suite/src/webmail/smime/p12.ts",
-    "pending": "WM-D"
-  },
-  {
-    "file": "packages/kernel/suite/src/webmail/smime/rsa.ts",
-    "pending": "WM-D"
-  },
-  {
-    "file": "packages/kernel/suite/src/webmail/smime/vault.ts",
-    "pending": "WM-D"
-  },
-  {
-    "file": "packages/kernel/suite/src/webmail/state/calendar.ts",
-    "pending": "WM-E"
   },
   {
     "file": "packages/kernel/suite/src/webmail/state/calendar.ts",
@@ -656,10 +576,6 @@
     "file": "packages/kernel/suite/src/webmail/state/contacts.ts",
     "text": "const res = await this.#set({ create: { c: { '@type': 'Card', version: '2.0', kind: 'individual', ...props } } })",
     "why": "JMAP or code type name"
-  },
-  {
-    "file": "packages/kernel/suite/src/webmail/state/files.ts",
-    "pending": "WM-G"
   },
   {
     "file": "packages/kernel/suite/src/webmail/state/files.ts",
@@ -698,28 +614,12 @@
     "why": "JMAP or code type name"
   },
   {
-    "file": "packages/kernel/suite/src/webmail/state/smime.ts",
-    "pending": "WM-D"
-  },
-  {
-    "file": "packages/kernel/suite/src/webmail/state/uploads.ts",
-    "pending": "WM-A"
-  },
-  {
-    "file": "packages/kernel/suite/src/webmail/swipe.ts",
-    "pending": "WM-A"
-  },
-  {
     "file": "packages/kernel/suite/ui/admin-ui/accounts.tsx",
     "pending": "AP-1"
   },
   {
     "file": "packages/kernel/suite/ui/admin-ui/aliases.tsx",
     "pending": "AP-1"
-  },
-  {
-    "file": "packages/kernel/suite/ui/admin-ui/app.tsx",
-    "pending": "AP-0"
   },
   {
     "file": "packages/kernel/suite/ui/admin-ui/bans.tsx",
@@ -791,28 +691,12 @@
     "pending": "AP-1"
   },
   {
-    "file": "packages/kernel/suite/ui/admin-ui/hooks.ts",
-    "pending": "AP-0"
-  },
-  {
-    "file": "packages/kernel/suite/ui/admin-ui/login.tsx",
-    "pending": "AP-0"
-  },
-  {
     "file": "packages/kernel/suite/ui/admin-ui/mailing-list.tsx",
     "pending": "AP-4"
   },
   {
-    "file": "packages/kernel/suite/ui/admin-ui/main.tsx",
-    "pending": "AP-0"
-  },
-  {
     "file": "packages/kernel/suite/ui/admin-ui/me.tsx",
     "pending": "AP-1"
-  },
-  {
-    "file": "packages/kernel/suite/ui/admin-ui/passkey.ts",
-    "pending": "AP-0"
   },
   {
     "file": "packages/kernel/suite/ui/admin-ui/publish-wait.tsx",
@@ -830,10 +714,6 @@
   {
     "file": "packages/kernel/suite/ui/admin-ui/queue.tsx",
     "pending": "AP-3"
-  },
-  {
-    "file": "packages/kernel/suite/ui/admin-ui/reauth.tsx",
-    "pending": "AP-0"
   },
   {
     "file": "packages/kernel/suite/ui/admin-ui/retention.tsx",
@@ -857,16 +737,8 @@
     "pending": "AP-1"
   },
   {
-    "file": "packages/kernel/suite/ui/admin-ui/widgets.tsx",
-    "pending": "AP-0"
-  },
-  {
     "file": "packages/kernel/suite/ui/lists/archive.ts",
     "pending": "AP-5"
-  },
-  {
-    "file": "packages/kernel/suite/ui/webmail/app.tsx",
-    "pending": "WM-A"
   },
   {
     "file": "packages/kernel/suite/ui/webmail/book.tsx",
@@ -876,22 +748,6 @@
     "file": "packages/kernel/suite/ui/webmail/booking.tsx",
     "text": "onClick={() => void copyText(booking.link(p), (text, error) => model.notify(text, error), 'Link')}",
     "why": "token naming the copied thing"
-  },
-  {
-    "file": "packages/kernel/suite/ui/webmail/browser-tab.ts",
-    "pending": "WM-A"
-  },
-  {
-    "file": "packages/kernel/suite/ui/webmail/calendar-alerts.tsx",
-    "pending": "WM-E"
-  },
-  {
-    "file": "packages/kernel/suite/ui/webmail/calendar-sidebar.tsx",
-    "pending": "WM-E"
-  },
-  {
-    "file": "packages/kernel/suite/ui/webmail/calendar.tsx",
-    "pending": "WM-E"
   },
   {
     "file": "packages/kernel/suite/ui/webmail/compose.tsx",
@@ -927,34 +783,6 @@
     "why": "token naming the copied thing"
   },
   {
-    "file": "packages/kernel/suite/ui/webmail/dialogs.tsx",
-    "pending": "WM-A"
-  },
-  {
-    "file": "packages/kernel/suite/ui/webmail/event-dialog.tsx",
-    "pending": "WM-E"
-  },
-  {
-    "file": "packages/kernel/suite/ui/webmail/files-dialogs.tsx",
-    "pending": "WM-G"
-  },
-  {
-    "file": "packages/kernel/suite/ui/webmail/files-menus.tsx",
-    "pending": "WM-G"
-  },
-  {
-    "file": "packages/kernel/suite/ui/webmail/files-sidebar.tsx",
-    "pending": "WM-G"
-  },
-  {
-    "file": "packages/kernel/suite/ui/webmail/files.tsx",
-    "pending": "WM-G"
-  },
-  {
-    "file": "packages/kernel/suite/ui/webmail/filters.tsx",
-    "pending": "WM-D"
-  },
-  {
     "file": "packages/kernel/suite/ui/webmail/hooks.ts",
     "pending": "F2"
   },
@@ -967,14 +795,6 @@
     "pending": "WM-B"
   },
   {
-    "file": "packages/kernel/suite/ui/webmail/login.tsx",
-    "pending": "WM-A"
-  },
-  {
-    "file": "packages/kernel/suite/ui/webmail/mail-indicator.ts",
-    "pending": "WM-A"
-  },
-  {
     "file": "packages/kernel/suite/ui/webmail/mail-menus.tsx",
     "pending": "WM-B"
   },
@@ -984,16 +804,8 @@
   },
   {
     "file": "packages/kernel/suite/ui/webmail/masked.tsx",
-    "pending": "WM-D"
-  },
-  {
-    "file": "packages/kernel/suite/ui/webmail/masked.tsx",
     "text": "<input name=\"forDomain\" maxLength={255} placeholder=\"https://example.com\" />",
     "why": "brand or protocol name"
-  },
-  {
-    "file": "packages/kernel/suite/ui/webmail/menu.tsx",
-    "pending": "WM-A"
   },
   {
     "file": "packages/kernel/suite/ui/webmail/notifications.tsx",
@@ -1029,18 +841,6 @@
     "pending": "WM-H"
   },
   {
-    "file": "packages/kernel/suite/ui/webmail/shell.tsx",
-    "pending": "WM-A"
-  },
-  {
-    "file": "packages/kernel/suite/ui/webmail/sidebar.tsx",
-    "pending": "WM-A"
-  },
-  {
-    "file": "packages/kernel/suite/ui/webmail/smime.tsx",
-    "pending": "WM-D"
-  },
-  {
     "file": "packages/kernel/suite/ui/webmail/smime.tsx",
     "text": "<dt>SHA-256</dt>",
     "why": "brand or protocol name"
@@ -1064,22 +864,6 @@
     "pending": "MC-5"
   },
   {
-    "file": "packages/kernel/suite/ui/webmail/swipe-nav.ts",
-    "pending": "WM-A"
-  },
-  {
-    "file": "packages/kernel/suite/ui/webmail/tab-badge.ts",
-    "pending": "WM-A"
-  },
-  {
-    "file": "packages/kernel/suite/ui/webmail/upload-tray.tsx",
-    "pending": "WM-A"
-  },
-  {
-    "file": "packages/kernel/suite/ui/webmail/xhr-upload.ts",
-    "pending": "WM-A"
-  },
-  {
     "file": "packages/kernel/suite/ui/webmail/xhr-upload.ts",
     "text": "xhr.onabort = () => reject(new DOMException('aborted', 'AbortError'))",
     "why": "JMAP or code type name"
@@ -1101,5 +885,345 @@
     "file": "packages/kernel/suite/src/lists/message.ts",
     "text": "['List-Id', `${phrase(o.title)} <${o.listId}>`],",
     "why": "protocol header value (RFC 2919): the list's own title, not product text"
+  },
+  {
+    "file": "packages/kernel/suite/ui/admin-ui/hooks.ts",
+    "text": "if (ctx === null) throw new Error('no app context')",
+    "why": "A programming error raised when a component renders outside the provider; no person reads it."
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/sieve-rules.ts",
+    "text": "const HEADERS: Readonly<Record<RuleField, string>> = { from: '\"from\"', to: '[\"to\", \"cc\"]', subject: '\"subject\"' }",
+    "why": "Sieve (RFC 5228) syntax the generator writes into the script; it is code, not text for a person, and `parse` needs it byte for byte."
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/sieve-rules.ts",
+    "text": "? `header :${c.op} ${quote(c.name)} ${quote(c.value)}`",
+    "why": "Sieve (RFC 5228) syntax the generator writes into the script; it is code, not text for a person, and `parse` needs it byte for byte."
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/sieve-rules.ts",
+    "text": "? `header :${c.op} ${HEADERS.subject} ${quote(c.value)}`",
+    "why": "Sieve (RFC 5228) syntax the generator writes into the script; it is code, not text for a person, and `parse` needs it byte for byte."
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/sieve-rules.ts",
+    "text": ": `address :${c.op} ${HEADERS[c.field]} ${quote(c.value)}`",
+    "why": "Sieve (RFC 5228) syntax the generator writes into the script; it is code, not text for a person, and `parse` needs it byte for byte."
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/sieve-rules.ts",
+    "text": "return 'body :raw :contains \"Content-Disposition: attachment\"'",
+    "why": "Sieve (RFC 5228) syntax the generator writes into the script; it is code, not text for a person, and `parse` needs it byte for byte."
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/sieve-rules.ts",
+    "text": "return `size :${c.op} ${Math.max(0, Math.floor(c.kb))}K`",
+    "why": "Sieve (RFC 5228) syntax the generator writes into the script; it is code, not text for a person, and `parse` needs it byte for byte."
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/sieve-rules.ts",
+    "text": "if (flags.length && !moves.length) lines.push(`addflag \"${flags.join(' ')}\";`)",
+    "why": "Sieve (RFC 5228) syntax the generator writes into the script; it is code, not text for a person, and `parse` needs it byte for byte."
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/sieve-rules.ts",
+    "text": "lines.push(`fileinto :create${flags.length ? ` :flags \"${flags.join(' ')}\"` : ''} ${quote(a.mailbox)};`)",
+    "why": "Sieve (RFC 5228) syntax the generator writes into the script; it is code, not text for a person, and `parse` needs it byte for byte."
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/sieve-rules.ts",
+    "text": "if (a.kind === 'redirect') lines.push(`redirect${a.copy ? ' :copy' : ''} ${quote(a.address)};`)",
+    "why": "Sieve (RFC 5228) syntax the generator writes into the script; it is code, not text for a person, and `parse` needs it byte for byte."
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/sieve-rules.ts",
+    "text": "if (req.length) out.push(`require [${req.map(quote).join(', ')}];`)",
+    "why": "Sieve (RFC 5228) syntax the generator writes into the script; it is code, not text for a person, and `parse` needs it byte for byte."
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/smime/cms.ts",
+    "text": "if (ci.contentType !== CT.signedData) throw new Error('not SignedData')",
+    "why": "Internal assertion of the crypto code, caught and reported by its caller with a catalog message; it never reaches a person."
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/smime/rsa.ts",
+    "text": "if (info.privateKeyAlgorithm.algorithmId !== RSA_ENCRYPTION) throw new Error('not an RSA key')",
+    "why": "Internal assertion of the crypto code, caught and reported by its caller with a catalog message; it never reaches a person."
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/smime/rsa.ts",
+    "text": "if (ps < 8) throw new Error('the message is too long for the key')",
+    "why": "Internal assertion of the crypto code, caught and reported by its caller with a catalog message; it never reaches a person."
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/smime/rsa.ts",
+    "text": "if (cipher.length !== key.size || c >= key.n) throw new Error('decryption error')",
+    "why": "Internal assertion of the crypto code, caught and reported by its caller with a catalog message; it never reaches a person."
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/smime/rsa.ts",
+    "text": "if (em[0] !== 0 || em[1] !== 2 || sep < 10) throw new Error('decryption error')",
+    "why": "Internal assertion of the crypto code, caught and reported by its caller with a catalog message; it never reaches a person."
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/masked.tsx",
+    "text": "return copyText(m.email, (text, error) => model.notify(text, error), 'New address')",
+    "why": "A token naming the copied thing; copyText picks a whole catalog sentence by it."
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/masked.tsx",
+    "text": "onClick={() => void copyText(m.email, (text, error) => model.notify(text, error), 'Address')}",
+    "why": "A token naming the copied thing; copyText picks a whole catalog sentence by it."
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/cal/event-form.ts",
+    "text": "'@type': 'Alert',",
+    "why": "JMAP or code type name"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/cal/event-form.ts",
+    "text": "locations: f.location.trim() ? { [locationId]: { '@type': 'Location', name: f.location.trim() } } : null,",
+    "why": "JMAP or code type name"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/state/calendar.ts",
+    "text": "if ('Calendar' in types) await this.resync()",
+    "why": "JMAP or code type name"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/cal/meeting-hosts.ts",
+    "text": "const TEAMS = { label: 'Microsoft Teams meeting' }",
+    "why": "meeting provider product name"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/cal/meeting-hosts.ts",
+    "text": "const ZOOM = { label: 'Zoom meeting' }",
+    "why": "meeting provider product name"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/cal/meeting-hosts.ts",
+    "text": "const JITSI = { label: 'Jitsi meeting' }",
+    "why": "meeting provider product name"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/cal/meeting-hosts.ts",
+    "text": "const GOTO = { label: 'GoTo meeting' }",
+    "why": "meeting provider product name"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/cal/meeting-hosts.ts",
+    "text": "['meet.google.com', { label: 'Google Meet' }],",
+    "why": "meeting provider product name"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/cal/meeting-hosts.ts",
+    "text": "['webex.com', { label: 'Webex meeting' }],",
+    "why": "meeting provider product name"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/cal/meeting-hosts.ts",
+    "text": "['whereby.com', { label: 'Whereby meeting' }],",
+    "why": "meeting provider product name"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/calendar-alerts.tsx",
+    "text": "if (!('Notification' in window) || Notification.permission !== 'granted') continue",
+    "why": "browser API name"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/calendar.tsx",
+    "text": "hint: 'Enter',",
+    "why": "key name of a shortcut hint"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/calendar.tsx",
+    "text": "<button type=\"button\" class=\"icon-btn push-right\" title={`${t('action.close')} (Esc)`} onClick={onClose}>",
+    "why": "key name of a shortcut hint"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/event-dialog.tsx",
+    "text": "placeholder=\"name@example.com, …\"",
+    "why": "example address, the same in every language"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/state/files.ts",
+    "text": "supportedNodeTypes: ['File', 'Directory'],",
+    "why": "JMAP FileNode type names"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/state/files.ts",
+    "text": "if ('Quota' in types) tasks.push(this.loadQuota())",
+    "why": "JMAP data type name"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/state/files.ts",
+    "text": "conditions: [{ nodeType: 'Directory' }, where, { operator: 'NOT', conditions: [{ role: 'trash' }] }],",
+    "why": "JMAP FileNode filter values"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/state/files.ts",
+    "text": "const res = await this.#set({ create: { d: { '@type': 'Directory', parentId, name: name.name } } })",
+    "why": "JMAP FileNode type name"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/state/files.ts",
+    "text": "const res = await this.#set({ create: { d: { '@type': 'Directory', parentId: this.folderId, name: name.name } } })",
+    "why": "JMAP FileNode type name"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/state/files.ts",
+    "text": "'@type': 'File',",
+    "why": "JMAP FileNode type name"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/files.tsx",
+    "text": "const PHONE = '(max-width: 700px)'",
+    "why": "CSS media query"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/files.tsx",
+    "text": "copyLink: (node) => void copyText(linkTo(route(node)), files.notify.bind(files), 'Link'),",
+    "why": "token naming the copied thing; the catalog holds the sentence"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/files.tsx",
+    "text": "<kbd>Shift+U</kbd> {t('action.upload')}",
+    "why": "keyboard key name"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/files.tsx",
+    "text": "run: () => copyText(linkTo(hash), own.notify.bind(own), 'Link'),",
+    "why": "token naming the copied thing; the catalog holds the sentence"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/auth.ts",
+    "text": "const basic = `Basic ${btoa(String.fromCharCode(...bytes))}`",
+    "why": "HTTP Basic credential header, not text for a person"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/jmap/client.ts",
+    "text": "if (this.#session === undefined) throw new JmapError('notConnected', 'connect() first')",
+    "why": "developer-facing JMAP client error or HTTP status line; errorText maps the type, and the server text is English by plan"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/jmap/client.ts",
+    "text": "return new JmapError(p.type, p.detail ?? p.title ?? `HTTP ${res.status}`, {",
+    "why": "developer-facing JMAP client error or HTTP status line; errorText maps the type, and the server text is English by plan"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/jmap/client.ts",
+    "text": "return new JmapError('http', `HTTP ${res.status}${text ? `: ${text.slice(0, 200)}` : ''}`, { status: res.status })",
+    "why": "developer-facing JMAP client error or HTTP status line; errorText maps the type, and the server text is English by plan"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/keys.ts",
+    "text": "const KEY_NAMES: Readonly<Record<string, string>> = { ctrl: 'Ctrl', f2: 'F2' }",
+    "why": "key names that read the same in every language (Ctrl, F2)"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/swipe.ts",
+    "text": "if (screen.drawer) return { left: 'close folders', right: null }",
+    "why": "gesture state and debug-log tokens, never shown"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/swipe.ts",
+    "text": "return { left: null, right: screen.detail ? 'back' : 'open folders' }",
+    "why": "gesture state and debug-log tokens, never shown"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/swipe.ts",
+    "text": "s.fingers > 1 ? 'two fingers' : s.field ? 'text field' : s.selecting ? 'selecting text' : null",
+    "why": "gesture state and debug-log tokens, never shown"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/swipe.ts",
+    "text": "if (s.phase === 'vertical') return { kind: 'ignored', reason: 'vertical scroll' }",
+    "why": "gesture state and debug-log tokens, never shown"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/swipe.ts",
+    "text": "this.#state = { phase: 'ignored', reason: 'two fingers' }",
+    "why": "gesture state and debug-log tokens, never shown"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/swipe.ts",
+    "text": "return s.phase === 'locked' ? { kind: 'abort', direction: s.direction, reason: 'second finger' } : null",
+    "why": "gesture state and debug-log tokens, never shown"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/swipe.ts",
+    "text": "? 'scrolls sideways'",
+    "why": "gesture state and debug-log tokens, never shown"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/swipe.ts",
+    "text": ": 'nothing to do that way'",
+    "why": "gesture state and debug-log tokens, never shown"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/browser-tab.ts",
+    "text": "img.onerror = () => reject(new Error('the icon did not load'))",
+    "why": "error swallowed by the caller, and a canvas font"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/browser-tab.ts",
+    "text": "ctx.font = `700 ${label.length > 2 ? SIZE * 0.25 : SIZE * 0.34}px system-ui, sans-serif`",
+    "why": "error swallowed by the caller, and a canvas font"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/menu.tsx",
+    "text": "Array.from(ref.current?.querySelectorAll<HTMLElement>(':scope > [role^=menuitem]:not([aria-disabled=true])') ?? [])",
+    "why": "CSS selector"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/shell.tsx",
+    "text": "run: () => copyText(linkTo(a.hash), own.notify.bind(own), 'Link'),",
+    "why": "token that names the copied thing; copyText turns it into a whole sentence"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/swipe-nav.ts",
+    "text": "const PHONE = '(max-width: 700px)'",
+    "why": "media queries, CSS selectors and debug-log lines, never shown"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/swipe-nav.ts",
+    "text": "const REDUCED_MOTION = '(prefers-reduced-motion: reduce)'",
+    "why": "media queries, CSS selectors and debug-log lines, never shown"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/swipe-nav.ts",
+    "text": "const FIELDS = 'input, textarea, select, [contenteditable]:not([contenteditable=false])'",
+    "why": "media queries, CSS selectors and debug-log lines, never shown"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/swipe-nav.ts",
+    "text": "pane.style.willChange = 'transform, opacity'",
+    "why": "media queries, CSS selectors and debug-log lines, never shown"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/swipe-nav.ts",
+    "text": "this.#log(`swipe ignored: ${u.reason}`)",
+    "why": "media queries, CSS selectors and debug-log lines, never shown"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/swipe-nav.ts",
+    "text": "? `swipe ${u.direction} aborted: ${u.reason}`",
+    "why": "media queries, CSS selectors and debug-log lines, never shown"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/swipe-nav.ts",
+    "text": ": `swipe ${u.direction}${commit ? '' : ' cancelled'}: ${action}, dx=${Math.round(u.dx)} v=${u.velocity.toFixed(1)}`,",
+    "why": "media queries, CSS selectors and debug-log lines, never shown"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/swipe-nav.ts",
+    "text": "const pane = app.querySelector<HTMLElement>(':scope > .reader-col')",
+    "why": "media queries, CSS selectors and debug-log lines, never shown"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/xhr-upload.ts",
+    "text": "xhr.onerror = () => reject(new TypeError('network error'))",
+    "why": "mimics the TypeError that fetch throws on a network failure; the client maps it by type"
   }
 ]

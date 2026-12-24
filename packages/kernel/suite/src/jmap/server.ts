@@ -167,6 +167,11 @@ export interface JmapServerOptions {
   readonly files?: JmapFilesOptions
   /** The webmail's remote-image proxy, for `ImageProxy/sign`; read on each call, as the webmail may start later. */
   readonly imageProxy?: () => ImageProxy | undefined
+  /**
+   * The language a user's pages and mail use until they choose one (their domain's, else the server's): the session's
+   * `defaultLanguage`, per user. Without it the session names none.
+   */
+  readonly defaultLanguage?: (principal: JmapPrincipal, signal?: Cancellable) => Promise<string>
   /** Whose Authentication-Results a reader trusts; default this server as `hostname`. */
   readonly authserv?: TrustedAuthserv
   /** The directory's masked addresses; read on each call, as the directory may start later. */
@@ -799,6 +804,15 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
     return `${origin.origin}/book/`
   }
 
+  /** `{ defaultLanguage }`, or nothing where the server names none. */
+  async function defaultLanguage(
+    principal: JmapPrincipal,
+    signal?: Cancellable,
+  ): Promise<{ defaultLanguage?: string }> {
+    const language = (await opts.defaultLanguage?.(principal, signal)) ?? ''
+    return language === '' ? {} : { defaultLanguage: language }
+  }
+
   async function sessionObject(principal: JmapPrincipal, base: string, signal?: Cancellable): Promise<SessionObject> {
     const id = principal.accountId
     const listed = (await accessible(principal, signal)).filter((a) => a.namespace === 'personal' || a.subscribed)
@@ -823,7 +837,7 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
         [JMAP_SHARING_CAPABILITIES.mailShare]: {},
         [DELEGATION_CAPABILITY]: {},
         // the authserv-ids whose topmost Authentication-Results field the webmail trusts
-        [WEBMAIL_CAPABILITY]: { authservIds: authserv.trusted() },
+        [WEBMAIL_CAPABILITY]: { authservIds: authserv.trusted(), ...(await defaultLanguage(principal, signal)) },
         [MASKED_EMAIL_CAPABILITY]: {},
         ...(calendarsOn ? { [AVAILABILITY_CAPABILITY]: {} } : {}),
         ...(bookingOn

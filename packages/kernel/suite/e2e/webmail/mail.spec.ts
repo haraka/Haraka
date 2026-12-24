@@ -1,5 +1,6 @@
 import { expect, type Page, test } from '@playwright/test'
 import { SIGN_IN_HINT } from '../../src/auth/web/sign-in-hint.ts'
+import { answerConfirm, answerText } from './dialog.ts'
 import { login, reset, rows, serverState, watchErrors } from './support.ts'
 
 test.beforeEach(async ({ request }) => reset(request))
@@ -244,8 +245,8 @@ test('ranges: Shift-click from the anchor and again moves the end, Cmd/Ctrl-clic
 
 test('folders: create, move mail into it, rename, delete', async ({ page }) => {
   await login(page)
-  page.once('dialog', (d) => d.accept('Projects'))
   await page.getByRole('button', { name: 'New folder' }).click()
+  await answerText(page, 'Projects', 'Create')
   const folder = page.locator('[data-mailbox=Projects]')
   await expect(folder).toBeVisible()
   await page.keyboard.press('j')
@@ -259,9 +260,9 @@ test('folders: create, move mail into it, rename, delete', async ({ page }) => {
   await page.getByLabel('Folder name').fill('Clients')
   await page.keyboard.press('Enter')
   await expect(page.locator('[data-mailbox=Clients]')).toBeVisible()
-  page.once('dialog', (d) => d.accept())
   await page.locator('[data-mailbox=Clients]').hover()
   await page.getByRole('button', { name: 'Delete Clients' }).click()
+  await answerConfirm(page, 'Delete')
   await expect(page.getByRole('status')).toHaveText(/not empty/)
 })
 

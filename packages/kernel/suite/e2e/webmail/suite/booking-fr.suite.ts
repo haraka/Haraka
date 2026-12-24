@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { suiteLogin } from '../phone.ts'
+import { answerConfirm } from '../dialog.ts'
 import { ALICE } from './global-setup.ts'
 import { bookingApi } from './mail-domain.ts'
 import { englishLeft, fitsWidth, notPseudo, openIn } from './localized.ts'
@@ -64,7 +65,7 @@ test('booking pages in French: make a page, read the bookings, refuse a taken ad
   await openIn(page, 'fr-CA', '#/settings/booking')
   await expect(page.getByRole('heading', { name: 'Pages de réservation' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Réservations à venir' })).toBeVisible()
-  await fitsWidth(page, info, 'booking pages')
+  await fitsWidth(page, info, 'booking pages', SCREEN)
 
   await page.getByRole('button', { name: 'Nouvelle page de réservation' }).click()
   const form = page.getByRole('form', { name: 'Nouvelle page de réservation' })
@@ -84,7 +85,7 @@ test('booking pages in French: make a page, read the bookings, refuse a taken ad
   await form.getByRole('checkbox', { name: 'Samedi' }).check()
   await form.getByLabel('Fin, samedi').fill('12:00')
   expect(await englishLeft(page, SCREEN, ENGLISH)).toEqual([])
-  await fitsWidth(page, info, 'booking editor')
+  await fitsWidth(page, info, 'booking editor', SCREEN)
   await form.getByRole('button', { name: 'Enregistrer' }).click()
 
   const row = page.getByRole('listitem', { name: title })
@@ -93,7 +94,7 @@ test('booking pages in French: make a page, read the bookings, refuse a taken ad
   await expect(row.getByRole('button', { name: 'Copier le lien' })).toBeVisible()
   await expect(row.getByRole('button', { name: 'Désactiver' })).toBeVisible()
   expect(await englishLeft(page, SCREEN, ENGLISH)).toEqual([])
-  await fitsWidth(page, info, 'booking page row')
+  await fitsWidth(page, info, 'booking page row', SCREEN)
 
   await row.getByRole('button', { name: 'Désactiver' }).click()
   await expect(row.locator('.chip')).toHaveText('Désactivée')
@@ -135,15 +136,12 @@ test('booking pages in French: make a page, read the bookings, refuse a taken ad
   await expect(item.locator('time').first()).toHaveText(
     /^(dim|lun|mar|mer|jeu|ven|sam)\.? \d{1,2} (janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)\.?,? (?:à )?\d{1,2}(?: h |:)\d{2}$/,
   )
-  await fitsWidth(page, info, 'upcoming booking')
+  await fitsWidth(page, info, 'upcoming booking', SCREEN)
 
-  page.once('dialog', (d) => {
-    expect(d.message()).toBe(
-      `Supprimer la page «\u00a0${title}\u00a0»? Ses réservations restent dans votre calendrier.`,
-    )
-    void d.accept()
-  })
   await page.getByRole('listitem', { name: title }).getByRole('button', { name: 'Supprimer' }).click()
+  const ask = page.getByRole('dialog', { name: `Supprimer la page «\u00a0${title}\u00a0»?` })
+  await expect(ask).toContainText('Ses réservations restent dans votre calendrier.')
+  await answerConfirm(page, 'Supprimer')
   await expect(page.getByRole('listitem', { name: title })).toHaveCount(0)
 })
 
