@@ -9,8 +9,9 @@ sections:
   "disconnect-an-assistant": "64c4d1bf247e"
   "operators": "e8563190e40a"
   "limits": "dcd3aeaec305"
-status: machine
+status: reviewed
 translatedBy: agent
+reviewedBy: agent-rd3
 ---
 
 # Assistants d’IA (MCP) {#ai-assistants-mcp}
@@ -33,7 +34,7 @@ enabled=true
 public_url=https://mail.example.com
 ```
 
-Le point d’accès exige HTTPS pour les clients distants. Les réglages OAuth (durée de vie des jetons, enregistrement des
+Le point d’accès exige HTTPS pour les clients distants. Les paramètres OAuth (durée de vie des jetons, enregistrement des
 clients) se trouvent dans `config/auth.ini [oauth]`.
 
 ## Connecter un assistant {#connect-an-assistant}
@@ -77,15 +78,15 @@ messages, des événements et des contacts comme non fiable dans chaque réponse
 le courriel et à l’envoyer. Accordez tout de même seulement ce dont vous avez besoin. Ce que ces valeurs par défaut
 empêchent et n’empêchent pas est décrit dans le [modèle de menaces MCP](../../reference/mcp-threat-model.md) (en anglais).
 
-## Quelle période d’historique un assistant voit {#how-much-history-an-assistant-sees}
+## Période d’historique visible par un assistant {#how-much-history-an-assistant-sees}
 
 La page d’autorisation demande **Quelle période de l’historique peut-elle voir?** : les 7 derniers jours, 30 jours, 90
-jours, un an, ou tout. La période de 90 jours est présélectionnée. La fenêtre se calcule à rebours à partir de chaque
+jours, un an, ou tout. La période de 90 jours est présélectionnée. La fenêtre temporelle se calcule à rebours à partir de chaque
 appel et s’applique aussi aux comptes partagés auxquels l’assistant accède.
 
 - La recherche ne renvoie que les courriels reçus dans la fenêtre. Un `after` plus ancien est ramené au début de la
   fenêtre.
-- Un message plus ancien que la fenêtre reçoit une réponse comme s’il n’existait pas, que l’assistant le lise, le
+- Un message plus ancien que la fenêtre produit la même réponse qu’un message inexistant, que l’assistant le lise, le
   déplace, le marque, le mette à la corbeille, y réponde ou l’envoie. Une conversation n’affiche que ses messages
   compris dans la fenêtre.
 - Les listes de dossiers omettent les nombres de messages; une recherche avec `mailbox` et `unread` compte les
@@ -94,7 +95,7 @@ appel et s’applique aussi aux comptes partagés auxquels l’assistant accède
   séries qui ont une occurrence dans la fenêtre, restent. Les disponibilités et les contacts ne sont pas limités.
 - Les fichiers ajoutés ou modifiés avant la fenêtre sont masqués : l’assistant ne liste, ne lit et n’écrit que les
   fichiers dont l’heure de création ou de modification est comprise dans la fenêtre. Les dossiers restent visibles par
-  leur nom. Un fichier hors de la fenêtre reçoit une réponse comme s’il n’existait pas. Un fichier téléversé de nouveau
+  leur nom. Un fichier hors de la fenêtre produit la même réponse qu’un fichier inexistant. Un fichier téléversé de nouveau
   compte comme nouveau. Avec une limite, l’assistant peut mettre des fichiers à la corbeille, mais pas des dossiers.
 - Les descriptions des outils et les résultats de recherche indiquent la limite, de sorte que l’assistant ne prend pas
   la boîte aux lettres pour une boîte vide.
@@ -107,20 +108,20 @@ reconnectez l’assistant et choisissez de nouveau, ou déconnectez-le d’abord
 
 Chaque assistant connecté est listé à `GET /api/v1/me/oauth/grants` (les paramètres de la messagerie Web et de
 l’administration affichent la même liste); `DELETE /api/v1/me/oauth/grants/<id>` met fin à son accès immédiatement.
-L’exploitation liste et révoque les autorisations de n’importe quelle personne à
+Les personnes qui exploitent le serveur listent et révoquent les autorisations de n’importe quel compte à
 `/api/v1/oauth/grants?principal=<id>`. Désactiver un compte met fin à l’accès de tous ses assistants.
 
-## Exploitation {#operators}
+## Exploitants {#operators}
 
 L’assistant d’une personne qui exploite le serveur peut aussi faire fonctionner le serveur : statistiques de la file
-d’attente, liste, inspection, nouvelle tentative et abandon des courriels en file, santé et compteurs clés, diagnostic
+d’attente, liste, inspection, nouvelle tentative et suppression des courriels en file, santé et compteurs clés, diagnostic
 DNS, liste, création et désactivation de comptes, réinitialisation de mots de passe d’application, et résultats de
-livraison par file ou par identifiant de transaction. Avec `/mcp`, cela exige le droit d’accès **Gérer le serveur**
-(`admin`), que la page d’autorisation offre seulement aux comptes qui ont le rôle d’exploitation.
+livraison par identifiant de file d’attente ou de transaction. Avec `/mcp`, cela exige le droit d’accès **Gérer le serveur**
+(`admin`), que la page d’autorisation offre seulement aux comptes qui ont le rôle d’exploitant.
 
-Sur l’hôte de courriel lui-même, `haraka-suite mcp` offre les mêmes outils par stdio à un client local comme Claude
-Code. Il s’exécute sous l’utilisateur `haraka`, car seul cet utilisateur lit `/srv/haraka`, et se connecte comme
-exploitant. Créez un compte d’exploitation pour l’assistant, avec un mot de passe aléatoire dans un fichier que seul
+Sur l’hôte de courriel lui-même, `haraka-suite mcp` offre les mêmes outils sur stdio à un client local comme Claude
+Code. Il s’exécute sous l’utilisateur `haraka`, car seul cet utilisateur lit `/srv/haraka`, et se connecte avec le rôle
+d’exploitant. Créez un compte d’exploitant pour l’assistant, avec un mot de passe aléatoire dans un fichier que seul
 `haraka` peut lire :
 
 ```sh
@@ -171,7 +172,7 @@ ou à la configuration JSON d’un autre client (Claude Desktop, Cursor, le `.mc
 Le mot de passe reste hors de la ligne de commande, où `ps` l’affiche, et hors de l’environnement, que sudo
 réinitialise. `-n` fait échouer sudo tout de suite quand la ligne sudoers est absente. Les lignes du journal de
 vérification nomment `mcp@example.com`. Exécutée par un utilisateur qui lit l’installation (un essai à partir d’une
-copie du dépôt), la commande `haraka-suite mcp` accepte aussi `HARAKA_USER` et `HARAKA_PASSWORD`, ou `HARAKA_TOKEN` (un
+copie de travail du dépôt), la commande `haraka-suite mcp` accepte aussi `HARAKA_USER` et `HARAKA_PASSWORD`, ou `HARAKA_TOKEN` (un
 jeton de session obtenu avec `POST /auth/token`); sans informations d’identification, le jeton d’administration de http.ini n’atteint que
 les routes de la file d’attente, de la santé et d’explication.
 
