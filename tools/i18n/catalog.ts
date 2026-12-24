@@ -66,13 +66,36 @@ export function fold(text: string, keepAccents = false): string {
 
 const isWordChar = (c: string | undefined) => c !== undefined && c.toLowerCase() !== c.toUpperCase()
 
-/** Whether `text` holds `term` between non-letters, case-insensitively; `loose` also ignores accents. */
+const PACKAGE_CHARS = 'abcdefghijklmnopqrstuvwxyz0123456789-_./@'
+
+/** Whether the token around `at` is an npm package name or an address: lowercase ASCII with `/`, `@` or two hyphens, or `haraka-…`. */
+function isPackageName(hay: string, at: number, end: number): boolean {
+  let from = at
+  while (from > 0 && !' ()[]«»"\'`,;:!?'.includes(hay[from - 1] as string)) from--
+  let to = end
+  while (to < hay.length && !' ()[]«»"\'`,;:!?'.includes(hay[to] as string)) to++
+  let token = hay.slice(from, to)
+  while (token.endsWith('.')) token = token.slice(0, -1)
+  const hyphens = token.split('-').length - 1
+  return (
+    [...token].every((c) => PACKAGE_CHARS.includes(c)) &&
+    (token.includes('/') || token.includes('@') || hyphens >= 2 || token.startsWith('haraka-'))
+  )
+}
+
+/**
+ * Whether `text` holds `term` between non-letters, case-insensitively; `loose` also ignores accents. Without `loose`, a
+ * term inside a package name (`haraka-plugin-dkim`) is not the term.
+ */
 function hasTerm(text: string, term: string, loose: boolean): boolean {
   const normal = (s: string) => fold(s, !loose).toLowerCase()
   const hay = normal(text)
   const needle = normal(term)
-  for (let at = hay.indexOf(needle); at >= 0 && needle !== ''; at = hay.indexOf(needle, at + 1))
-    if (!isWordChar(hay[at - 1]) && !isWordChar(hay[at + needle.length])) return true
+  for (let at = hay.indexOf(needle); at >= 0 && needle !== ''; at = hay.indexOf(needle, at + 1)) {
+    if (isWordChar(hay[at - 1]) || isWordChar(hay[at + needle.length])) continue
+    if (!loose && isPackageName(hay, at, at + needle.length)) continue
+    return true
+  }
   return false
 }
 
