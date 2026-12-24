@@ -98,7 +98,7 @@
   },
   {
     "file": "packages/kernel/suite/src/auth/notice.ts",
-    "pending": "F1"
+    "pending": "MC-2"
   },
   {
     "file": "packages/kernel/suite/src/auth/oauth/page.ts",
@@ -468,7 +468,7 @@
   },
   {
     "file": "packages/kernel/suite/src/system-mail.ts",
-    "pending": "F1"
+    "pending": "MC-2"
   },
   {
     "file": "packages/kernel/suite/src/webmail/auth.ts",
