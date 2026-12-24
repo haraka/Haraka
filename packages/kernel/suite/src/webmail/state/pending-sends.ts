@@ -1,4 +1,5 @@
 import { parseAddresses } from '../compose.ts'
+import { compose } from '../compose.i18n.ts'
 import { displayName } from '../format.ts'
 import type { ComposeController, ComposeState, Timers } from './compose.ts'
 import { Store } from './store.ts'
@@ -144,7 +145,7 @@ export class PendingSends {
       c: entry.c,
       phase: phaseOf(s, entry.settled),
       sendAt: s.status === 'scheduled' ? s.sendAt : null,
-      error: s.status === 'editing' && entry.settled ? (s.error ?? 'It was not sent') : null,
+      error: s.status === 'editing' && entry.settled ? (s.error ?? compose.t('pending.refused')) : null,
       summary: entry.summary,
     })
   }
@@ -185,6 +186,8 @@ function summaryOf(s: ComposeState): string {
   const { draft } = s
   const people = parseAddresses(draft.to.trim() === '' ? `${draft.cc}, ${draft.bcc}` : draft.to)
   const names = people.slice(0, SUMMARY_NAMES).map(displayName).join(', ')
-  const more = people.length > SUMMARY_NAMES ? ` +${people.length - SUMMARY_NAMES}` : ''
-  return `To ${names}${more} · ${draft.subject.trim() || '(no subject)'}`
+  const subject = draft.subject.trim() || compose.t('subject.none')
+  return people.length > SUMMARY_NAMES
+    ? compose.t('pending.summary.more', { names, count: people.length - SUMMARY_NAMES, subject })
+    : compose.t('pending.summary', { names, subject })
 }

@@ -1,9 +1,11 @@
 import type { JSX } from 'preact'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
-import { mondayMorning, tomorrowMorning } from '../../src/webmail/schedule.ts'
+import { mondayMorning, sendTime, tomorrowMorning } from '../../src/webmail/schedule.ts'
+import { compose } from '../../src/webmail/compose.i18n.ts'
 import { maxDelayedSend } from '../../src/webmail/state/mail.ts'
 import { type ContactCard, collectContacts, mergeCards } from '../../src/webmail/contacts.ts'
 import { formatSize } from '../../src/webmail/format.ts'
+import type { Identity } from '../../src/webmail/jmap/types.ts'
 import type { ComposeController } from '../../src/webmail/state/compose.ts'
 import { errorText } from '../../src/webmail/state/mail.ts'
 import { useApp, useStore } from './hooks.ts'
@@ -11,6 +13,7 @@ import { recipients, textToHtml } from '../../src/webmail/compose.ts'
 import { AddressInput } from './address-input.tsx'
 import { setComposeMode } from './theme.ts'
 import { RichEditor } from './rich-editor.tsx'
+import { useT } from './i18n.tsx'
 import { Icon } from './icons.tsx'
 import { SmimeOptions } from './smime.tsx'
 import { type BodyView, readTextarea, restoreTextarea } from './body-view.ts'
@@ -33,6 +36,7 @@ export function ComposePane({
   onSend: () => void
 }): JSX.Element {
   const { model, masked } = useApp()
+  const t = useT(compose)
   const s = useStore(c.store, (x) => x)
   const identities = useStore(model.store, (x) => x.identities)
   useStore(masked.store, (x) => x.list)
@@ -81,8 +85,17 @@ export function ComposePane({
     const m = await masked.create()
     const identity = model.state.identities.find((i) => i.email === m.email)
     if (identity) c.update({ identityId: identity.id })
-    model.notify(`Sending from ${m.email}`)
+    model.notify(t('masked.sending', { address: m.email }))
   }
+
+  const fromLabel = (i: Identity): string =>
+    [
+      i.name && i.name !== i.email ? `${i.name} <${i.email}>` : i.email,
+      i.accountId === undefined ? '' : t('from.shared'),
+      masked.isMasked(i.email) ? t('from.masked') : '',
+    ]
+      .filter(Boolean)
+      .join(' ')
 
   const addFiles = (list: FileList | null | undefined): void => {
     for (const f of Array.from(list ?? [])) c.attach(f, f.name).catch(() => {})
@@ -91,7 +104,7 @@ export function ComposePane({
   return (
     <section
       class={`compose${dragging ? ' dragging' : ''}`}
-      aria-label="Compose"
+      aria-label={t('pane.label')}
       onDragOver={(e) => {
         if (e.dataTransfer?.types.includes('Files')) {
           e.preventDefault()
@@ -107,18 +120,18 @@ export function ComposePane({
       }}
     >
       <header class="compose-head">
-        <h2>{s.draft.subject || 'New message'}</h2>
+        <h2>{s.draft.subject || t('pane.title.new')}</h2>
         <span class="save-state" aria-live="polite">
-          {s.saving ? 'Saving…' : s.savedId !== null && !s.dirty ? 'Draft saved' : ''}
+          {s.saving ? t('save.saving') : s.savedId !== null && !s.dirty ? t('save.saved') : ''}
         </span>
-        <button type="button" class="icon-btn" title="Close (Esc)" onClick={() => c.close()}>
-          <Icon name="close" label="Close" />
+        <button type="button" class="icon-btn" title={t('close.title')} onClick={() => c.close()}>
+          <Icon name="close" label={t('close.label')} />
         </button>
       </header>
       <div class="compose-fields">
         {identities.length > 1 || masked.supported ? (
           <label>
-            <span>From</span>
+            <span>{t('field.from')}</span>
             <select
               value={s.draft.identityId ?? ''}
               onChange={(e) => {
@@ -132,20 +145,18 @@ export function ComposePane({
             >
               {identities.map((i) => (
                 <option key={i.id} value={i.id}>
-                  {i.name && i.name !== i.email ? `${i.name} <${i.email}>` : i.email}
-                  {i.accountId === undefined ? '' : ' (shared)'}
-                  {masked.isMasked(i.email) ? ' (masked)' : ''}
+                  {fromLabel(i)}
                 </option>
               ))}
-              {masked.supported ? <option value={NEW_MASKED}>New masked address…</option> : null}
+              {masked.supported ? <option value={NEW_MASKED}>{t('from.new-masked')}</option> : null}
             </select>
           </label>
         ) : null}
         <div class="field">
-          <span>To</span>
+          <span>{t('field.to')}</span>
           <AddressInput
             name="to"
-            label="To"
+            label={t('field.to')}
             value={s.draft.to}
             contacts={contacts}
             onChange={(to) => c.update({ to })}
@@ -155,27 +166,27 @@ export function ComposePane({
           />
           {!showCc ? (
             <button type="button" class="link" onClick={() => setShowCc(true)}>
-              Cc/Bcc
+              {t('field.ccbcc')}
             </button>
           ) : null}
         </div>
         {showCc ? (
           <>
             <div class="field">
-              <span>Cc</span>
+              <span>{t('field.cc')}</span>
               <AddressInput
                 name="cc"
-                label="Cc"
+                label={t('field.cc')}
                 value={s.draft.cc}
                 contacts={contacts}
                 onChange={(cc) => c.update({ cc })}
               />
             </div>
             <div class="field">
-              <span>Bcc</span>
+              <span>{t('field.bcc')}</span>
               <AddressInput
                 name="bcc"
-                label="Bcc"
+                label={t('field.bcc')}
                 value={s.draft.bcc}
                 contacts={contacts}
                 onChange={(bcc) => c.update({ bcc })}
@@ -184,7 +195,7 @@ export function ComposePane({
           </>
         ) : null}
         <label>
-          <span>Subject</span>
+          <span>{t('field.subject')}</span>
           <input type="text" name="subject" {...field('subject')} />
         </label>
         <SmimeOptions
@@ -206,7 +217,7 @@ export function ComposePane({
           ref={body}
           class="compose-body"
           name="body"
-          aria-label="Message"
+          aria-label={t('field.message')}
           value={s.draft.body}
           onInput={(e) => c.update({ body: e.currentTarget.value })}
           onBlur={rememberBody}
@@ -222,14 +233,14 @@ export function ComposePane({
               <button
                 type="button"
                 class="icon-btn"
-                aria-label={`Remove ${a.name}`}
+                aria-label={t('attachment.remove', { name: a.name })}
                 onClick={() => c.removeAttachment(a.blobId)}
               >
                 <Icon name="close" />
               </button>
             </li>
           ))}
-          {s.uploads ? <li class="muted">Uploading {s.uploads}…</li> : null}
+          {s.uploads ? <li class="muted">{t('attachment.uploading', { count: s.uploads })}</li> : null}
         </ul>
       ) : null}
       {s.error ? (
@@ -239,13 +250,13 @@ export function ComposePane({
       ) : null}
       <footer class="compose-foot">
         <span class="split-btn">
-          <button type="button" class="primary" onClick={onSend} title="Send (Ctrl+Enter)">
-            Send
+          <button type="button" class="primary" onClick={onSend} title={t('send.title')}>
+            {t('send')}
           </button>
           <SendLater c={c} />
         </span>
         <button type="button" onClick={() => files.current?.click()}>
-          <Icon name="attach" /> Attach
+          <Icon name="attach" /> {t('attach')}
         </button>
         <input ref={files} type="file" multiple hidden onChange={(e) => addFiles(e.currentTarget.files)} />
         <button
@@ -257,11 +268,11 @@ export function ComposePane({
             c.update({ html: next ? textToHtml(s.draft.body) : null })
           }}
         >
-          {rich ? 'Plain text' : 'Rich text'}
+          {rich ? t('mode.plain') : t('mode.rich')}
         </button>
         <span class="grow" />
         <button type="button" class="link danger" onClick={() => c.discard()}>
-          Discard
+          {t('discard')}
         </button>
       </footer>
     </section>
@@ -271,6 +282,7 @@ export function ComposePane({
 /** Send later: presets and a custom time, held on the server until then (HOLDUNTIL). */
 function SendLater({ c }: { c: ComposeController }): JSX.Element | null {
   const { model } = useApp()
+  const t = useT(compose)
   const [open, setOpen] = useState(false)
   const [custom, setCustom] = useState('')
   if (maxDelayedSend(model) <= 0) return null
@@ -284,8 +296,8 @@ function SendLater({ c }: { c: ComposeController }): JSX.Element | null {
       <button
         type="button"
         class="primary split-more"
-        aria-label="Send later"
-        title="Send later"
+        aria-label={t('later.label')}
+        title={t('later.label')}
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
       >
@@ -294,16 +306,16 @@ function SendLater({ c }: { c: ComposeController }): JSX.Element | null {
       {open ? (
         <div class="send-later-menu" role="menu">
           <button type="button" role="menuitem" class="link" onClick={() => at(tomorrowMorning(now))}>
-            Tomorrow morning ({new Date(tomorrowMorning(now)).toLocaleString()})
+            {t('later.tomorrow', { when: sendTime(tomorrowMorning(now)) })}
           </button>
           <button type="button" role="menuitem" class="link" onClick={() => at(mondayMorning(now))}>
-            Monday morning ({new Date(mondayMorning(now)).toLocaleString()})
+            {t('later.monday', { when: sendTime(mondayMorning(now)) })}
           </button>
           <label>
-            Pick a time
+            {t('later.pick')}
             <input
               type="datetime-local"
-              aria-label="Send at"
+              aria-label={t('later.at')}
               value={custom}
               onInput={(e) => setCustom(e.currentTarget.value)}
             />
@@ -315,7 +327,7 @@ function SendLater({ c }: { c: ComposeController }): JSX.Element | null {
             disabled={custom === ''}
             onClick={() => at(new Date(custom).getTime())}
           >
-            Schedule
+            {t('later.schedule')}
           </button>
         </div>
       ) : null}

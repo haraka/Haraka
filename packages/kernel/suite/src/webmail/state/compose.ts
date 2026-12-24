@@ -1,3 +1,5 @@
+import { currentLocale, formatList } from 'haraka/i18n'
+import { compose } from '../compose.i18n.ts'
 import {
   type Draft,
   type DraftAttachment,
@@ -9,7 +11,7 @@ import {
 } from '../compose.ts'
 import { JmapError } from '../jmap/client.ts'
 import type { Email, GetResponse, Id, Identity, SetError, SetResponse } from '../jmap/types.ts'
-import { holdUntil, scheduleProblem } from '../schedule.ts'
+import { holdUntil, scheduleProblem, sendTime } from '../schedule.ts'
 import { errorText, type MailModel, maxDelayedSend } from './mail.ts'
 import { Store } from './store.ts'
 
@@ -77,7 +79,7 @@ export class ComposeController {
   #sendTimer: unknown
   /** The server-held submission while its undo window is open. */
   #held: Id | null = null
-  /** Why the implicit move of the last submission into Sent failed (RFC 8621 §7.5). */
+  /** Why the implicit move of the last submission into Sent failed (RFC 8621 §7.5): the server's own words. */
   #notFiled: string | null = null
   #saving: Promise<void> | undefined
 
@@ -162,7 +164,7 @@ export class ComposeController {
       const created = res.created?.draft
       if (created === undefined || created === null) {
         const err = res.notCreated?.draft
-        throw new JmapError(err?.type ?? 'serverFail', err?.description ?? 'The draft was not saved')
+        throw new JmapError(err?.type ?? 'serverFail', err?.description ?? compose.t('error.draft-not-saved'))
       }
       this.store.set({ savedId: created.id, saving: false })
       // only once the new copy exists: in one /set the destroy would go ahead even when the create fails (RFC 8620 §5.3)
@@ -186,7 +188,10 @@ export class ComposeController {
       this.store.set((s) => ({ uploads: s.uploads - 1 }))
       this.update({ attachments: [...this.state.draft.attachments, att] })
     } catch (err) {
-      this.store.set((s) => ({ uploads: s.uploads - 1, error: `Could not attach ${name}: ${errorText(err)}` }))
+      this.store.set((s) => ({
+        uploads: s.uploads - 1,
+        error: compose.t('attach.failed', { name, reason: errorText(err) }),
+      }))
     }
   }
 
@@ -197,11 +202,12 @@ export class ComposeController {
   /** Why the draft cannot be sent, or `null`. */
   problem(): string | null {
     const d = this.state.draft
-    if (this.identity() === undefined) return 'No identity to send from'
-    if (recipients(d).length === 0) return 'Add at least one recipient'
+    if (this.identity() === undefined) return compose.t('problem.no-identity')
+    if (recipients(d).length === 0) return compose.t('problem.no-recipient')
     const bad = [...invalidAddresses(d.to), ...invalidAddresses(d.cc), ...invalidAddresses(d.bcc)]
-    if (bad.length) return `Not an email address: ${bad.join(', ')}`
-    if (this.state.uploads > 0) return 'Wait for the attachments to upload'
+    if (bad.length)
+      return compose.t('problem.bad-address', { count: bad.length, list: formatList(currentLocale(), bad) })
+    if (this.state.uploads > 0) return compose.t('problem.uploading')
     return null
   }
 
@@ -269,7 +275,7 @@ export class ComposeController {
     try {
       const got = await client.call<GetResponse<Email>>('Email/get', { ids: [savedId], properties: ['blobId'] })
       const blobId = got.list[0]?.blobId
-      if (blobId === undefined) throw new JmapError('notFound', 'The draft is gone')
+      if (blobId === undefined) throw new JmapError('notFound', compose.t('error.draft-gone'))
       const raw = new Uint8Array(await (await client.download(blobId, 'draft.eml', 'message/rfc822')).arrayBuffer())
       const sealed = await this.#seal(raw, draft, this.identity() as Identity)
       const up = await client.upload(new Blob([sealed as Uint8Array<ArrayBuffer>], { type: 'message/rfc822' }))
@@ -282,7 +288,7 @@ export class ComposeController {
       const created = res.created?.sealed
       if (created === undefined || created === null) {
         const err = res.notCreated?.sealed
-        throw new JmapError(err?.type ?? 'serverFail', err?.description ?? 'The signed message was not saved')
+        throw new JmapError(err?.type ?? 'serverFail', err?.description ?? compose.t('error.sealed-not-saved'))
       }
       await client.call('Email/set', { destroy: [savedId] }).catch(() => {})
       this.store.set({ savedId: created.id, status: 'editing' })
@@ -321,8 +327,7 @@ export class ComposeController {
     } catch (err) {
       // cannotUnsend: it already left; the send stands.
       await this.#finish()
-      if (err instanceof JmapError && err.type === 'cannotUnsend')
-        this.#model.notify('Too late to undo: the message was sent')
+      if (err instanceof JmapError && err.type === 'cannotUnsend') this.#model.notify(compose.t('undo.late'))
       else this.#model.notify(errorText(err), true)
     }
   }
@@ -336,14 +341,16 @@ export class ComposeController {
         .call('Email/set', { update: { [replyOf.emailId]: { [`keywords/${replyOf.keyword}`]: true } } })
         .catch(() => {})
     this.store.set({ status: 'sent', sendAt: null })
-    if (this.#announceSent || this.#notFiled !== null) this.#notify('Message sent')
+    if (this.#announceSent || this.#notFiled !== null)
+      this.#announce(compose.t('message.sent'), (reason) => compose.t('message.sent.unfiled', { reason }))
   }
 
-  /** `text`, as an error that says why when the sent message is not in Sent. */
-  #notify(text: string): void {
-    const problem = this.#notFiled
+  /** `done`, or an error that says why when the sent message is not in Sent. */
+  #announce(done: string, unfiled: (reason: string) => string): void {
+    const reason = this.#notFiled
     this.#notFiled = null
-    this.#model.notify(problem === null ? text : `${text}, but ${problem}`, problem !== null)
+    if (reason === null) this.#model.notify(done)
+    else this.#model.notify(unfiled(reason), true)
   }
 
   /** `hold`: FUTURERELEASE parameters; `later`: a scheduled send, final for this window once accepted. */
@@ -374,14 +381,17 @@ export class ComposeController {
       })
       const res = submitted?.[1] as SetResponse<{ id: Id; sendAt?: string; undoStatus?: string }>
       const err = res.notCreated?.send
-      if (err !== undefined) throw new JmapError(err.type, err.description ?? `Not sent: ${err.type}`)
+      if (err !== undefined)
+        throw new JmapError(err.type, err.description ?? compose.t('error.not-sent', { type: err.type }))
       const notFiled = (filed?.[1] as SetResponse<unknown> | undefined)?.notUpdated?.[savedId as Id]
-      this.#notFiled =
-        notFiled === undefined ? null : `it was not filed in Sent: ${notFiled.description ?? notFiled.type}`
+      this.#notFiled = notFiled === undefined ? null : (notFiled.description ?? notFiled.type)
       const created = res.created?.send
       if (later !== undefined) {
         this.store.set({ status: 'sent', sendAt: null })
-        this.#notify(`Scheduled for ${new Date(later).toLocaleString()}`)
+        const when = sendTime(later)
+        this.#announce(compose.t('message.scheduled', { when }), (reason) =>
+          compose.t('message.scheduled.unfiled', { when, reason }),
+        )
         return true
       }
       if (hold !== null && created?.undoStatus === 'pending') {
