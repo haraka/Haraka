@@ -71,6 +71,10 @@ export interface ReplyOptions {
   readonly now: number
   /** BCP 47 tag of the text the script wrote or the defaults: written as Content-Language (RFC 3282). */
   readonly language?: string
+  /** The Subject of a response to a message without one; the owner's language where the caller knows it. */
+  readonly automatedReply?: string
+  /** The Subject of a notification when the script and the message give none. */
+  readonly newMail?: string
 }
 
 /**
@@ -100,7 +104,9 @@ export function vacationReply(
     const f = msg.headers.find((h) => lower(h.name) === name)
     return f ? fieldValue(f) : null
   }
-  const subject = action.subject ?? (first('subject') === null ? 'Automated reply' : `Auto: ${first('subject')}`)
+  const subject =
+    action.subject ??
+    (first('subject') === null ? (opts.automatedReply ?? 'Automated reply') : `Auto: ${first('subject')}`)
   // the :from address must be the owner's: anything else would let a script forge senders
   const from = ownFrom(action.from, opts)
   const messageId = first('message-id')

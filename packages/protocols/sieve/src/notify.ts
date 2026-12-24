@@ -50,7 +50,8 @@ export function notifyMessage(
   const cc = mailtoCc(action.method)
   const from = ownFrom(action.from, opts)
   const original = msg.headers.find((h) => h.name.toLowerCase() === 'subject')
-  const subject = action.message ?? headers.get('subject') ?? (original ? fieldValue(original) : 'New mail')
+  const subject =
+    action.message ?? headers.get('subject') ?? (original ? fieldValue(original) : (opts.newMail ?? 'New mail'))
   const messageId = msg.headers.find((h) => h.name.toLowerCase() === 'message-id')
   const head = [
     `From: ${encodeAddressValue(from, 6)}`,

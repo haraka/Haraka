@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { AccountId, Cancellable, Logger } from 'haraka/core'
+import { loadCatalogs, type Locale } from 'haraka/i18n'
 import type { SharedFolders, SieveAction, SieveInput, SieveRunner } from '#deliver'
 import { type AccountStore, isResyncBeacon, StoreError, type StoreService } from '#store'
 import { type CompiledScript, compile, type CompileResult } from '@haraka/sieve'
@@ -18,6 +19,7 @@ import { fieldValue, SieveMessage } from '@haraka/sieve'
 import { readSieveMetadata } from './metadata.ts'
 import { type NotifyMethodHandler, notifyMessage, notifyRefusal } from '@haraka/sieve'
 import { METADATA_SCRIPT_STORE, type MetadataScriptStore, type ScriptStore } from './storage.ts'
+import { sieveDefaults } from './defaults.i18n.ts'
 import { createNotifyLimiter, type NotifyLimiter } from './notify-limit.ts'
 import { metadataTrackingStore, type TrackingStore } from './tracking.ts'
 import {
@@ -27,6 +29,8 @@ import {
   vacationReply,
   vacationTrackingId,
 } from '@haraka/sieve'
+
+type ReplyOptions = Parameters<typeof vacationReply>[3]
 
 export interface PeriodLimits {
   readonly defaultSeconds: number
@@ -69,6 +73,8 @@ export interface SieveRunnerOptions {
   readonly spam?: (findings: Readonly<Record<string, unknown>>) => number | null
   /** RFC 5235 virustest value 0–5 from the notes. */
   readonly virus?: (findings: Readonly<Record<string, unknown>>) => number
+  /** The language of text written for an account's owner (`languageOfRef`'s `forAccount`); `en` without it. */
+  readonly language?: (account: AccountId, signal?: Cancellable) => Promise<Locale>
   readonly now?: () => number
 }
 
@@ -426,7 +432,9 @@ export function createSieveRunner(opts: SieveRunnerOptions): Required<SieveRunne
       expiresAt: t + clampPeriod(d.seconds, duplicatePeriod) * 1000,
       refresh: d.refresh,
     }))
-    const reply = { owner: own[0] ?? envelope.to, own, me: opts.me, now: t }
+    const base = { owner: own[0] ?? envelope.to, own, me: opts.me, now: t }
+    let replyOptions: Promise<ReplyOptions> | undefined
+    const reply = () => (replyOptions ??= defaultsFor(account, base, signal))
     for (const a of actions) {
       if (a.action === 'vacation') {
         if (input.autoReply === false) {
@@ -443,7 +451,7 @@ export function createSieveRunner(opts: SieveRunnerOptions): Required<SieveRunne
           log.info(`vacation: already answered ${envelope.from} in this period`)
           continue
         }
-        if (await send(vacationReply(a, message, envelope, reply), account, log, signal))
+        if (await send(vacationReply(a, message, envelope, await reply()), account, log, signal))
           marks.push({ id, expiresAt: t + clampPeriod(a.seconds, vacationPeriod) * 1000, refresh: true })
       } else if (a.action === 'notify') {
         const refusal = notifyRefusal(message) ?? (notifyAllowed(account) ? null : 'rate limit')
@@ -458,7 +466,7 @@ export function createSieveRunner(opts: SieveRunnerOptions): Required<SieveRunne
             } catch (err) {
               log.warn(`notify via ${custom.scheme} failed`, err as Error)
             }
-          } else await send(notifyMessage(a, message, envelope, reply), account, log, signal)
+          } else await send(notifyMessage(a, message, envelope, await reply()), account, log, signal)
         }
       }
     }
@@ -467,6 +475,18 @@ export function createSieveRunner(opts: SieveRunnerOptions): Required<SieveRunne
     // RFC 5293 §7: stores and redirects carry the edited header
     const edited = result.edited
     return edited ? [{ action: 'edit', size: edited.size, open: async () => edited.open() }, ...out] : out
+  }
+
+  /** The owner's language for the defaults a response or notification falls back to; loaded once per run. */
+  async function defaultsFor(
+    account: AccountId,
+    base: Pick<ReplyOptions, 'owner' | 'own' | 'me' | 'now'>,
+    signal?: Cancellable,
+  ): Promise<ReplyOptions> {
+    const language = (await opts.language?.(account, signal)) ?? 'en'
+    await loadCatalogs(language, [sieveDefaults.name])
+    const { t } = sieveDefaults.in(language)
+    return { ...base, language, automatedReply: t('vacation.subject'), newMail: t('notify.subject') }
   }
 
   async function send(m: OutgoingMessage, account: AccountId, log: Logger, signal?: Cancellable): Promise<boolean> {

@@ -172,7 +172,8 @@ export function mdnMethods(resolve: AccountResolver, opts: SubmissionOptions): [
             subtype: 'report',
             params: ['report-type=disposition-notification'],
             parts: [
-              textPart(textBody),
+              // the default text is English: the original sender's language is unknown
+              textPart(textBody, mdn.textBody === undefined ? { language: 'en' } : {}),
               { headers: ['Content-Type: message/disposition-notification'], body: report.join(CRLF) },
               ...(original ? [{ headers: ['Content-Type: message/rfc822'], body: original }] : []),
             ],
