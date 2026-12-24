@@ -30,6 +30,7 @@
     "bench:micro": "node bench/micro/run.ts",
     "bench:html": "node tools/bench-html/index.ts",
     "docs:gen": "node tools/docs-gen/index.ts",
+    "docs:l10n": "node tools/docs-l10n/check.ts",
     "ci": "npm run licences && npm run lint && npm run format:check && npm run typecheck && node tools/untracked-guard.ts npm run test:coverage && npm run build",
     "bench:setup": "node bench/lib/v3.ts",
     "conformance:imaptest": "node conformance/imaptest/run.ts",

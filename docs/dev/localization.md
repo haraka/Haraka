@@ -15,6 +15,7 @@ Text that stays English: protocol replies, logs, metrics, CLI output, DSN text, 
 | The guard for literals that skip `t()` | `tools/i18n/check.ts`, `extract.ts`, `allowed.json`, `english-only.json` |
 | The catalog completeness checks | `tools/i18n/catalog.ts`, `test/i18n/catalog.test.ts` |
 | fr-CA style guide, glossary, banned wording, review status | `docs/l10n/fr-CA/` |
+| The documentation twins: scope and the check that keeps them in step | `docs/l10n/scope.json`, `tools/docs-l10n/` |
 
 `haraka/i18n` is a leaf module: it imports no `node:` module and touches no `document` or `window`, so browser bundles,
 Node servers and core pages share it.
@@ -285,6 +286,75 @@ French is written by one agent session, reviewed by another, then by the communi
 4. Fixes the catalog and the glossary together, and runs `npm run test:file -- test/i18n/catalog.test.ts`.
 5. Records the result in `docs/l10n/fr-CA/review.json`: `{ "webmail-mail": "community" }`. A namespace not listed is
    `agent`. The file stays out of the bundles; a docs page reads it to report what the community has reviewed.
+
+## Documentation twins
+
+The French version of `docs/<path>.md` is `docs/fr-CA/<path>.md`, the twin. The pages that have twins, their tier, and the
+pages that stay English are listed in `docs/l10n/scope.json`. A page of `docs/` that is in neither list fails the check.
+
+| Key | Meaning |
+| --- | --- |
+| `tiers` | `{ "1": { "required": false } }`. A missing twin of a page in a tier that is not `required` is not an error. A twin whose English page is gone is always one. |
+| `pages` | English pages that have a twin, relative to `docs/`, with their tier. |
+| `english` | Globs of pages that stay English (generated, reference, contributor, benchmarks), each with a reason. |
+| `codeComments` | `english`: code blocks are identical. `translated`: whole-line comments and trailing ` # ` or ` // ` comments may differ. |
+| `englishOnlyNote` | The words after a link to an English page: `en anglais`. |
+| `labels` | `drift`: `warn` or `error`, what an English page does with a quoted label that matches no catalog message. `external`: labels that are not Haraka's (an iOS path, a prose arrow), each with a reason. |
+
+**Front matter of a twin.** The keys of the English page, plus:
+
+```yaml
+---
+sourceHash: "1a2b3c4d5e6f"
+sections:
+  "install": "0a1b2c3d4e5f"
+status: machine
+translatedBy: <session>
+reviewedBy: <another session>
+---
+```
+
+`sourceHash` is the hash of the English text when the twin was last checked against it; `sections` holds one hash per `#`
+and `##` section, keyed by heading anchor. Line wrapping and indentation do not change a hash. `status` is `machine`
+(translated, not reviewed), `reviewed` (a second session) or `community`. `reviewed` and `community` need a `reviewedBy`
+that differs from `translatedBy`. `npm run docs:l10n -- --stamp <page>` writes `sourceHash` and `sections`; write the other
+keys by hand.
+
+**The checks** (`npm run docs:l10n`, part of `npm test`) run for each twin:
+
+- *Freshness*: the English hash differs from `sourceHash`. The failure names the changed sections. While a twin is stale the
+  comparisons below are skipped, because English may have moved under them.
+- *Structure*: the same headings and anchors, the same fenced code (language and text), the same tables (columns and
+  rows), the same inline code, the same links.
+- *Anchors*: a French heading ends with `{#anchor}` of its English heading unless the two slugs are equal, so links with
+  `#fragments` work in both languages: `## Sauvegardes {#backups}`.
+- *Links*: a relative link goes to the twin of the page when one exists. Otherwise it points at the English page, as
+  `../../guide/files.md` from `docs/fr-CA/guide/`, and is followed by `(en anglais)`. A `#fragment` must be a heading of its
+  target.
+- *Wording*: the typography rules of the style guide, `banned-patterns.json` and the glossary, as the catalog test applies
+  them. Code, link targets, URLs and addresses are left out.
+- *UI labels*: see below.
+
+**UI labels.** A quoted label is a step of a `Settings → X → Y` path, or a bold or italic span. It is Haraka's own when an
+English catalog message equals it (ignoring a trailing `…` or `:`). A path is split at its arrows; the first and last steps
+are the longest run of words next to the arrow that is a catalog message. The twin must contain the fr-CA message of each
+such label: the whole path in order, or a bold or italic span. Labels the English page quotes that match nothing are not
+checked; a path with some steps that match and others that do not is drift, reported by `labels.drift`. List third-party
+labels in `labels.external`. `npm run docs:l10n -- --labels [<page>]` shows how each quoted label of a page reads.
+
+**Translate a page.**
+
+1. Copy `docs/<path>.md` to `docs/fr-CA/<path>.md`. Translate the text; keep code, inline code, link targets and
+   structure. Follow `docs/l10n/fr-CA/style-guide.md` and the glossary.
+2. Add `{#anchor}` to every heading whose French slug differs. Quote UI labels exactly as the fr-CA catalogs write them.
+3. Write `status: machine` and `translatedBy`. Run `npm run docs:l10n -- --stamp <path>.md`, then `npm run docs:l10n`.
+
+**Review a page.** A second session reads the twin against the English page, fixes the French, sets `status: reviewed`
+and its own `reviewedBy`, and runs the check. A community reviewer sets `community`.
+
+**Update a stale page.** Read the failure: it names the changed sections. Update those sections of the twin, then
+`--stamp` it. `npm run docs:l10n -- --status` lists every in-scope page with its state (`missing`, `stale`, `ok`, `error`),
+status and word counts.
 
 ## Clean-room rule
 

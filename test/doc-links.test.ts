@@ -15,6 +15,13 @@ const files = execFileSync('git', ['ls-files'], { cwd: root, encoding: 'utf8' })
   .split('\n')
   .filter((f) => TEXT.test(f) && !SHARED.has(f) && !COPIED.test(f) && fs.existsSync(path.join(root, f)))
 
+/** A path in the repo; docs/fr-CA/<p> also counts while the twin is unwritten, as long as docs/<p> exists. */
+function exists(target: string): boolean {
+  if (fs.existsSync(path.join(root, target))) return true
+  const twin = target.match(/^docs\/fr-CA(\/.*)?$/)
+  return twin !== null && fs.existsSync(path.join(root, 'docs', twin[1] ?? ''))
+}
+
 /** Paths a file points at: `docs/...` from the repo root anywhere, relative Markdown links in `.md` files. */
 function targets(file: string, text: string): string[] {
   const found = [...text.matchAll(/(?<![\w./@-])docs\/[\w./-]*[\w/]/g)].map((m) => m[0])
@@ -37,7 +44,7 @@ test('no Markdown file names a path in a home directory', () => {
 test('every docs/ path and relative Markdown link points at a file in the repo', () => {
   const missing = files.flatMap((file) =>
     targets(file, fs.readFileSync(path.join(root, file), 'utf8'))
-      .filter((target) => !fs.existsSync(path.join(root, target)))
+      .filter((target) => !exists(target))
       .map((target) => `${file}: ${target}`),
   )
   assert.deepEqual(missing, [])
