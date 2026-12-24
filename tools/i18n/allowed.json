@@ -604,26 +604,6 @@
     "pending": "WM-H"
   },
   {
-    "file": "packages/kernel/suite/src/webmail/sieve-rules.ts",
-    "pending": "WM-D"
-  },
-  {
-    "file": "packages/kernel/suite/src/webmail/smime/cms.ts",
-    "pending": "WM-D"
-  },
-  {
-    "file": "packages/kernel/suite/src/webmail/smime/p12.ts",
-    "pending": "WM-D"
-  },
-  {
-    "file": "packages/kernel/suite/src/webmail/smime/rsa.ts",
-    "pending": "WM-D"
-  },
-  {
-    "file": "packages/kernel/suite/src/webmail/smime/vault.ts",
-    "pending": "WM-D"
-  },
-  {
     "file": "packages/kernel/suite/src/webmail/state/booking.ts",
     "pending": "WM-F"
   },
@@ -703,10 +683,6 @@
     "file": "packages/kernel/suite/src/webmail/state/sharing.ts",
     "text": "files: 'FileNode',",
     "why": "JMAP or code type name"
-  },
-  {
-    "file": "packages/kernel/suite/src/webmail/state/smime.ts",
-    "pending": "WM-D"
   },
   {
     "file": "packages/kernel/suite/src/webmail/state/uploads.ts",
@@ -951,10 +927,6 @@
     "pending": "WM-G"
   },
   {
-    "file": "packages/kernel/suite/ui/webmail/filters.tsx",
-    "pending": "WM-D"
-  },
-  {
     "file": "packages/kernel/suite/ui/webmail/hooks.ts",
     "pending": "F2"
   },
@@ -981,10 +953,6 @@
   {
     "file": "packages/kernel/suite/ui/webmail/main.tsx",
     "pending": "F2"
-  },
-  {
-    "file": "packages/kernel/suite/ui/webmail/masked.tsx",
-    "pending": "WM-D"
   },
   {
     "file": "packages/kernel/suite/ui/webmail/masked.tsx",
@@ -1035,10 +1003,6 @@
   {
     "file": "packages/kernel/suite/ui/webmail/sidebar.tsx",
     "pending": "WM-A"
-  },
-  {
-    "file": "packages/kernel/suite/ui/webmail/smime.tsx",
-    "pending": "WM-D"
   },
   {
     "file": "packages/kernel/suite/ui/webmail/smime.tsx",
@@ -1101,5 +1065,90 @@
     "file": "packages/kernel/suite/src/lists/message.ts",
     "text": "['List-Id', `${phrase(o.title)} <${o.listId}>`],",
     "why": "protocol header value (RFC 2919): the list's own title, not product text"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/sieve-rules.ts",
+    "text": "const HEADERS: Readonly<Record<RuleField, string>> = { from: '\"from\"', to: '[\"to\", \"cc\"]', subject: '\"subject\"' }",
+    "why": "Sieve (RFC 5228) syntax the generator writes into the script; it is code, not text for a person, and `parse` needs it byte for byte."
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/sieve-rules.ts",
+    "text": "? `header :${c.op} ${quote(c.name)} ${quote(c.value)}`",
+    "why": "Sieve (RFC 5228) syntax the generator writes into the script; it is code, not text for a person, and `parse` needs it byte for byte."
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/sieve-rules.ts",
+    "text": "? `header :${c.op} ${HEADERS.subject} ${quote(c.value)}`",
+    "why": "Sieve (RFC 5228) syntax the generator writes into the script; it is code, not text for a person, and `parse` needs it byte for byte."
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/sieve-rules.ts",
+    "text": ": `address :${c.op} ${HEADERS[c.field]} ${quote(c.value)}`",
+    "why": "Sieve (RFC 5228) syntax the generator writes into the script; it is code, not text for a person, and `parse` needs it byte for byte."
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/sieve-rules.ts",
+    "text": "return 'body :raw :contains \"Content-Disposition: attachment\"'",
+    "why": "Sieve (RFC 5228) syntax the generator writes into the script; it is code, not text for a person, and `parse` needs it byte for byte."
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/sieve-rules.ts",
+    "text": "return `size :${c.op} ${Math.max(0, Math.floor(c.kb))}K`",
+    "why": "Sieve (RFC 5228) syntax the generator writes into the script; it is code, not text for a person, and `parse` needs it byte for byte."
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/sieve-rules.ts",
+    "text": "if (flags.length && !moves.length) lines.push(`addflag \"${flags.join(' ')}\";`)",
+    "why": "Sieve (RFC 5228) syntax the generator writes into the script; it is code, not text for a person, and `parse` needs it byte for byte."
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/sieve-rules.ts",
+    "text": "lines.push(`fileinto :create${flags.length ? ` :flags \"${flags.join(' ')}\"` : ''} ${quote(a.mailbox)};`)",
+    "why": "Sieve (RFC 5228) syntax the generator writes into the script; it is code, not text for a person, and `parse` needs it byte for byte."
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/sieve-rules.ts",
+    "text": "if (a.kind === 'redirect') lines.push(`redirect${a.copy ? ' :copy' : ''} ${quote(a.address)};`)",
+    "why": "Sieve (RFC 5228) syntax the generator writes into the script; it is code, not text for a person, and `parse` needs it byte for byte."
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/sieve-rules.ts",
+    "text": "if (req.length) out.push(`require [${req.map(quote).join(', ')}];`)",
+    "why": "Sieve (RFC 5228) syntax the generator writes into the script; it is code, not text for a person, and `parse` needs it byte for byte."
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/smime/cms.ts",
+    "text": "if (ci.contentType !== CT.signedData) throw new Error('not SignedData')",
+    "why": "Internal assertion of the crypto code, caught and reported by its caller with a catalog message; it never reaches a person."
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/smime/rsa.ts",
+    "text": "if (info.privateKeyAlgorithm.algorithmId !== RSA_ENCRYPTION) throw new Error('not an RSA key')",
+    "why": "Internal assertion of the crypto code, caught and reported by its caller with a catalog message; it never reaches a person."
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/smime/rsa.ts",
+    "text": "if (ps < 8) throw new Error('the message is too long for the key')",
+    "why": "Internal assertion of the crypto code, caught and reported by its caller with a catalog message; it never reaches a person."
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/smime/rsa.ts",
+    "text": "if (cipher.length !== key.size || c >= key.n) throw new Error('decryption error')",
+    "why": "Internal assertion of the crypto code, caught and reported by its caller with a catalog message; it never reaches a person."
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/smime/rsa.ts",
+    "text": "if (em[0] !== 0 || em[1] !== 2 || sep < 10) throw new Error('decryption error')",
+    "why": "Internal assertion of the crypto code, caught and reported by its caller with a catalog message; it never reaches a person."
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/masked.tsx",
+    "text": "return copyText(m.email, (text, error) => model.notify(text, error), 'New address')",
+    "why": "A token naming the copied thing; copyText picks a whole catalog sentence by it."
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/masked.tsx",
+    "text": "onClick={() => void copyText(m.email, (text, error) => model.notify(text, error), 'Address')}",
+    "why": "A token naming the copied thing; copyText picks a whole catalog sentence by it."
   }
 ]
