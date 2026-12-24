@@ -3,13 +3,13 @@ import type { adminSuppression } from './suppression.i18n.ts'
 
 const fr: Translation<typeof adminSuppression.en> = {
   loading: 'Chargement de la liste d’exclusion…',
-  off: 'La liste d’exclusion est désactivée. Ajoutez le service suppression à config/services, puis redémarrez le serveur.',
+  off: 'La liste d’exclusion est désactivée. Ajoutez «\u00a0suppression\u00a0» à config/services, puis redémarrez le serveur.',
   intro:
-    'Aucun courriel n’est envoyé à ces adresses et domaines\u00a0: le courriel relayé vers eux est refusé à la commande RCPT. Les non-livraisons définitives, les plaintes de boucle de rétroaction et les désabonnements en un clic alimentent la liste.',
+    'Aucun courriel n’est envoyé à ces adresses et domaines\u00a0: le courriel relayé vers eux est refusé à la commande RCPT. Les non-livraisons définitives, les plaintes reçues par boucle de rétroaction et les désabonnements en un clic alimentent la liste.',
   'reason.bounce': 'Non-livraison définitive',
   'reason.complaint': 'Plainte',
   'reason.unsubscribe': 'Désabonnement',
-  'reason.manual': 'Ajoutée manuellement',
+  'reason.manual': 'Ajout manuel',
   'reason.any': 'Tous',
   export: 'Exporter en CSV',
   'filter.label': 'Filtre de la liste d’exclusion',
@@ -22,7 +22,7 @@ const fr: Translation<typeof adminSuppression.en> = {
   empty: 'Aucune exclusion.',
   table: 'Adresses exclues',
   'col.source': 'Source',
-  'col.added': 'Ajoutée',
+  'col.added': 'Ajout',
   'col.expires': 'Expiration',
   'col.actions': 'Actions',
   'expires.never': 'Jamais',

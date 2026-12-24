@@ -101,7 +101,7 @@ describe('the archive pages follow the language of the request', () => {
       DEC + 60_000,
     )
     const month = await a.get(`${ARCHIVE}2026-12`, FR)
-    assert.match(month.text, /\(sans objet\) <span class="meta">source inconnue, /)
+    assert.match(month.text, /\(sans objet\) <span class="meta">personne inconnue, /)
     const en = await a.get(`${ARCHIVE}2026-12`)
     assert.match(en.text, /\(no subject\) <span class="meta">unknown, /)
   })
@@ -441,13 +441,13 @@ describe('the list pages in French', () => {
       { 'accept-language': 'en' },
     )
     assert.equal(bad.res.status, 400)
-    assert.match(bad.text, /Ceci n’est pas une adresse courriel valide\./)
+    assert.match(bad.text, /Cette adresse courriel n’est pas valide\./)
     assert.match(bad.text, /<button type="submit">S’abonner<\/button>/)
     const form = await s.get('/lists/subscribe?l=team%40example.com', { 'accept-language': 'en' })
     assert.equal(lang(form.text), 'fr-CA')
     assert.equal(actionOf(form.text), '/lists/subscribe?lang=fr-CA')
     const closed = await pages({ archiveAccess: 'public', archive: true, subscription: 'closed' })
-    assert.match((await closed.get('/lists/team@example.com/', FR)).text, /Les abonnements sont fermés/)
+    assert.match((await closed.get('/lists/team@example.com/', FR)).text, /L’abonnement est fermé/)
   })
 
   it('says a flood and a foreign form in French, in the language of the form', async () => {

@@ -85,14 +85,14 @@ describe('a list in French writes French notices', () => {
     await s.deliver(mail({ From: 'eve@else.test', Subject: 'Offer: three forms' }), null, 'eve@else.test')
     assert.equal(s.sent.length, 2)
     for (const m of s.sent) {
-      assert.equal(subjectOf(m), 'Message en attente d’approbation pour la liste team@example.com')
+      assert.equal(subjectOf(m), 'Message retenu pour approbation (liste team@example.com)')
       assert.equal(language(m), 'fr-CA')
       assertWellFormed(m)
       const body = await bodyOf(m)
       assert.match(
         body,
         new RegExp(
-          `^Un message destiné à la liste team@example\\.com est en attente d’approbation\\.\\n\\nDe${NB}:     eve@else\\.test\\nObjet${NB}:  Offer: three forms\\nTaille${NB}: \\d+ octets\\n\\nPour l’approuver, répondez à ce message\\.\\nPour le refuser, envoyez un message à team\\+reject-[0-9a-f]+-[0-9a-f]+@example\\.com\\nLes deux actions sont aussi possibles dans l’interface d’administration\\.\\n$`,
+          `^Un message destiné à la liste team@example\\.com est retenu en attente d’approbation\\.\\n\\nDe${NB}:     eve@else\\.test\\nObjet${NB}:  Offer: three forms\\nTaille${NB}: \\d+ octets\\n\\nPour l’approuver, répondez à ce message\\.\\nPour le rejeter, envoyez un message à team\\+reject-[0-9a-f]+-[0-9a-f]+@example\\.com\\nLes deux actions sont aussi possibles dans l’interface d’administration\\.\\n$`,
         ),
       )
     }
