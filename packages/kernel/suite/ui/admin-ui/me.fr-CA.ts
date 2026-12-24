@@ -12,18 +12,18 @@ const fr: Translation<typeof adminMe.en> = {
   'language.english': 'English',
   'language.french': 'Français (Canada)',
   'language.help':
-    'Le mode automatique suit la langue de votre navigateur. Votre choix s’applique sur chaque appareil où vous vous connectez.',
+    'Le mode automatique suit la langue de votre navigateur. Votre choix s’applique à tous les appareils où vous vous connectez.',
   'language.deviceOnly':
     'Cette connexion n’a pas de boîte aux lettres associée\u00a0: votre choix est conservé sur cet appareil seulement.',
   'files.title': 'Fichiers',
   'files.intro':
-    'Montez vos fichiers dans le Finder, l’Explorateur ou rclone avec cette adresse, votre adresse courriel et un mot de passe d’application.',
-  'files.copyName': 'l’adresse WebDAV',
+    'Montez vos fichiers dans le Finder, l’Explorateur de fichiers ou rclone à l’aide de cette adresse, de votre adresse courriel et d’un mot de passe d’application.',
+  'files.copyName': 'adresse WebDAV',
   'signout.title': 'Se déconnecter partout',
   'signout.note':
     'Déconnecte tous les navigateurs et appareils de ce compte, y compris celui-ci, déconnecte les applications connectées et révoque les mots de passe d’application. Le mot de passe reste en vigueur.',
   'signout.confirm':
-    'Vous déconnecter de toutes les sessions, applications et de tous les mots de passe d’application?',
+    'Fermer toutes vos sessions, déconnecter vos applications et révoquer vos mots de passe d’application?',
   'password.title': 'Changer le mot de passe',
   'password.current': 'Mot de passe actuel',
   'password.new': 'Nouveau mot de passe',

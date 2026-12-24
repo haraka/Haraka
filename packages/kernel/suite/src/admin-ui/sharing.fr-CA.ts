@@ -23,7 +23,7 @@ const fr: Translation<typeof adminSharing.en> = {
   'grantee.deleted': 'Compte supprimé ({id})',
   'grantee.group': 'Groupe {name}',
   'problem.notTarget':
-    '{who} ne peut pas recevoir d’accès\u00a0: seuls les personnes et les groupes du locataire de ce compte le peuvent.',
+    '{who} ne peut pas recevoir d’accès\u00a0: seuls les groupes et les personnes du locataire de ce compte le peuvent.',
   'title.shared': 'Qui peut utiliser cette boîte partagée',
   'title.delegation': 'Délégation',
   'intro.shared': 'Les membres utilisent cette boîte avec leur propre connexion; elle n’a pas de mot de passe propre.',
