@@ -1,3 +1,4 @@
+import type { OnboardText } from '#admin-ui/onboard-text'
 import type { Cancellable, Logger } from 'haraka/core'
 import { type Dnsbl, type DnsblVerdict, listsFor, type SendingAddresses } from './dnsbl.ts'
 
@@ -16,6 +17,8 @@ export interface DnsblResult {
   readonly listedSince: number | null
   /** Why the latest check could not tell; null when it could. */
   readonly unchecked: string | null
+  /** `unchecked` as a message code; absent in state saved by an older version. */
+  readonly uncheckedText?: OnboardText | null
 }
 
 export interface DnsblMute {
@@ -51,6 +54,7 @@ export interface DnsblRow {
   readonly meanings: readonly (string | null)[]
   /** Why the latest check could not tell; null when it could. */
   readonly unchecked: string | null
+  readonly uncheckedText: OnboardText | null
   readonly checkedAt: number
   readonly listedSince: number | null
   readonly mutedUntil: number | null
@@ -182,6 +186,7 @@ export class DnsblMonitor {
             answers: r.answers,
             meanings: r.meanings,
             unchecked: r.unchecked,
+            uncheckedText: r.uncheckedText ?? null,
             checkedAt: r.checkedAt,
             listedSince: r.listedSince,
             mutedUntil: until !== null && until > now ? until : null,
@@ -237,6 +242,7 @@ export class DnsblMonitor {
           meanings: before?.meanings ?? [],
           listedSince: before?.listedSince ?? null,
           unchecked: v.reason,
+          uncheckedText: v.text,
         })
       else
         this.#results.set(key, {
@@ -246,6 +252,7 @@ export class DnsblMonitor {
           meanings: v.status === 'listed' ? v.meanings : [],
           listedSince: v.status === 'listed' ? (before?.listedSince ?? now) : null,
           unchecked: null,
+          uncheckedText: null,
         })
     }
   }

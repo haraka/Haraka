@@ -20,6 +20,7 @@ const spf = (value: string): DnsRecord => ({
   value,
   ttl: 3600,
   purpose: 'SPF',
+  purposeText: { code: 'purpose.spf', params: {} },
   required: true,
 })
 

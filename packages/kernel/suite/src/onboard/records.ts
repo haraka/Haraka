@@ -1,7 +1,9 @@
 import { createHash, X509Certificate } from 'node:crypto'
 import { type ClientSettings, mtaStsId, mtaStsPolicy } from '#autoconfig'
+import type { OnboardText } from '#admin-ui/onboard-text'
 import type { OnboardConfig } from './config.ts'
 import { type DkimKeyFile, dkimRecordValue } from './dkim.ts'
+import { english, say } from './text.ts'
 
 export type RecordType = 'MX' | 'TXT' | 'CNAME' | 'SRV' | 'TLSA' | 'A' | 'AAAA'
 
@@ -12,7 +14,9 @@ export interface DnsRecord {
   readonly name: string
   readonly value: string
   readonly ttl: number
+  /** One line for humans, in English; `purposeText` is the same sentence as a message code for the admin UI. */
   readonly purpose: string
+  readonly purposeText: OnboardText
   readonly required: boolean
 }
 
@@ -88,7 +92,10 @@ export function domainRecords(i: RecordInputs): DnsRecord[] {
   const ttl = i.config.main.ttl
   const c = i.client
   const out: DnsRecord[] = []
-  const add = (r: Omit<DnsRecord, 'ttl'>) => out.push({ ...r, ttl })
+  const add = (r: Omit<DnsRecord, 'ttl' | 'purpose' | 'purposeText'> & { readonly text: OnboardText }) => {
+    const { text, ...record } = r
+    out.push({ ...record, ttl, purpose: english(text), purposeText: text })
+  }
   const mx = mxHosts(i)
   for (const [n, host] of mx.entries())
     add({
@@ -96,20 +103,27 @@ export function domainRecords(i: RecordInputs): DnsRecord[] {
       type: 'MX',
       name: d,
       value: `${10 * (n + 1)} ${host}`,
-      purpose: 'Delivers mail for the domain to this server',
+      text: say('purpose.mx'),
       required: true,
     })
   const hosts = [...new Set([...mx, c.host])]
   for (const host of hosts) {
     for (const ip of i.config.main.ipv4)
-      add({ id: `a:${host}:${ip}`, type: 'A', name: host, value: ip, purpose: `Address of ${host}`, required: true })
+      add({
+        id: `a:${host}:${ip}`,
+        type: 'A',
+        name: host,
+        value: ip,
+        text: say('purpose.address', { host }),
+        required: true,
+      })
     for (const ip of i.config.main.ipv6)
       add({
         id: `aaaa:${host}:${ip}`,
         type: 'AAAA',
         name: host,
         value: ip,
-        purpose: `IPv6 address of ${host}`,
+        text: say('purpose.address-ipv6', { host }),
         required: true,
       })
   }
@@ -118,23 +132,23 @@ export function domainRecords(i: RecordInputs): DnsRecord[] {
     type: 'TXT',
     name: d,
     value: spfValue(i),
-    purpose: 'SPF: which hosts may send as the domain',
+    text: say('purpose.spf'),
     required: true,
   })
   const now = i.now ?? Date.now()
-  const purpose = (k: DkimKeyFile) =>
+  const dkimPurpose = (k: DkimKeyFile): OnboardText =>
     k.state === 'active'
-      ? 'DKIM public key of the signing key'
+      ? say('purpose.dkim.active')
       : k.state === 'pending'
-        ? 'DKIM public key of the next key (rotation)'
-        : `DKIM public key of a retired key: mail signed with it is still being verified; keep it until ${new Date(k.keepUntil as number).toISOString()}`
+        ? say('purpose.dkim.pending')
+        : say('purpose.dkim.retired', { until: { date: new Date(k.keepUntil as number).toISOString() } })
   for (const k of i.dkim.filter((k) => k.state !== 'retired' || (k.keepUntil ?? 0) > now))
     add({
       id: `dkim:${k.selector}`,
       type: 'TXT',
       name: `${k.selector}._domainkey.${d}`,
       value: dkimRecordValue(k.algorithm, k.publicKey),
-      purpose: purpose(k),
+      text: dkimPurpose(k),
       required: k.state !== 'pending',
     })
   const rua = `mailto:${reportAddress(i)}`
@@ -144,7 +158,7 @@ export function domainRecords(i: RecordInputs): DnsRecord[] {
     type: 'TXT',
     name: `_dmarc.${d}`,
     value: `v=DMARC1; p=${dm.policy}; adkim=${dm.adkim}; aspf=${dm.aspf}; rua=${rua}`,
-    purpose: 'DMARC: what receivers do with mail that fails SPF and DKIM alignment',
+    text: say('purpose.dmarc'),
     required: true,
   })
   const policy = mtaStsPolicy(c.mtaSts)
@@ -154,7 +168,7 @@ export function domainRecords(i: RecordInputs): DnsRecord[] {
       type: 'TXT',
       name: `_mta-sts.${d}`,
       value: `v=STSv1; id=${mtaStsId(policy)}`,
-      purpose: 'MTA-STS: senders must use verified TLS to the MX hosts',
+      text: say('purpose.mta-sts'),
       required: false,
     })
     add({
@@ -162,7 +176,7 @@ export function domainRecords(i: RecordInputs): DnsRecord[] {
       type: 'CNAME',
       name: `mta-sts.${d}`,
       value: c.host,
-      purpose: 'Serves the MTA-STS policy over HTTPS (the certificate must name this host)',
+      text: say('purpose.mta-sts-host'),
       required: false,
     })
   }
@@ -171,54 +185,56 @@ export function domainRecords(i: RecordInputs): DnsRecord[] {
     type: 'TXT',
     name: `_smtp._tls.${d}`,
     value: `v=TLSRPTv1; rua=${rua}`,
-    purpose: 'TLS-RPT: where senders report TLS failures',
+    text: say('purpose.tls-rpt'),
     required: false,
   })
-  const srv = (id: string, service: string, port: number, host: string, purpose: string) =>
+  const srv = (id: string, service: string, port: number, host: string, text: OnboardText) =>
     add({
       id: `srv:${id}`,
       type: 'SRV',
       name: `_${service}._tcp.${d}`,
       value: `0 1 ${port} ${host}`,
-      purpose,
+      text,
       required: false,
     })
   // RFC 6186 §4: target "." says the service is not offered; RFC 8314 §5.1 prefers implicit TLS
-  const none = (id: string, service: string, purpose: string) =>
-    add({ id: `srv:${id}`, type: 'SRV', name: `_${service}._tcp.${d}`, value: '0 0 0 .', purpose, required: false })
+  const none = (id: string, service: string, text: OnboardText) =>
+    add({ id: `srv:${id}`, type: 'SRV', name: `_${service}._tcp.${d}`, value: '0 0 0 .', text, required: false })
   const implicit = c.submission.find((e) => e.tls === 'implicit')
   const starttls = c.submission.find((e) => e.tls === 'starttls')
-  if (implicit) srv('submissions', 'submissions', implicit.port, implicit.host, 'Mail clients: submission over TLS')
-  if (starttls) srv('submission', 'submission', starttls.port, starttls.host, 'Mail clients: submission with STARTTLS')
+  if (implicit) srv('submissions', 'submissions', implicit.port, implicit.host, say('purpose.srv.submissions'))
+  if (starttls) srv('submission', 'submission', starttls.port, starttls.host, say('purpose.srv.submission'))
   if (c.imap?.tls === 'implicit') {
-    srv('imaps', 'imaps', c.imap.port, c.imap.host, 'Mail clients: IMAP over TLS')
-    none('imap', 'imap', 'Mail clients: no cleartext IMAP')
-  } else if (c.imap) srv('imap', 'imap', c.imap.port, c.imap.host, 'Mail clients: IMAP with STARTTLS')
+    srv('imaps', 'imaps', c.imap.port, c.imap.host, say('purpose.srv.imaps'))
+    none('imap', 'imap', say('purpose.srv.imap-none'))
+  } else if (c.imap) srv('imap', 'imap', c.imap.port, c.imap.host, say('purpose.srv.imap'))
   if (c.pop3?.tls === 'implicit') {
-    srv('pop3s', 'pop3s', c.pop3.port, c.pop3.host, 'Mail clients: POP3 over TLS')
-    none('pop3', 'pop3', 'Mail clients: no cleartext POP3')
-  } else if (c.pop3) srv('pop3', 'pop3', c.pop3.port, c.pop3.host, 'Mail clients: POP3 with STARTTLS')
+    srv('pop3s', 'pop3s', c.pop3.port, c.pop3.host, say('purpose.srv.pop3s'))
+    none('pop3', 'pop3', say('purpose.srv.pop3-none'))
+  } else if (c.pop3) srv('pop3', 'pop3', c.pop3.port, c.pop3.host, say('purpose.srv.pop3'))
   if (c.jmap) {
     const u = new URL(c.jmap)
-    srv('jmap', 'jmap', Number(u.port || 443), u.hostname, 'JMAP clients (RFC 8620 §2.2)')
+    srv('jmap', 'jmap', Number(u.port || 443), u.hostname, say('purpose.srv.jmap'))
   }
   if (c.dav) {
     // RFC 6764 §3–4: the SRV names the host and port, a TXT `path=` at the same name the context path
-    for (const [kind, what] of [
-      ['caldav', 'Calendar clients (CalDAV)'],
-      ['carddav', 'Contacts clients (CardDAV)'],
-    ] as const) {
+    const texts = {
+      caldav: [say('purpose.dav.caldav'), say('purpose.dav.caldav-path'), say('purpose.dav.caldav-none')],
+      carddav: [say('purpose.dav.carddav'), say('purpose.dav.carddav-path'), say('purpose.dav.carddav-none')],
+    } as const
+    for (const kind of ['caldav', 'carddav'] as const) {
+      const [srvText, pathText, noneText] = texts[kind]
       const service = c.dav.secure ? `${kind}s` : kind
-      srv(service, service, c.dav.port, c.dav.host, `${what}, RFC 6764`)
+      srv(service, service, c.dav.port, c.dav.host, srvText)
       add({
         id: `txt:${service}`,
         type: 'TXT',
         name: `_${service}._tcp.${d}`,
         value: `path=${c.dav.path}`,
-        purpose: `${what}: the context path`,
+        text: pathText,
         required: false,
       })
-      if (c.dav.secure) none(kind, kind, `${what}: no cleartext ${kind === 'caldav' ? 'CalDAV' : 'CardDAV'}`)
+      if (c.dav.secure) none(kind, kind, noneText)
     }
   }
   add({
@@ -226,7 +242,7 @@ export function domainRecords(i: RecordInputs): DnsRecord[] {
     type: 'CNAME',
     name: `autoconfig.${d}`,
     value: c.host,
-    purpose: 'Thunderbird autoconfiguration',
+    text: say('purpose.autoconfig'),
     required: false,
   })
   add({
@@ -234,10 +250,10 @@ export function domainRecords(i: RecordInputs): DnsRecord[] {
     type: 'CNAME',
     name: `autodiscover.${d}`,
     value: c.host,
-    purpose: 'Outlook Autodiscover',
+    text: say('purpose.autodiscover'),
     required: false,
   })
-  srv('autodiscover', 'autodiscover', c.httpsPort, c.host, 'Outlook Autodiscover')
+  srv('autodiscover', 'autodiscover', c.httpsPort, c.host, say('purpose.autodiscover'))
   if (i.config.dane.enabled) {
     for (const host of mx) {
       const pem = i.certificates?.get(host)
@@ -247,7 +263,7 @@ export function domainRecords(i: RecordInputs): DnsRecord[] {
           type: 'TLSA',
           name: `_25._tcp.${host}`,
           value: tlsaValue(pem),
-          purpose: 'DANE: the MX certificate key (needs DNSSEC; update before the key changes)',
+          text: say('purpose.tlsa'),
           required: false,
         })
     }

@@ -7,9 +7,11 @@ import {
   type DnsResolver,
   HarakaError,
 } from 'haraka/core'
+import type { OnboardText } from '#admin-ui/onboard-text'
 import type { AuthorityFinder } from './authority.ts'
 import { mergeSpf } from './publish/plan.ts'
 import type { DnsRecord } from './records.ts'
+import { english, say } from './text.ts'
 import { type PublicFetchOptions, publicFetch, readLimitedText } from 'haraka/core/public-net'
 
 /** `pending`: the zone's name servers have the record, but resolvers still answer from a cached copy without it. */
@@ -20,8 +22,10 @@ export interface DoctorCheck {
   readonly status: CheckStatus
   readonly expected?: DnsRecord
   readonly found: readonly string[]
-  /** What is wrong, why it matters and what to set, in plain words. */
+  /** What is wrong, why it matters and what to set, in plain words. English, for API clients; `text` is the same sentence as a message code for the admin UI. */
   readonly message: string
+  /** Absent when the check is ok. */
+  readonly text?: OnboardText
   /** The exact value to set (a record's value, a merged SPF record, the PTR name). */
   readonly fix?: string
   /** A failure of a required record or of reverse DNS makes the report fail. */
@@ -181,8 +185,8 @@ export async function runDoctor(
     } catch (err) {
       const e = err as Error & { code?: string }
       if (r.type === 'TLSA' && e.code === 'DNS_UNSUPPORTED')
-        return { ...base, status: 'warn', found: [], message: `Cannot check TLSA here: ${e.message}` }
-      return { ...base, status: 'error', found: [], message: `Lookup failed: ${e.message}` }
+        return { ...base, status: 'warn', found: [], ...note(say('check.tlsa-unsupported', { detail: e.message })) }
+      return { ...base, status: 'error', found: [], ...note(say('check.lookup-failed', { detail: e.message })) }
     }
   }
 
@@ -191,28 +195,21 @@ export async function runDoctor(
     try {
       const names = (await q(reverseName(ip), 'PTR')).records.map(lower)
       const mx = inputs.mxHosts[0] as string
-      const ask = `Ask your hosting provider (whoever gave you ${ip}) to set its PTR to ${mx}.`
       if (names.length === 0)
-        return {
-          ...base,
-          status: 'missing',
-          found: [],
-          fix: mx,
-          message: `${ip} has no reverse DNS (PTR): Gmail, Outlook and most receivers reject or junk mail from an address without one. ${ask}`,
-        }
+        return { ...base, status: 'missing', found: [], fix: mx, ...note(say('check.ptr.missing', { ip, mx })) }
       const ours = names.find((n) => inputs.mxHosts.includes(n))
-      if (!ours)
+      if (!ours) {
+        const other = { ip, mx, names: names.join(', ') }
+        const aws = names.some((n) => n.endsWith('.amazonaws.com'))
+        const command = `aws ec2 modify-address-attribute --allocation-id <eipalloc-...> --domain-name ${mx}`
         return {
           ...base,
           status: 'wrong',
           found: names,
           fix: mx,
-          message: `${ip} points back to ${names.join(', ')}, not ${mx}, the name this server greets with: receivers expect them to match. ${ask}${
-            names.some((n) => n.endsWith('.amazonaws.com'))
-              ? ` On AWS, set it on the Elastic IP: aws ec2 modify-address-attribute --allocation-id <eipalloc-...> --domain-name ${mx} (the A record of ${mx} must point to ${ip} first).`
-              : ''
-          }`,
+          ...note(aws ? say('check.ptr.other-name-aws', { ...other, command }) : say('check.ptr.other-name', other)),
         }
+      }
       const forward = await q(ours, isIP(ip) === 4 ? 'A' : 'AAAA')
       if (!forward.records.includes(ip))
         return {
@@ -220,11 +217,16 @@ export async function runDoctor(
           status: 'wrong',
           found: names,
           fix: ip,
-          message: `${ours} does not resolve back to ${ip}: receivers check that reverse and forward DNS agree. Set ${isIP(ip) === 4 ? 'A' : 'AAAA'} ${ours} ${ip}.`,
+          ...note(say('check.ptr.no-forward', { name: ours, ip, type: isIP(ip) === 4 ? 'A' : 'AAAA' })),
         }
       return { ...base, status: 'ok', found: names, message: '' }
     } catch (err) {
-      return { ...base, status: 'error', found: [], message: `Lookup failed: ${(err as Error).message}` }
+      return {
+        ...base,
+        status: 'error',
+        found: [],
+        ...note(say('check.lookup-failed', { detail: (err as Error).message })),
+      }
     }
   }
 
@@ -232,13 +234,18 @@ export async function runDoctor(
     const base = { id: 'mta-sts-policy', required: false }
     const url = `https://mta-sts.${inputs.domain}/.well-known/mta-sts.txt`
     const got = await (opts.fetchPolicy ?? defaultFetchPolicy)(url, sig)
-    if (got === null)
-      return { ...base, status: 'error', found: [], message: `${url} is not reachable over verified HTTPS` }
-    if (got.status !== 200) return { ...base, status: 'wrong', found: [], message: `${url} answered ${got.status}` }
+    if (got === null) return { ...base, status: 'error', found: [], ...note(say('check.https-unreachable', { url })) }
+    if (got.status !== 200)
+      return {
+        ...base,
+        status: 'wrong',
+        found: [],
+        ...note(say('check.policy.status', { url, status: String(got.status) })),
+      }
     if (got.body === null)
-      return { ...base, status: 'wrong', found: [], message: `${url} serves a policy larger than 64 KiB` }
+      return { ...base, status: 'wrong', found: [], ...note(say('check.policy.too-large', { url })) }
     if (normPolicy(got.body) !== normPolicy(inputs.mtaStsPolicy as string))
-      return { ...base, status: 'wrong', found: [got.body], message: `${url} serves a different policy` }
+      return { ...base, status: 'wrong', found: [got.body], ...note(say('check.policy.different', { url })) }
     return { ...base, status: 'ok', found: [got.body], message: '' }
   }
 
@@ -246,8 +253,7 @@ export async function runDoctor(
     const base = { id: `well-known:${kind}`, required: false }
     const url = new URL(`/.well-known/${kind}`, davUrl).href
     const got = await (opts.fetchRedirect ?? defaultFetchRedirect)(url, sig)
-    if (got === null)
-      return { ...base, status: 'error', found: [], message: `${url} is not reachable over verified HTTPS` }
+    if (got === null) return { ...base, status: 'error', found: [], ...note(say('check.https-unreachable', { url })) }
     const target = got.location === null ? null : new URL(got.location, url).href
     const found = target === null ? [] : [target]
     if (got.status < 300 || got.status > 399 || target === null)
@@ -255,10 +261,15 @@ export async function runDoctor(
         ...base,
         status: 'wrong',
         found,
-        message: `${url} answered ${got.status}; it must redirect to ${davUrl}`,
+        ...note(say('check.well-known.not-redirect', { url, status: String(got.status), expected: davUrl })),
       }
     if (target !== davUrl)
-      return { ...base, status: 'wrong', found, message: `${url} redirects to ${target}; expected ${davUrl}` }
+      return {
+        ...base,
+        status: 'wrong',
+        found,
+        ...note(say('check.well-known.wrong-target', { url, target, expected: davUrl })),
+      }
     return { ...base, status: 'ok', found, message: '' }
   }
 
@@ -269,9 +280,7 @@ export async function runDoctor(
       required: false,
       status: open ? 'ok' : 'warn',
       found: [],
-      message: open
-        ? ''
-        : 'Outbound port 25 looks blocked: this server could not connect to a public mail server. Mail to other domains stays queued until it opens. Most clouds block it for new accounts (AWS: request removal of the email sending limitation; Google Cloud never opens it): ask your hosting provider.',
+      ...(open ? { message: '' } : note(say('check.port25.blocked'))),
     }
   }
 
@@ -298,7 +307,7 @@ export async function runDoctor(
         required: c.required,
         status: 'pending',
         found: c.found,
-        message: `Published on the ${authority.zone} name servers. DNS caches can hold the old answer for up to ${minutes(wait)}, so some receivers do not see it yet.`,
+        ...note(say('check.pending', { zone: authority.zone, count: Math.ceil(wait / 60) })),
       }
     }
     return pending ? authority.negativeTtl : undefined
@@ -328,51 +337,54 @@ export async function runDoctor(
   }
 }
 
-const minutes = (seconds: number) => {
-  const m = Math.ceil(seconds / 60)
-  return `${m} minute${m === 1 ? '' : 's'}`
-}
-
 type Query = <K extends DnsRecordType>(name: string, type: K) => Promise<DnsAnswer<DnsRecordMap[K]>>
 
-type Result = Pick<DoctorCheck, 'status' | 'found' | 'message' | 'fix'>
+type Result = Pick<DoctorCheck, 'status' | 'found' | 'message' | 'text' | 'fix'>
+
+/** The English `message` and the `text` of a check from one sentence. */
+const note = (text: OnboardText) => ({ text, message: english(text) })
+
+/** The record a check tells the operator to set, as the placeholders of the sentences that say "Set …". */
+const setOf = (r: DnsRecord, value = r.value) => ({ type: r.type, name: r.name, value })
+
+const ok = (found: readonly string[]): Result => ({ status: 'ok', found, message: '' })
 
 /** What a missing record costs, by record kind (the id before `:`). */
-function why(r: DnsRecord): { what: string; why: string } {
-  const kind = r.id.split(':')[0]
-  switch (kind) {
+function missingText(r: DnsRecord): OnboardText {
+  const set = setOf(r)
+  switch (r.id.split(':')[0]) {
     case 'mx':
-      return { what: 'MX record', why: `mail for ${r.name} cannot reach this server` }
+      return say('check.missing.mx', set)
     case 'spf':
-      return { what: 'SPF record', why: 'mail from this server will fail SPF' }
+      return say('check.missing.spf', set)
     case 'dkim':
-      return {
-        what: 'DKIM key record',
-        why: "receivers cannot verify this server's signatures, so DKIM and DMARC fail",
-      }
+      return say('check.missing.dkim', set)
     case 'dmarc':
-      return {
-        what: 'DMARC record',
-        why: "receivers apply no policy to mail forged in the domain's name and send no reports",
-      }
+      return say('check.missing.dmarc', set)
     case 'a':
     case 'aaaa':
-      return {
-        what: `${r.type} record for ${r.name}`,
-        why: `clients cannot connect, and the certificate for ${r.name} cannot be issued`,
-      }
+      return say('check.missing.address', set)
     default:
-      return { what: `${r.type} record ${r.name}`, why: r.purpose }
+      return say('check.missing.other', { ...set, purpose: r.purposeText })
   }
 }
 
-const set = (r: DnsRecord, value = r.value) => `Set ${r.type} ${r.name} ${value}`
+const missing = (r: DnsRecord, found: readonly string[] = []): Result => ({
+  status: 'missing',
+  found,
+  fix: r.value,
+  ...note(missingText(r)),
+})
 
-const ok = (found: readonly string[]): Result => ({ status: 'ok', found, message: '' })
-const missing = (r: DnsRecord, found: readonly string[] = []): Result => {
-  const w = why(r)
-  return { status: 'missing', found, fix: r.value, message: `No ${w.what}: ${w.why}. ${set(r)}` }
-}
+type SetParams = ReturnType<typeof setOf>
+
+/** `text` builds the sentence from the record to set; `fix` is the value it tells the operator to set. */
+const wrong = (
+  r: DnsRecord,
+  found: readonly string[],
+  text: (set: SetParams) => OnboardText = (set) => say('check.wrong.generic', { ...set, found: found.join(', ') }),
+  fix = r.value,
+): Result => ({ status: 'wrong', found, fix, ...note(text(setOf(r, fix))) })
 
 async function checkRecord(r: DnsRecord, q: Query): Promise<Result> {
   switch (r.type) {
@@ -383,7 +395,7 @@ async function checkRecord(r: DnsRecord, q: Query): Promise<Result> {
       const found = (await q(r.name, r.type)).records
       if (found.includes(r.value)) return ok(found)
       if (!found.length) return missing(r)
-      return wrong(r, found, `${r.name} resolves to ${found.join(', ')}, not ${r.value}: ${why(r).why}`)
+      return wrong(r, found, (set) => say('check.wrong.address', { ...set, found: found.join(', ') }))
     }
     case 'TXT':
       return checkTxt(r, (await q(r.name, 'TXT')).records)
@@ -406,35 +418,19 @@ async function checkRecord(r: DnsRecord, q: Query): Promise<Result> {
         (t) => `${t.usage} ${t.selector} ${t.matchingType} ${Buffer.from(t.data).toString('hex')}`,
       )
       if (!found.includes(r.value)) return found.length ? wrong(r, found) : missing(r)
-      return answer.authenticated
-        ? ok(found)
-        : { status: 'warn', found, message: 'Published, but the answer was not DNSSEC-validated; DANE needs DNSSEC' }
+      return answer.authenticated ? ok(found) : { status: 'warn', found, ...note(say('check.warn.tlsa-unsigned')) }
     }
   }
 }
-
-const wrong = (r: DnsRecord, found: readonly string[], reason = '', fix = r.value): Result => ({
-  status: 'wrong',
-  found,
-  fix,
-  message: `${reason || `${r.name} has ${found.join(', ')}`}. ${set(r, fix)}`,
-})
 
 function checkMx(r: DnsRecord, records: readonly { exchange: string; priority: number }[]): Result {
   const found = records.map((m) => `${m.priority} ${lower(m.exchange)}`)
   const host = r.value.split(' ')[1] as string
   if (found.length === 0) return missing(r)
   // RFC 7505: a single MX with the root as exchange
-  if (records.every((m) => lower(m.exchange) === ''))
-    return {
-      ...wrong(r, found),
-      message: `${r.name} publishes a null MX: it accepts no mail. ${set(r)} (only when moving the domain's mail here).`,
-    }
+  if (records.every((m) => lower(m.exchange) === '')) return wrong(r, found, (set) => say('check.wrong.mx-null', set))
   if (!found.some((f) => f.endsWith(` ${host}`)))
-    return {
-      ...wrong(r, found, `Mail for ${r.name} goes to ${found.join(', ')}, not to this server`),
-      message: `Mail for ${r.name} goes to ${found.join(', ')}, not to this server. ${set(r)} (only when moving the domain's mail here).`,
-    }
+    return wrong(r, found, (set) => say('check.wrong.mx-elsewhere', { ...set, found: found.join(', ') }))
   return ok(found)
 }
 
@@ -452,7 +448,7 @@ function checkTxt(r: DnsRecord, records: readonly string[]): Result {
   if (r.value.startsWith('path=')) {
     const paths = records.filter((t) => t.trim().startsWith('path='))
     if (paths.length === 0) return missing(r, records)
-    return paths.some((t) => t.trim() === r.value) ? ok(paths) : wrong(r, paths, 'The context path differs')
+    return paths.some((t) => t.trim() === r.value) ? ok(paths) : wrong(r, paths, (set) => say('check.wrong.path', set))
   }
   const kind = r.value.slice(0, r.value.indexOf(';') < 0 ? r.value.indexOf(' ') : r.value.indexOf(';')).trim()
   const prefix = kind.toLowerCase()
@@ -463,10 +459,10 @@ function checkTxt(r: DnsRecord, records: readonly string[]): Result {
       return wrong(
         r,
         mine,
-        `${mine.length} SPF records at ${r.name}: receivers treat that as a permanent error, so SPF fails for all mail (RFC 7208 §3.2). Merge them into one`,
+        (set) => say('check.wrong.spf-duplicate', { ...set, count: mine.length }),
         mergeSpf(mine, r.value),
       )
-    return wrong(r, mine, `${mine.length} ${kind} records at ${r.name}: receivers treat that as an error; keep one`)
+    return wrong(r, mine, (set) => say('check.wrong.duplicate', { ...set, count: mine.length, kind }))
   }
   const txt = mine[0] as string
   if (prefix === 'v=spf1') return checkSpf(r, txt)
@@ -474,26 +470,20 @@ function checkTxt(r: DnsRecord, records: readonly string[]): Result {
   const have = tags(txt)
   switch (prefix) {
     case 'v=dkim1':
-      if (have.get('p') !== want.get('p')) return wrong(r, mine, 'The published DKIM key is a different key')
-      if ((have.get('k') ?? 'rsa') !== want.get('k')) return wrong(r, mine, 'The published key type differs')
+      if (have.get('p') !== want.get('p')) return wrong(r, mine, (set) => say('check.wrong.dkim-key', set))
+      if ((have.get('k') ?? 'rsa') !== want.get('k')) return wrong(r, mine, (set) => say('check.wrong.dkim-type', set))
       return ok(mine)
     case 'v=dmarc1': {
       const p = have.get('p')
-      if (!p || !['none', 'quarantine', 'reject'].includes(p)) return wrong(r, mine, 'DMARC record without a valid p=')
-      if (p === 'none')
-        return {
-          status: 'warn',
-          found: mine,
-          message: 'p=none only monitors; raise it to quarantine once reports are clean',
-        }
+      if (!p || !['none', 'quarantine', 'reject'].includes(p))
+        return wrong(r, mine, (set) => say('check.wrong.dmarc-policy', set))
+      if (p === 'none') return { status: 'warn', found: mine, ...note(say('check.warn.dmarc-none')) }
       return ok(mine)
     }
     case 'v=stsv1':
-      return have.get('id') === want.get('id')
-        ? ok(mine)
-        : wrong(r, mine, 'The MTA-STS id is stale, so senders keep the old policy')
+      return have.get('id') === want.get('id') ? ok(mine) : wrong(r, mine, (set) => say('check.wrong.mta-sts-id', set))
     default:
-      return have.get('rua') ? ok(mine) : wrong(r, mine, 'No rua= report address')
+      return have.get('rua') ? ok(mine) : wrong(r, mine, (set) => say('check.wrong.no-rua', set))
   }
 }
 
@@ -505,7 +495,7 @@ function checkSpf(r: DnsRecord, txt: string): Result {
       .split(/\s+/)
       .filter((t) => !/^\+?all$/i.test(t))
       .join(' ')
-    return wrong(r, found, `SPF allows every host (+all): anyone can send as ${r.name}`, mergeSpf([rest], r.value))
+    return wrong(r, found, (set) => say('check.wrong.spf-all', set), mergeSpf([rest], r.value))
   }
   const wanted = r.value
     .toLowerCase()
@@ -520,11 +510,13 @@ function checkSpf(r: DnsRecord, txt: string): Result {
       status: 'warn',
       found,
       fix: merged,
-      message: `SPF does not list ${absent.join(' ')} itself, only through include/redirect: make sure those cover this server, or set: ${merged}`,
+      ...note(say('check.warn.spf-indirect', { absent: absent.join(' '), merged })),
     }
   return {
-    ...wrong(r, found, '', merged),
-    message: `SPF doesn't include ${absent.join(' ')}: mail from this server will fail SPF. Set: ${merged}`,
+    status: 'wrong',
+    found,
+    fix: merged,
+    ...note(say('check.wrong.spf-missing', { absent: absent.join(' '), merged })),
   }
 }
 
@@ -562,7 +554,7 @@ async function spfLookups(r: DnsRecord, q: Query): Promise<DoctorCheck | null> {
     required: true,
     status: 'wrong',
     found: [first],
-    message: `SPF needs more than ${MAX_SPF_LOOKUPS} DNS lookups (${count}); receivers stop at ${MAX_SPF_LOOKUPS} and SPF fails with a permanent error (RFC 7208 §4.6.4). Replace include: terms with ip4:/ip6: ranges, or drop senders the domain no longer uses.`,
+    ...note(say('check.wrong.spf-lookups', { max: MAX_SPF_LOOKUPS, count })),
   }
 }
 
@@ -575,7 +567,7 @@ async function apexCname(domain: string, q: Query): Promise<DoctorCheck | null> 
     required: true,
     status: 'wrong',
     found: [lower(target)],
-    message: `${domain} is a CNAME to ${lower(target)}: a CNAME hides every other record at its name, so MX, SPF and DMARC cannot work. Remove it; for a web site at the domain use your DNS host's ALIAS or CNAME flattening.`,
+    ...note(say('check.wrong.apex-cname', { domain, target: lower(target) })),
   }
 }
 
@@ -592,6 +584,6 @@ function dmarcDkim(checks: readonly DoctorCheck[]): DoctorCheck | null {
     required: true,
     status: 'wrong',
     found: dmarc?.found ?? [],
-    message: `DMARC p=${p} is published, but DKIM key ${selector} does not verify yet: receivers will ${p === 'reject' ? 'reject' : 'junk'} mail that fails SPF alignment, such as forwarded mail. Publish the DKIM key first, or set p=none until it verifies.`,
+    ...note(say(p === 'reject' ? 'check.wrong.dmarc-dkim-reject' : 'check.wrong.dmarc-dkim-quarantine', { selector })),
   }
 }

@@ -11,6 +11,8 @@ import type { HostCertificate } from './host-certificates.ts'
 import type { Publisher } from './publish/publisher.ts'
 import { PublishError, type PublishErrorCode } from './publish/provider.ts'
 import type { DnsRecord } from './records.ts'
+import { meaningTexts } from './dnsbl.ts'
+import { english, say } from './text.ts'
 import { visibleReports } from './todo.ts'
 
 /** What the routes need from the service; the service builds it from config, the key directory and DNS. */
@@ -88,6 +90,8 @@ const route = (method: string, path: string, scope: Route['scope'], handle: Hand
   return { method, pattern, names, scope, handle }
 }
 
+const NO_LONGER_NEEDED = say('purpose.dkim.retired-unneeded')
+
 const keyInfo = (k: DkimKeyFile, records: readonly DnsRecord[], domain: string) => ({
   selector: k.selector,
   algorithm: k.algorithm,
@@ -103,7 +107,8 @@ const keyInfo = (k: DkimKeyFile, records: readonly DnsRecord[], domain: string) 
       name: `${k.selector}._domainkey.${domain}`,
       value: dkimRecordValue(k.algorithm, k.publicKey),
       ttl: records[0]?.ttl ?? 3600,
-      purpose: 'DKIM public key of a retired key: no longer needed',
+      purpose: english(NO_LONGER_NEEDED),
+      purposeText: NO_LONGER_NEEDED,
       required: false,
     } satisfies DnsRecord),
 })
@@ -312,6 +317,10 @@ async function blocklistView(b: Blocklists, signal: Cancellable) {
     lists: v.lists.map((l) => ({ zone: l.zone, ipv4: l.ipv4, ipv6: l.ipv6, delist: l.delist })),
     results: v.results.map((r) => ({
       ...r,
+      meaningTexts: meaningTexts(
+        v.lists.find((l) => l.zone === r.list),
+        r.answers,
+      ),
       checkedAt: iso(r.checkedAt),
       listedSince: iso(r.listedSince),
       mutedUntil: iso(r.mutedUntil),

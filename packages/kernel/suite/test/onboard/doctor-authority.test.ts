@@ -83,6 +83,7 @@ describe('doctor: the authoritative check', () => {
     const pending = report.checks.find((c) => c.id === 'spf')
     assert.equal(pending?.fix, undefined)
     assert.match(pending?.message ?? '', /example\.test name servers.*15 minutes/)
+    assert.deepEqual(pending?.text, { code: 'check.pending', params: { zone: 'example.test', count: 15 } })
     // a DKIM key on its way through the caches is not a DMARC-before-DKIM problem
     assert.equal(
       report.checks.some((c) => c.id === 'dmarc-dkim'),
