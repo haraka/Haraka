@@ -141,7 +141,7 @@ export function MessageList(): JSX.Element {
         tabIndex={-1}
         draggable
         data-menu-default={cursor === id ? '' : undefined}
-        onContextMenu={contextMenu(t('conversation'), () => {
+        onContextMenu={contextMenu(() => t('conversation'), () => {
           // a right-click on a row outside the selection acts on that row alone
           if (!selected.has(id)) model.select('click', id)
           return rowMenu(ctx, row, () => showSource(row.email.blobId, emlName(row.email.subject)))
