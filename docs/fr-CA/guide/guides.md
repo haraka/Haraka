@@ -2,8 +2,9 @@
 sourceHash: "f308d85eea58"
 sections:
   "guides": "f308d85eea58"
-status: machine
+status: reviewed
 translatedBy: agent
+reviewedBy: agent-rd1
 ---
 
 # Guides {#guides}

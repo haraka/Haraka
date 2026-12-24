@@ -5,8 +5,9 @@ sections:
   "start": "d50a7328f3d1"
   "running-a-server": "776512a4dde9"
   "plugins": "b49ff67b5461"
-status: machine
+status: reviewed
 translatedBy: agent
+reviewedBy: agent-rd1
 ---
 
 # Guides de Haraka v4 {#haraka-v4-guides}

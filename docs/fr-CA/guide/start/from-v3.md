@@ -9,8 +9,9 @@ sections:
   "going-back-to-v3": "8fa255347bb9"
   "mailboxes-too": "9f79045a6471"
   "new-plugins": "02190dd50fb3"
-status: machine
+status: reviewed
 translatedBy: agent
+reviewedBy: agent-rd1
 ---
 
 # Si vous venez de Haraka v3 {#coming-from-haraka-v3}

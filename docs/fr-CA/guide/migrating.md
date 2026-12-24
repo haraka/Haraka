@@ -11,8 +11,9 @@ sections:
   "contacts-and-calendars": "a4173a0ba6de"
   "sieve-filters": "bf18c1da2794"
   "what-does-not-transfer": "78d568dbb70b"
-status: machine
+status: reviewed
 translatedBy: agent
+reviewedBy: agent-rd1
 ---
 
 # Migrer des boîtes aux lettres vers Haraka v4 {#migrating-mailboxes-into-haraka-v4}
@@ -116,7 +117,7 @@ done < users.csv
 `< /dev/null` empêche imapsync de lire le reste du CSV. Relancez la boucle pour les personnes de `failed.txt`. Chaque
 exécution ne copie que ce qui manque, donc la boucle peut tourner chaque jour jusqu’à la bascule. Un mauvais mot de passe
 d’exploitant fait échouer toutes les connexions, et après quelques-unes le service de bannissement bloque l’hôte imapsync
-(Admin → Bannissements le lève).
+(la page Bannissements de l’interface d’administration le lève).
 
 ## Bascule {#cutover}
 

@@ -9,8 +9,9 @@ sections:
   "events": "f024d7d6191c"
   "the-admin-pages": "6a78954e6f42"
   "sizing": "97c57a2d49e5"
-status: machine
+status: reviewed
 translatedBy: agent
+reviewedBy: agent-rd1
 ---
 
 # Envoi en masse {#bulk-sending}
@@ -125,7 +126,7 @@ réchauffement, ses plafonds et ce qui reste aujourd’hui.
 
 ## Régulation {#shaping}
 
-La livraison est limitée par adresse de sortie et par **site MX** : tous les domaines dont le courrier va au même
+La livraison est limitée par adresse de sortie et par **Site MX** : tous les domaines dont le courrier va au même
 fournisseur partagent une seule limite, de sorte qu’une campagne vers une centaine de domaines Workspace compte comme un
 seul site. Les règles fournies connaissent Gmail, Microsoft, Yahoo/AOL, iCloud, Fastmail, Proofpoint et Mimecast, et
 ralentissent l’envoi quand ces fournisseurs répondent par une limitation : trois refus `reputation` en une heure retirent une source de la

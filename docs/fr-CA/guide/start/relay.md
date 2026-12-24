@@ -8,8 +8,9 @@ sections:
   "a-footer": "cdd5625e7805"
   "delivery": "707872981660"
   "bounces": "ddace63224bb"
-status: machine
+status: reviewed
 translatedBy: agent
+reviewedBy: agent-rd1
 ---
 
 # Relayer le courrier de votre application {#relay-mail-from-your-app}

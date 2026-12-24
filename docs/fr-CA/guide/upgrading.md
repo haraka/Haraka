@@ -6,8 +6,9 @@ sections:
   "schemas": "044984640408"
   "a-cluster": "500fb53c8e72"
   "releases-before-400": "06a7e8936c9f"
-status: machine
+status: reviewed
 translatedBy: agent
+reviewedBy: agent-rd1
 ---
 
 # Mettre à niveau Haraka v4 {#upgrading-haraka-v4}

@@ -10,8 +10,9 @@ sections:
   "first-sign-in": "39d06efcc524"
   "phones-and-desktops": "26af61ed1d11"
   "next": "5cd539ae1f95"
-status: machine
+status: reviewed
 translatedBy: agent
+reviewedBy: agent-rd1
 ---
 
 # Un serveur de courriel en 15 minutes {#a-mail-server-in-15-minutes}
