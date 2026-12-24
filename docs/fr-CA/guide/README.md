@@ -30,13 +30,13 @@ translatedBy: agent
 
 # Guide de l’utilisateur de Haraka v4 {#haraka-v4-user-guide}
 
-Haraka v4 est un serveur unique pour un domaine de courriel : SMTP en entrée et en sortie, IMAP, POP3, JMAP, ManageSieve, une messagerie Web à `/webmail` et une interface d’administration à `/admin`. Les guides pas à pas commencent par [Un serveur de courriel en 15 minutes](../../guide/start/mail-server.md) (en anglais).
+Haraka v4 est un serveur unique pour un domaine de courriel : SMTP en entrée et en sortie, IMAP, POP3, JMAP, ManageSieve, une messagerie Web à `/webmail` et une interface d’administration à `/admin`. Les guides pas à pas commencent par [Un serveur de courriel en 15 minutes](start/mail-server.md).
 
 ## Installation {#install}
 
 ### Depuis npm {#from-npm}
 
-Node 24.22 ou plus récent. La façon de l’obtenir, l’installation et l’unité systemd sont décrites dans [Un serveur de courriel en 15 minutes](../../guide/start/mail-server.md#install) (en anglais).
+Node 24.22 ou plus récent. La façon de l’obtenir, l’installation et l’unité systemd sont décrites dans [Un serveur de courriel en 15 minutes](start/mail-server.md#install).
 
 `haraka-suite` est le serveur complet : chaque commande `npx haraka …` de ce guide s’écrit ici `haraka-suite …`. `npm i -g haraka` installe seulement le serveur de courriel (SMTP en entrée et en sortie, les modules d’extension v3) sous la commande `haraka`; si haraka-suite est aussi installé globalement, `haraka` exécute lui aussi le serveur complet. Dans un projet, `npm i haraka-suite` donne `npx haraka`.
 
@@ -51,7 +51,7 @@ npm run quickstart -- example.com --dir .work/trial --port-offset 10000
 npx haraka -c .work/trial
 ```
 
-Une vraie installation (son propre utilisateur, `/srv/haraka`, les ports standard) suit [Un serveur de courriel en 15 minutes](../../guide/start/mail-server.md) (en anglais). Une unité systemd lance le même binaire `haraka` : `ExecStart=/usr/bin/node <checkout>/node_modules/.bin/haraka -c /srv/haraka` avec `WorkingDirectory=<checkout>`. `packages/kernel/haraka/src/cli.ts` est le serveur de courriel sans la suite et refuse une installation de la suite.
+Une vraie installation (son propre utilisateur, `/srv/haraka`, les ports standard) suit [Un serveur de courriel en 15 minutes](start/mail-server.md). Une unité systemd lance le même binaire `haraka` : `ExecStart=/usr/bin/node <checkout>/node_modules/.bin/haraka -c /srv/haraka` avec `WorkingDirectory=<checkout>`. `packages/kernel/haraka/src/cli.ts` est le serveur de courriel sans la suite et refuse une installation de la suite.
 
 Quickstart écrit `config/`, `data/` et `queue/` dans le répertoire d’installation. Il crée le premier exploitant (`admin@<domain>`, mot de passe affiché une seule fois), les alias `postmaster@` et `abuse@` du domaine, une clé DKIM et un certificat autosigné. Il affiche les enregistrements DNS à publier et les vérifie auprès des serveurs de noms de la zone, jamais par le résolveur du serveur, de sorte que le cache de celui-ci ne garde aucune réponse « aucun enregistrement » une fois que vous les publiez. Il refuse un répertoire qui contient déjà une configuration; ne le relancez à cet endroit qu’avec `--force`, qui conserve le compte admin et la clé DKIM. La configuration n’est mise en place qu’une fois entièrement écrite : une exécution interrompue n’exige donc pas `--force`.
 
@@ -489,7 +489,7 @@ Les secrets peuvent venir de l’environnement : `url = ${env:DATABASE_URL}`, o
 
 ## Migrer depuis un autre serveur {#migrating-from-another-server}
 
-Copiez les boîtes aux lettres avec imapsync, les contacts et les calendriers par CardDAV/CalDAV, et les filtres Sieve par ManageSieve, sans les mots de passe des utilisateurs : [Migrer depuis Dovecot et Postfix](../../guide/migrating.md) (en anglais).
+Copiez les boîtes aux lettres avec imapsync, les contacts et les calendriers par CardDAV/CalDAV, et les filtres Sieve par ManageSieve, sans les mots de passe des utilisateurs : [Migrer depuis Dovecot et Postfix](migrating.md).
 
 ## Mise à niveau depuis Haraka v3 {#upgrading-from-haraka-v3}
 
