@@ -1,5 +1,6 @@
 import type { Cancellable } from 'haraka/core'
 import type { DirectoryAdmin } from 'haraka/sasl'
+import { buildMail } from '../mail-builder.ts'
 import type { DnsblChange } from './dnsbl-monitor.ts'
 
 export interface DnsblNoticeInput {
@@ -41,31 +42,28 @@ function describe(c: DnsblChange): string[] {
  */
 export function dnsblNotice(o: DnsblNoticeInput): Uint8Array {
   const listed = o.changes.some((c) => c.listed)
-  const lines = [
-    `From: Haraka on ${o.me} <MAILER-DAEMON@${o.me}>`,
-    `To: ${o.to.join(', ')}`,
-    `Subject: ${subject(o.me, o.changes)}`,
-    `Date: ${o.date.toUTCString()}`,
-    `Message-ID: ${o.messageId}`,
-    'Auto-Submitted: auto-generated',
-    'MIME-Version: 1.0',
-    'Content-Type: text/plain; charset=us-ascii',
-    'Content-Transfer-Encoding: 7bit',
-    '',
-    `The DNS blocklist checks of ${o.me}'s sending addresses changed:`,
-    '',
-    ...o.changes.flatMap((c) => [...describe(c), '']),
-    ...(listed
-      ? [
-          'Receivers that use a list reject mail from its listed addresses, or file it as spam. Find the cause',
-          'first (a compromised account or password, an open relay, a web form that mails anyone), then ask',
-          'the list for removal.',
-          '',
-        ]
-      : []),
-    "The admin UI's Domains page shows every address and list; a listing can be muted there.",
-  ]
-  return Buffer.from(`${lines.join('\r\n')}\r\n`)
+  return buildMail({
+    from: { name: `Haraka on ${o.me}`, email: `MAILER-DAEMON@${o.me}` },
+    to: o.to,
+    subject: subject(o.me, o.changes),
+    now: o.date.getTime(),
+    messageId: o.messageId,
+    auto: 'auto-generated',
+    text: [
+      `The DNS blocklist checks of ${o.me}'s sending addresses changed:`,
+      '',
+      ...o.changes.flatMap((c) => [...describe(c), '']),
+      ...(listed
+        ? [
+            'Receivers that use a list reject mail from its listed addresses, or file it as spam. Find the cause',
+            'first (a compromised account or password, an open relay, a web form that mails anyone), then ask',
+            'the list for removal.',
+            '',
+          ]
+        : []),
+      "The admin UI's Domains page shows every address and list; a listing can be muted there.",
+    ].join('\n'),
+  })
 }
 
 /**

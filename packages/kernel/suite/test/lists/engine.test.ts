@@ -122,9 +122,9 @@ describe('list posts', () => {
     const s = await open({ post: 'anyone' })
     await s.deliver(mail({ From: '"Zoë B" <zoe@strict.test>', Subject: 'x' }), null, 'zoe@strict.test')
     const t = s.text(s.sent[0] as never)
-    assert.match(t, /\r\nFrom: =\?utf-8\?B\?[A-Za-z0-9+/=]+\?= <team@example\.com>\r\n/)
+    assert.match(t, /\r\nFrom: =\?UTF-8\?B\?[A-Za-z0-9+/=]+\?= <team@example\.com>\r\n/)
     assert.equal(
-      Buffer.from(/From: =\?utf-8\?B\?([^?]+)/.exec(t)?.[1] as string, 'base64').toString(),
+      Buffer.from(/From: =\?UTF-8\?B\?([^?]+)/.exec(t)?.[1] as string, 'base64').toString(),
       'Zoë B via Team',
     )
     assert.match(t, /\r\nX-Original-From: "Zoë B" <zoe@strict\.test>\r\n/)

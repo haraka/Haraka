@@ -3,7 +3,7 @@ import { generateKeyPairSync } from 'node:crypto'
 import { describe, it } from 'node:test'
 import type { AccountId } from 'haraka/core'
 import { type SieveAction, type SieveInput, toAddress } from '#deliver'
-import { messageIndexer } from '@haraka/message-index'
+import { decodeWords, messageIndexer } from '@haraka/message-index'
 import { logger, memoryStore } from '../deliver/support/harness.ts'
 import { memoryQueue } from '../deliver/support/memory-queue.ts'
 import { notifyMessage, type OutgoingMessage, SieveMessage, vacationReply } from '@haraka/sieve'
@@ -213,6 +213,28 @@ include :global :optional "missing";`,
     assert.equal(sent.length, 1)
     assert.match(new TextDecoder().decode(sent[0]?.bytes), /Subject: Auto: hi/)
     clock += 1
+  })
+})
+
+describe('French text in Sieve mail through the runner', () => {
+  const FRENCH = 'Je suis absent jusqu’au 5 janvier : votre message sera lu à mon retour, merci de votre patience'
+  it('sends a vacation reply and a notification as 7-bit mail with decodable headers', async () => {
+    const { r, sent, store } = runner()
+    await store.ensureAccount(ALICE)
+    const script = `require ["vacation", "enotify"];
+vacation :subject "${FRENCH}" "Bonjour,\r\nJe suis à l’extérieur de la ville.";
+notify :message "${FRENCH}" "mailto:phone@example.com";`
+    await r.evaluate(script, input(MAIL))
+    assert.equal(sent.length, 2)
+    for (const m of sent) {
+      const text = new TextDecoder('latin1').decode(m.bytes)
+      assert.ok(
+        m.bytes.every((b) => b < 0x7f && (b >= 0x20 || b === 0x09 || b === 0x0a || b === 0x0d)),
+        `${m.kind} is 7-bit`,
+      )
+      const subject = /^Subject: (.*(?:\r\n .*)*)\r\n/m.exec(text)?.[1] as string
+      assert.equal(decodeWords(subject.replaceAll('\r\n ', '')), FRENCH)
+    }
   })
 })
 

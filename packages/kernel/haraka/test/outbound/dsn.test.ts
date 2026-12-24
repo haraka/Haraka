@@ -26,6 +26,25 @@ const parts = (dsn: Buffer) =>
     .concat([])
 
 describe('buildDsn', () => {
+  it('stays 7-bit when a remote reply holds non-ASCII text', () => {
+    const dsn = buildDsn({
+      ...base,
+      recipients: [
+        {
+          address: 'b@example.test',
+          action: 'failed',
+          status: '5.1.1',
+          remoteMta: 'mx.example.test',
+          diagnostic: { code: 550, enhanced: '5.1.1', lines: ['Utilisateur inconnu à cette adresse : réessayez'] },
+        },
+      ],
+    })
+    assert.ok(
+      Buffer.from(dsn).every((b) => b < 0x80),
+      'every byte is ASCII',
+    )
+  })
+
   it('writes an RFC 3464 failure report in an RFC 6522 multipart/report', () => {
     const dsn = Buffer.from(
       buildDsn({

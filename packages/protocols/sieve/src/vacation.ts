@@ -3,7 +3,7 @@ import { parseAddresses } from '@haraka/message-index'
 import { datePart } from './date.ts'
 import type { SieveEnvelope, SieveResultAction } from './interpreter.ts'
 import { addressesOf, fieldValue, type SieveMessage } from './message.ts'
-import { encodeHeaderValue } from './mime-encode.ts'
+import { encodeAddressValue, encodeHeaderValue } from './mime-encode.ts'
 
 export type VacationAction = Extract<SieveResultAction, { action: 'vacation' }>
 
@@ -69,6 +69,8 @@ export interface ReplyOptions {
   /** Host name for the Message-ID. */
   readonly me: string
   readonly now: number
+  /** BCP 47 tag of the text the script wrote or the defaults: written as Content-Language (RFC 3282). */
+  readonly language?: string
 }
 
 /**
@@ -104,7 +106,7 @@ export function vacationReply(
   const messageId = first('message-id')
   const references = first('references')
   const head = [
-    `From: ${encodeHeaderValue(from, 6)}`,
+    `From: ${encodeAddressValue(from, 6)}`,
     `To: <${envelope.from}>`,
     `Subject: ${encodeHeaderValue(subject, 9)}`,
     `Date: ${rfcDate(opts.now)}`,
@@ -114,7 +116,7 @@ export function vacationReply(
     'Auto-Submitted: auto-replied (vacation)',
     'MIME-Version: 1.0',
   ]
-  const body = action.mime ? crlf(action.reason) : textEntity(action.reason)
+  const body = action.mime ? crlf(action.reason) : textEntity(action.reason, opts.language)
   // RFC 5230 §5.1: the envelope sender is null
   return {
     from: '',
@@ -124,13 +126,18 @@ export function vacationReply(
   }
 }
 
+const LANGUAGE_TAG = /^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$/
+
 /** A text/plain entity: 7bit when ASCII, else quoted-printable UTF-8. */
-export function textEntity(text: string): string {
+export function textEntity(text: string, language?: string): string {
   const body = crlf(text)
+  if (language !== undefined && !LANGUAGE_TAG.test(language))
+    throw new RangeError(`${JSON.stringify(language)} is not a language tag`)
+  const tag = language ? `Content-Language: ${language}\r\n` : ''
   // biome-ignore lint/suspicious/noControlCharactersInRegex: 7bit means printable ASCII plus CR LF and tab
   if (/^[\x09\x0a\x0d\x20-\x7e]*$/.test(body) && !body.split('\r\n').some((l) => l.length > 998))
-    return `Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 7bit\r\n\r\n${body}`
-  return `Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n${quotedPrintable(body)}`
+    return `${tag}Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 7bit\r\n\r\n${body}`
+  return `${tag}Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n${quotedPrintable(body)}`
 }
 
 export function quotedPrintable(text: string): string {

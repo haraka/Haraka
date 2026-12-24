@@ -1,8 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import type { DirectoryBackend } from '#auth'
 import { createMemoryKv } from 'haraka/ban'
-import { assertLineSafe, createServiceRef } from 'haraka/core'
-import { date_to_str } from '@haraka/utils'
+import { createServiceRef } from 'haraka/core'
 import type {
   AccountId,
   Cancellable,
@@ -36,6 +35,7 @@ import {
 import { type DkimKeyStore, envelopeAddress, signMessage } from 'haraka/outbound'
 import type { QueueStore } from 'haraka/queue'
 import type { DavConfig } from '../config.ts'
+import { binaryPart, buildMail, textPart } from '../../mail-builder.ts'
 import { applyCancel, applyReply, applyRequest, calAddress, organizerOf, sequenceOf, uidOf } from './itip.ts'
 
 /** An iTIP message changed a user's calendar: JMAP records a CalendarEventNotification (draft-35 §7). */
@@ -75,7 +75,6 @@ export interface Scheduler extends ImipService {
 }
 
 const CALENDAR_TYPE = 'text/calendar; charset=utf-8'
-const encoder = new TextEncoder()
 
 /**
  * Attendees one scheduled event may grow to, and one free-busy request may ask about: JMAP's submission limit, so
@@ -110,37 +109,22 @@ export function imipMail(o: {
   messageId: string
   date: number
 }): Uint8Array {
-  for (const address of [o.from, o.to, o.sender ?? '']) assertLineSafe(address, 'iMIP address')
-  const boundary = `=_${randomBytes(12).toString('hex')}`
-  const b64 = Buffer.from(o.ical).toString('base64').replace(/.{76}/g, '$&\r\n')
-  const subject = `${SUBJECT[o.method] ?? o.method}: ${o.summary}`.replace(/[\r\n]+/g, ' ')
-  const encoded = /^[\x20-\x7e]*$/.test(subject) ? subject : `=?utf-8?b?${Buffer.from(subject).toString('base64')}?=`
-  const text = `${SUBJECT[o.method] ?? o.method}: ${o.summary}\r\n`
-  return encoder.encode(
-    [
-      `From: <${o.from}>`,
-      ...(o.sender ? [`Sender: <${o.sender}>`] : []),
-      `To: <${o.to}>`,
-      `Subject: ${encoded}`,
-      `Date: ${date_to_str(new Date(o.date))}`,
-      `Message-ID: ${o.messageId}`,
-      'MIME-Version: 1.0',
-      `Content-Type: multipart/alternative; boundary="${boundary}"`,
-      '',
-      `--${boundary}`,
-      'Content-Type: text/plain; charset=utf-8',
-      'Content-Transfer-Encoding: base64',
-      '',
-      Buffer.from(text).toString('base64'),
-      `--${boundary}`,
-      `Content-Type: text/calendar; charset=utf-8; method=${o.method}`,
-      'Content-Transfer-Encoding: base64',
-      '',
-      b64,
-      `--${boundary}--`,
-      '',
-    ].join('\r\n'),
-  )
+  const summary = `${SUBJECT[o.method] ?? o.method}: ${o.summary}`
+  return buildMail({
+    from: o.from,
+    ...(o.sender && { sender: o.sender }),
+    to: o.to,
+    subject: summary,
+    now: o.date,
+    messageId: o.messageId,
+    multipart: {
+      subtype: 'alternative',
+      parts: [
+        textPart(`${summary}\r\n`, { encoding: 'base64' }),
+        binaryPart([`Content-Type: text/calendar; charset=utf-8; method=${o.method}`], o.ical),
+      ],
+    },
+  })
 }
 
 const mailtoOf = (address: string) => (address.startsWith('mailto:') ? address.slice(7) : null)
