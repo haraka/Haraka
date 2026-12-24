@@ -23,6 +23,8 @@ export interface LanguageSources {
   readonly device?: string | null
   /** `navigator.languages`. */
   readonly languages?: readonly string[]
+  /** What the server says the person's pages and mail default to (domain or server default): below the browser. */
+  readonly fallback?: string | null
 }
 
 /** `?lang=` names a language, or the pseudo-locale that shows what bypasses the catalog. */
@@ -38,6 +40,7 @@ export function chooseLocale(from: LanguageSources): DisplayLocale {
     device: from.device ?? null,
     override: from.page ?? null,
     accept: from.languages ?? [],
+    domainDefault: from.fallback ?? null,
   })
 }
 
@@ -81,6 +84,7 @@ export class AppLocale {
   readonly store: Store<{ readonly locale: DisplayLocale }>
   readonly #env: LocaleEnv
   #account: string | null = null
+  #fallback: string | null = null
   #turn = 0
 
   constructor(env: LocaleEnv) {
@@ -92,6 +96,11 @@ export class AppLocale {
     return this.store.get().locale
   }
 
+  /** The language this device remembers; `''` when none. */
+  get device(): string {
+    return this.#env.storage.getItem(DEVICE_KEY) ?? ''
+  }
+
   /** What the person chose, whatever `?lang=` shows now. */
   get #chosen(): Locale {
     return negotiate({
@@ -99,6 +108,7 @@ export class AppLocale {
       device: this.#env.storage.getItem(DEVICE_KEY),
       override: this.#env.page ?? null,
       accept: this.#env.languages,
+      domainDefault: this.#fallback,
     })
   }
 
@@ -112,11 +122,30 @@ export class AppLocale {
    * after another device changed it. The device remembers it.
    */
   async setAccount(setting: string): Promise<DisplayLocale> {
+    return this.setPerson(setting)
+  }
+
+  /**
+   * Like {@link setAccount}, for an app that also learns what the server defaults to (`fallback`, below the browser's
+   * languages). `null` for the setting: no account keeps the choice, so the device's language stands; the person signed out.
+   */
+  async setPerson(setting: string | null, fallback: string | null = null): Promise<DisplayLocale> {
     this.#account = setting
-    const chosen = matchLocale(setting)
+    this.#fallback = fallback
+    if (setting !== null) this.#remember(setting)
+    return this.#apply()
+  }
+
+  /** The person's choice on a device whose sign-in has no account to keep it in (`''` automatic). */
+  async setDevice(tag: string): Promise<DisplayLocale> {
+    this.#remember(tag)
+    return this.#apply()
+  }
+
+  #remember(tag: string): void {
+    const chosen = matchLocale(tag)
     if (chosen) this.#env.storage.setItem(DEVICE_KEY, chosen)
     else this.#env.storage.removeItem(DEVICE_KEY)
-    return this.#apply()
   }
 
   async #apply(): Promise<DisplayLocale> {
@@ -127,6 +156,7 @@ export class AppLocale {
       account: this.#account,
       device: this.#env.storage.getItem(DEVICE_KEY),
       languages: this.#env.languages,
+      fallback: this.#fallback,
     })
     const names = this.#env.names?.() ?? namespaces().map((n) => n.name)
     // a catalog that fails to load renders in English: the failure is not retried

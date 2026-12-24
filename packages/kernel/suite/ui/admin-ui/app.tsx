@@ -2,6 +2,7 @@ import type { JSX } from 'preact'
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import { type DomainStatus, dnsCounts } from '../../src/admin-ui/dns-status.ts'
 import { allowed, home, type Section, sections, pendingBadge } from '../../src/admin-ui/nav.ts'
+import { adminNav } from '../../src/admin-ui/nav.i18n.ts'
 import { formatRoute, parseRoute, type Route, type View as SectionView } from '../../src/admin-ui/routes.ts'
 import type { BlocklistStatus } from '../../src/admin-ui/onboard.ts'
 import type { AdminSession } from '../../src/admin-ui/session.ts'
@@ -18,7 +19,9 @@ import { DnsBanner } from './dns-banner.tsx'
 import { DomainDetail, Domains, DomainWizard } from './domains.tsx'
 import { Egress, Shaping } from './egress.tsx'
 import { GroupDetail, Groups } from './groups.tsx'
+import { adminCore } from './core.i18n.ts'
 import { type AppContext, Ctx, useApp, useStore } from './hooks.ts'
+import { useT } from './i18n.tsx'
 import { Icon, type IconName } from './icons.tsx'
 import { Login, TotpStep } from './login.tsx'
 import { HeldPost } from './mailing-list.tsx'
@@ -29,21 +32,30 @@ import { Suppression } from './suppression.tsx'
 import { Tenants } from './tenants.tsx'
 import { getTheme, nextTheme, setTheme, type Theme } from './theme.ts'
 
-const NAV_GROUPS: readonly { readonly id: string; readonly label: string; readonly views: readonly SectionView[] }[] = [
-  { id: 'overview', label: 'Overview', views: ['dashboard'] },
-  { id: 'directory', label: 'Directory', views: ['domains', 'accounts', 'groups', 'aliases', 'tenants'] },
+const NAV_GROUPS: readonly {
+  readonly id: 'overview' | 'directory' | 'operations' | 'account'
+  readonly views: readonly SectionView[]
+}[] = [
+  { id: 'overview', views: ['dashboard'] },
+  { id: 'directory', views: ['domains', 'accounts', 'groups', 'aliases', 'tenants'] },
   {
     id: 'operations',
-    label: 'Operations',
     views: ['queue', 'bulk', 'egress', 'shaping', 'bans', 'certificates', 'retention', 'suppression'],
   },
-  { id: 'account', label: 'Account', views: ['me'] },
+  { id: 'account', views: ['me'] },
 ]
 
-const THEME_LABEL: Readonly<Record<Theme, string>> = {
-  system: 'Theme: system (switch to light)',
-  light: 'Theme: light (switch to dark)',
-  dark: 'Theme: dark (switch to system)',
+const NAV_GROUP_LABEL = {
+  overview: 'nav.overview',
+  directory: 'nav.directory',
+  operations: 'nav.operations',
+  account: 'nav.account',
+} as const
+
+const THEME_LABEL: Readonly<Record<Theme, 'theme.system' | 'theme.light' | 'theme.dark'>> = {
+  system: 'theme.system',
+  light: 'theme.light',
+  dark: 'theme.dark',
 }
 
 const THEME_ICON: Readonly<Record<Theme, IconName>> = {
@@ -75,9 +87,10 @@ export function Root({
   title: string
   webmailUrl: string
 }): JSX.Element {
+  const t = useT(adminCore)
   const status = useStore(session.store, (s) => s.status)
   const state = session.store.get()
-  if (status === 'loading') return <div class="boot">Loading…</div>
+  if (status === 'loading') return <div class="boot">{t('boot.loading')}</div>
   if (status === 'signed-out') return <Login session={session} title={title} />
   if (status === 'totp') return <TotpStep session={session} title={title} />
   return <Shell key={state.principal?.id} session={session} title={title} webmailUrl={webmailUrl} />
@@ -102,6 +115,7 @@ function Shell({
   title: string
   webmailUrl: string
 }): JSX.Element {
+  const t = useT(adminCore)
   const principal = useStore(session.store, (s) => s.principal)
   const access = useStore(session.store, (s) => s.access)
   const route = useRoute()
@@ -190,15 +204,17 @@ function Shell({
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [menu])
-  if (ctx === null || principal === null) return <div class="boot">Loading…</div>
+  if (ctx === null || principal === null) return <div class="boot">{t('boot.loading')}</div>
   const effective: Route = route ?? { view: home(ctx.access), id: null, sub: null, item: null }
   const nav = sections(ctx.access)
   const byView = new Map<SectionView, Section>(nav.map((s) => [s.view, s]))
   const groups = NAV_GROUPS.map((g) => ({
     ...g,
+    label: t(NAV_GROUP_LABEL[g.id]),
     items: g.views.map((v) => byView.get(v)).filter((s): s is Section => s !== undefined),
   })).filter((g) => g.items.length > 0)
   const displayName = principal.displayName ?? principal.name
+  const themeLabel = t(THEME_LABEL[theme])
   const cycleTheme = () => {
     const next = nextTheme(theme)
     setTheme(next)
@@ -208,14 +224,14 @@ function Shell({
     <Ctx.Provider value={ctx}>
       <div class="shell" data-menu={menu ? 'open' : 'closed'}>
         <a class="skip" href="#main">
-          Skip to content
+          {t('shell.skip')}
         </a>
         <header class="topbar">
           <div class="topbar-start">
             <button
               type="button"
               class="ghost icon-btn menu-button"
-              aria-label="Menu"
+              aria-label={t('shell.menu')}
               aria-expanded={menu}
               aria-controls="nav"
               onClick={() => setMenu(!menu)}
@@ -231,8 +247,8 @@ function Shell({
             <button
               type="button"
               class="ghost icon-btn"
-              aria-label={THEME_LABEL[theme]}
-              title={THEME_LABEL[theme]}
+              aria-label={themeLabel}
+              title={themeLabel}
               onClick={cycleTheme}
             >
               <Icon name={THEME_ICON[theme]} />
@@ -244,19 +260,19 @@ function Shell({
               <span class="who-name">{displayName}</span>
             </span>
             {webmail !== null ? (
-              <a class="button ghost small" href={webmail} title="Back to webmail">
+              <a class="button ghost small" href={webmail} title={t('shell.webmail')}>
                 <Icon name="mail" />
-                <span class="topbar-label">Back to webmail</span>
+                <span class="topbar-label">{t('shell.webmail')}</span>
               </a>
             ) : null}
             <button type="button" class="ghost small" onClick={() => session.signOut()}>
               <Icon name="logout" />
-              <span>Sign out</span>
+              <span>{t('shell.signOut')}</span>
             </button>
           </div>
         </header>
         <div class="nav-backdrop" aria-hidden="true" onClick={() => setMenu(false)} />
-        <nav id="nav" class="nav" aria-label="Sections">
+        <nav id="nav" class="nav" aria-label={t('nav.sections')}>
           {groups.map((g) => (
             <div key={g.id} class="nav-group">
               <div class="nav-label" aria-hidden="true">
@@ -288,11 +304,11 @@ function Shell({
             <section class="page">
               <header class="page-head">
                 <h1 id="page-title" tabIndex={-1}>
-                  Not available
+                  {t('shell.unavailable')}
                 </h1>
               </header>
               <div class="card">
-                <p class="muted">Your account does not have access to this section.</p>
+                <p class="muted">{t('shell.noAccess')}</p>
               </div>
             </section>
           )}
@@ -326,12 +342,12 @@ function NavBadge({
 
 function DnsNavBadge({ dns }: { dns: readonly DomainStatus[] | null }): JSX.Element | null {
   if (dns === null) return null
+  useT(adminNav)
   const { failing, warning } = dnsCounts(dns)
   if (failing + warning === 0) return null
-  const n = failing || warning
-  const what = failing ? 'with DNS problems' : 'with DNS warnings'
-  const label = `${n} ${n === 1 ? 'domain' : 'domains'} ${what}`
-  return <NavCount kind={failing ? 'error' : 'warn'} count={n} label={label} />
+  const count = failing || warning
+  const label = adminNav.t(failing ? 'badge.dns' : 'badge.dnsWarnings', { count })
+  return <NavCount kind={failing ? 'error' : 'warn'} count={count} label={label} />
 }
 
 /** The count is drawn by CSS from data-count, so the link's text stays the section name. */

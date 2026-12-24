@@ -1,4 +1,6 @@
+import { currentLocale, formatNumber, parseBytes } from 'haraka/i18n'
 import type { Quota } from './directory.ts'
+import { adminFormat } from './format.i18n.ts'
 
 /** Form input checks and parsers; each returns a value or null (or a message for the problem). */
 
@@ -38,28 +40,30 @@ export function addressList(input: string): { readonly ok: string[]; readonly ba
   return { ok, bad }
 }
 
-const UNITS: Readonly<Record<string, number>> = { '': 1, b: 1, k: 1024, m: 1024 ** 2, g: 1024 ** 3, t: 1024 ** 4 }
-
-/** `500M`, `2 GB`, `1.5GiB`, `1048576` → bytes (binary units). Blank → null (unlimited); unreadable → NaN. */
+/** `500M`, `2 GB`, `1,5 Go`, `1.5GiB`, `1048576` → bytes (binary units). Blank → null (unlimited); unreadable → NaN. */
 export function parseSize(input: string): number | null {
-  const s = input.trim().toLowerCase()
-  if (s === '') return null
-  const m = /^(\d+(?:\.\d+)?)\s*([kmgt]?)(?:i?b)?$/.exec(s) ?? /^(\d+)\s*(b)$/.exec(s)
-  if (!m) return Number.NaN
-  return Math.round(Number(m[1]) * (UNITS[m[2] as string] as number))
+  const bytes = parseBytes(currentLocale(), input)
+  return bytes !== null && bytes < 0 ? Number.NaN : bytes
 }
 
+const SIZE_UNITS = ['size.b', 'size.kb', 'size.mb', 'size.gb', 'size.tb'] as const
+
+/** `512 B`, `1.5 KB`, `2 GB` (fr-CA: `512 o`, `1,5 Ko`, `2 Go`); null is unlimited. */
 export function formatBytes(n: number | null | undefined): string {
-  if (n === null || n === undefined) return 'unlimited'
-  if (n < 1024) return `${n} B`
-  const units = ['KB', 'MB', 'GB', 'TB']
+  if (n === null || n === undefined) return adminFormat.t('size.unlimited')
   let v = n
-  let i = -1
-  while (v >= 1024 && i < units.length - 1) {
+  let i = 0
+  while (v >= 1024 && i < SIZE_UNITS.length - 1) {
     v /= 1024
     i++
   }
-  return `${Number.isInteger(v) ? v : v.toFixed(1)} ${units[i]}`
+  const digits = Number.isInteger(v) ? 0 : 1
+  const value = formatNumber(currentLocale(), v, {
+    useGrouping: false,
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  })
+  return adminFormat.t(SIZE_UNITS[i] as (typeof SIZE_UNITS)[number], { value })
 }
 
 /** A whole number ≥ 0, or blank → null; anything else NaN. */
@@ -69,11 +73,20 @@ export function parseCount(input: string): number | null {
   return /^\d+$/.test(s) ? Number(s) : Number.NaN
 }
 
-const SECONDS: Readonly<Record<string, number>> = { s: 1, m: 60, h: 3600, d: 86_400, w: 604_800 }
+const SECONDS: Readonly<Record<string, number>> = {
+  s: 1,
+  m: 60,
+  min: 60,
+  h: 3600,
+  d: 86_400,
+  j: 86_400,
+  w: 604_800,
+  sem: 604_800,
+}
 
-/** `90`, `15m`, `2h`, `7d`, `1w` → seconds; null when unreadable or zero. */
+/** `90`, `15m`, `2h`, `7d`, `1w` → seconds; null when unreadable or zero. fr-CA also writes `min`, `j` and `sem`. */
 export function parseDuration(input: string): number | null {
-  const m = /^(\d+)\s*([smhdw]?)$/i.exec(input.trim())
+  const m = /^(\d+)\s*(min|sem|[smhdjw]?)$/i.exec(input.trim())
   if (!m) return null
   const n = Number(m[1]) * (SECONDS[(m[2] || 's').toLowerCase()] as number)
   return n > 0 ? n : null
@@ -109,8 +122,8 @@ export function banTarget(input: string): string | null {
 
 /** Why the new password is refused, or null. s-auth's own minimum is `[web] min_password_length` (default 8). */
 export function passwordProblem(password: string, confirm: string, min = 8): string | null {
-  if ([...password].length < min) return `The password needs at least ${min} characters.`
-  if (password !== confirm) return 'The two passwords differ.'
+  if ([...password].length < min) return adminFormat.t('password.short', { count: min })
+  if (password !== confirm) return adminFormat.t('password.mismatch')
   return null
 }
 
@@ -125,7 +138,7 @@ export function quotaFrom(f: Readonly<Record<string, string>>): Quota | string {
   const storage = parseSize(f.storage ?? '')
   const messages = parseCount(f.messages ?? '')
   const mailboxes = parseCount(f.mailboxes ?? '')
-  if (Number.isNaN(storage)) return 'Storage quota: use a size like 2 GB, 500 MB, or leave it empty for unlimited.'
-  if (Number.isNaN(messages) || Number.isNaN(mailboxes)) return 'Message and mailbox quotas are whole numbers.'
+  if (Number.isNaN(storage)) return adminFormat.t('quota.storage')
+  if (Number.isNaN(messages) || Number.isNaN(mailboxes)) return adminFormat.t('quota.counts')
   return { storage, messages, mailboxes }
 }
