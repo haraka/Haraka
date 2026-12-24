@@ -811,10 +811,6 @@
   },
   {
     "file": "packages/kernel/suite/src/webmail/grants.ts",
-    "pending": "WM-H"
-  },
-  {
-    "file": "packages/kernel/suite/src/webmail/grants.ts",
     "text": "this.name = 'GrantsError'",
     "why": "JMAP or code type name"
   },
@@ -847,10 +843,6 @@
     "file": "packages/kernel/suite/src/webmail/push.ts",
     "text": "export const PUSH_TYPES: readonly string[] = ['EmailDelivery', 'CalendarAlert']",
     "why": "JMAP or code type name"
-  },
-  {
-    "file": "packages/kernel/suite/src/webmail/sharing.ts",
-    "pending": "WM-H"
   },
   {
     "file": "packages/kernel/suite/src/webmail/sieve-rules.ts",
@@ -1021,14 +1013,6 @@
     "file": "packages/kernel/suite/src/webmail/state/mail.ts",
     "text": "if ('Quota' in types) tasks.push(this.loadQuota())",
     "why": "JMAP data type names"
-  },
-  {
-    "file": "packages/kernel/suite/src/webmail/state/settings.ts",
-    "pending": "WM-H"
-  },
-  {
-    "file": "packages/kernel/suite/src/webmail/state/sharing.ts",
-    "pending": "WM-H"
   },
   {
     "file": "packages/kernel/suite/src/webmail/state/sharing.ts",
@@ -1212,10 +1196,6 @@
     "why": "key name of a shortcut hint"
   },
   {
-    "file": "packages/kernel/suite/ui/webmail/connected-apps.tsx",
-    "pending": "WM-H"
-  },
-  {
     "file": "packages/kernel/suite/ui/webmail/contacts.tsx",
     "text": "<Icon name=\"star\" label=\"VIP\" />",
     "why": "brand or protocol name"
@@ -1324,26 +1304,9 @@
     "why": "CSS selector"
   },
   {
-    "file": "packages/kernel/suite/ui/webmail/notifications.tsx",
-    "pending": "WM-H"
-  },
-  {
     "file": "packages/kernel/suite/ui/webmail/reader.tsx",
     "text": "title={t('title.withKey', { action: t('reader.backTitle'), keys: 'Esc' })}",
     "why": "Key name in a shortcut hint; keyboard keys are not translated"
-  },
-  {
-    "file": "packages/kernel/suite/ui/webmail/settings.tsx",
-    "pending": "WM-H"
-  },
-  {
-    "file": "packages/kernel/suite/ui/webmail/settings.tsx",
-    "text": "Reply-To",
-    "why": "header name"
-  },
-  {
-    "file": "packages/kernel/suite/ui/webmail/sharing.tsx",
-    "pending": "WM-H"
   },
   {
     "file": "packages/kernel/suite/ui/webmail/shell.tsx",
@@ -1922,5 +1885,45 @@
     "file": "packages/kernel/suite/ui/admin-ui/queue.tsx",
     "text": "<option value=\"report\">report</option>",
     "why": "queue class id, shown as the server names it in the table"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/state/settings.ts",
+    "text": "if (v === undefined) throw new JmapError('notFound', 'The server has no VacationResponse')",
+    "why": "JMAP error description naming the protocol object; the UI maps the error type to its own sentence"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/state/sharing.ts",
+    "text": "mailbox: 'Mailbox',",
+    "why": "JMAP type name"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/state/sharing.ts",
+    "text": "calendar: 'Calendar',",
+    "why": "JMAP type name"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/state/sharing.ts",
+    "text": "const q = b.call<QueryResponse>('FileNode/query', { accountId, filter: { nodeType: 'Directory' }, limit: 200 })",
+    "why": "JMAP method and node type names"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/notifications.tsx",
+    "text": "if (!('serviceWorker' in navigator) || !('Notification' in window)) return () => {}",
+    "why": "browser feature detection"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/notifications.tsx",
+    "text": "const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window",
+    "why": "browser feature detection"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/notifications.tsx",
+    "text": "displayStandalone: matchMedia('(display-mode: standalone)').matches,",
+    "why": "CSS media query"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/sharing.tsx",
+    "text": "run: () => copyText(linkTo(link(a, x)), own.notify.bind(own), 'Link'),",
+    "why": "token naming the copied thing; the menu turns it into a whole sentence"
   }
 ]

@@ -1,4 +1,5 @@
 import type { JSX } from 'preact'
+import type { Translator } from 'haraka/i18n'
 import { useEffect, useState } from 'preact/hooks'
 import type { JmapClient } from '../../src/webmail/jmap/client.ts'
 import {
@@ -14,6 +15,8 @@ import { errorText } from '../../src/webmail/state/mail.ts'
 import { appBadge } from './app-badge.ts'
 import { useApp } from './hooks.ts'
 import { idbRequest } from './idb.ts'
+import { useT } from './i18n.tsx'
+import { notificationsText } from './notifications.i18n.ts'
 import { onReturn } from './page-return.ts'
 
 const DEVICE_KEY = 'webmail.device'
@@ -139,19 +142,21 @@ function keyBytes(base64url: string): Uint8Array<ArrayBuffer> {
   return Uint8Array.from(raw, (c) => c.charCodeAt(0))
 }
 
+/** What the status line shows: a message of the catalog, or the text of an error. */
+type Status = '' | 'on' | 'confirming' | 'asking' | 'blocked' | 'waiting' | { readonly error: string }
+
 /** Settings → Notifications: opt in to new-mail notifications through Web Push and a JMAP PushSubscription. */
 export function Notifications(): JSX.Element {
   const { model } = useApp()
+  const t = useT(notificationsText)
   const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
   const permission = supported ? Notification.permission : 'denied'
-  const [status, setStatus] = useState(() =>
-    permission === 'granted' && registered() !== null ? 'Notifications are on' : '',
-  )
+  const [status, setStatus] = useState<Status>(() => (permission === 'granted' && registered() !== null ? 'on' : ''))
   const key = vapidKey(model.client)
 
   useEffect(() => {
     const tell = (p: Progress): void =>
-      setStatus(p.kind === 'failed' ? p.error : p.kind === 'confirming' ? 'Confirming…' : 'Notifications are on')
+      setStatus(p.kind === 'failed' ? { error: p.error } : p.kind === 'confirming' ? 'confirming' : 'on')
     verified.add(tell)
     return () => {
       verified.delete(tell)
@@ -160,41 +165,39 @@ export function Notifications(): JSX.Element {
 
   const enable = async (): Promise<void> => {
     if (key === null) return
-    setStatus('Asking…')
+    setStatus('asking')
     try {
       if ((await Notification.requestPermission()) !== 'granted') {
-        setStatus('Notifications are blocked in this browser')
+        setStatus('blocked')
         return
       }
       const reg = await navigator.serviceWorker.ready
       const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key) })
       if (await register(model.client, sub)) {
-        setStatus('Waiting for the server to confirm…')
+        setStatus('waiting')
         awaitKept(model.client)
-      } else setStatus('Notifications are on')
+      } else setStatus('on')
       appBadge.again()
     } catch (err) {
-      setStatus(errorText(err))
+      setStatus({ error: errorText(err) })
     }
   }
 
+  const shown = permission === 'denied' ? 'blocked' : status
   return (
     <div class="card">
-      <h2>Notifications</h2>
-      {!supported ? <p>{unsupported()}</p> : null}
-      {supported && key === null ? <p>This server does not offer Web Push.</p> : null}
+      <h2>{t('title')}</h2>
+      {!supported ? <p>{unsupported(t)}</p> : null}
+      {supported && key === null ? <p>{t('unavailable')}</p> : null}
       {supported && key !== null ? (
         <>
-          <p>
-            Get a notification when new mail arrives or a calendar alert goes off, even when the webmail is closed.
-            Selecting it opens the message or the event's day.
-          </p>
+          <p>{t('intro')}</p>
           <div class="form-foot">
             <button type="button" class="primary" disabled={permission === 'denied'} onClick={() => enable()}>
-              Turn on notifications
+              {t('enable')}
             </button>
             <span class="muted" aria-live="polite">
-              {permission === 'denied' ? 'Notifications are blocked in this browser' : status}
+              {typeof shown === 'object' ? shown.error : shown === '' ? '' : t(STATUS_KEYS[shown])}
             </span>
           </div>
         </>
@@ -204,8 +207,17 @@ export function Notifications(): JSX.Element {
   )
 }
 
+const STATUS_KEYS = {
+  on: 'status.on',
+  confirming: 'status.confirming',
+  asking: 'status.asking',
+  blocked: 'status.blocked',
+  waiting: 'status.waiting',
+} as const
+
 /** The setting for the unread count on the app icon; absent where the browser has no Badging API. */
 function AppIconCount(): JSX.Element | null {
+  const t = useT(notificationsText)
   const [on, setOn] = useState<boolean | null>(null)
   useEffect(() => {
     appBadge.enabled().then(setOn)
@@ -224,21 +236,19 @@ function AppIconCount(): JSX.Element | null {
             appBadge.enable(next)
           }}
         />{' '}
-        Show unread count on the app icon
+        {t('badge.label')}
       </label>
-      <p class="muted">iPhone needs notifications allowed for the app.</p>
+      <p class="muted">{t('badge.help')}</p>
     </>
   )
 }
 
-function unsupported(): string {
+function unsupported(t: Translator<typeof notificationsText.en>['t']): string {
   const env = {
     userAgent: navigator.userAgent,
     maxTouchPoints: navigator.maxTouchPoints,
     standalone: (navigator as { standalone?: boolean }).standalone === true,
     displayStandalone: matchMedia('(display-mode: standalone)').matches,
   }
-  return needsHomeScreen(env)
-    ? 'On iPhone and iPad, add this page to your Home Screen (Share → Add to Home Screen) and open it from there to get notifications.'
-    : 'This browser cannot show push notifications.'
+  return needsHomeScreen(env) ? t('unsupported.homeScreen') : t('unsupported.browser')
 }

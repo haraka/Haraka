@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
+import { answerConfirm } from '../dialog.ts'
 import { assertWcagContrast } from '../support.ts'
 import { ALICE } from './global-setup.ts'
 
@@ -18,14 +19,14 @@ test('Settings → Connected apps lists an OAuth client in plain words and disco
   await expect(app.getByRole('list', { name: 'Access' })).toHaveText(/Read mail\s*Send mail\s*Read calendars/)
   await expect(app).toContainText('Limited to the last 90 days of mail.')
   await expect(app).toContainText('last used today')
-  page.once('dialog', (d) => d.dismiss())
   await app.getByRole('button', { name: 'Disconnect' }).click()
+  const ask = page.getByRole('dialog', { name: 'Disconnect Assistant Desktop?' })
+  await expect(ask).toContainText('It will lose access to your account at once.')
+  await ask.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await expect(ask).toHaveCount(0)
   await expect(app).toBeVisible()
-  page.once('dialog', (d) => {
-    expect(d.message()).toContain('Disconnect Assistant Desktop?')
-    d.accept()
-  })
   await app.getByRole('button', { name: 'Disconnect' }).click()
+  await answerConfirm(page, 'Disconnect')
   await expect(page.getByRole('status')).toContainText('Assistant Desktop disconnected')
   await expect(app).toHaveCount(0)
   await expect(page.getByText('No apps are connected.')).toBeVisible()
