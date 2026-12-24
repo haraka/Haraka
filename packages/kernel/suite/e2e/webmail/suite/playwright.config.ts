@@ -28,6 +28,7 @@ export default defineConfig({
         'files-phone.suite.ts',
         'join-links.suite.ts',
         'keep-signed-in.suite.ts',
+        'i18n-wm-h.suite.ts',
       ],
     })),
   ],

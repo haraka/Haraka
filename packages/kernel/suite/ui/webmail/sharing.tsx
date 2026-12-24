@@ -24,13 +24,15 @@ import { useApp, useStore } from './hooks.ts'
 import { Icon, roleIcon } from './icons.tsx'
 import { contextMenu, copyText, linkTo, type MenuEntry, openInNewTab } from './menu.tsx'
 import { Store } from '../../src/webmail/state/store.ts'
+import { sharingText } from '../../src/webmail/sharing.i18n.ts'
+import { useT } from './i18n.tsx'
 
-const NOUN: Readonly<Record<ShareKind, string>> = {
-  mailbox: 'folder',
-  calendar: 'calendar',
-  addressbook: 'address book',
-  files: 'folder',
-}
+const SHARE_TITLE = {
+  mailbox: 'share.title.folder',
+  calendar: 'share.title.calendar',
+  addressbook: 'share.title.addressbook',
+  files: 'share.title.folder',
+} as const satisfies Record<ShareKind, string>
 
 export interface ShareTarget {
   readonly kind: ShareKind
@@ -42,6 +44,7 @@ export interface ShareTarget {
 /** Share a folder, calendar or address book: who has access at which level, add people or groups, remove them. */
 export function ShareDialog({ target, onClose }: { target: ShareTarget; onClose: () => void }): JSX.Element {
   const { sharing } = useApp()
+  const t = useT(sharingText)
   const [entries, setEntries] = useState<readonly ShareEntry[] | null>(null)
   const [error, setError] = useState('')
   const [query, setQuery] = useState('')
@@ -86,30 +89,23 @@ export function ShareDialog({ target, onClose }: { target: ShareTarget; onClose:
   const shared = new Set(entries?.map((e) => e.principalId))
   // taking away one's own access to a folder (or the right to share it) cannot be undone from here (draft-ietf-jmap-filenode §3.1.2)
   const mayLoseAccess = (principalId: string): boolean =>
-    target.kind !== 'files' ||
-    principalId !== sharing.currentUserPrincipalId ||
-    window.confirm('You are changing your own access to this folder. You may not be able to change it back. Continue?')
+    target.kind !== 'files' || principalId !== sharing.currentUserPrincipalId || window.confirm(t('share.confirmSelf'))
   return (
-    <Dialog title={`Share ${NOUN[target.kind]} “${target.name}”`} onClose={onClose} wide>
+    <Dialog title={t(SHARE_TITLE[target.kind], { name: target.name })} onClose={onClose} wide>
       <section class="share-dialog">
-        {target.kind === 'files' ? (
-          <p class="muted">
-            Everything inside this folder gets the same access. People need to sign in. Only people you share with can
-            open it.
-          </p>
-        ) : null}
-        <h3>People with access</h3>
+        {target.kind === 'files' ? <p class="muted">{t('share.filesHint')}</p> : null}
+        <h3>{t('share.people')}</h3>
         {entries === null ? (
-          <p class="muted">Loading…</p>
+          <p class="muted">{t('loading')}</p>
         ) : entries.length === 0 ? (
-          <p class="muted">Only you.</p>
+          <p class="muted">{t('share.empty')}</p>
         ) : (
-          <ul class="share-list" aria-label="People with access">
+          <ul class="share-list" aria-label={t('share.people')}>
             {entries.map((e) => (
               <li key={e.principalId} data-principal={e.principalId}>
                 <span class="name">{e.label}</span>
                 <select
-                  aria-label={`Access for ${e.label}`}
+                  aria-label={t('share.accessFor', { name: e.label })}
                   disabled={busy}
                   onChange={(ev) => {
                     const rights = rightsOf(ev.currentTarget.value)
@@ -132,7 +128,7 @@ export function ShareDialog({ target, onClose }: { target: ShareTarget; onClose:
                 <button
                   type="button"
                   class="link"
-                  aria-label={`Remove ${e.label}`}
+                  aria-label={t('share.removeLabel', { name: e.label })}
                   disabled={busy}
                   onClick={() =>
                     mayLoseAccess(e.principalId)
@@ -140,22 +136,22 @@ export function ShareDialog({ target, onClose }: { target: ShareTarget; onClose:
                       : undefined
                   }
                 >
-                  Remove
+                  {t('remove')}
                 </button>
               </li>
             ))}
           </ul>
         )}
-        <h3>Add people or groups</h3>
+        <h3>{t('share.add')}</h3>
         <div class="share-add">
           <input
             type="search"
-            aria-label="Find people or groups"
-            placeholder="Name or address"
+            aria-label={t('share.find')}
+            placeholder={t('share.findPlaceholder')}
             value={query}
             onInput={(e) => setQuery(e.currentTarget.value)}
           />
-          <select aria-label="Access level" value={level} onChange={(e) => setLevel(e.currentTarget.value)}>
+          <select aria-label={t('share.level')} value={level} onChange={(e) => setLevel(e.currentTarget.value)}>
             {SHARE_LEVELS[target.kind].map((l) => (
               <option key={l.id} value={l.id}>
                 {l.label}
@@ -163,14 +159,13 @@ export function ShareDialog({ target, onClose }: { target: ShareTarget; onClose:
             ))}
           </select>
         </div>
-        <ul class="share-found" aria-label="People and groups">
+        <ul class="share-found" aria-label={t('share.found')}>
           {found
             .filter((p) => !shared.has(p.id))
             .map((p) => (
               <li key={p.id}>
                 <button type="button" class="link" disabled={busy} onClick={() => give(p)}>
-                  {p.type === 'group' ? 'Group: ' : ''}
-                  {principalLabel(p, p.id)}
+                  {p.type === 'group' ? t('share.group', { name: principalLabel(p, p.id) }) : principalLabel(p, p.id)}
                 </button>
               </li>
             ))}
@@ -182,7 +177,7 @@ export function ShareDialog({ target, onClose }: { target: ShareTarget; onClose:
         ) : null}
         <div class="form-foot">
           <button type="button" class="primary" onClick={onClose}>
-            Done
+            {t('share.done')}
           </button>
         </div>
       </section>
@@ -206,11 +201,17 @@ export function ShareHost(): JSX.Element | null {
 
 /** A Share button for an object the user may share (`myRights.mayShare`). */
 export function ShareButton({ target }: { target: ShareTarget }): JSX.Element {
+  const t = useT(sharingText)
   const [open, setOpen] = useState(false)
   return (
     <>
-      <button type="button" class="icon-btn folder-delete" title={`Share ${target.name}`} onClick={() => setOpen(true)}>
-        <Icon name="share" label={`Share ${target.name}`} />
+      <button
+        type="button"
+        class="icon-btn folder-delete"
+        title={t('share.button', { name: target.name })}
+        onClick={() => setOpen(true)}
+      >
+        <Icon name="share" label={t('share.button', { name: target.name })} />
       </button>
       {open ? <ShareDialog target={target} onClose={() => setOpen(false)} /> : null}
     </>
@@ -242,6 +243,7 @@ function SharedGroups<T extends Item>({
   actions?: (a: SharedAccount, item: T) => readonly MenuEntry[]
 }): JSX.Element | null {
   const { sharing, navigate, own } = useApp()
+  const t = useT(sharingText)
   const accounts = useStore(sharing.store, (s) => s.accounts)
   const [managing, setManaging] = useState<Id | null>(null)
   const withItems = accounts.filter((a) => items(a).length > 0)
@@ -263,10 +265,10 @@ function SharedGroups<T extends Item>({
                 type="button"
                 class="link small"
                 aria-expanded={managing === a.accountId}
-                aria-label={managing === a.accountId ? 'Done' : `Manage ${label}`}
+                aria-label={managing === a.accountId ? t('shared.done') : t('shared.manageLabel', { name: label })}
                 onClick={() => setManaging(managing === a.accountId ? null : a.accountId)}
               >
-                {managing === a.accountId ? 'Done' : 'Manage'}
+                {managing === a.accountId ? t('shared.done') : t('shared.manage')}
               </button>
             </div>
             <ul class="folders">
@@ -276,16 +278,16 @@ function SharedGroups<T extends Item>({
                   class={`folder${current(a, x) ? ' current' : ''}`}
                   data-shared={x.name}
                   onContextMenu={contextMenu(x.name, () => [
-                    { label: 'Open', icon: icon(x), run: () => navigate(link(a, x)) },
-                    { label: 'Open in new tab', run: () => openInNewTab(link(a, x)) },
+                    { label: t('shared.open'), icon: icon(x), run: () => navigate(link(a, x)) },
+                    { label: t('shared.openTab'), run: () => openInNewTab(link(a, x)) },
                     {
-                      label: 'Copy link',
+                      label: t('shared.copyLink'),
                       run: () => copyText(linkTo(link(a, x)), own.notify.bind(own), 'Link'),
                     },
                     '-',
                     ...actions(a, x),
                     {
-                      label: 'Hide',
+                      label: t('shared.hide'),
                       run: () =>
                         sharing
                           .setSubscribed(kind, a.accountId, x.id, false)
@@ -304,7 +306,7 @@ function SharedGroups<T extends Item>({
                             .catch((err) => own.notify(errorText(err), true))
                         }
                       />{' '}
-                      Show {x.name}
+                      {t('shared.show', { name: x.name })}
                     </label>
                   ) : (
                     <button
@@ -322,7 +324,7 @@ function SharedGroups<T extends Item>({
                   )}
                 </li>
               ))}
-              {shown.length === 0 ? <li class="muted small">Nothing shown. Use Manage to pick.</li> : null}
+              {shown.length === 0 ? <li class="muted small">{t('shared.nothing')}</li> : null}
             </ul>
           </section>
         )
@@ -334,20 +336,21 @@ function SharedGroups<T extends Item>({
 /** `route`: the screen's route, to mark the folder or account on screen. */
 export function SharedFolders({ route }: { route: Route }): JSX.Element | null {
   const { mailOf, navigate } = useApp()
+  const t = useT(sharingText)
   const at = route.kind === 'mail' ? route.mailboxId : null
   const link = (a: SharedAccount, m: Mailbox) =>
     formatRoute({ kind: 'mail', mailboxId: m.id, search: '', thread: null, account: a.accountId })
   return (
     <SharedGroups
       kind="mailbox"
-      title="Shared with me"
+      title={t('shared.mail')}
       items={(a) => a.mailboxes}
       link={link}
       icon={(m) => roleIcon(m.role)}
       current={(a, m) => route.account === a.accountId && at === m.id}
       actions={(a, m) => [
         m.myRights?.maySetSeen !== false && {
-          label: 'Mark all as read',
+          label: t('shared.markRead'),
           icon: 'readAll',
           hint: 'Shift+C',
           disabled: m.unreadEmails === 0,
@@ -367,10 +370,11 @@ export function SharedFolders({ route }: { route: Route }): JSX.Element | null {
 
 /** Folders of other people's files shared with the user, in the Files sidebar. */
 export function SharedFiles({ route }: { route: Route }): JSX.Element | null {
+  const t = useT(sharingText)
   return (
     <SharedGroups
       kind="files"
-      title="Shared folders"
+      title={t('shared.files')}
       items={(a) => a.files}
       link={(a, f) => formatRoute({ kind: 'files', place: 'folder', folder: f.id, node: null, account: a.accountId })}
       icon={() => 'folder'}
@@ -380,10 +384,11 @@ export function SharedFiles({ route }: { route: Route }): JSX.Element | null {
 }
 
 export function SharedCalendars({ route }: { route: Route }): JSX.Element | null {
+  const t = useT(sharingText)
   return (
     <SharedGroups
       kind="calendar"
-      title="Shared calendars"
+      title={t('shared.calendars')}
       items={(a) => a.calendars}
       link={(a) => formatRoute({ kind: 'calendar', view: 'week', date: '', account: a.accountId })}
       icon={() => 'calendar'}
@@ -393,10 +398,11 @@ export function SharedCalendars({ route }: { route: Route }): JSX.Element | null
 }
 
 export function SharedAddressBooks({ route }: { route: Route }): JSX.Element | null {
+  const t = useT(sharingText)
   return (
     <SharedGroups
       kind="addressbook"
-      title="Shared address books"
+      title={t('shared.addressBooks')}
       items={(a) => a.addressBooks}
       link={(a) => formatRoute({ kind: 'contacts', card: null, account: a.accountId })}
       icon={() => 'contacts'}
@@ -408,6 +414,7 @@ export function SharedAddressBooks({ route }: { route: Route }): JSX.Element | n
 /** "Someone shared X with you": a bell with the count, the list, a link that subscribes and opens it, Dismiss. */
 export function ShareNotifications(): JSX.Element | null {
   const { sharing, navigate, own } = useApp()
+  const t = useT(sharingText)
   const notifications = useStore(sharing.store, (s) => s.notifications)
   const [open, setOpen] = useState(false)
   if (notifications.length === 0 && !open) return null
@@ -438,15 +445,15 @@ export function ShareNotifications(): JSX.Element | null {
       <button
         type="button"
         class="icon-btn share-bell"
-        title="Sharing notifications"
+        title={t('bell.title')}
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
-        <Icon name="bell" label={`Sharing notifications: ${notifications.length}`} />
+        <Icon name="bell" label={t('bell.label', { count: notifications.length })} />
         <span class="count">{notifications.length}</span>
       </button>
       {open ? (
-        <Dialog title="Shared with you" onClose={() => setOpen(false)}>
+        <Dialog title={t('notes.title')} onClose={() => setOpen(false)}>
           <ul class="share-notes">
             {notifications.map((n) => {
               const gone = n.newRights === null || !Object.values(n.newRights).some(Boolean)
@@ -455,20 +462,20 @@ export function ShareNotifications(): JSX.Element | null {
                   <span>{notificationText(n)}</span>{' '}
                   {gone ? null : (
                     <button type="button" class="link" onClick={() => report(show(n))}>
-                      Show it
+                      {t('notes.show')}
                     </button>
                   )}{' '}
                   <button type="button" class="link" onClick={() => report(sharing.dismiss([n.id]))}>
-                    Dismiss
+                    {t('notes.dismiss')}
                   </button>
                 </li>
               )
             })}
           </ul>
-          {notifications.length ? null : <p class="muted">No notifications.</p>}
+          {notifications.length ? null : <p class="muted">{t('notes.empty')}</p>}
           <div class="form-foot">
             <button type="button" class="primary" onClick={() => setOpen(false)}>
-              Close
+              {t('notes.close')}
             </button>
           </div>
         </Dialog>
@@ -477,15 +484,16 @@ export function ShareNotifications(): JSX.Element | null {
   )
 }
 
-const KINDS: readonly [ShareKind, string][] = [
-  ['mailbox', 'Mail'],
-  ['calendar', 'Calendars'],
-  ['addressbook', 'Contacts'],
-]
+const KINDS = [
+  ['mailbox', 'kind.mailbox'],
+  ['calendar', 'kind.calendar'],
+  ['addressbook', 'kind.addressbook'],
+] as const
 
 /** Settings > Delegation: who may use the user's mail, calendars and contacts, and send for them. */
 export function DelegationSettings(): JSX.Element {
   const { sharing } = useApp()
+  const t = useT(sharingText)
   const [list, setList] = useState<readonly (Delegation & { label: string })[] | null>(null)
   const [error, setError] = useState('')
   const [status, setStatus] = useState('')
@@ -498,35 +506,32 @@ export function DelegationSettings(): JSX.Element {
   useEffect(() => {
     load().catch((err) => setError(errorText(err)))
   }, [])
-  if (!sharing.mayDelegate) return <p>This server does not offer delegation.</p>
+  if (!sharing.mayDelegate) return <p>{t('delegation.unavailable')}</p>
   return (
     <div class="delegation">
-      <h2>Delegation</h2>
-      <p class="muted">
-        Give an assistant access to your mail, calendars and contacts, and let them send for you. They use it with their
-        own sign-in.
-      </p>
+      <h2>{t('delegation.title')}</h2>
+      <p class="muted">{t('delegation.intro')}</p>
       {error ? (
         <p class="error" role="alert">
           {error}
         </p>
       ) : null}
       {list === null ? (
-        <p class="muted">Loading…</p>
+        <p class="muted">{t('loading')}</p>
       ) : list.length === 0 ? (
-        <p>Nobody has access to your account.</p>
+        <p>{t('delegation.none')}</p>
       ) : (
-        <table class="delegates" aria-label="Delegates">
+        <table class="delegates" aria-label={t('delegation.table')}>
           <thead>
             <tr>
-              <th scope="col">Who</th>
+              <th scope="col">{t('delegation.who')}</th>
               {KINDS.map(([k, label]) => (
                 <th key={k} scope="col">
-                  {label}
+                  {t(label)}
                 </th>
               ))}
-              <th scope="col">Sending</th>
-              <th scope="col">Actions</th>
+              <th scope="col">{t('delegation.sending')}</th>
+              <th scope="col">{t('delegation.actions')}</th>
             </tr>
           </thead>
           <tbody>
@@ -548,7 +553,7 @@ export function DelegationSettings(): JSX.Element {
                       })
                     }
                   >
-                    Change {d.label}
+                    {t('delegation.change', { name: d.label })}
                   </button>
                 </td>
               </tr>
@@ -558,7 +563,7 @@ export function DelegationSettings(): JSX.Element {
       )}
       <p>
         <button type="button" class="primary" onClick={() => setEditing({ principal: null, d: null })}>
-          Add a delegate
+          {t('delegation.add')}
         </button>{' '}
         <span class="muted" aria-live="polite">
           {status}
@@ -589,6 +594,7 @@ function DelegateDialog({
   onSaved: (message: string) => void
 }): JSX.Element {
   const { sharing } = useApp()
+  const t = useT(sharingText)
   const [who, setWho] = useState<Principal | null>(initial.principal)
   const [query, setQuery] = useState('')
   const [found, setFound] = useState<readonly Principal[]>([])
@@ -612,7 +618,7 @@ function DelegateDialog({
     setError('')
     try {
       await sharing.setDelegation(who.id, remove ? {} : rights, remove ? null : send)
-      onSaved(`${remove ? 'Removed' : 'Saved'} ${principalLabel(who, who.id)}`)
+      onSaved(t(remove ? 'delegate.removed' : 'delegate.saved', { name: principalLabel(who, who.id) }))
     } catch (err) {
       setError(errorText(err))
     }
@@ -622,7 +628,10 @@ function DelegateDialog({
     [rights],
   )
   return (
-    <Dialog title={who === null ? 'Add a delegate' : `Delegate: ${principalLabel(who, who.id)}`} onClose={onClose}>
+    <Dialog
+      title={who === null ? t('delegation.add') : t('delegate.title', { name: principalLabel(who, who.id) })}
+      onClose={onClose}
+    >
       <form
         class="delegate-form"
         onSubmit={(e) => {
@@ -634,12 +643,12 @@ function DelegateDialog({
           <>
             <input
               type="search"
-              aria-label="Find a person"
-              placeholder="Name or address"
+              aria-label={t('delegate.find')}
+              placeholder={t('share.findPlaceholder')}
               value={query}
               onInput={(e) => setQuery(e.currentTarget.value)}
             />
-            <ul class="share-found" aria-label="People">
+            <ul class="share-found" aria-label={t('delegate.people')}>
               {found.map((p) => (
                 <li key={p.id}>
                   <button type="button" class="link" onClick={() => setWho(p)}>
@@ -652,10 +661,10 @@ function DelegateDialog({
         ) : null}
         {levels.map(({ k, label, current }) => (
           <label key={k}>
-            {label}
+            {t(label)}
             <select onChange={(e) => setRights({ ...rights, [k]: e.currentTarget.value || undefined })}>
               <option value="" selected={current.id === 'none'}>
-                No access
+                {t('delegate.noAccess')}
               </option>
               {current.id === 'custom' ? (
                 <option value={current.rights} selected>
@@ -671,7 +680,7 @@ function DelegateDialog({
           </label>
         ))}
         <label>
-          Sending
+          {t('delegate.sending')}
           <select
             onChange={(e) => setSend(e.currentTarget.value === 'none' ? null : (e.currentTarget.value as SendRight))}
           >
@@ -689,14 +698,14 @@ function DelegateDialog({
         ) : null}
         <div class="form-foot">
           <button type="submit" class="primary" disabled={who === null}>
-            Save
+            {t('save')}
           </button>
           <button type="button" onClick={onClose}>
-            Cancel
+            {t('cancel')}
           </button>
           {initial.d !== null ? (
             <button type="button" class="danger push-right" onClick={() => save(true)}>
-              Remove access
+              {t('delegate.removeAccess')}
             </button>
           ) : null}
         </div>

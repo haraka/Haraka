@@ -1,3 +1,6 @@
+import { currentLocale, type DisplayLocale, formatRelative } from 'haraka/i18n'
+import { dateFormatter } from './format.ts'
+import { appsText } from './grants.i18n.ts'
 import type { FetchLike } from './jmap/client.ts'
 
 /** `haraka-suite/auth`'s grants API for the signed-in user (OAuth clients such as MCP apps). Same origin as the webmail. */
@@ -13,32 +16,43 @@ export interface Grant {
   readonly lastUsedAt: string
 }
 
-/** Scopes in plain words (the `haraka-suite/mcp` scope list); an unknown scope shows as itself. */
-const SCOPE_WORDS: Readonly<Record<string, string>> = {
-  'mail:read': 'Read mail',
-  'mail:write': 'Organise mail (move, flag, delete)',
-  'mail:send': 'Send mail',
-  'calendar:read': 'Read calendars',
-  'calendar:write': 'Change calendars',
-  'contacts:read': 'Read contacts',
-  'contacts:write': 'Change contacts',
-  'filters:write': 'Change filters',
-  'files:read': 'Read files',
-  'files:write': 'Change files',
-  admin: 'Administer the server',
-}
+const SCOPE_KEYS = {
+  'mail:read': 'scope.mailRead',
+  'mail:write': 'scope.mailWrite',
+  'mail:send': 'scope.mailSend',
+  'calendar:read': 'scope.calendarRead',
+  'calendar:write': 'scope.calendarWrite',
+  'contacts:read': 'scope.contactsRead',
+  'contacts:write': 'scope.contactsWrite',
+  'filters:write': 'scope.filtersWrite',
+  'files:read': 'scope.filesRead',
+  'files:write': 'scope.filesWrite',
+  admin: 'scope.admin',
+} as const
 
-export const scopeWords = (scopes: readonly string[]): string[] => [...new Set(scopes.map((s) => SCOPE_WORDS[s] ?? s))]
+const isScope = (scope: string): scope is keyof typeof SCOPE_KEYS => Object.hasOwn(SCOPE_KEYS, scope)
+
+/** Scopes in plain words (the `haraka-suite/mcp` scope list); an unknown scope shows as itself. */
+export const scopeWords = (scopes: readonly string[]): string[] => [
+  ...new Set(scopes.map((s) => (isScope(s) ? appsText.t(SCOPE_KEYS[s]) : s))),
+]
 
 /** "today", "yesterday", "3 days ago", "2 months ago". */
-export function lastUsed(iso: string, now: number, locale?: string): string {
+export function lastUsed(iso: string, now: number, locale: DisplayLocale = currentLocale()): string {
   const days = Math.floor((now - Date.parse(iso)) / 86_400_000)
-  if (Number.isNaN(days)) return 'unknown'
-  const rtf = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' })
-  if (days < 1) return rtf.format(0, 'day')
-  if (days < 30) return rtf.format(-days, 'day')
-  if (days < 365) return rtf.format(-Math.floor(days / 30), 'month')
-  return rtf.format(-Math.floor(days / 365), 'year')
+  if (Number.isNaN(days)) return appsText.in(locale).t('grant.unknown')
+  if (days < 1) return formatRelative(locale, 0, 'day')
+  if (days < 30) return formatRelative(locale, -days, 'day')
+  if (days < 365) return formatRelative(locale, -Math.floor(days / 30), 'month')
+  return formatRelative(locale, -Math.floor(days / 365), 'year')
+}
+
+/** "Connected 24 December 2026 · last used today", in the language on screen. */
+export function grantDates(grant: Grant, now: number): string {
+  const connected = dateFormatter({ day: 'numeric', month: 'long', year: 'numeric' }).format(
+    Date.parse(grant.createdAt),
+  )
+  return appsText.t('grant.dates', { connected, used: lastUsed(grant.lastUsedAt, now) })
 }
 
 export class GrantsError extends Error {
@@ -72,7 +86,7 @@ export class GrantsClient {
       headers: { accept: 'application/json', ...this.#headers() },
     })
     if (res.status === 404) return null
-    if (!res.ok) throw new GrantsError(`The server answered ${res.status}`, res.status)
+    if (!res.ok) throw new GrantsError(appsText.t('error.status', { status: String(res.status) }), res.status)
     return ((await res.json()) as { grants: Grant[] }).grants
   }
 
@@ -83,6 +97,7 @@ export class GrantsClient {
       credentials: 'same-origin',
       headers: this.#headers(),
     })
-    if (!res.ok && res.status !== 404) throw new GrantsError(`The server answered ${res.status}`, res.status)
+    if (!res.ok && res.status !== 404)
+      throw new GrantsError(appsText.t('error.status', { status: String(res.status) }), res.status)
   }
 }

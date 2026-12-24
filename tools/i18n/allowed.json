@@ -562,10 +562,6 @@
   },
   {
     "file": "packages/kernel/suite/src/webmail/grants.ts",
-    "pending": "WM-H"
-  },
-  {
-    "file": "packages/kernel/suite/src/webmail/grants.ts",
     "text": "this.name = 'GrantsError'",
     "why": "JMAP or code type name"
   },
@@ -598,10 +594,6 @@
   {
     "file": "packages/kernel/suite/src/webmail/search.ts",
     "pending": "WM-B"
-  },
-  {
-    "file": "packages/kernel/suite/src/webmail/sharing.ts",
-    "pending": "WM-H"
   },
   {
     "file": "packages/kernel/suite/src/webmail/sieve-rules.ts",
@@ -680,14 +672,6 @@
   {
     "file": "packages/kernel/suite/src/webmail/state/pending-sends.ts",
     "pending": "WM-C"
-  },
-  {
-    "file": "packages/kernel/suite/src/webmail/state/settings.ts",
-    "pending": "WM-H"
-  },
-  {
-    "file": "packages/kernel/suite/src/webmail/state/sharing.ts",
-    "pending": "WM-H"
   },
   {
     "file": "packages/kernel/suite/src/webmail/state/sharing.ts",
@@ -904,10 +888,6 @@
     "pending": "WM-C"
   },
   {
-    "file": "packages/kernel/suite/ui/webmail/connected-apps.tsx",
-    "pending": "WM-H"
-  },
-  {
     "file": "packages/kernel/suite/ui/webmail/contacts.tsx",
     "pending": "WM-F"
   },
@@ -996,10 +976,6 @@
     "pending": "WM-A"
   },
   {
-    "file": "packages/kernel/suite/ui/webmail/notifications.tsx",
-    "pending": "WM-H"
-  },
-  {
     "file": "packages/kernel/suite/ui/webmail/pending-sends.tsx",
     "pending": "WM-C"
   },
@@ -1014,19 +990,6 @@
   {
     "file": "packages/kernel/suite/ui/webmail/scheduled.tsx",
     "pending": "WM-C"
-  },
-  {
-    "file": "packages/kernel/suite/ui/webmail/settings.tsx",
-    "pending": "WM-H"
-  },
-  {
-    "file": "packages/kernel/suite/ui/webmail/settings.tsx",
-    "text": "Reply-To",
-    "why": "header name"
-  },
-  {
-    "file": "packages/kernel/suite/ui/webmail/sharing.tsx",
-    "pending": "WM-H"
   },
   {
     "file": "packages/kernel/suite/ui/webmail/shell.tsx",
@@ -1101,5 +1064,45 @@
     "file": "packages/kernel/suite/src/lists/message.ts",
     "text": "['List-Id', `${phrase(o.title)} <${o.listId}>`],",
     "why": "protocol header value (RFC 2919): the list's own title, not product text"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/state/settings.ts",
+    "text": "if (v === undefined) throw new JmapError('notFound', 'The server has no VacationResponse')",
+    "why": "JMAP error description naming the protocol object; the UI maps the error type to its own sentence"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/state/sharing.ts",
+    "text": "mailbox: 'Mailbox',",
+    "why": "JMAP type name"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/state/sharing.ts",
+    "text": "calendar: 'Calendar',",
+    "why": "JMAP type name"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/state/sharing.ts",
+    "text": "const q = b.call<QueryResponse>('FileNode/query', { accountId, filter: { nodeType: 'Directory' }, limit: 200 })",
+    "why": "JMAP method and node type names"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/notifications.tsx",
+    "text": "if (!('serviceWorker' in navigator) || !('Notification' in window)) return () => {}",
+    "why": "browser feature detection"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/notifications.tsx",
+    "text": "const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window",
+    "why": "browser feature detection"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/notifications.tsx",
+    "text": "displayStandalone: matchMedia('(display-mode: standalone)').matches,",
+    "why": "CSS media query"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/sharing.tsx",
+    "text": "run: () => copyText(linkTo(link(a, x)), own.notify.bind(own), 'Link'),",
+    "why": "token naming the copied thing; the menu turns it into a whole sentence"
   }
 ]

@@ -1,5 +1,7 @@
 import { fromJmapRights, PRESETS, type Rights, type ShareKind, toJmapRights } from 'haraka/core/rights'
+import { collator, currentLocale } from 'haraka/i18n'
 import type { Id } from './jmap/types.ts'
+import { sharingText } from './sharing.i18n.ts'
 
 export type { ShareKind }
 
@@ -12,7 +14,23 @@ export interface ShareLevel {
   readonly rights: Rights
 }
 
-const level = (id: string, label: string, rights: Rights): ShareLevel => ({ id, label, rights })
+type LevelKey =
+  | 'level.read'
+  | 'level.write'
+  | 'level.manage'
+  | 'level.freeBusy'
+  | 'level.respond'
+  | 'level.custom'
+  | 'level.none'
+
+// the label is read where it is shown, so a list built once follows a change of language
+const level = (id: string, label: LevelKey, rights: Rights): ShareLevel => ({
+  id,
+  get label() {
+    return sharingText.t(label)
+  },
+  rights,
+})
 
 /**
  * What the Share dialog and the delegation settings offer, in plain words, weakest first (RFC 4314 presets). The
@@ -20,26 +38,26 @@ const level = (id: string, label: string, rights: Rights): ShareLevel => ({ id, 
  */
 export const SHARE_LEVELS: Readonly<Record<ShareKind, readonly ShareLevel[]>> = {
   mailbox: [
-    level('read', 'Can view', PRESETS.mailbox.read),
-    level('write', 'Can edit', PRESETS.mailbox.write),
-    level('manage', 'Can edit and share', PRESETS.mailbox.manage),
+    level('read', 'level.read', PRESETS.mailbox.read),
+    level('write', 'level.write', PRESETS.mailbox.write),
+    level('manage', 'level.manage', PRESETS.mailbox.manage),
   ],
   calendar: [
-    level('freeBusy', 'Can view free/busy only', PRESETS.calendar.freeBusy),
-    level('read', 'Can view', PRESETS.calendar.read),
-    level('respond', 'Can view and respond to invitations', `${PRESETS.calendar.read}1`),
-    level('write', 'Can edit', PRESETS.calendar.write),
-    level('manage', 'Can edit and share', PRESETS.calendar.manage),
+    level('freeBusy', 'level.freeBusy', PRESETS.calendar.freeBusy),
+    level('read', 'level.read', PRESETS.calendar.read),
+    level('respond', 'level.respond', `${PRESETS.calendar.read}1`),
+    level('write', 'level.write', PRESETS.calendar.write),
+    level('manage', 'level.manage', PRESETS.calendar.manage),
   ],
   addressbook: [
-    level('read', 'Can view', PRESETS.addressbook.read),
-    level('write', 'Can edit', PRESETS.addressbook.write),
-    level('manage', 'Can edit and share', PRESETS.addressbook.manage),
+    level('read', 'level.read', PRESETS.addressbook.read),
+    level('write', 'level.write', PRESETS.addressbook.write),
+    level('manage', 'level.manage', PRESETS.addressbook.manage),
   ],
   files: [
-    level('read', 'Can view', PRESETS.files.read),
-    level('write', 'Can edit', PRESETS.files.write),
-    level('manage', 'Can edit and share', PRESETS.files.manage),
+    level('read', 'level.read', PRESETS.files.read),
+    level('write', 'level.write', PRESETS.files.write),
+    level('manage', 'level.manage', PRESETS.files.manage),
   ],
 }
 
@@ -52,22 +70,28 @@ export function levelOfJmap(kind: ShareKind, value: JmapRightsObject): ShareLeve
   // compared as JMAP sees them: a calendar's `k` exists only in account templates
   return (
     SHARE_LEVELS[kind].find((l) => fromJmapRights(kind, toJmapRights(kind, l.rights)) === letters) ??
-    level('custom', 'Custom access', letters)
+    level('custom', 'level.custom', letters)
   )
 }
 
 /** The level of RFC 4314 letters (Delegation templates); `none` for '' and `custom` for anything else. */
 export function levelOfLetters(kind: ShareKind, letters: Rights | undefined): ShareLevel {
-  if (!letters) return level('none', 'No access', '')
-  return SHARE_LEVELS[kind].find((l) => l.rights === letters) ?? level('custom', 'Custom access', letters)
+  if (!letters) return level('none', 'level.none', '')
+  return SHARE_LEVELS[kind].find((l) => l.rights === letters) ?? level('custom', 'level.custom', letters)
 }
 
 export type SendRight = 'as' | 'on-behalf'
 
 export const SEND_LABELS: Readonly<Record<SendRight | 'none', string>> = {
-  none: 'Cannot send for me',
-  as: 'Can send as me',
-  'on-behalf': 'Can send on my behalf',
+  get none() {
+    return sharingText.t('send.none')
+  },
+  get as() {
+    return sharingText.t('send.as')
+  },
+  get 'on-behalf'() {
+    return sharingText.t('send.onBehalf')
+  },
 }
 
 /** RFC 9670 §2 Principal, as the webmail reads it. */
@@ -99,23 +123,43 @@ export const OBJECT_KIND: Readonly<Record<ShareNotification['objectType'], Share
   FileNode: 'files',
 }
 
-const NOUN: Readonly<Record<ShareKind, string>> = {
+type Noun = 'folder' | 'calendar' | 'addressbook'
+
+const NOUN: Readonly<Record<ShareKind, Noun>> = {
   mailbox: 'folder',
   calendar: 'calendar',
-  addressbook: 'address book',
+  addressbook: 'addressbook',
   files: 'folder',
 }
+
+const SHARED = {
+  folder: 'notice.shared.folder',
+  calendar: 'notice.shared.calendar',
+  addressbook: 'notice.shared.addressbook',
+} as const
+
+const STOPPED = {
+  folder: 'notice.stopped.folder',
+  calendar: 'notice.stopped.calendar',
+  addressbook: 'notice.stopped.addressbook',
+} as const
+
+const CHANGED = {
+  folder: 'notice.changed.folder',
+  calendar: 'notice.changed.calendar',
+  addressbook: 'notice.changed.addressbook',
+} as const
 
 /** "Alice shared the folder Projects with you (Can view)", "…stopped sharing…", "…changed your access to…". */
 export function notificationText(n: ShareNotification): string {
   const kind = OBJECT_KIND[n.objectType]
-  const who = n.changedBy.name || n.changedBy.email || 'Someone'
-  const what = `the ${NOUN[kind]} ${n.name}`
+  const noun = NOUN[kind]
+  const who = n.changedBy.name || n.changedBy.email || sharingText.t('notice.someone')
   const visible = (r: JmapRightsObject | null) => r !== null && fromJmapRights(kind, r) !== ''
-  if (!visible(n.newRights)) return `${who} stopped sharing ${what} with you`
+  if (!visible(n.newRights)) return sharingText.t(STOPPED[noun], { who, name: n.name })
   const access = levelOfJmap(kind, n.newRights ?? {}).label
-  if (!visible(n.oldRights)) return `${who} shared ${what} with you (${access})`
-  return `${who} changed your access to ${what} (${access})`
+  if (!visible(n.oldRights)) return sharingText.t(SHARED[noun], { who, name: n.name, access })
+  return sharingText.t(CHANGED[noun], { who, name: n.name, access })
 }
 
 /** One row of a Share dialog: who, and the level they hold. */
@@ -137,11 +181,11 @@ export function shareEntries(
       label: principalLabel(principals.get(id), id),
       level: levelOfJmap(kind, rights),
     }))
-    .sort((a, b) => a.label.localeCompare(b.label))
+    .sort((a, b) => collator(currentLocale()).compare(a.label, b.label))
 }
 
 export function principalLabel(p: Principal | undefined, id: Id): string {
-  if (p === undefined) return id === 'anyone' ? 'Everyone' : id
+  if (p === undefined) return id === 'anyone' ? sharingText.t('principal.everyone') : id
   if (p.email && p.name && p.name !== p.email) return `${p.name} <${p.email}>`
   return p.name || p.email || id
 }

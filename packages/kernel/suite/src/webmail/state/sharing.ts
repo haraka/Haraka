@@ -1,3 +1,4 @@
+import { collator, currentLocale } from 'haraka/i18n'
 import type { AddressBook } from '../card.ts'
 import type { Calendar } from '../cal/types.ts'
 import { type JmapClient, JmapError, setResponseError } from '../jmap/client.ts'
@@ -13,6 +14,7 @@ import {
   type StateChange,
 } from '../jmap/types.ts'
 import type { JmapRightsObject, Principal, SendRight, ShareKind, ShareNotification } from '../sharing.ts'
+import { sharingText } from '../sharing.i18n.ts'
 import { Store } from './store.ts'
 
 /** Another person's or a shared account the user can see something in (RFC 9670 §1.4). */
@@ -124,7 +126,7 @@ export class SharingModel {
       if (seq !== this.#seq) return
       this.store.set({
         status: 'ready',
-        accounts: accounts.sort((a, b) => ownerLabel(a).localeCompare(ownerLabel(b))),
+        accounts: accounts.sort((a, b) => collator(currentLocale()).compare(ownerLabel(a), ownerLabel(b))),
         notifications,
       })
     } catch (err) {
@@ -154,13 +156,15 @@ export class SharingModel {
     ])
     // after the lists, not beside them: a request of its own more would count against the user's concurrent requests
     const folders = files ?? (this.#mayHaveFiles(accountId) ? await this.#folders(accountId) : [])
-    const byName = <T extends { name: string }>(xs: readonly T[]) => xs.toSorted((a, b) => a.name.localeCompare(b.name))
+    const names = collator(currentLocale())
+    const byName = <T extends { name: string }>(xs: readonly T[]) =>
+      xs.toSorted((a, b) => names.compare(a.name, b.name))
     return {
       accountId,
       name,
       owner,
       inSession,
-      mailboxes: mailboxes.toSorted((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name)),
+      mailboxes: mailboxes.toSorted((a, b) => a.sortOrder - b.sortOrder || names.compare(a.name, b.name)),
       calendars: byName(calendars),
       addressBooks: byName(addressBooks),
       files: files ?? shareRoots(folders),
@@ -272,7 +276,7 @@ export class SharingModel {
       { accountId, ids: [id], properties: ['shareWith'] },
     )
     const obj = res.list[0]
-    if (obj === undefined) throw new JmapError('notFound', 'It no longer exists')
+    if (obj === undefined) throw new JmapError('notFound', sharingText.t('error.gone'))
     return obj.shareWith
   }
 
