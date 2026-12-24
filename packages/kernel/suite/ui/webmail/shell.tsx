@@ -11,7 +11,9 @@ import { pickFiles } from './files-ui.ts'
 import { Icon } from './icons.tsx'
 import { mailIndicator } from './mail-indicator.ts'
 import { contextMenu, copyText, linkTo, type MenuEntry, openInNewTab, openMenu } from './menu.tsx'
+import { useT } from './i18n.tsx'
 import { ShareNotifications } from './sharing.tsx'
+import { shell } from './shell.i18n.ts'
 import { getTheme, setTheme, type Theme } from './theme.ts'
 
 export type Section = 'mail' | 'calendar' | 'contacts' | 'files'
@@ -24,16 +26,18 @@ interface AppLink {
 
 function useApps(): AppLink[] {
   const { calendar, contacts, files } = useApp()
-  const apps: AppLink[] = [{ section: 'mail', label: 'Mail', hash: '#/' }]
-  if (calendar.available) apps.push({ section: 'calendar', label: 'Calendar', hash: '#/calendar' })
-  if (contacts.available) apps.push({ section: 'contacts', label: 'Contacts', hash: '#/contacts' })
-  if (files.available) apps.push({ section: 'files', label: 'Files', hash: '#/files' })
+  const t = useT(shell)
+  const apps: AppLink[] = [{ section: 'mail', label: t('app.mail'), hash: '#/' }]
+  if (calendar.available) apps.push({ section: 'calendar', label: t('app.calendar'), hash: '#/calendar' })
+  if (contacts.available) apps.push({ section: 'contacts', label: t('app.contacts'), hash: '#/contacts' })
+  if (files.available) apps.push({ section: 'files', label: t('app.files'), hash: '#/files' })
   return apps
 }
 
 /** The Inbox's unread conversations for the Mail entry of the switcher; the model keeps syncing in every app. */
 function useMailIndicator(section: Section): ReturnType<typeof mailIndicator> {
   const { model } = useApp()
+  useT(shell)
   const unread = useStore(model.store, (s) => byRole(s.mailboxes, 'inbox')?.unreadThreads ?? 0)
   return mailIndicator(unread, section === 'mail')
 }
@@ -66,10 +70,11 @@ export function Rail({
   onCollapse: () => void
 }): JSX.Element {
   const { navigate, own, config } = useApp()
+  const t = useT(shell)
   const apps = useApps()
   const mail = useMailIndicator(section)
   return (
-    <nav class="rail" aria-label="Apps">
+    <nav class="rail" aria-label={t('rail.label')}>
       <img class="rail-logo" src="./favicon.svg" alt={config.title} width={30} height={30} />
       <div class="rail-apps" role="tablist" aria-orientation="vertical">
         {apps.map((a) => (
@@ -85,10 +90,10 @@ export function Rail({
               onPick()
             }}
             onContextMenu={contextMenu(a.label, () => [
-              { label: `Open ${a.label}`, icon: a.section, run: () => navigate(a.hash) },
-              { label: 'Open in new tab', run: () => openInNewTab(a.hash) },
+              { label: t('rail.open', { app: a.label }), icon: a.section, run: () => navigate(a.hash) },
+              { label: t('rail.openNewTab'), run: () => openInNewTab(a.hash) },
               {
-                label: 'Copy link',
+                label: t('rail.copyLink'),
                 run: () => copyText(linkTo(a.hash), own.notify.bind(own), 'Link'),
               },
             ])}
@@ -103,10 +108,10 @@ export function Rail({
         type="button"
         class="icon-btn rail-collapse"
         aria-pressed={collapsed}
-        title={collapsed ? 'Show the sidebar' : 'Hide the sidebar'}
+        title={collapsed ? t('sidebar.show') : t('sidebar.hide')}
         onClick={onCollapse}
       >
-        <Icon name="sidebar" label={collapsed ? 'Show the sidebar' : 'Hide the sidebar'} />
+        <Icon name="sidebar" label={collapsed ? t('sidebar.show') : t('sidebar.hide')} />
       </button>
     </nav>
   )
@@ -115,29 +120,31 @@ export function Rail({
 /** Compose in the top bar, for phones: the sidebar's Compose is in the closed drawer there. */
 function ComposeButton(): JSX.Element {
   const { model, compose } = useApp()
+  const t = useT(shell)
   const identities = useStore(model.store, (s) => s.identities)
   return (
     <button
       type="button"
       class="icon-btn top-compose"
-      title="Compose (c)"
+      title={t('compose.title', { key: 'c' })}
       onClick={() => compose(emptyDraft(identities[0]))}
     >
-      <Icon name="compose" label="Compose" />
+      <Icon name="compose" label={t('compose.label')} />
     </button>
   )
 }
 
-const PLACEHOLDER: Readonly<Record<Section, string>> = {
-  mail: 'Search mail',
-  calendar: 'Search calendar',
-  contacts: 'Search contacts',
-  files: 'Search files',
-}
+const PLACEHOLDER = {
+  mail: 'search.mail',
+  calendar: 'search.calendar',
+  contacts: 'search.contacts',
+  files: 'search.files',
+} as const satisfies Readonly<Record<Section, string>>
 
 /** New in Files, for phones: the sidebar's New button is in the closed drawer there. */
 function NewButton(): JSX.Element | null {
   const { files } = useApp()
+  const t = useT(shell)
   const place = useStore(files.store, (s) => s.place)
   const folder = useStore(files.store, (s) => s.folder)
   const canAdd =
@@ -148,16 +155,16 @@ function NewButton(): JSX.Element | null {
       type="button"
       class="icon-btn top-new"
       aria-haspopup="menu"
-      title="New"
+      title={t('new.label')}
       disabled={!canAdd}
       onClick={(e) =>
-        dropdown(e, 'New', [
-          { label: 'Upload files', icon: 'upload', run: () => pickFiles() },
-          { label: 'New folder', icon: 'newfolder', run: () => files.setRenaming('new-folder') },
+        dropdown(e, t('new.label'), [
+          { label: t('new.upload'), icon: 'upload', run: () => pickFiles() },
+          { label: t('new.folder'), icon: 'newfolder', run: () => files.setRenaming('new-folder') },
         ])
       }
     >
-      <Icon name="plus" label="New" />
+      <Icon name="plus" label={t('new.label')} />
     </button>
   )
 }
@@ -182,9 +189,10 @@ export function TopBar({
   contactsStore: { search: string; show: (q: string) => void }
 }): JSX.Element {
   const { navigate, auth, config } = useApp()
+  const t = useT(shell)
   const apps = useApps()
   const mail = useMailIndicator(section)
-  const name = apps.find((a) => a.section === section)?.label ?? 'Mail'
+  const name = apps.find((a) => a.section === section)?.label ?? t('app.mail')
   const user = auth.current?.username ?? ''
   const [links, setLinks] = useState<AdminLinks | null>(null)
   useEffect(() => {
@@ -202,18 +210,22 @@ export function TopBar({
       live = false
     }
   }, [readTodo, route])
-  const waiting = todo > 0 ? `${todo} task${todo === 1 ? '' : 's'} waiting in the admin panel` : ''
-  const theme = (t: Theme, label: string): MenuEntry => ({ label, checked: getTheme() === t, run: () => setTheme(t) })
+  const waiting = todo > 0 ? t('tasks.waiting', { count: todo }) : ''
+  const theme = (choice: Theme, label: string): MenuEntry => ({
+    label,
+    checked: getTheme() === choice,
+    run: () => setTheme(choice),
+  })
   return (
     <header class="topbar">
       <button
         type="button"
         class="icon-btn menu"
-        title="Folders"
-        aria-label={mail === null ? undefined : `Folders, ${mail.label} in Mail`}
+        title={t('nav.folders')}
+        aria-label={mail === null ? undefined : t('nav.foldersUnread', { unread: mail.label })}
         onClick={onNav}
       >
-        <Icon name="menu" label="Folders" />
+        <Icon name="menu" label={t('nav.folders')} />
         {mail === null ? null : <UnreadPill text={mail.text} />}
       </button>
       <button
@@ -223,7 +235,7 @@ export function TopBar({
         onClick={(e) =>
           dropdown(
             e,
-            'Apps',
+            t('rail.label'),
             apps.map((a) => ({
               label: a.label,
               icon: a.section,
@@ -241,42 +253,46 @@ export function TopBar({
       {section === 'mail' ? <ComposeButton /> : null}
       {section === 'files' ? <NewButton /> : null}
       <div class="top-actions">
-        <button type="button" class="icon-btn" title="Keyboard shortcuts (?)" onClick={onHelp}>
-          <Icon name="help" label="Keyboard shortcuts" />
+        <button type="button" class="icon-btn" title={t('help.title', { key: '?' })} onClick={onHelp}>
+          <Icon name="help" label={t('help.label')} />
         </button>
         <ShareNotifications />
-        <button type="button" class="icon-btn" title="Settings" onClick={() => navigate('#/settings')}>
-          <Icon name="settings" label="Settings" />
+        <button type="button" class="icon-btn" title={t('settings.label')} onClick={() => navigate('#/settings')}>
+          <Icon name="settings" label={t('settings.label')} />
         </button>
         <button
           type="button"
           class="account"
           aria-haspopup="menu"
-          aria-label={`Account ${user}${waiting ? `, ${waiting}` : ''}`}
+          aria-label={waiting ? t('account.labelTasks', { user, tasks: waiting }) : t('account.label', { user })}
           title={user}
           onClick={(e) =>
-            dropdown(e, 'Account', [
+            dropdown(e, t('account.menu'), [
               { label: user, icon: 'contacts', disabled: true },
               '-',
-              { label: 'Settings', icon: 'settings', run: () => navigate('#/settings') },
-              { label: 'Keyboard shortcuts', icon: 'help', hint: '?', run: onHelp },
+              { label: t('settings.label'), icon: 'settings', run: () => navigate('#/settings') },
+              { label: t('help.label'), icon: 'help', hint: '?', run: onHelp },
               {
-                label: 'Appearance',
-                items: [theme('system', 'Match the system'), theme('light', 'Light'), theme('dark', 'Dark')],
+                label: t('menu.appearance'),
+                items: [
+                  theme('system', t('theme.system')),
+                  theme('light', t('theme.light')),
+                  theme('dark', t('theme.dark')),
+                ],
               },
               links !== null && {
-                label: 'Account & security',
+                label: t('menu.security'),
                 icon: 'lock',
                 run: () => location.assign(links.account),
               },
               admin !== null && {
-                label: 'Admin panel',
+                label: t('menu.admin'),
                 icon: 'external',
                 run: () => location.assign(admin),
                 ...(todo > 0 ? { badge: { count: todo, label: waiting } } : {}),
               },
               '-',
-              { label: 'Sign out', icon: 'logout', run: onSignOut },
+              { label: t('menu.signOut'), icon: 'logout', run: onSignOut },
             ])
           }
         >
@@ -304,6 +320,7 @@ function SearchBox({
   contacts: { search: string; show: (q: string) => void }
 }): JSX.Element {
   const { model, files } = useApp()
+  const t = useT(shell)
   const view = useStore(model.store, (s) => s.view)
   const calendarQ = useStore(calendarQuery, (s) => s.q)
   const filesQ = useStore(files.store, (s) => s.options.filter)
@@ -337,7 +354,7 @@ function SearchBox({
     else typing.current = setTimeout(() => run(q), 200)
   }
   useEffect(() => () => clearTimeout(typing.current), [section])
-  const label = PLACEHOLDER[section]
+  const label = t(PLACEHOLDER[section])
   return (
     <form class="search" onSubmit={(e) => e.preventDefault()}>
       <Icon name="search" />
@@ -345,7 +362,7 @@ function SearchBox({
         ref={input}
         type="search"
         aria-label={label}
-        placeholder={route.kind === 'settings' ? 'Search mail' : label}
+        placeholder={route.kind === 'settings' ? t('search.mail') : label}
         value={query}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
