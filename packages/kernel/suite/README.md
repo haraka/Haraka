@@ -43,7 +43,7 @@ image (`bundle`).
 - `createServer`, `SuiteServerOptions`, `suite`, `SuiteHooks`, `suiteHookTable`, `rspamdLearn`.
 - Subpaths for the packages built on this one (`@haraka/sieve`, `@haraka/postgres`): `haraka-suite/store`,
   `haraka-suite/auth`, `haraka-suite/deliver`, `haraka-suite/groupware`, `haraka-suite/files`; `haraka-suite/config`, the shapes of the
-  suite's config files. In this README `haraka-suite/<module>` names the module in `src/<module>/`; a module not listed
+  suite's config files (`i18nConfigShape`: `i18n.ini [main] language`, `en` or `fr-CA`). In this README `haraka-suite/<module>` names the module in `src/<module>/`; a module not listed
   here is internal.
 - The `config/services` names of its services: `store`, `deliver`, `lists`, `bulk-events`, `bulk-inject`, `auth`,
   `dkim-keys`, `onboard`, `autoconfig`, `imap`, `pop3`, `jmap`, `managesieve`, `mcp`, `dav`, `webmail`, `admin-ui`.
@@ -80,6 +80,7 @@ link a bin that another global package owns (EEXIST), so `npm i -g haraka-suite`
 | `deliver.ini`               | `[main] concurrency` (32), `direct_local` (false), `max_in_memory` (1MB: messages up to it are held in memory and stored in one RPC; larger ones are streamed from the queue file or spool, and Sieve reads them through that stream), `max_expansion` (10000), `[srs] secret`, `[vacation] unverified` (`inherit`\|`drop`\|`send`), optional `[listener:lmtp]`                                                                                                            |
 | `arc.ini [seal]`            | `enabled` (true), `domain` (unset: nothing is sealed), `authserv_id` (`config/me`), `timeout` (`20s`): the deliver service seals every alias, list and Sieve redirect copy with ARC as `domain`, signed with its first DKIM key (`haraka/mailauth` `createArcSealer`; the `[main]`/`[skip]` keys are the `arc` check's)                                                                                                                                                    |
 | `files.ini`                 | file storage: `[main] enabled` (true), `[limits] max_file_size` (`2GiB`), `max_nodes` (1000000), `[trash] keep` (`30d`), `sweep_interval` (`1h`); see `haraka-suite/files`                                                                                                                                                                                                                                                                                                  |
+| `i18n.ini`                  | `[main] language` (`en`; `fr-CA`): the language of pages and mail for a person who chose none and whose domain has none; read live (see `docs/guide/languages.md`) |
 | `dav.ini`                   | groupware limits and default collection names (see `haraka-suite/dav`)                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `bulk-events.ini`           | delivery event export (see `haraka/bulk-events`); off unless `bulk-events` is in config/services and a sink is set                                                                                                                                                                                                                                                                                                                                                         |
 | `bulk-inject.ini`           | HTTP injection: limits, `[store]`, `[token:<name>]` sections (see `haraka/bulk-inject`); off unless `bulk-inject` is in config/services                                                                                                                                                                                                                                                                                                                                    |
@@ -2207,8 +2208,13 @@ only to `haraka-suite/jmap` and signs in through `haraka-suite/auth`'s `/auth` e
   certificate orders), the account button shows a red dot and the "Admin panel" entry its count, read on load and on
   every navigation. Without the admin UI (`haraka-suite/admin-ui` not in `config/services`) users cannot change
   their own password.
-- Settings: identities, VacationResponse, connected apps (OAuth/MCP clients, with Disconnect), sign out everywhere (every session, connected app and app password), appearance (dark mode), remote images, shortcuts, and a Sieve filter editor (rules ↔
+- Settings: identities, VacationResponse, connected apps (OAuth/MCP clients, with Disconnect), sign out everywhere (every session, connected app and app password), appearance (dark mode) and language, remote images, shortcuts, and a Sieve filter editor (rules ↔
   Sieve through JMAP Sieve, with a raw editor).
+- Language: Settings > Appearance > Language is Automatic, English or Français (Canada): the account's `WebmailSettings.language`,
+  so it follows the user to every device. The app takes `?lang=`, the setting, the language the device remembers
+  (`localStorage` `haraka.language`), `navigator.languages`, the session's `defaultLanguage`, then English. French is a
+  lazy chunk per namespace; the service worker holds both languages and reads its own from IndexedDB. Contributor guide:
+  `docs/dev/localization.md`; user guide: `docs/guide/languages.md`.
 - Remote images: Settings > Remote images chooses Ask (default), Always or From people I know (an address in any
   address book, the Autosaved one included, or in the To, Cc or Bcc of a message in Sent; looked up once per session).
   A blocked message offers "Load images" and "Always load from <sender>", which adds the From address to a list
@@ -2333,7 +2339,10 @@ Public pages at `/book/<slug>`, on a host of the owner's mail domain, where a vi
 
 - **Pages**: a page per address and mail domain (the domain of the owner's primary address when the page is made; the
   index is in the key-value service), kept with the owner's account as JMAP `BookingPage`: weekly hours in a zone, duration, notice, horizon, buffers, a daily cap, a location, the target
-  calendar and the calendars checked for conflicts, a notice mail, and whether it is on.
+  calendar and the calendars checked for conflicts, a notice mail, a language (`''`: the visitor's own, `en` or `fr-CA`), and whether it is on.
+- **Language**: the visitor's page and error pages take `?lang=`, the page's own language, `Accept-Language`, the owner's
+  domain default, `i18n.ini [main] language`, then English. The booking keeps the visitor's language: its event text,
+  `event.ics` and invitation use it. The owner's notice uses the owner's language (`languageOf.forAccount`).
 - **Bookings**: a free slot re-checked under the owner's lock, then the owner's own `CalendarEvent/set` with
   scheduling, so the event, its iMIP invitation and its limits are the ones the owner's clients get. The visitor gets
   a signed link to move or cancel the booking, and a `.ics`.
@@ -2461,6 +2470,7 @@ haraka-suite/admin-ui
 - Suppression (operators, with the `suppression` service): the suppression list per tenant (empty: the server's
   own) with reason, source, added and expiry; filter by reason and text, add an address or domain, remove, import a
   CSV file and export the list (`/api/v1/suppression`).
+- Language: My account > Language (`PUT /api/v1/me/language`; a sign-in without a mailbox account keeps the choice on the device); a domain's page > Language (its default); a list's settings > Language of notices. The app takes `?lang=`, the setting, the device's choice, `navigator.languages`, the default `GET /api/v1/me` reports (`effectiveLanguage`), then English.
 - Self-service: password change (optionally revoking every app password), sign out everywhere, app passwords (shown once), TOTP enrolment with a locally drawn QR code, passkeys,
   connected apps (OAuth/MCP grants) with Disconnect; operators see and revoke any account's connected apps.
 - Accessibility: labelled controls, focus management, skip link, live status region; mobile layout.

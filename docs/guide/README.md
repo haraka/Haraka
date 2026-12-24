@@ -129,8 +129,8 @@ records.
 2. **Preview changes** lists every record: create, update (only what this server published before), unchanged,
    conflict, or by hand (a name outside the zone). Conflicts are someone else's records: an existing SPF record
    (the preview shows the merged record), an MX that sends mail elsewhere, a record where a CNAME must go, a name
-   Cloudflare proxies. Tick **Replace** on the ones to change.
-3. **Apply** writes only those changes, keeps every other record at the name, and opens a window that waits for
+   Cloudflare proxies. Tick the **Replace** box of each one to change.
+3. **Apply N changes** writes only those changes, keeps every other record at the name, and opens a window that waits for
    them. Each record goes from **Publishing** to **Published** (the zone's own name servers have it) to **Visible**
    (the server's resolver, the path receivers use, sees it), with a timer; the window checks again with backoff and
    says when every record is visible. With `[acme] enabled`, it also shows the certificate for the `mta-sts`,
@@ -190,8 +190,11 @@ Sign in to `https://<host>/admin/` as the operator.
   shell: `haraka auth domain set <domain> --separators <chars>|default`. LDAP domains use auth.ini's.
 - **Accounts**: add users (with a password, quota and roles, so an operator or tenant admin in one step), aliases and
   groups.
-- **App passwords**: each user can create them under their own settings. Use one per client; scopes limit it to
+- **App passwords**: each user creates them under **My account** in the admin UI. Use one per client; scopes limit it to
   `smtp`, `imap`, `pop3`, `sieve`, `http` or `files`.
+- **Language**: a domain's page has a **Language** card, *Default language*, for people of the domain who chose none:
+  *Server default*, *English* or *Français (Canada)*. From the shell: `haraka auth domain set <domain> --language
+  en|fr-CA|default`. The server default is `i18n.ini [main] language`. [Languages](languages.md) covers the whole setting.
 - **Forwarding**: mail that leaves through an alias, a group or a Sieve `redirect` is sealed with ARC (RFC 8617) as the
   install's domain, signed with its DKIM key, so the receiver still sees the sender's SPF, DKIM and DMARC results.
   Quickstart writes `arc.ini [seal] domain`; without it nothing is sealed. The envelope sender is rewritten (SRS) with
@@ -249,8 +252,10 @@ mail. A domain's page has a **Files** switch. [Files](files.md) has the mount st
 ## Webmail
 
 `https://<host>/webmail/`. Sign in with your address and password. Press `?` for the keyboard shortcuts. Search
-accepts `from:`, `to:`, `subject:`, `has:attachment`, `before:`, `after:` and more. Settings hold identities,
-signatures and the vacation reply.
+accepts `from:`, `to:`, `subject:`, `has:attachment`, `before:`, `after:` and more; the operators stay English in every
+language. Settings hold identities, signatures, the vacation reply and the language: **Settings → Appearance →
+Language** is *Automatic* (your browser's language), *English* or *Français (Canada)*, and follows you to every device
+([Languages](languages.md)).
 
 The webmail and the admin UI are named after the host you open them on (`<host> mail`, `<host> admin`), so a server
 with several domains shows each of them its own name. `webmail.ini` and `admin.ini` `[main] title` are shown only on a
@@ -350,7 +355,10 @@ an event in your calendar at once.
   how often a start time is offered, weekly hours (several ranges a day) in a time zone, a minimum notice (default 4
   hours) and how many days ahead it books (default 60), buffers before and after a booking, a cap on bookings a day, a
   location (text or a meeting link), the calendar bookings go to (default: your default calendar), and the calendars
-  checked for conflicts (default: every calendar that counts for availability).
+  checked for conflicts (default: every calendar that counts for availability), and *Page language*: *Visitor’s language*
+  (the default), *English* or *Français (Canada)*. The language sets the page, the confirmation, the invitation and the
+  event text the visitor gets, and is kept with each booking. The owner's own notice follows the owner's language
+  ([Languages](languages.md)).
 - **Domains**: the same address can exist once per mail domain, for different purposes: `harakamail.com/book/meet` and
   `sergeant.org/book/meet` are two pages. A page belongs to the mail domain of its owner's primary address when the
   page is made and stays there if the owner's addresses change later; its link keeps that domain. The visitor's request host picks the page: a
@@ -536,7 +544,8 @@ section to `config/external.ini`; the [haraka package README](../../packages/ker
 
 ## Admin
 
-The admin UI also shows the queue (retry, suspend, delete), bans, certificates and server health. The same actions are
+The admin UI also shows the queue (retry, suspend, delete), bans, certificates and server health. It comes in English and
+Canadian French: **My account → Language** ([Languages](languages.md)). The same actions are
 on the HTTP API under `/api/v1` (operator credentials). Repeated failed logins ban the client IP for a while
 (`ban.ini`); unban under Bans.
 

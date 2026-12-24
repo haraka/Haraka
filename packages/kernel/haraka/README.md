@@ -118,7 +118,7 @@ haraka command (npx haraka), not src/cli.ts`. So do a suite plugin in `config/pl
   …): `haraka/core` (with `/blob`, `/events`, `/public-net`, `/rights`, `/spool`, `/submission`), `haraka/wire`,
   `haraka/v3`, `haraka/queue`, `haraka/outbound`, `haraka/sasl`, `haraka/ban`, `haraka/redis`, `haraka/rspamd`,
   `haraka/blob-fs`, `haraka/blob-s3`, `haraka/bulk-events`, `haraka/bulk-inject`, `haraka/mailauth`,
-  `haraka/shaping-cluster`, `haraka/suppression`. In this README `haraka/<module>` names the module in `src/<module>/`; a module not listed here
+  `haraka/shaping-cluster`, `haraka/suppression`, `haraka/i18n`. In this README `haraka/<module>` names the module in `src/<module>/`; a module not listed here
   is internal.
 - `createServer(options)` → `Server` (`listen`, `listeners`, `http`, `services`, `inject`, `reload`, `health`,
   `explain`, `drain`, `close`). Options: `config`, `plugins`, `external`, `services`, `env`, `log`, `queue`,
@@ -144,6 +144,10 @@ haraka command (npx haraka), not src/cli.ts`. So do a suite plugin in `config/pl
 - Seams the suite provides: `operatorAuthRef` (a web sign-in with the `operator` role for the admin API) and
   `sendRightsRef` (send rights for the sender check).
 - `haraka/config`: the shapes and schemas of the core config files (smtp.ini, tls.ini, http.ini, …).
+- `haraka/i18n`: message catalogs and language choice for text a person reads, in English and Canadian French:
+  `defineNamespace`, `registerCatalog`, `loadCatalogs`, `t`/`parts`, `negotiate`, `languageForPerson`, `Intl` helpers and the
+  `en-XA` pseudo-locale. A leaf module with no `node:` imports. Core pages call `negotiate()` themselves (the one-click
+  unsubscribe page). Plugin guide: `docs/guide/plugins/localizing.md`; contributors: `docs/dev/localization.md`.
 - `adminRoutesExtensionPoint`, `AdminRoute`; `systemResolver`, and the types `CreateServerOptions`, `Server`,
   `HealthReport`, `Explanation`, `InjectedConnection`, `HarakaHooks`, `HarakaNeeds`.
 - CLI (`src/cli.ts`; bin `haraka` is `src/bin.ts`, which runs haraka-suite's CLI when installed):
@@ -1390,7 +1394,8 @@ as before.
   List-Unsubscribe=One-Click`). The token carries the tenant and address with a 128-bit HMAC under a secret kept in
   the database, so only this server mints them and every worker accepts them. A POST adds an `unsubscribe` entry; a
   GET only shows a button, because link scanners fetch URLs in mail. `unsubscribeTarget(url)` reads the tenant and
-  address back from such a URL.
+  address back from such a URL. The page is in English or Canadian French: `?lang=`, `Accept-Language`, then
+  `i18n.ini [main] language` (read at start), then English. A recipient has no account, so no setting or domain applies.
 
 ### Admin API
 

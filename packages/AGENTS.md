@@ -59,6 +59,18 @@ details: `docs/dev/`.
   becomes a changeset naming the packages the change touched. Only the release commit on `v4` runs
   `npm run changeset:version`.
 
+## Localization
+
+- Every string a person reads in a browser, in a page the server serves, or in mail Haraka writes for people goes
+  through a catalog: a `<name>.i18n.ts` namespace (`defineNamespace`) read with `t()`. Write the `fr-CA` string in
+  `<name>.fr-CA.ts` for every English one, in the same commit. Details: `docs/dev/localization.md`.
+- Protocol replies, logs, CLI output, DSN text, MCP tool text and JMAP error descriptions stay English.
+- Checks in `npm test`: `tools/i18n/check.ts` (a literal that skips `t()`; a converted file loses its `pending` entry in
+  `tools/i18n/allowed.json`) and `test/i18n/catalog.test.ts` (complete, typed, typeset French; no unused key).
+- Translators follow `docs/l10n/fr-CA/` (style guide, glossary). The clean-room rule covers translations: never read or copy
+  the translation files of GPL, AGPL or LGPL mail software.
+- A new or changed catalog changes `docs/reference/generated/locales.md`: run `npm run docs:gen`.
+
 ## Errors
 
 - Every plugin crash becomes `DENYSOFT`/4xx (IMAP: tagged `NO [UNAVAILABLE]`); `on_error = continue` opts out per

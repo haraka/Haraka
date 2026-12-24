@@ -9,6 +9,7 @@ Running a Haraka v4 server, one topic per page.
 - [Testing with real clients](real-clients.md): which clients are checked, and a checklist for the rest.
 - [Files](files.md): per-account folders and files over WebDAV, JMAP and the webmail; mounting, sharing, Trash and quota.
 - [AI assistants (MCP)](ai-assistants.md): connecting Claude and other assistants to mail and the server.
+- [Languages](languages.md): English and Canadian French; the setting for a person, a server, a domain, a list and a booking page.
 - [Domains, users and admin](README.md#domains-and-users): accounts, aliases, app passwords, the admin UI and API.
 - [Filters and scanners](README.md#filters): Sieve filters, vacation replies, bounces, milters and scanners.
 - [Video calls on booking pages and meetings](README.md#video-calls-in-bookings-and-meetings): Jitsi as a Service or a self-hosted Jitsi, through `haraka-plugin-jitsi`.
