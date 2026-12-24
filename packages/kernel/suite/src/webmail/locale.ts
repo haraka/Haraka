@@ -13,6 +13,9 @@ import { Store } from './state/store.ts'
 /** The language this device remembers; the signed-in setting is written here so the next start paints right. */
 export const DEVICE_KEY = 'haraka.language'
 
+/** The default language of the person's domain, or the server's, as the last session named it: the next start paints it before the session is there. */
+export const DEFAULT_KEY = 'haraka.defaultLanguage'
+
 export interface LanguageSources {
   /** `location.search`. */
   readonly search?: string
@@ -23,12 +26,17 @@ export interface LanguageSources {
   readonly device?: string | null
   /** `navigator.languages`. */
   readonly languages?: readonly string[]
+  /** What the server gives a person who chose nothing and whose browser speaks no language with a catalog. */
+  readonly defaultLanguage?: string | null
 }
 
 /** `?lang=` names a language, or the pseudo-locale that shows what bypasses the catalog. */
 const explicitOf = (search: string): string | null => new URLSearchParams(search).get('lang')
 
-/** The language of the page, first match wins: `?lang=`, the person's setting, this device's, the browser's, English. */
+/**
+ * The language of the page, first match wins: `?lang=`, the person's setting, this device's, the language the server
+ * chose for the page, the browser's (a language with a catalog), the person's default (domain, else server), English.
+ */
 export function chooseLocale(from: LanguageSources): DisplayLocale {
   const explicit = explicitOf(from.search ?? '')
   if (explicit?.toLowerCase() === PSEUDO_LOCALE.toLowerCase()) return PSEUDO_LOCALE
@@ -38,6 +46,7 @@ export function chooseLocale(from: LanguageSources): DisplayLocale {
     device: from.device ?? null,
     override: from.page ?? null,
     accept: from.languages ?? [],
+    domainDefault: from.defaultLanguage ?? null,
   })
 }
 
@@ -81,10 +90,12 @@ export class AppLocale {
   readonly store: Store<{ readonly locale: DisplayLocale }>
   readonly #env: LocaleEnv
   #account: string | null = null
+  #default: string | null
   #turn = 0
 
   constructor(env: LocaleEnv) {
     this.#env = env
+    this.#default = env.storage.getItem(DEFAULT_KEY)
     this.store = new Store<{ readonly locale: DisplayLocale }>({ locale: 'en' })
   }
 
@@ -99,6 +110,7 @@ export class AppLocale {
       device: this.#env.storage.getItem(DEVICE_KEY),
       override: this.#env.page ?? null,
       accept: this.#env.languages,
+      domainDefault: this.#default,
     })
   }
 
@@ -109,10 +121,16 @@ export class AppLocale {
 
   /**
    * The signed-in person's setting (`''` automatic), from `WebmailSettings` at sign-in, from the picker or from a push
-   * after another device changed it. The device remembers it.
+   * after another device changed it. The device remembers it. `defaultLanguage` (from the session) is what the server
+   * gives a person who chose nothing and whose browser speaks no language with a catalog; the device remembers that too.
    */
-  async setAccount(setting: string): Promise<DisplayLocale> {
+  async setAccount(setting: string, defaultLanguage?: string): Promise<DisplayLocale> {
     this.#account = setting
+    if (defaultLanguage !== undefined) {
+      this.#default = defaultLanguage
+      if (matchLocale(defaultLanguage)) this.#env.storage.setItem(DEFAULT_KEY, defaultLanguage)
+      else this.#env.storage.removeItem(DEFAULT_KEY)
+    }
     const chosen = matchLocale(setting)
     if (chosen) this.#env.storage.setItem(DEVICE_KEY, chosen)
     else this.#env.storage.removeItem(DEVICE_KEY)
@@ -127,6 +145,7 @@ export class AppLocale {
       account: this.#account,
       device: this.#env.storage.getItem(DEVICE_KEY),
       languages: this.#env.languages,
+      defaultLanguage: this.#default,
     })
     const names = this.#env.names?.() ?? namespaces().map((n) => n.name)
     // a catalog that fails to load renders in English: the failure is not retried

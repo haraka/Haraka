@@ -120,7 +120,9 @@ The webmail shows no text of a namespace before its catalog is loaded, and chang
 
 **Where the language comes from.** `chooseLocale()` runs `negotiate()` over `?lang=` (also `en-XA`), the signed-in setting
 (`WebmailSettings.language`), the language this device remembers (`localStorage` `haraka.language`), the language the server
-chose for the page, and `navigator.languages`. `main.tsx` starts `appLocale.start()` beside the config and session
+chose for the page, `navigator.languages` (a language without a catalog counts for nothing), and last the default the JMAP
+session names (`defaultLanguage` in the webmail capability: the person's domain, else `i18n.ini`). The device keeps the last
+default (`haraka.defaultLanguage`), so the next start paints it before the session arrives. `main.tsx` starts `appLocale.start()` beside the config and session
 requests and renders nothing before it resolves, so a device that remembers French paints French. After sign-in
 `useAccountLanguage(images)` applies the setting once `WebmailSettings` has loaded, and again when a push says another
 device changed it; the device then remembers it (`DEVICE_KEY`). A device meeting a French setting for the first time
@@ -187,7 +189,8 @@ new Response(html, { headers: { 'content-type': 'text/html', ...page.headers } }
 - `forRequest` takes `?lang=`, the owner's `override`, `Accept-Language`, `domainDefault`, `i18n.ini [main] language`, `en`.
   It reads no cookie. A cache of such pages keys each entry by `page.locale` and puts it in the ETag, never the raw header.
 - The account setting is `WebmailSettings.language`, read and written through JMAP by the JMAP service
-  (`accountLanguagesRef`). The domain default is `domainLanguage()`.
+  (`accountLanguagesRef`). The domain default is `domainLanguage()`. `defaultForPerson()` is the domain default, else the
+  server's: the JMAP session carries it as `defaultLanguage`.
 - `GET /api/v1/me` reports `language` and `effectiveLanguage`; `PUT /api/v1/me/language` saves into the account, or answers
   `409` for a sign-in without one ([auth API](../reference/auth-api.md)).
 

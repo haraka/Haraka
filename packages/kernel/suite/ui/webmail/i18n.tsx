@@ -57,11 +57,12 @@ export function Trans<E extends Catalog>({ ns, k, values, slots = {} }: TransPro
   return <>{fillSlots(ns.parts(k, values as never), slots)}</>
 }
 
-/** Follows the account's language once `WebmailSettings` has loaded, also when another device changes it. */
+/** Follows the account's language once `WebmailSettings` has loaded, also when another device changes it, and the default the session names. */
 export function useAccountLanguage(images: RemoteImagesModel): void {
   const language = useStore(images.store, (s) => s.settings.language)
   const loaded = useStore(images.store, (s) => s.loaded)
+  const defaultLanguage = useStore(images.store, (s) => s.defaultLanguage)
   useEffect(() => {
-    if (loaded) void appLocale.setAccount(language)
-  }, [loaded, language])
+    if (loaded) void appLocale.setAccount(language, defaultLanguage)
+  }, [loaded, language, defaultLanguage])
 }

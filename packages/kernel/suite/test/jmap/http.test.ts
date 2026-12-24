@@ -30,6 +30,7 @@ import {
   serveJmap,
   tokenAuthenticator,
 } from '../../src/jmap/index.ts'
+import { createLanguageOf, languageOfRef } from '../../src/i18n-server.ts'
 import { toBase64url } from '../../src/jmap/push/base64url.ts'
 import { generateVapidKeys } from '../../src/jmap/push/vapid.ts'
 import { RawClient } from './push/ws-helpers.ts'
@@ -340,6 +341,15 @@ describe('jmap service factory', () => {
     services.provide(storeServiceRef, store)
     services.provide(directoryServiceRef, directory)
     services.provide(queueStoreRef, memoryQueue())
+    services.provide(
+      languageOfRef,
+      createLanguageOf({
+        serverDefault: () => 'fr-CA',
+        principal: async () => null,
+        principalOfAccount: async () => null,
+        accounts: () => undefined,
+      }),
+    )
     const config = createConfigLoader(
       { kind: 'objects', objects: { jmap: { main: { public_url: 'https://mail.example.com/' } } }, env: false },
       log,
@@ -378,6 +388,8 @@ describe('jmap service factory', () => {
     // No configured VAPID pair: one is made at start and advertised (RFC 9749).
     assert.match(session.capabilities['urn:ietf:params:jmap:webpush-vapid'].applicationServerKey, /^B[\w-]{86}$/)
     assert.equal(session.capabilities['urn:ietf:params:jmap:websocket'].url, 'wss://mail.example.com/jmap/ws')
+    // the language service of the install gives the session its default language
+    assert.equal(session.capabilities['https://harakamail.com/jmap/webmail'].defaultLanguage, 'fr-CA')
     const wsMount = service.http?.find((m) => m.prefix === '/jmap/ws')
     assert.equal(typeof wsMount?.upgrade, 'function')
     const upgradeServer = createServer()

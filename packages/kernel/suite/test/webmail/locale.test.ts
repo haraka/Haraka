@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict'
 import { afterEach, describe, it } from 'node:test'
 import { currentLocale, defineNamespace, registerCatalog, setLocale, setStrict } from 'haraka/i18n'
-import { AppLocale, chooseLocale, DEVICE_KEY, type LocaleEnv, pageLanguage } from '../../src/webmail/locale.ts'
+import {
+  AppLocale,
+  chooseLocale,
+  DEFAULT_KEY,
+  DEVICE_KEY,
+  type LocaleEnv,
+  pageLanguage,
+} from '../../src/webmail/locale.ts'
 
 let count = 0
 
@@ -53,6 +60,23 @@ describe('chooseLocale', () => {
     assert.equal(chooseLocale({ languages: ['de-DE', 'fr-FR', 'en'] }), 'fr-CA')
     assert.equal(chooseLocale({ languages: ['de'] }), 'en')
     assert.equal(chooseLocale({}), 'en')
+  })
+
+  it('uses the default of the person’s domain, else the server’s, only when no browser language has a catalog', () => {
+    assert.equal(chooseLocale({ languages: ['de-DE'], defaultLanguage: 'fr-CA' }), 'fr-CA')
+    assert.equal(chooseLocale({ languages: [], defaultLanguage: 'fr-CA' }), 'fr-CA')
+    assert.equal(chooseLocale({ languages: ['en-US'], defaultLanguage: 'fr-CA' }), 'en')
+    assert.equal(chooseLocale({ languages: ['de', 'es', 'fr-FR'], defaultLanguage: 'en' }), 'fr-CA')
+    assert.equal(chooseLocale({ languages: ['de'], defaultLanguage: 'de' }), 'en', 'no catalog: not a default')
+    assert.equal(chooseLocale({ languages: ['de'], defaultLanguage: '' }), 'en')
+    assert.equal(chooseLocale({ languages: ['de'] }), 'en')
+  })
+
+  it('puts the person’s choices and the page’s language above the default', () => {
+    assert.equal(chooseLocale({ account: 'en', languages: ['de'], defaultLanguage: 'fr-CA' }), 'en')
+    assert.equal(chooseLocale({ device: 'en', languages: ['de'], defaultLanguage: 'fr-CA' }), 'en')
+    assert.equal(chooseLocale({ page: 'en', languages: ['de'], defaultLanguage: 'fr-CA' }), 'en')
+    assert.equal(chooseLocale({ search: '?lang=en', languages: ['de'], defaultLanguage: 'fr-CA' }), 'en')
   })
 
   it('puts the language the server chose for the page below the visitor’s own choices and above the browser’s', () => {
@@ -158,6 +182,39 @@ describe('AppLocale', () => {
     const { e } = env({ languages: ['fr-CA'], remember: undefined })
     assert.equal(await new AppLocale(e).start(), 'fr-CA')
     assert.equal(demo.t('hello'), 'Bonjour')
+  })
+
+  it('takes the default of the session when the browser has no language with a catalog, and remembers it for the next start', async () => {
+    const { demo, names } = fixture()
+    const { e, items, kept } = env({ languages: ['de-DE'], names })
+    const app = new AppLocale(e)
+    assert.equal(await app.start(), 'en', 'before the session names a default')
+    assert.equal(await app.setAccount('', 'fr-CA'), 'fr-CA')
+    assert.equal(demo.t('hello'), 'Bonjour')
+    assert.equal(items.get(DEFAULT_KEY), 'fr-CA')
+    assert.equal(kept.at(-1), 'fr-CA', 'the service worker writes in it')
+    // the next start paints it at once, with no session yet
+    const next = new AppLocale(env({ languages: ['de-DE'], names, stored: { [DEFAULT_KEY]: 'fr-CA' } }).e)
+    assert.equal(await next.start(), 'fr-CA')
+  })
+
+  it('keeps the default when only the setting changes, replaces it when the session names another, and drops it when it names none', async () => {
+    const { names } = fixture()
+    const { e, items } = env({ languages: ['de'], names })
+    const app = new AppLocale(e)
+    await app.setAccount('', 'fr-CA')
+    assert.equal(await app.setAccount(''), 'fr-CA')
+    assert.equal(await app.setAccount('en'), 'en')
+    assert.equal(await app.setAccount('', 'en'), 'en')
+    assert.equal(items.get(DEFAULT_KEY), 'en')
+    assert.equal(await app.setAccount('', ''), 'en')
+    assert.equal(items.has(DEFAULT_KEY), false)
+  })
+
+  it('lets a browser that says English keep English under a French default', async () => {
+    const { names } = fixture()
+    const { e } = env({ languages: ['en-US'], names, stored: { [DEFAULT_KEY]: 'fr-CA' } })
+    assert.equal(await new AppLocale(e).start(), 'en')
   })
 
   it('tells subscribers when the language changes', async () => {

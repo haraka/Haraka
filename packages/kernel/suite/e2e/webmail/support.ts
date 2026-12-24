@@ -1,7 +1,12 @@
 import { expect, type APIRequestContext, type Page } from '@playwright/test'
 
-export async function reset(request: APIRequestContext, count = 60): Promise<void> {
-  const r = await request.post('/__test/reset', { data: { count } })
+/** `defaultLanguage`: what the server's session names as the default language of the user (their domain's, else the server's). */
+export async function reset(
+  request: APIRequestContext,
+  count = 60,
+  options: { defaultLanguage?: string } = {},
+): Promise<void> {
+  const r = await request.post('/__test/reset', { data: { count, ...options } })
   expect(r.ok()).toBe(true)
 }
 
