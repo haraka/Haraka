@@ -178,8 +178,8 @@ Quebec forms, not France forms: `courriel`, `pourriel`, `téléverser`, `clavard
 
 - **Brand and protocol names.** Haraka, Haraka Mail, IMAP, JMAP, SMTP, POP3, CalDAV, CardDAV, DKIM, SPF, DMARC, ARC, S/MIME, TLS,
   MTA-STS, DNS, MX, Sieve, WebAuthn, MCP. The French noun phrase around them stays: `la politique DMARC`, `un enregistrement SPF`.
-- **Keyboard keys.** `Ctrl`, `Shift`, `Alt`, `Esc`, `Enter`, `Tab`, `⌘`. A shortcut hint reads the same in both languages
-  (`Ctrl+Entrée` is wrong; write `Ctrl+Enter`).
+- **Keyboard keys.** The names printed on French keyboards are translated: `Esc` is `Échap`, `Enter` is `Entrée`, `Shift` is `Maj`,
+  `Delete` is `Suppr`. `Ctrl`, `Alt`, `Tab` and `⌘` stay. The shortcut letters themselves do not change between languages.
 - **Search operators**: `from:`, `to:`, `in:`, `has:attachment`. The help text around them is translated.
 - **Prefixes and header names**: `Re:`, `Fwd:`, and the names in a forward block (`From`, `To`, `Date`, `Subject`).
   Reply detection also accepts `TR :`, `RE :`, `Réf :`.

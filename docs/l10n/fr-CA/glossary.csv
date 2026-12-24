@@ -183,3 +183,171 @@ weekend,fin de semaine,week-end | weekend,noun,Quebec form.,OQLF
 welcome (message),message de bienvenue,,noun,,usage
 working hours,heures ouvrables,heures de bureau | heures de travail,phrase,Availability. « Heures de travail » is acceptable when it is the user’s own schedule.,usage
 write (permission),écriture,,noun,Shown as « Lecture et écriture » for the set. « Peut modifier » in sharing menus.,usage
+(no subject),(sans objet),,phrase,Objet is the Subject label,package report
+accepted / declined / not answered / delegated,accepté / refusé / sans réponse / délégué,,phrase,invariable masculine status labels (gender of the participant unknown),package report
+access level,niveau d’accès,,phrase,Share dialog.,package report
+Account & security,Compte et sécurité,,phrase,no & in French,package report
+ACME order,commande (ACME),,phrase,usage,review
+address harvester,collecteur d’adresses,,phrase,draft,package report
+admin panel,panneau d’administration,,phrase,account menu,package report
+agenda view (list of upcoming events),liste,,phrase,the view name; agenda stays banned for the calendar,package report
+alias target,destination,,phrase,alias delivers to,package report
+answered (message status),répondu,,phrase,usage,review
+attach (button),joindre,,phrase,the glossary has the verb for pièce jointe; the button reads Joindre,package report
+authenticator app,application d’authentification,,phrase,,package report
+automated reply,réponse automatique,,phrase,Sieve default Subject (short form of the vacation reply row),package report
+ban,bannissement,,noun,usage,review
+ban / unban (IP address),bannir / lever le bannissement,,phrase,usage,review
+booking (a visitor's reserved time),réservation,,phrase,noun; page de réservation is the page,package report
+botnet,réseau de zombies,,phrase,OQLF,review
+bounce (queue action),retourner à l’expéditeur,,phrase,draft: button Retourner; the sentence adds avec un message de non-livraison.,package report
+breadcrumb,fil d’Ariane,,phrase,OQLF,review
+buffer (before/after a booking),marge,,phrase,usage,review
+bulk queue,envoi en masse,,phrase,usage,review
+bulleted list,liste à puces,,phrase,,package report
+business day,jour ouvrable,,phrase,usage,review
+campaign,campagne,,noun,,package report
+can send as me / on my behalf,peut envoyer en tant que moi / de ma part,,phrase,usage,review
+can view / can edit / can edit and share,peut consulter / peut modifier / peut modifier et partager,,phrase,Share levels.,package report
+"cancelled (event, subject word)",annulé,,phrase,iMIP Subject Annulé : {titre},package report
+catch-all address,adresse fourre-tout,,phrase,usage,review
+certificate authority,autorité de certification,,phrase,,package report
+change log,journal des modifications,,phrase,,package report
+client (OAuth application),client,,phrase,the application asking for access; kept as client in the sign-in sentence pour autoriser {client},package report
+conflict (same name on copy),conflit,,phrase,usage,review
+connected app,application connectée,,phrase,OAuth/MCP grant,package report
+consent,autorisation,,noun,page title Autorisation; buttons Autoriser / Refuser,package report
+cookie,témoin,,noun,OQLF GDT témoin de connexion,review
+counter proposal,contre-proposition,,phrase,iTIP COUNTER,package report
+"delegate access: ""can read, file and delete""","peut lire, classer et supprimer",,phrase,sharing level,package report
+delegation,délégation,,noun,account sharing card,package report
+delete forever,supprimer définitivement,,phrase,usage,review
+"directory (LDAP, accounts)",annuaire,,phrase,already the glossary's note for « annuaire »; add a row,package report
+discard (a draft),abandonner,,phrase,button in the compose pane; alternative supprimer le brouillon,package report
+dismiss (alert),ignorer,,phrase,calendar reminder banner,package report
+display name,nom d’affichage,,phrase,,package report
+DNS host,hébergeur DNS,,phrase,the service that hosts the zone,package report
+done (button),terminer,,phrase,Closes the Share dialog.,package report
+dry run,simulation,,phrase,usage,review
+egress / outbound address pool,groupe d’adresses de sortie,,phrase,usage,review
+egress IP,IP de sortie,,phrase,admin nav label Egress IPs,package report
+egress pool,groupe d’adresses de sortie,,phrase,usage,review
+egress source,source de sortie,,phrase,usage,review
+enrolment (two-step sign-in),configuration,,phrase,The enrolment expired,package report
+Enter (key),Entrée,,phrase,D7,package report
+Esc (key),Échap,,phrase,task decision D7,package report
+everyone,tout le monde,,phrase,Principal anyone.,package report
+Everyone in the tenant,tout le monde dans le locataire,,phrase,grantee anyone,package report
+feedback loop,boucle de rétroaction,,phrase,RFC 5965; usage,review
+fingerprint,empreinte,,noun,not used on screen yet (SHA-256 label is a token),package report
+flagged (role),marqués d’un drapeau,,phrase,follows the flag row (drapeau),package report
+floating time,heure flottante,,phrase,RFC 5545,review
+formatting,mise en forme,,phrase,toolbar name; effacer la mise en forme for clear formatting,package report
+forwarded message,message transféré,,phrase,banner in a forward,package report
+free/busy only,disponibilités seulement,,phrase,In Peut consulter les disponibilités seulement.,package report
+hard bounce,non-livraison définitive,,phrase,,package report
+held for approval,en attente d’approbation,,phrase,moderation queue,package report
+held for moderation,en attente de modération,,phrase,same wording as the nav badge,package report
+home screen,écran d’accueil,,phrase,iOS advice in Notifications; iOS menu item Sur l’écran d’accueil.,package report
+hook (plugin hook),crochet,,phrase,draft: column header only; hook names stay as data.,package report
+host (a meeting),animer (une réunion),,phrase,Cette réunion ne peut être animée que par {name}.,package report
+hosted zone (Route 53),zone hébergée,,phrase,,package report
+interval (custom repeat),intervalle,,phrase,label of the number field,package report
+invitation updated (badge),modifiée,,phrase,usage,review
+join (a video call),se joindre à,,phrase,usage,review
+keep both,conserver les deux,,phrase,,package report
+keep me signed in,garder ma session ouverte,,phrase,epicene,package report
+"keyboard keys (Enter, Esc, Shift, Delete)","Entrée, Échap, Maj, Suppr",,phrase,usage,review
+list archive (page),archives,,phrase,"plural in running text, as the glossary row archives de la liste",package report
+list owner,propriétaire,,phrase,already owner; applied to lists,package report
+listed (on a blocklist),inscrit,,phrase,"draft: Inscrit, absente de {count} liste(s)",package report
+listener (server),point d’écoute,,phrase,usage,review
+lock / unlock (account),verrouiller / déverrouiller,,phrase,usage,review
+loopback client,client en boucle locale,,phrase,,package report
+Mail (app name),Courriel,,phrase,"rail, app switcher, Dossiers, 3 non lus dans Courriel",package report
+match the system,suivre le système,,phrase,theme,package report
+members only,réservé aux membres,,phrase,,package report
+minimum notice,préavis minimum,,phrase,,package report
+moderated (list),modérée,,phrase,adjective; (modérée) in List-Post,package report
+mount (a WebDAV share),monter,,phrase,files address,package report
+move to Trash,mettre à la corbeille,,phrase,usage,review
+mute (notifications),mettre en sourdine,,phrase,usage,review
+MX site,site MX,,phrase,a destination provider group (google).,package report
+name conflict,conflit de nom,,phrase,upload conflict dialog,package report
+name servers,serveurs de noms,,phrase,AP-8 proposes the same,package report
+new mail (notification Subject),nouveau message,,phrase,Sieve notify default,package report
+no subject,sans objet,,phrase,(sans objet); subject is objet,package report
+notice (minimum notice),préavis,,phrase,usage,review
+numbered list,liste numérotée,,phrase,,package report
+override (shaping),dérogation,,phrase,usage,review
+page language,langue de la page,,phrase,booking page setting,package report
+passphrase,phrase de passe,,phrase,S/MIME key lock. Not « mot de passe ». draft,package report
+path (source → site),trajet,,phrase,draft.,package report
+permalink,lien permanent,,phrase,,package report
+PIN,NIP,,noun,usage,review
+post (to a list),message (destiné à la liste),,phrase,noun and verb; Écrire à la liste labels the posting address,package report
+postcode,code postal,,phrase,,package report
+proxy (server),serveur mandataire,,phrase,OQLF,review
+publish (a record),publier,,phrase,,package report
+quote (block),citation,,phrase,rich-editor button,package report
+re-check,revérifier,,noun,,package report
+reading pane,volet de lecture,,phrase,usage,review
+receiver (mail server),serveur de réception,,phrase,usage,review
+recurring event,événement récurrent,,phrase,scope dialog titles,package report
+redirect URI,URI de redirection,,phrase,OAuth,package report
+refresh (iTIP),demande d’actualisation,,phrase,"iMIP Subject, attendee asks the organizer for the current copy",package report
+remote images,images distantes,,phrase,Settings tab.,package report
+replace,remplacer,,noun,,package report
+reply sent (RSVP),réponse envoyée,,phrase,toast,package report
+required / optional (record),obligatoire / facultatif,,phrase,OQLF prefers facultatif,package report
+reschedule (a booking),changer l’heure,,phrase,button; status after a move: déplacée. reporter stays snooze,package report
+"resource (room, equipment)","ressource (salle, équipement)",,phrase,account kind,package report
+rich text,texte enrichi,,phrase,compose mode toggle; texte brut is already in the glossary (plain text),package report
+rotation (key),rotation,,phrase,usage,review
+scheduled (sends list),envois programmés,,phrase,sidebar entry,package report
+scope (OAuth),portée,,phrase,RFC 6749; usage,review
+selector (DKIM),sélecteur,,phrase,RFC 6376,package report
+sent to masked address,adresse masquée,,phrase,usage,review
+shaping (outbound traffic),régulation,,phrase,nav label; the section limits connections and rates per site and source,package report
+shared (identity),partagée,,phrase,"identité d’envoi is feminine: (partagée), (masquée)",package report
+shared mailbox,boîte partagée (short); boîte aux lettres partagée (full),,phrase,usage,review
+shared with you (files root),Partagé avec vous,,phrase,usage,review
+Shift (key),Maj,,phrase,D7,package report
+shown as (display name on a page),nom affiché,,phrase,,package report
+sidebar,barre latérale,,phrase,show / hide,package report
+signer,signataire,,noun,epicene,package report
+skip,ignorer,,noun,,package report
+spamming,pollupostage,,noun,OQLF,review
+special use (mailbox),usage spécial,,phrase,RFC 6154,package report
+spreadsheet (file type),chiffrier,,phrase,OQLF GDT chiffrier électronique,review
+start times,heures de début,,phrase,,package report
+starts (event),commence,,phrase,alert text Commence dans 10 minutes; past: A commencé il y a 5 minutes,package report
+subaddress,sous-adresse,,noun,matt+news@; separators: séparateurs de sous-adresse,package report
+subscribers (heading),abonnements,,phrase,epicene title; verb « abonner »,package report
+suppress (an address) / suppressed,exclure / exclu,,phrase,verb for the « liste d’exclusion »,package report
+teal,sarcelle,,noun,calendar colour name,package report
+tenant admin,administration du locataire,,phrase,role label (role names use the function),package report
+throttle,limiter le débit,,phrase,draft. Limiter le trajet is the label of Throttle path.,package report
+tombstone (JMAP destroyed record),marqueur de suppression,,phrase,usage,review
+traffic shaping,régulation du trafic,,phrase,usage,review
+trusted certificate,certificat approuvé,,phrase,status chip; action stays « faire confiance à ce certificat »,package report
+turn on / turn off (a page),activer / désactiver,,phrase,status chip: Désactivée,package report
+undo,annuler,,noun,usage,review
+unlock (account),déverrouiller,,phrase,,package report
+unlock / lock (a key),déverrouiller / verrouiller,,phrase,,package report
+unnamed (attachment),sans nom,,phrase,,package report
+unread count,nombre de non lus,,phrase,App icon setting.,package report
+untrusted certificate,certificat non approuvé,,phrase,verdict « Signé avec un certificat non approuvé »,package report
+upload tray,téléversements,,phrase,list of uploads,package report
+video call,appel vidéo,,phrase,usage,review
+VIP,VIP,,noun,"invariable: les VIP, Ajouter aux VIP",package report
+visitor (of a booking page),personne visiteuse,,phrase,epicene; the visitor is the outside person who books,package report
+warm-up (IP),réchauffement,,phrase,usage,review
+work / home (kind of address or number),travail / domicile,,phrase,"Courriel (travail), Téléphone (mobile)",package report
+worker,processus,,noun,usage,review
+write (to a contact),écrire,,phrase,button and menu action next to a contact; rédiger stays for compose,package report
+zone file,fichier de zone,,phrase,RFC 1035,package report
+credentials,informations d’identification,identifiants,noun,Not « identifiants » (usernames).,review
+unknown sender,provenance inconnue,,noun,Epicene; used where a sender name is missing.,review
+held post,message retenu,,noun,List post waiting for moderation; « en attente » is the queue state.,review
+held (message),retenu,en attente de modération,adjective,Moderation; « Messages retenus ».,review
