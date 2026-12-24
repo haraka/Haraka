@@ -10,8 +10,8 @@ test('egress IPs: sources, pools and warm-up; quarantine a source and restore it
   const ip1 = sources.locator('[data-source=ip1]')
   const ip2 = sources.locator('[data-source=ip2]')
   await expect(ip1).toContainText('Sending')
-  await expect(ip2).toContainText(/Day \d+ of 3650: 10000\/h, 100000\/day/)
-  await expect(ip2).toContainText(/left of 100000 today/)
+  await expect(ip2).toContainText(/Day \d+ of 3650: 10,000\/h, 100,000\/day/)
+  await expect(ip2).toContainText(/left of 100,000 today/)
   await expect(page.getByRole('table', { name: 'Pools' })).toContainText('ip1 ×1, ip2 ×3')
   await assertWcagContrast(page, 'egress')
 

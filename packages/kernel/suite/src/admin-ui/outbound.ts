@@ -1,4 +1,6 @@
 import { type ApiClient, seg } from './api.ts'
+import { formatTime } from './format.ts'
+import { adminEgress } from './outbound.i18n.ts'
 import { operatorCall } from './server-api.ts'
 
 /** `/api/v1/outbound/...` of the server core (packages/kernel/haraka/src/admin.ts, haraka/outbound README). */
@@ -88,42 +90,69 @@ export class OutboundApi {
     ).restored
 }
 
-export const ACTION_LABEL: Readonly<Record<ShapingAction, string>> = {
-  throttle: 'Throttle path',
-  suspend: 'Suspend path',
-  suspend_site: 'Suspend site',
-  suspend_source: 'Quarantine source',
-}
+const ACTION_KEY = {
+  throttle: 'action.throttle',
+  suspend: 'action.suspend',
+  suspend_site: 'action.suspend_site',
+  suspend_source: 'action.suspend_source',
+} as const
+
+const CLEARED_KEY = {
+  throttle: 'cleared.throttle',
+  suspend: 'cleared.suspend',
+  suspend_site: 'cleared.suspend_site',
+  suspend_source: 'cleared.suspend_source',
+} as const
+
+export const SHAPING_ACTIONS = Object.keys(ACTION_KEY) as ShapingAction[]
+
+export const actionLabel = (a: ShapingAction): string => adminEgress.t(ACTION_KEY[a])
 
 /** What an override covers: `ip1 → google`, `every source → google`, `ip1 → every site`. */
-export const overrideScope = (o: Pick<ShapingOverride, 'source' | 'site'>): string =>
-  `${o.source ?? 'every source'} → ${o.site ?? 'every site'}`
-
-const LIMIT_LABEL: Readonly<Record<string, string>> = {
-  maxConnections: 'connections',
-  maxSiteConnections: 'site connections',
-  maxConnectionRate: 'connection rate',
-  maxMessageRate: 'message rate',
-  maxDeliveriesPerConnection: 'messages per connection',
+export const overrideScope = (o: Pick<ShapingOverride, 'source' | 'site'>): string => {
+  const source = o.source ?? adminEgress.t('scope.everySource')
+  const site = o.site ?? adminEgress.t('scope.everySite')
+  return `${source} → ${site}`
 }
+
+/** The notice after an override is added. */
+export const addedText = (o: ShapingOverride): string =>
+  adminEgress.t('added', { action: actionLabel(o.action), scope: overrideScope(o), time: formatTime(o.expiresAt) })
+
+/** The notice after an override is cleared. */
+export const clearedText = (o: ShapingOverride): string =>
+  adminEgress.t(CLEARED_KEY[o.action], { scope: overrideScope(o) })
+
+const LIMIT_KEY = {
+  maxConnections: 'limit.maxConnections',
+  maxSiteConnections: 'limit.maxSiteConnections',
+  maxConnectionRate: 'limit.maxConnectionRate',
+  maxMessageRate: 'limit.maxMessageRate',
+  maxDeliveriesPerConnection: 'limit.maxDeliveriesPerConnection',
+} as const
 
 /** `connections 2, message rate 10/min`; `—` for none. */
 export const limitsText = (set: Readonly<Record<string, string | number>>): string =>
   Object.entries(set)
-    .map(([k, v]) => `${LIMIT_LABEL[k] ?? k} ${v}`)
+    .map(([k, v]) => `${Object.hasOwn(LIMIT_KEY, k) ? adminEgress.t(LIMIT_KEY[k as keyof typeof LIMIT_KEY]) : k} ${v}`)
     .join(', ') || '—'
 
-/** `day 3 of 30: 500/h, 5000/day`; `done` once the schedule is over. */
+/** `Day 3 of 30: 500/h, 5,000/day`; `Done` once the schedule is over. */
 export function warmupText(w: WarmupStage | null): string {
-  if (w === null) return 'Done'
-  const caps = [w.perHour === null ? null : `${w.perHour}/h`, w.perDay === null ? null : `${w.perDay}/day`]
-  return `Day ${w.day} of ${w.lastDay}: ${caps.filter(Boolean).join(', ') || 'no cap'}`
+  if (w === null) return adminEgress.t('warmup.done')
+  // positions in a schedule, not quantities: no digit grouping
+  const base = { day: String(w.day), last: String(w.lastDay) }
+  if (w.perHour !== null && w.perDay !== null)
+    return adminEgress.t('warmup.both', { ...base, hour: w.perHour, perDay: w.perDay })
+  if (w.perHour !== null) return adminEgress.t('warmup.hour', { ...base, hour: w.perHour })
+  if (w.perDay !== null) return adminEgress.t('warmup.day', { ...base, perDay: w.perDay })
+  return adminEgress.t('warmup.noCap', base)
 }
 
 /** `120 left of 500 today`, or `No cap`. */
 export function allowanceText(s: Pick<EgressSource, 'warmup' | 'allowance' | 'sent'>): string {
-  if (s.warmup?.perDay == null) return 'No cap'
-  return `${s.allowance?.day ?? 0} left of ${s.warmup.perDay} today`
+  if (s.warmup?.perDay == null) return adminEgress.t('allowance.none')
+  return adminEgress.t('allowance.left', { left: s.allowance?.day ?? 0, cap: s.warmup.perDay })
 }
 
 const LIMIT_FIELDS = [

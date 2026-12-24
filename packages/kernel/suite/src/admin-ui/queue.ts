@@ -1,3 +1,4 @@
+import { adminQueue } from './queue.i18n.ts'
 import type { Explanation, QueueFilter, QueueItem, QueueState, Reply } from './server-api.ts'
 
 /** An `@haraka/email-address` Address as JSON (`{ user, host, original }`), or a string. `<>` is the null sender. */
@@ -67,6 +68,4 @@ export function filterFromForm(form: Readonly<Record<string, string>>, now: numb
 
 /** The notice for a queue item's removal: done, or waiting for the delivery attempt under way. */
 export const removedText = (outcome: 'removed' | 'pending'): string =>
-  outcome === 'pending'
-    ? 'Removal pending: the item goes when its current delivery attempt ends'
-    : 'Deleted the queue item'
+  outcome === 'pending' ? adminQueue.t('removed.pending') : adminQueue.t('removed.done')

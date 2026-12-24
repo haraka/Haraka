@@ -23,10 +23,6 @@
     "pending": "AP-2"
   },
   {
-    "file": "packages/kernel/suite/src/admin-ui/bulk.ts",
-    "pending": "AP-3"
-  },
-  {
     "file": "packages/kernel/suite/src/admin-ui/dns-status.ts",
     "pending": "AP-2"
   },
@@ -45,16 +41,8 @@
     "why": "brand or protocol name"
   },
   {
-    "file": "packages/kernel/suite/src/admin-ui/outbound.ts",
-    "pending": "AP-3"
-  },
-  {
     "file": "packages/kernel/suite/src/admin-ui/publish-wait.ts",
     "pending": "AP-2"
-  },
-  {
-    "file": "packages/kernel/suite/src/admin-ui/queue.ts",
-    "pending": "AP-3"
   },
   {
     "file": "packages/kernel/suite/src/admin-ui/retention.ts",
@@ -84,10 +72,6 @@
   {
     "file": "packages/kernel/suite/src/admin-ui/sharing.ts",
     "pending": "AP-1"
-  },
-  {
-    "file": "packages/kernel/suite/src/admin-ui/storage.ts",
-    "pending": "AP-3"
   },
   {
     "file": "packages/kernel/suite/src/admin-ui/wizard.ts",
@@ -1110,16 +1094,8 @@
     "pending": "AP-1"
   },
   {
-    "file": "packages/kernel/suite/ui/admin-ui/bans.tsx",
-    "pending": "AP-3"
-  },
-  {
     "file": "packages/kernel/suite/ui/admin-ui/blocklists.tsx",
     "pending": "AP-2"
-  },
-  {
-    "file": "packages/kernel/suite/ui/admin-ui/bulk.tsx",
-    "pending": "AP-3"
   },
   {
     "file": "packages/kernel/suite/ui/admin-ui/certificates.tsx",
@@ -1128,10 +1104,6 @@
   {
     "file": "packages/kernel/suite/ui/admin-ui/connected.tsx",
     "pending": "AP-1"
-  },
-  {
-    "file": "packages/kernel/suite/ui/admin-ui/dashboard.tsx",
-    "pending": "AP-3"
   },
   {
     "file": "packages/kernel/suite/ui/admin-ui/dashboard.tsx",
@@ -1166,15 +1138,6 @@
     "why": "brand or protocol name"
   },
   {
-    "file": "packages/kernel/suite/ui/admin-ui/egress.tsx",
-    "pending": "AP-3"
-  },
-  {
-    "file": "packages/kernel/suite/ui/admin-ui/egress.tsx",
-    "text": "<th scope=\"col\">Warm-up</th>",
-    "why": "header name"
-  },
-  {
     "file": "packages/kernel/suite/ui/admin-ui/groups.tsx",
     "pending": "AP-1"
   },
@@ -1204,10 +1167,6 @@
     "file": "packages/kernel/suite/ui/admin-ui/publish.tsx",
     "text": "<input name=\"hostedZoneId\" placeholder=\"Z0123456789ABC\" autocomplete=\"off\" spellcheck={false} />",
     "why": "brand or protocol name"
-  },
-  {
-    "file": "packages/kernel/suite/ui/admin-ui/queue.tsx",
-    "pending": "AP-3"
   },
   {
     "file": "packages/kernel/suite/ui/admin-ui/retention.tsx",
@@ -1938,5 +1897,30 @@
     "file": "packages/kernel/suite/src/jmap/calendars/video.ts",
     "text": "throw invalidProperties([VIDEO_PROPERTY], 'video calls are not available')",
     "why": "JMAP error description: stays English; the UI maps the error type"
+  },
+  {
+    "file": "packages/kernel/suite/ui/admin-ui/egress.tsx",
+    "text": "<input name=\"site\" required autocomplete=\"off\" list=\"shaping-sites\" placeholder=\"google\" />",
+    "why": "example of a shaping site id, a technical token"
+  },
+  {
+    "file": "packages/kernel/suite/ui/admin-ui/queue.tsx",
+    "text": "<option value=\"remote\">remote</option>",
+    "why": "queue class id, shown as the server names it in the table"
+  },
+  {
+    "file": "packages/kernel/suite/ui/admin-ui/queue.tsx",
+    "text": "<option value=\"local\">local</option>",
+    "why": "queue class id, shown as the server names it in the table"
+  },
+  {
+    "file": "packages/kernel/suite/ui/admin-ui/queue.tsx",
+    "text": "<option value=\"dsn\">dsn</option>",
+    "why": "queue class id, shown as the server names it in the table"
+  },
+  {
+    "file": "packages/kernel/suite/ui/admin-ui/queue.tsx",
+    "text": "<option value=\"report\">report</option>",
+    "why": "queue class id, shown as the server names it in the table"
   }
 ]
