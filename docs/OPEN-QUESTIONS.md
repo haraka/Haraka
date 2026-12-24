@@ -7,41 +7,6 @@ one is settled, delete its entry and put the reason in a code comment or README 
 
 ## Open
 
-### Who reviews the French
-
-The French is written and reviewed by agent sessions against the glossary and style guide. Inlet-AP's own style guide is marked
-"not reviewed by a Quebec reader", and the same applies here.
-
-- Options: a Quebec reader reviews the UI catalog and the Tier 1 docs before 4.0.0; release French as machine-reviewed and say so.
-- Decides: Matt.
-- Decision: Open source community checks everything.
-
-### Language of list notices
-
-List notices go out in the list's `language` setting. A list whose members read both languages could send French and English
-together, as Inlet-AP does for vendors.
-
-- Options: one language per list; bilingual notices, French first, when the list language is `fr-CA`.
-- Decides: Matt.
-- Decision: Agreed.
-
-### Default language per domain
-
-The server default is one key, `i18n.ini [main] language`. A hosted install with domains in both languages needs a default
-per domain (a directory schema step and an admin field).
-
-- Options: server default only; add `domains.language`.
-- Decides: Matt, later.
-- Decision: Server default, overrideable at the domain level.
-
-### French search operators
-
-Search operators (`from:`, `to:`, `in:`, `has:`) stay English. A French user could also type `de:`, `à:`, `dans:`.
-
-- Options: English only; French aliases.
-- Decides: Matt, later.
-- Decision: English only for now.
-
 ## Deferred
 
 Parked by Matt; not needed for 4.0.
