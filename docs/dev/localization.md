@@ -260,13 +260,14 @@ default from `i18n.ini` themselves.
 
 French text is about a third longer than English. Four sweeps load every screen at 360, 390, 412 and 1400 px in fr-CA and fail on a
 sideways scroll or on a `button`, `[role=tab]`, `a.rail-app`, chip, table header or calendar gutter label whose text overflows its
-box: `e2e/webmail/suite/sweep.suite.ts` (webmail), `e2e/webmail/suite/public-sweep.suite.ts` (booking page, OAuth pages,
-unsubscribe page), `e2e/admin-ui/sweep.spec.ts` and `e2e/lists/sweep.spec.ts`. The webmail and admin sweeps also load each screen with
+box: `e2e/webmail/suite/a-sweep.suite.ts` (webmail), `e2e/webmail/suite/a-public-sweep.suite.ts` (booking page, OAuth pages,
+unsubscribe page), `e2e/admin-ui/a-sweep.spec.ts` and `e2e/lists/sweep.spec.ts`. The `a-` names sort first, so the sweeps meet the
+seeded data before other specs add their own. The webmail and admin sweeps also load each screen with
 `?lang=en-XA` and fail on any visible text, `aria-label`, `title` or `placeholder` that the catalog did not wrap. A new screen goes into
-`WEBMAIL_SCREENS` (`sweep.ts`) or `adminScreens()`. Text that is data goes into `DATA` (selectors) or `TOKENS` (exact texts) with the
+`WEBMAIL_SCREENS` (`suite/sweep.ts`) or `adminScreens()`. Text that is data goes into `DATA` (selectors) or `TOKENS` (exact texts) with the
 sweep's other data; dates and times are exempt, since `Intl` has no data for the pseudo-locale.
 
-Fix a screen that does not fit in CSS. A rule that only French needs sits under `:root:lang(fr)`, so English stays where it is. A
+Fix a screen that does not fit in CSS. A rule that would move an English element sits under `:root:lang(fr)`. A
 string that cannot fit goes back to the translator as a shorter synonym; never cut text.
 
 The shared helpers are in `e2e/support/`: `fit.ts` (`measureFit`, `sweepWidths`, `WIDTHS`) and `screen-text.ts` (`screenText`,

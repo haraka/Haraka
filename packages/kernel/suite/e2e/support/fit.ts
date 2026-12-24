@@ -25,7 +25,9 @@ export async function measureFit(page: Page, selector = CLIPPABLE, scope = 'body
       const inside: string[] = []
       const outside: string[] = []
       for (const el of document.querySelectorAll<HTMLElement>(clippable)) {
-        if (!el.checkVisibility() || el.scrollWidth <= el.clientWidth + 1) continue
+        // the title of an event is the person's own and ends in an ellipsis by design
+        if (el.matches('.event-bar, .month-event') || !el.checkVisibility() || el.scrollWidth <= el.clientWidth + 1)
+          continue
         const name = el.textContent?.trim() || el.getAttribute('aria-label') || el.className
         ;(el.closest(within) === null ? outside : inside).push(
           `${name.slice(0, 40)} (${el.scrollWidth} > ${el.clientWidth})`,

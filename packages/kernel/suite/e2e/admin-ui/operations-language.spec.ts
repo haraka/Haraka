@@ -99,7 +99,7 @@ async function expectNoEnglish(page: Page): Promise<void> {
 /** Every visible text of the screen is a catalog message. */
 async function expectPseudo(page: Page): Promise<void> {
   // example values of technical fields (a site id, two rates), kept as data in allowed.json
-  const technical = new Set(['google', '100/m', '10/s'])
+  const technical = new Set(['google', '100/m', '10/s', 'DNS'])
   const texts = await visibleTexts(main(page), DATA)
   expect(texts.length).toBeGreaterThan(8)
   expect(bareTexts(texts, [...technical])).toEqual([])

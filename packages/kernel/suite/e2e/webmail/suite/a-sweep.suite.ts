@@ -8,6 +8,8 @@ import { DATA, showWebmail, TOKENS, WEBMAIL_SCREENS } from './sweep.ts'
 
 test.use({ serviceWorkers: 'block', timezoneId: 'Europe/London' })
 
+// The file name sorts first: the sweeps meet the seeded mail, before other specs add events, folders and bookings of their own.
+
 /** A contact with a name and an address, for the contact screens. */
 async function withContact(request: Parameters<typeof seedContact>[0], run: () => Promise<void>): Promise<void> {
   const id = await seedContact(request, {

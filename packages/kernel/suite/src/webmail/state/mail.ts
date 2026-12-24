@@ -25,6 +25,7 @@ import { folderLabel } from '../folders.ts'
 import { mailModel } from './mail-model.i18n.ts'
 import { byRole, findMailbox, type MailboxNode, mailboxTree } from './mailboxes.ts'
 import { Store } from './store.ts'
+import { WrittenError } from '../written.ts'
 
 /** The store's default names (store.ini `[defaults] mailboxes`). */
 const ROLE_NAMES = { drafts: 'Drafts', sent: 'Sent' } as const
@@ -1342,7 +1343,7 @@ const sentenceFor = (type: string): (typeof ERROR_SENTENCES)[keyof typeof ERROR_
  * shows its English text, in parentheses after a French sentence in French.
  */
 export function errorText(err: unknown): string {
-  if (err instanceof Written) return err.message
+  if (err instanceof Written || err instanceof WrittenError) return err.message
   const sentence = err instanceof JmapError ? sentenceFor(err.type) : undefined
   if (sentence !== undefined) return mailModel.t(sentence)
   return mailModel.t('error.unmapped', { detail: err instanceof Error ? err.message : String(err) })

@@ -4,6 +4,7 @@ import * as pkijs from 'pkijs'
 import { type CertInfo, certificateDer, certInfo, forEmail, subjectKeyId, validAt, verifyChain } from './certs.ts'
 import { RSA_ENCRYPTION, rsaDecrypt, rsaEncrypt, rsaPrivateKey, rsaPublicKey } from './rsa.ts'
 import { smime } from './smime.i18n.ts'
+import { WrittenError } from '../written.ts'
 
 /** CMS content types and algorithms (RFC 5652, RFC 3565, RFC 8551 §2). */
 const CT = {
@@ -54,7 +55,7 @@ export async function importPrivateKey(pkcs8: Uint8Array): Promise<PrivateKey> {
     const signing = await crypto.subtle.importKey('pkcs8', buf(pkcs8), params, false, ['sign'])
     return { pkcs8, info, signing }
   } catch {
-    throw new Error(smime.t('error.keyType'))
+    throw new WrittenError(smime.t('error.keyType'))
   }
 }
 

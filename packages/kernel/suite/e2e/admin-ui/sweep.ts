@@ -2,8 +2,8 @@ import { expect, type Page } from '@playwright/test'
 import { operatorApi, unique } from './support.ts'
 import { TENANT } from './support.ts'
 
-/** The hash of every admin screen, with the items it shows made first. */
-export async function adminScreens(): Promise<Record<string, string>> {
+/** The hash of every admin screen, with the items it shows made first; `cleanup` removes them. */
+export async function adminScreens(): Promise<{ screens: Record<string, string>; cleanup: () => Promise<void> }> {
   const { directory } = await operatorApi()
   const person = await directory.createPrincipal({
     name: `${unique('sw')}@${TENANT.domain}`,
@@ -29,7 +29,7 @@ export async function adminScreens(): Promise<Record<string, string>> {
     emails: [`${unique('ss')}@${TENANT.domain}`],
   })
   const domain = TENANT.domain
-  return {
+  const screens = {
     dashboard: '#/dashboard',
     menu: '#/dashboard',
     domains: '#/domains',
@@ -54,6 +54,12 @@ export async function adminScreens(): Promise<Record<string, string>> {
     egress: '#/egress',
     shaping: '#/shaping',
     me: '#/me',
+  }
+  return {
+    screens,
+    cleanup: async () => {
+      for (const principal of [shared, list, group, person]) await directory.deletePrincipal(principal.id)
+    },
   }
 }
 

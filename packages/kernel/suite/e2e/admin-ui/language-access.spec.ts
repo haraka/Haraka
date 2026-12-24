@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page, test } from '@playwright/test'
 import { measureFit as measure } from '../support/fit.ts'
-import { expectNoEnglishIn, visibleTexts as visibleTextsIn } from '../support/screen-text.ts'
+import { bareTexts, expectNoEnglishIn, visibleTexts as visibleTextsIn } from '../support/screen-text.ts'
 import { newUser, OPERATOR, operatorApi, signIn, unique, url, watchErrors } from './support.ts'
 
 const NB = '\u00a0'
@@ -79,18 +79,13 @@ const MAIN = (page: Page) => page.locator('main#main')
 /** No English word of the old screens is left in the text and attributes of `scope`. */
 const expectNoEnglish = (scope: Locator) => expectNoEnglishIn(scope, ENGLISH, SKIP)
 
-/** A message with a slot (a badge, a link) is cut into text nodes; the brackets stay on the first and the last. */
-const PSEUDO = /^\[.+\]$|^\[[^\]]+$|^[^[]+\]$/
-
-/** Every visible text is a pseudo-localized message, or data: an address, an id, a count, a dash. */
+/** Every visible text is a pseudo-localized message, or data: an address, an id, a host name. */
 async function expectPseudo(scope: Locator, data: readonly string[] = []): Promise<void> {
   const texts = await visibleTexts(scope)
   expect(texts.length).toBeGreaterThan(8)
-  const stray = texts.filter(
-    (t) =>
-      !PSEUDO.test(t) && !/@|^https?:\/\//.test(t) && !/^[-—\d\s.,()/←]*$/.test(t) && !data.some((d) => t.includes(d)),
-  )
-  expect(stray).toEqual([])
+  const own = (t: string) =>
+    /@|^https?:\/\//.test(t) || /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(t) || data.some((d) => t.includes(d))
+  expect(bareTexts(texts.filter((t) => !own(t)))).toEqual([])
 }
 
 async function signInFrench(page: Page, username: string, password: string): Promise<void> {

@@ -395,7 +395,9 @@ test.describe('the pseudo-language', () => {
     await page.locator('main.login button[type=submit]').click()
     await expect(page.locator('#page-title')).toHaveText(PSEUDO)
     await expect(page.getByRole('region').first()).toBeVisible()
-    expect(await plainTexts(page.locator('main#main section.page'))).toEqual([])
+    // the source column is a token the server wrote, and other specs add entries of their own
+    const plain = await plainTexts(page.locator('main#main section.page'))
+    expect(plain.filter((text) => text !== 'bounce')).toEqual([])
   })
 
   test('every visible text of a mailing list page is a catalog message', async ({ page }) => {

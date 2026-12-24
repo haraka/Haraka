@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, type Page, test } from '@playwright/test'
 import { expectFits, sweepWidths } from '../../support/fit.ts'
 import { suiteLogin } from '../phone.ts'
 import { ALICE } from './global-setup.ts'
@@ -7,6 +7,29 @@ import { authorizeUrl } from './public-pages.ts'
 import { startUnsubscribeServer } from './unsubscribe-server.ts'
 
 test.use({ serviceWorkers: 'block', timezoneId: 'Europe/London' })
+
+// The file name sorts first, with the other sweeps.
+
+/** The page the sweep made: later specs count Alice's booking pages. */
+async function destroyBookingPage(page: Page, slug: string): Promise<void> {
+  const headers = { authorization: `Basic ${Buffer.from(`${ALICE.username}:${ALICE.password}`).toString('base64')}` }
+  const session = (await (await page.request.get('/jmap/session', { headers })).json()) as {
+    primaryAccounts: Record<string, string>
+  }
+  const accountId = session.primaryAccounts['https://harakamail.com/jmap/booking']
+  const using = ['urn:ietf:params:jmap:core', 'urn:ietf:params:jmap:calendars', 'https://harakamail.com/jmap/booking']
+  const call = async (name: string, args: Record<string, unknown>) =>
+    (
+      (await (
+        await page.request.post('/jmap/api', {
+          headers,
+          data: { using, methodCalls: [[name, { accountId, ...args }, 'a']] },
+        })
+      ).json()) as { methodResponses: [string, { list?: { id: string; slug: string }[] }, string][] }
+    ).methodResponses[0]?.[1]
+  const id = (await call('BookingPage/get', {}))?.list?.find((p) => p.slug === slug)?.id
+  if (id !== undefined) await call('BookingPage/set', { destroy: [id] })
+}
 test.beforeEach(({ context }) => reachMailDomain(context))
 
 test('the pages for people outside fit at four widths in French', async ({ page, browser, request, browserName }) => {
@@ -20,7 +43,7 @@ test('the pages for people outside fit at four widths in French', async ({ page,
   await form.getByLabel('Shown as').fill('Alice Example')
   await form.getByLabel('Description').fill('Half an hour to get to know each other.')
   await form.getByRole('button', { name: 'Save' }).click()
-  await expect(page.getByRole('listitem', { name: 'Intro call' })).toBeVisible()
+  await expect(page.getByRole('listitem', { name: 'Intro call', exact: true })).toBeVisible()
 
   const unsubscribe = await startUnsubscribeServer()
   const visitor = await (await browser.newContext({ baseURL: process.env.WEBMAIL_SUITE_URL })).newPage()
@@ -50,6 +73,7 @@ test('the pages for people outside fit at four widths in French', async ({ page,
     ]
     expectFits(problems)
   } finally {
+    await destroyBookingPage(page, slug)
     await visitor.context().close()
     await unsubscribe.stop()
   }

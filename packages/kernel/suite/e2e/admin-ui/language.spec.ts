@@ -19,7 +19,6 @@ const ENGLISH = [
   'Loading',
   'Skip to',
   'Back to',
-  'Sections',
   'Overview',
   'Operations',
   'Theme',

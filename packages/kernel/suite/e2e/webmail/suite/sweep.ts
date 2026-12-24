@@ -61,7 +61,8 @@ export async function showWebmail(page: Page, lang: string, screen: string): Pro
   const ready = READY[screen] ?? READY[screen.split(' ')[0] as string]
   if (ready !== undefined) await expect(page.locator(ready).first()).toBeVisible()
   if (screen === 'thread') {
-    await page.locator('.row:not(.placeholder)').first().click()
+    // an unread row would be marked read, which later specs count on
+    await page.locator('.row:not(.placeholder):not(.unread)').first().click()
     await expect(page.locator('.reader, .thread').first()).toBeVisible()
   }
   if (screen.startsWith('compose')) {
@@ -95,6 +96,7 @@ export const DATA: readonly string[] = [
   'kbd',
   '.card-row',
   '.contact-head',
+  '.event-title, .event-where, .event-bar, .month-event, .event-box',
 ]
 
 /** Names that stay as they are: the brand, a standard, and names of things the person or the server made. */

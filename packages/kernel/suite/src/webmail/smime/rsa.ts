@@ -1,5 +1,6 @@
 import type * as pkijs from 'pkijs'
 import { smime } from './smime.i18n.ts'
+import { WrittenError } from '../written.ts'
 
 /**
  * RSAES-PKCS1-v1_5 (RFC 8017 §7.2), the key transport every S/MIME client sends and the one RFC 8551 §2.3 requires.
@@ -55,7 +56,7 @@ function sizeOf(n: bigint): number {
 /** The RSA key of a certificate; throws for any other key type. */
 export function rsaPublicKey(cert: pkijs.Certificate): RsaPublicKey {
   const spki = cert.subjectPublicKeyInfo
-  if (spki.algorithm.algorithmId !== RSA_ENCRYPTION) throw new Error(smime.t('error.notRsa'))
+  if (spki.algorithm.algorithmId !== RSA_ENCRYPTION) throw new WrittenError(smime.t('error.notRsa'))
   const key = spki.parsedKey as pkijs.RSAPublicKey
   const n = int(key.modulus)
   return { n, e: int(key.publicExponent), size: sizeOf(n) }

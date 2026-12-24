@@ -265,7 +265,10 @@ test('the invitee gets the guest link in the calendar and in the invitation', as
   await deliverInvitation(title, guest)
   await bob.goto('/webmail/#/')
   await bob.getByLabel('Search mail').fill(`subject:"Invitation: ${title}"`)
-  await bob.locator('.row').first().click()
+  await bob
+    .locator('.row', { hasText: `Invitation: ${title}` })
+    .first()
+    .click()
   const invite = bob.getByRole('region', { name: 'Invitation' })
   await expect(invite.getByRole('heading', { name: title })).toBeVisible()
   const call = invite.getByRole('link', { name: 'Join video call' })

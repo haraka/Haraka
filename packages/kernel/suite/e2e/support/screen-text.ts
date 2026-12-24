@@ -100,13 +100,23 @@ const FORMATTED_WORDS = new Set(
     .split(' '),
 )
 
+const FORMATTED_UNITS = new Set(
+  'second seconds minute minutes hour hours day days week weeks month months year years'.split(' '),
+)
+
 /** A date, a time or a relative time: `Intl` has no data for the pseudo-locale, so these come out in English. */
 export function isFormatted(text: string): boolean {
   const words = text.split(/[\s,.:–-]+/).filter(Boolean)
+  const counted = words.some((w) => /^\d+$/.test(w))
   return (
     words.length > 0 &&
     words.every(
-      (w) => w.length === 1 || /^\d+(st|nd|rd|th)?$/.test(w) || w.includes('/') || FORMATTED_WORDS.has(w.toLowerCase()),
+      (w) =>
+        w.length === 1 ||
+        /^\d+(st|nd|rd|th)?$/.test(w) ||
+        w.includes('/') ||
+        FORMATTED_WORDS.has(w.toLowerCase()) ||
+        (counted && FORMATTED_UNITS.has(w.toLowerCase())),
     )
   )
 }
