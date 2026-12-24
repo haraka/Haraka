@@ -38,11 +38,11 @@ describe('bulk queue sentences', () => {
       confirmText('bounce', 'campaign', 'promo', 1234),
       `Retourner 1${NB}234 éléments de la campagne promo à l’expéditeur avec un message de non-livraison?`,
     )
-    assert.equal(confirmText('retry', 'domain', 'x.test', 1), 'Réessayer maintenant 1 élément du domaine x.test?')
-    assert.equal(confirmText('retry', 'site', 'google', 0), 'Réessayer maintenant 0 élément du site MX google?')
+    assert.equal(confirmText('retry', 'domain', 'x.test', 1), 'Réessayer 1 élément du domaine x.test maintenant?')
+    assert.equal(confirmText('retry', 'site', 'google', 0), 'Réessayer 0 élément du site MX google maintenant?')
     assert.equal(
       confirmText('retry', 'pool', 'bulk', 2),
-      'Réessayer maintenant 2 éléments du groupe d’adresses de sortie bulk?',
+      'Réessayer 2 éléments du groupe d’adresses de sortie bulk maintenant?',
     )
     assert.equal(confirmText('suspend', 'tenant', 't1', 5), 'Suspendre le locataire t1 (5 en file d’attente)?')
     assert.equal(confirmText('resume', 'campaign', 'promo', 1), 'Reprendre la campagne promo (1 en file d’attente)?')
@@ -82,7 +82,7 @@ describe('bulk queue sentences', () => {
     assert.equal(groupName('campaign', null), '(no campaign)')
     assert.equal(actionLabel('rebind'), 'Move')
     fr()
-    assert.equal(groupLabel('pool'), 'Groupe d’adresses de sortie')
+    assert.equal(groupLabel('pool'), 'Groupe d’adresses')
     assert.equal(groupName('campaign', null), '(aucune campagne)')
     assert.equal(groupName('campaign', 'promo'), 'promo')
     assert.equal(actionLabel('rebind'), 'Déplacer')
@@ -134,7 +134,7 @@ describe('shaping text', () => {
     assert.equal(warmupText(stage), `Jour 3 sur 30${NB}: 500/h, 5${NB}000/j`)
     assert.equal(warmupText({ ...stage, perHour: null, perDay: null }), `Jour 3 sur 30${NB}: aucun plafond`)
     assert.equal(warmupText(null), 'Terminé')
-    assert.equal(allowanceText(source), `Reste 120 sur 5${NB}000 aujourd’hui`)
+    assert.equal(allowanceText(source), `Il en reste 120 sur 5${NB}000 aujourd’hui`)
     assert.equal(allowanceText({ ...source, warmup: null }), 'Aucun plafond')
   })
 
