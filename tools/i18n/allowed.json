@@ -31,14 +31,6 @@
     "pending": "AP-2"
   },
   {
-    "file": "packages/kernel/suite/src/admin-ui/format.ts",
-    "pending": "AP-0"
-  },
-  {
-    "file": "packages/kernel/suite/src/admin-ui/nav.ts",
-    "pending": "AP-0"
-  },
-  {
     "file": "packages/kernel/suite/src/admin-ui/onboard.ts",
     "pending": "AP-2"
   },
@@ -69,14 +61,6 @@
     "pending": "AP-4"
   },
   {
-    "file": "packages/kernel/suite/src/admin-ui/server-api.ts",
-    "pending": "AP-0"
-  },
-  {
-    "file": "packages/kernel/suite/src/admin-ui/session.ts",
-    "pending": "AP-0"
-  },
-  {
     "file": "packages/kernel/suite/src/admin-ui/sharing.ts",
     "pending": "AP-1"
   },
@@ -87,10 +71,6 @@
   {
     "file": "packages/kernel/suite/src/admin-ui/suppression.ts",
     "pending": "AP-4"
-  },
-  {
-    "file": "packages/kernel/suite/src/admin-ui/validate.ts",
-    "pending": "AP-0"
   },
   {
     "file": "packages/kernel/suite/src/admin-ui/wizard.ts",
@@ -725,10 +705,6 @@
     "pending": "AP-1"
   },
   {
-    "file": "packages/kernel/suite/ui/admin-ui/app.tsx",
-    "pending": "AP-0"
-  },
-  {
     "file": "packages/kernel/suite/ui/admin-ui/bans.tsx",
     "pending": "AP-3"
   },
@@ -798,28 +774,12 @@
     "pending": "AP-1"
   },
   {
-    "file": "packages/kernel/suite/ui/admin-ui/hooks.ts",
-    "pending": "AP-0"
-  },
-  {
-    "file": "packages/kernel/suite/ui/admin-ui/login.tsx",
-    "pending": "AP-0"
-  },
-  {
     "file": "packages/kernel/suite/ui/admin-ui/mailing-list.tsx",
     "pending": "AP-4"
   },
   {
-    "file": "packages/kernel/suite/ui/admin-ui/main.tsx",
-    "pending": "AP-0"
-  },
-  {
     "file": "packages/kernel/suite/ui/admin-ui/me.tsx",
     "pending": "AP-1"
-  },
-  {
-    "file": "packages/kernel/suite/ui/admin-ui/passkey.ts",
-    "pending": "AP-0"
   },
   {
     "file": "packages/kernel/suite/ui/admin-ui/publish-wait.tsx",
@@ -837,10 +797,6 @@
   {
     "file": "packages/kernel/suite/ui/admin-ui/queue.tsx",
     "pending": "AP-3"
-  },
-  {
-    "file": "packages/kernel/suite/ui/admin-ui/reauth.tsx",
-    "pending": "AP-0"
   },
   {
     "file": "packages/kernel/suite/ui/admin-ui/retention.tsx",
@@ -862,10 +818,6 @@
   {
     "file": "packages/kernel/suite/ui/admin-ui/tenants.tsx",
     "pending": "AP-1"
-  },
-  {
-    "file": "packages/kernel/suite/ui/admin-ui/widgets.tsx",
-    "pending": "AP-0"
   },
   {
     "file": "packages/kernel/suite/ui/lists/archive.ts",
@@ -1101,5 +1053,10 @@
     "file": "packages/kernel/suite/src/lists/message.ts",
     "text": "['List-Id', `${phrase(o.title)} <${o.listId}>`],",
     "why": "protocol header value (RFC 2919): the list's own title, not product text"
+  },
+  {
+    "file": "packages/kernel/suite/ui/admin-ui/hooks.ts",
+    "text": "if (ctx === null) throw new Error('no app context')",
+    "why": "A programming error raised when a component renders outside the provider; no person reads it."
   }
 ]

@@ -103,6 +103,11 @@ export class AppLocale {
     return this.store.get().locale
   }
 
+  /** The language this device remembers; `''` when none. */
+  get device(): string {
+    return this.#env.storage.getItem(DEVICE_KEY) ?? ''
+  }
+
   /** What the person chose, whatever `?lang=` shows now. */
   get #chosen(): Locale {
     return negotiate({
@@ -125,16 +130,34 @@ export class AppLocale {
    * gives a person who chose nothing and whose browser speaks no language with a catalog; the device remembers that too.
    */
   async setAccount(setting: string, defaultLanguage?: string): Promise<DisplayLocale> {
+    return this.setPerson(setting, defaultLanguage)
+  }
+
+  /**
+   * Like {@link setAccount}, for an app whose person may have no account: `null` for the setting keeps the choice on this
+   * device, so the device's language stands (a sign-in without a mailbox account, or a person who signed out).
+   */
+  async setPerson(setting: string | null, defaultLanguage?: string): Promise<DisplayLocale> {
     this.#account = setting
     if (defaultLanguage !== undefined) {
       this.#default = defaultLanguage
       if (matchLocale(defaultLanguage)) this.#env.storage.setItem(DEFAULT_KEY, defaultLanguage)
       else this.#env.storage.removeItem(DEFAULT_KEY)
     }
-    const chosen = matchLocale(setting)
+    if (setting !== null) this.#remember(setting)
+    return this.#apply()
+  }
+
+  /** The person's choice on a device whose sign-in has no account to keep it in (`''` automatic). */
+  async setDevice(tag: string): Promise<DisplayLocale> {
+    this.#remember(tag)
+    return this.#apply()
+  }
+
+  #remember(tag: string): void {
+    const chosen = matchLocale(tag)
     if (chosen) this.#env.storage.setItem(DEVICE_KEY, chosen)
     else this.#env.storage.removeItem(DEVICE_KEY)
-    return this.#apply()
   }
 
   async #apply(): Promise<DisplayLocale> {

@@ -174,6 +174,37 @@ and above the browser's languages. Without either, the browser decides.
 **Build.** English is bundled with its namespace; each fr-CA catalog is a chunk, `assets/<name>.fr-CA-<hash>.js`. The
 admin UI build splits the same way; its entry file is `assets/app-<hash>.js`.
 
+## The admin UI runtime
+
+The admin UI loads its catalogs the same way and shows no text before they are loaded.
+
+| Piece | Where |
+| --- | --- |
+| The language holder (`AppLocale`, shared with the webmail) | `src/webmail/locale.ts` |
+| `appLocale`, `useLocale()`, `useT(ns)`, `Trans` | `ui/admin-ui/i18n.tsx` |
+| The barrel that imports every admin namespace | `ui/admin-ui/catalogs.ts` |
+| Language of the signed-in person: `session.setLanguage()`, `session.languageChoice`, `session.state.language` | `src/admin-ui/session.ts` |
+| Shared namespaces: `admin-core` (shell, sign-in, widgets), `admin-errors` (`describeError`), `admin-nav`, `admin-format` (times, sizes, validation) | `ui/admin-ui/core.i18n.ts`, `src/admin-ui/*.i18n.ts` |
+
+**Where the language comes from.** `?lang=` (also `en-XA`), the signed-in setting, the language this device remembers
+(`localStorage` `haraka.language`, the webmail's key), `navigator.languages`, then the default `GET /api/v1/me` reports as
+`effectiveLanguage` (the domain's, else the server's), then English. `main.tsx` starts `appLocale.start()` beside the
+config request and renders nothing before it resolves. `AdminSession` waits for the catalogs of a signed-in person's
+language before it reports `ready`, so the first signed-in paint is in that language.
+
+**Saving the choice.** `session.setLanguage('' | 'en' | 'fr-CA')` calls `PUT /api/v1/me/language`. A `409` (a sign-in with
+no mailbox account, or no JMAP service) keeps the choice on the device instead. `session.languageChoice` is what a picker
+shows as chosen: the account's setting, or the device's where the sign-in has no account.
+
+**Add a namespace.** Name it `<name>.i18n.ts` in `ui/admin-ui` or `src/admin-ui`, add its `<name>.fr-CA.ts`, and add one
+import line to `ui/admin-ui/catalogs.ts`; `test/admin-ui/catalogs.test.ts` fails for a namespace that is missing there.
+Components call `useT(ns)`; plain modules call `ns.t(...)`, which follows the language on screen. A helper in
+`src/admin-ui` that returns text (`describeError`, `formatTime`, `formatBytes`) reads the same language, so its callers
+need no locale argument.
+
+**Loading text.** `<Loading message={t('…')} />` takes a whole sentence. The older `what` prop (`Loading {what}…`) cannot be
+translated well and goes when the last call site passes `message`.
+
 ## The server
 
 `src/i18n-server.ts` provides `languageOfRef` (from the auth service) and the shape of `i18n.ini`:
