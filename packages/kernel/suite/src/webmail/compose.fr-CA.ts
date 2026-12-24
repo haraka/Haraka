@@ -43,6 +43,7 @@ const fr: Translation<typeof compose.en> = {
   'rich.link': 'Lien',
   'rich.clear': 'Effacer la mise en forme',
   'rich.link.prompt': 'Adresse du lien',
+  'rich.link.confirm': 'Ajouter le lien',
   'scheduled.title': 'Envois programmés',
   'scheduled.loading': 'Chargement…',
   'scheduled.empty': 'Aucun envoi programmé.',

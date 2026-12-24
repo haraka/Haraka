@@ -5,6 +5,7 @@ import { htmlToText } from '../../src/webmail/format.ts'
 import { compose } from '../../src/webmail/compose.i18n.ts'
 import { cleanComposeHtml } from '../../src/webmail/sanitise.ts'
 import { type BodyView, readEditable, restoreEditable } from './body-view.ts'
+import { askText } from './dialogs.tsx'
 import { useT } from './i18n.tsx'
 
 const TOOLS = [
@@ -84,10 +85,24 @@ export function RichEditor({
     pending.current = setTimeout(() => latest.current(), REPORT_MS)
     syncActive()
   }
-  const run = (command: string, arg?: string): void => {
+  const run = async (command: string, arg?: string): Promise<void> => {
     if (command === 'createLink') {
-      const url = window.prompt(t('rich.link.prompt'))?.trim()
-      if (!url || !/^(https?:|mailto:)/i.test(url)) return
+      // the dialog takes the focus, and the selection with it
+      const selection = window.getSelection()
+      const kept = selection !== null && selection.rangeCount > 0 ? selection.getRangeAt(0).cloneRange() : null
+      const url = await askText({
+        title: t('rich.link'),
+        label: t('rich.link.prompt'),
+        confirm: t('rich.link.confirm'),
+      })
+      if (url === null || !/^(https?:|mailto:)/i.test(url)) return
+      // the page is inert, and the editor cannot take a command, until the closed dialog is out of the DOM
+      while (document.querySelector('dialog[open]') !== null) await new Promise((next) => requestAnimationFrame(next))
+      ref.current?.focus()
+      if (kept !== null) {
+        selection?.removeAllRanges()
+        selection?.addRange(kept)
+      }
       document.execCommand('createLink', false, url)
     } else document.execCommand(command, false, arg)
     ref.current?.focus()
@@ -111,7 +126,7 @@ export function RichEditor({
               onMouseDown={(e) => {
                 // Keep the selection in the editor.
                 e.preventDefault()
-                run(command, arg)
+                void run(command, arg)
               }}
             >
               {text}

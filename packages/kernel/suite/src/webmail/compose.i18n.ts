@@ -43,6 +43,7 @@ export const compose = defineNamespace('webmail-compose', {
   'rich.link': 'Link',
   'rich.clear': 'Clear formatting',
   'rich.link.prompt': 'Link address',
+  'rich.link.confirm': 'Add link',
   'scheduled.title': 'Scheduled',
   'scheduled.loading': 'Loading…',
   'scheduled.empty': 'Nothing is scheduled.',

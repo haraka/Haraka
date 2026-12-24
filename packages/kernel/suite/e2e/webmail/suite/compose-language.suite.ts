@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page, test } from '@playwright/test'
+import { answerText } from '../dialog.ts'
 import { suiteLogin } from '../phone.ts'
 import { ALICE } from './global-setup.ts'
 
@@ -181,6 +182,25 @@ test('French: the rich-text toolbar', async ({ page }) => {
   await expect(compose.getByRole('textbox', { name: 'Message' })).toBeVisible()
   await expect(compose.getByRole('button', { name: 'Texte brut' })).toBeVisible()
   await noEnglish(compose)
+})
+
+test('French: a link is asked for in the app’s own dialog and lands on the selected text', async ({ page }) => {
+  await French(page)
+  await page.keyboard.press('c')
+  const compose = page.getByRole('region', { name: 'Rédiger' })
+  await compose.getByRole('button', { name: 'Texte enrichi' }).click()
+  const editor = compose.getByRole('textbox', { name: 'Message' })
+  await editor.click()
+  await page.keyboard.type('notre site')
+  await page.keyboard.press('ControlOrMeta+A')
+  await compose.getByRole('button', { name: 'Lien' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('heading', { name: 'Lien' })).toBeVisible()
+  await expect(dialog.getByLabel('Adresse du lien')).toBeVisible()
+  await noEnglish(dialog)
+  await answerText(page, 'https://example.org/', 'Ajouter le lien')
+  await expect(editor.locator('a[href="https://example.org/"]')).toHaveText('notre site')
+  await compose.getByRole('button', { name: 'Abandonner' }).click()
 })
 
 test('French: send later, the Scheduled list and its cancel', async ({ page }) => {
