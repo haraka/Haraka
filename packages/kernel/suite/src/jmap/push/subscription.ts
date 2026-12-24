@@ -202,9 +202,10 @@ export class WebPush {
 
   /** One notification per alert to each endpoint that asked for alerts, unless the user does not want this one. */
   async #pushAlert(account: JmapAccount, user: JmapPrincipal, alert: CalendarAlert, due: Due): Promise<void> {
-    const locale = await this.#opts.language?.(user).catch(() => 'en' as const)
-    await loadCatalogs(locale ?? 'en', [alertText.name])
-    const notice = alertNotice(alert, due, user, locale ?? 'en')
+    // a failed lookup of the language must not cost the alert
+    const locale = (await this.#opts.language?.(user).catch(() => undefined)) ?? 'en'
+    await loadCatalogs(locale, [alertText.name])
+    const notice = alertNotice(alert, due, user, locale)
     if (!notice) return
     const key = `calendar-alert:${user.username}:${alert.accountId}:${alert.calendarEventId}:${alert.alertId}:${alert.recurrenceId ?? ''}:${due.at}`
     if (!(await (this.#opts.alerts as NonNullable<WebPushOptions['alerts']>).claim(key))) return

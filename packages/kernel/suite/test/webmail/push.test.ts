@@ -955,6 +955,13 @@ test('notices in French: the title keeps the no-break space before the colon, th
   await handleNotify({ ...GENERIC, accounts: ['A'] }, async () => pushIo({ A: 'fail' }).io, shown.reg, icon(), APP, FR)
   assert.deepEqual(shown.onDisplay(), [generic])
 
+  const signedOut = board()
+  const noSession = async (): Promise<PushIo> => {
+    throw new Error('no session in the worker')
+  }
+  await handleNotify({ ...GENERIC, accounts: ['A'] }, noSession, signedOut.reg, icon(), APP, FR)
+  assert.deepEqual(signedOut.onDisplay(), [generic])
+
   const quiet = board()
   await showPush(quiet.reg, [], APP, FR)
   assert.deepEqual(
