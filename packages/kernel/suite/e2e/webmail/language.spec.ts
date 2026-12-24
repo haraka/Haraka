@@ -61,6 +61,38 @@ test('a device that remembers French follows the account when the account is aut
   expect(await page.evaluate(() => localStorage.getItem('haraka.language'))).toBeNull()
 })
 
+test.describe('a server default of French, in a browser that speaks German', () => {
+  test.use({ locale: 'de-DE' })
+
+  test('shows French, remembers the default for the next start, and lets the person choose another language', async ({
+    page,
+    request,
+  }) => {
+    await reset(request, 60, { defaultLanguage: 'fr-CA' })
+    await login(page)
+    await expect(html(page)).toHaveAttribute('lang', 'fr-CA')
+    await page.goto(SETTINGS)
+    await expect(page.getByLabel('Langue')).toHaveValue('')
+    expect(await page.evaluate(() => localStorage.getItem('haraka.defaultLanguage'))).toBe('fr-CA')
+    await page.reload()
+    await expect(page.getByLabel('Langue')).toBeVisible()
+    await page.getByLabel('Langue').selectOption('en')
+    await expect(html(page)).toHaveAttribute('lang', 'en')
+  })
+})
+
+test.describe('a server default of French, in a browser that speaks English', () => {
+  test.use({ locale: 'en-GB' })
+
+  test('shows English: the browser’s language with a catalog comes before the default', async ({ page, request }) => {
+    await reset(request, 60, { defaultLanguage: 'fr-CA' })
+    await login(page)
+    await expect(html(page)).toHaveAttribute('lang', 'en')
+    await page.goto(SETTINGS)
+    await expect(page.getByLabel('Language')).toHaveValue('')
+  })
+})
+
 test.describe('a slow catalog', () => {
   // page.route does not see what a service worker answers, and the worker keeps a chunk it has fetched once
   test.use({ serviceWorkers: 'block' })
