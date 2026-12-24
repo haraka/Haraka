@@ -1,4 +1,5 @@
 import type { Cancellable } from 'haraka/core'
+import { type Locale, matchLocale } from 'haraka/i18n'
 import {
   type CollectionId,
   fbTypeOf,
@@ -11,7 +12,11 @@ import {
   type RecurrenceExpander,
 } from '#groupware'
 
-/** The JSCalendar vendor property (RFC 8984 §3.3) that marks an event as a booking: `{ "page": <page id> }`. */
+/**
+ * The JSCalendar vendor property (RFC 8984 §3.3) that marks an event as a booking:
+ * `{ "page": <page id>, "note"?: <the visitor's note>, "language"?: "en" | "fr-CA" }`. `language` is the visitor's
+ * language when they booked; the event's text and the booking's invitation are written in it ({@link bookingLanguage}).
+ */
 export const BOOKING_PROPERTY = 'harakamail.com:booking'
 
 /** The most instances one event may expand to in a scan; past it the event is busy for the whole range. */
@@ -36,6 +41,13 @@ export function pageOf(event: JSCalendarEvent): string | null {
   const mark = (event as unknown as Record<string, unknown>)[BOOKING_PROPERTY]
   const page = typeof mark === 'object' && mark !== null ? (mark as Record<string, unknown>).page : undefined
   return typeof page === 'string' ? page : null
+}
+
+/** The language a booking was made in; null for a booking from before the property, or an event that is no booking. */
+export function bookingLanguage(event: JSCalendarEvent): Locale | null {
+  const mark = (event as unknown as Record<string, unknown>)[BOOKING_PROPERTY]
+  const language = typeof mark === 'object' && mark !== null ? (mark as Record<string, unknown>).language : undefined
+  return typeof language === 'string' ? (matchLocale(language) ?? null) : null
 }
 
 function busyFor(event: JSCalendarEvent, owner: ReadonlySet<string>): boolean {

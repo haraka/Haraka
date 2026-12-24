@@ -13,17 +13,34 @@ import {
   weekDays,
   weekRange,
 } from '../../src/webmail/book.ts'
+import { bookingVisitor as texts } from '../../src/webmail/book.i18n.ts'
+import { dateFormatter } from '../../src/webmail/format.ts'
+import { AppLocale, pageLanguage } from '../../src/webmail/locale.ts'
 import { applyTheme } from './theme.ts'
 import './styles.css'
 import './book.css'
+
+const t = texts.t
+
+/**
+ * The visitor's language: `?lang=`, this device's choice, the page's (the server wrote it into `<html data-lang>`: the
+ * page's own language, else the visitor's request), then the browser's. It is settled before the first render and does
+ * not change. The webmail's `appLocale` also tells the service worker, which a public page must not do.
+ */
+const bookLocale = new AppLocale({
+  storage: localStorage,
+  search: location.search,
+  languages: navigator.languages,
+  page: pageLanguage(window as { __LANG__?: unknown }, document.documentElement),
+  root: document.documentElement,
+})
 
 const zones = (current: string): string[] => {
   const all = Intl.supportedValuesOf('timeZone')
   return all.includes(current) ? all : [current, ...all]
 }
 
-const fmt = (zone: string, o: Intl.DateTimeFormatOptions) =>
-  new Intl.DateTimeFormat(undefined, { timeZone: zone, ...o })
+const fmt = (zone: string, o: Intl.DateTimeFormatOptions) => dateFormatter({ timeZone: zone, ...o })
 const timeLabel = (iso: string, zone: string) => fmt(zone, { hour: 'numeric', minute: '2-digit' }).format(new Date(iso))
 const whenLabel = (iso: string, zone: string) =>
   fmt(zone, {
@@ -35,6 +52,11 @@ const whenLabel = (iso: string, zone: string) =>
     minute: '2-digit',
   }).format(new Date(iso))
 
+const dayLabel = (day: string, empty: boolean) => {
+  const date = dayFmt({ weekday: 'long', day: 'numeric', month: 'long' }).format(dayDate(day))
+  return empty ? t('day.label.none', { date }) : date
+}
+
 const tokenOf = (b: Booking) => b.url.slice(b.url.lastIndexOf('/') + 1)
 
 function PageHead({ page }: { page: PublicPage }): JSX.Element {
@@ -44,8 +66,8 @@ function PageHead({ page }: { page: PublicPage }): JSX.Element {
       {page.shownAs ? <p class="book-owner">{page.shownAs}</p> : null}
       <h1 id="book-title">{page.title}</h1>
       <p class="book-facts">
-        <span>{page.duration} min</span>
-        {page.video ? <span>Video call</span> : null}
+        <span>{t('facts.duration', { minutes: page.duration })}</span>
+        {page.video ? <span>{t('facts.video')}</span> : null}
         {page.location ? (
           <span>
             {isUrl ? (
@@ -66,7 +88,7 @@ function PageHead({ page }: { page: PublicPage }): JSX.Element {
 function ZonePicker({ zone, onChange }: { zone: string; onChange: (z: string) => void }): JSX.Element {
   return (
     <label class="book-zone">
-      Time zone
+      {t('zone.label')}
       <select onChange={(e) => onChange(e.currentTarget.value)}>
         {zones(zone).map((z) => (
           <option key={z} value={z} selected={z === zone}>
@@ -81,7 +103,7 @@ function ZonePicker({ zone, onChange }: { zone: string; onChange: (z: string) =>
 /** `day`, or `min` when `day` is earlier (both `YYYY-MM-DD`). */
 const notBefore = (day: string, min: string) => (day.localeCompare(min) < 0 ? min : day)
 const dayDate = (day: string) => new Date(`${day}T12:00:00Z`)
-const dayFmt = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(undefined, { timeZone: 'UTC', ...o })
+const dayFmt = (o: Intl.DateTimeFormatOptions) => dateFormatter({ timeZone: 'UTC', ...o })
 
 /**
  * A week as a strip of days (those without a free time greyed out) and the chosen day's times, in the visitor's zone.
@@ -138,7 +160,7 @@ function SlotPicker({
             setFirst(notBefore(addDays(first, -7), today))
           }}
         >
-          ‹ Earlier
+          {t('week.earlier')}
         </button>
         <h2 id="book-week">{range}</h2>
         <button
@@ -149,11 +171,11 @@ function SlotPicker({
             setFirst(addDays(notBefore(first, today), 7))
           }}
         >
-          Later ›
+          {t('week.later')}
         </button>
       </div>
       <fieldset class="book-days">
-        <legend class="visually-hidden">Days</legend>
+        <legend class="visually-hidden">{t('days.legend')}</legend>
         {week.map((d) => (
           <button
             type="button"
@@ -161,9 +183,7 @@ function SlotPicker({
             class="book-daybtn"
             disabled={slots === null || d.slots.length === 0}
             aria-pressed={d.day === day?.day}
-            aria-label={`${dayFmt({ weekday: 'long', day: 'numeric', month: 'long' }).format(dayDate(d.day))}${
-              d.slots.length ? '' : ', no free times'
-            }`}
+            aria-label={dayLabel(d.day, d.slots.length === 0)}
             onClick={() => setChosen(d.day)}
           >
             <span class="book-wd">{dayFmt({ weekday: 'short' }).format(dayDate(d.day))}</span>
@@ -176,9 +196,9 @@ function SlotPicker({
           {error}
         </p>
       ) : slots === null ? (
-        <p class="muted">Loading…</p>
+        <p class="muted">{t('loading')}</p>
       ) : !day ? (
-        <p class="muted">No free times this week.</p>
+        <p class="muted">{t('week.none')}</p>
       ) : (
         <div class="book-day">
           <h3>{dayFmt({ weekday: 'long', day: 'numeric', month: 'long' }).format(dayDate(day.day))}</h3>
@@ -242,11 +262,11 @@ function BookForm({
         {whenLabel(slot.start, zone)}
       </h2>
       <label>
-        Name
+        {t('form.name')}
         <input name="name" autocomplete="name" required maxLength={200} aria-invalid={error?.field === 'name'} />
       </label>
       <label>
-        Email
+        {t('form.email')}
         <input
           name="email"
           type="email"
@@ -257,12 +277,12 @@ function BookForm({
         />
       </label>
       <label>
-        Note (optional)
+        {t('form.note')}
         <textarea name="note" rows={3} maxLength={2000} />
       </label>
       <div class="book-hp" aria-hidden="true">
         <label>
-          Website
+          {t('form.website')}
           <input name="website" tabIndex={-1} autocomplete="off" />
         </label>
       </div>
@@ -273,10 +293,10 @@ function BookForm({
       ) : null}
       <div class="book-actions">
         <button type="button" onClick={() => onBack(false)}>
-          Back
+          {t('form.back')}
         </button>
         <button class="primary" type="submit" disabled={busy}>
-          {busy ? 'Booking…' : 'Book'}
+          {busy ? t('form.booking') : t('form.book')}
         </button>
       </div>
     </form>
@@ -298,7 +318,7 @@ function Manage({
   const [booking, setBooking] = useState<Booking | null>(null)
   const [state, setState] = useState<'view' | 'move' | 'cancelled' | 'gone'>('view')
   const [error, setError] = useState<string | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
+  const [moved, setMoved] = useState(false)
   useEffect(() => {
     api.booking(token).then(
       (r) => setBooking(r.booking),
@@ -313,26 +333,25 @@ function Manage({
       setError((err as Error).message)
     }
   }
-  if (state === 'gone') return <p role="status">This booking no longer exists.</p>
+  if (state === 'gone') return <p role="status">{t('manage.gone')}</p>
   if (state === 'cancelled')
     return (
       <section class="book-done" role="status">
-        <h2>Cancelled</h2>
-        <p>Your booking was cancelled.{page.shownAs ? ` ${page.shownAs} has been told.` : ''}</p>
+        <h2>{t('manage.cancelled')}</h2>
+        <p>{page.shownAs ? t('manage.cancelled.told', { name: page.shownAs }) : t('manage.cancelled.body')}</p>
         <a class="button" href={`/book/${page.slug}`}>
-          Book another time
+          {t('manage.again')}
         </a>
       </section>
     )
-  if (!booking) return <p class="muted">Loading…</p>
+  if (!booking) return <p class="muted">{t('loading')}</p>
   return (
     <section class="book-done">
       <h2 tabIndex={-1} ref={(h) => h?.focus()}>
-        {state === 'move' ? 'Pick a new time' : 'Booked'}
+        {state === 'move' ? t('manage.move') : t('manage.booked')}
       </h2>
       <p class="book-when" role="status">
-        {whenLabel(booking.start, zone)}
-        {notice ? ` · ${notice}` : ''}
+        {moved ? t('manage.when.moved', { when: whenLabel(booking.start, zone) }) : whenLabel(booking.start, zone)}
       </p>
       <p class="muted">
         {booking.name} · {booking.email}
@@ -350,20 +369,20 @@ function Manage({
             onPick={(s) =>
               void act(async () => {
                 setBooking(await api.reschedule(token, s.start))
-                setNotice('moved')
+                setMoved(true)
                 setState('view')
               })
             }
           />
           <button type="button" onClick={() => setState('view')}>
-            Keep this time
+            {t('manage.keep')}
           </button>
         </>
       ) : (
         <div class="book-actions">
           {booking.videoUrl ? (
             <a class="button primary" href={booking.videoUrl}>
-              Join video call
+              {t('manage.join')}
             </a>
           ) : null}
           <a
@@ -371,23 +390,23 @@ function Manage({
             href={`/book/${page.slug}/b/${token}/event.ics`}
             download={`${page.slug}.ics`}
           >
-            Add to calendar
+            {t('manage.ics')}
           </a>
           <button type="button" onClick={() => setState('move')}>
-            Reschedule
+            {t('manage.reschedule')}
           </button>
           <button
             type="button"
             class="danger"
             onClick={() =>
               void act(async () => {
-                if (!confirm('Cancel this booking?')) return
+                if (!confirm(t('manage.cancel.ask'))) return
                 await api.cancel(token)
                 setState('cancelled')
               })
             }
           >
-            Cancel booking
+            {t('manage.cancel')}
           </button>
         </div>
       )}
@@ -439,7 +458,7 @@ function Book({ slug, token }: { slug: string; token: string | null }): JSX.Elem
           <>
             {taken ? (
               <p class="error" role="alert">
-                Someone just took that time. Pick another one.
+                {t('taken.banner')}
               </p>
             ) : null}
             <SlotPicker api={api} zone={zone} onPage={setPage} onPick={setSlot} />
@@ -453,6 +472,9 @@ function Book({ slug, token }: { slug: string; token: string | null }): JSX.Elem
 applyTheme()
 const where = parseBookPath(location.pathname)
 const root = document.getElementById('app') as HTMLElement
-root.textContent = ''
-if (where) render(<Book slug={where.slug} token={where.token} />, root)
-else root.textContent = 'This booking page does not exist.'
+// nothing renders before the language is settled, so no English flashes
+void bookLocale.start().then(() => {
+  root.textContent = ''
+  if (where) render(<Book slug={where.slug} token={where.token} />, root)
+  else root.textContent = t('missing')
+})

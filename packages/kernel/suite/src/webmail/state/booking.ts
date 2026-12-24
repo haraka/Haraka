@@ -1,4 +1,4 @@
-import { collator, currentLocale, formatList } from 'haraka/i18n'
+import { collator, currentLocale, formatList, type Locale } from 'haraka/i18n'
 import { bookingOwner } from '../booking-owner.i18n.ts'
 import { dateFormatter, localeTag } from '../format.ts'
 import { JmapError, type JmapClient } from '../jmap/client.ts'
@@ -54,6 +54,8 @@ export interface BookingPage {
   readonly enabled: boolean
   /** Bookings get a video call through the provider the server has loaded. */
   readonly video: boolean
+  /** The language of the page and of what its visitors receive; empty: the visitor's own. */
+  readonly language: '' | Locale
 }
 
 export type BookingPageInput = Omit<BookingPage, 'id' | 'domain'>
@@ -112,6 +114,7 @@ export function newPage(zone: string): BookingPageInput {
     notifyOwner: false,
     enabled: true,
     video: false,
+    language: '',
   }
 }
 

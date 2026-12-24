@@ -1,9 +1,11 @@
 import { randomBytes } from 'node:crypto'
 import type { AccountId, Cancellable, Logger, VideoBooking, VideoProvider, VideoRole } from 'haraka/core'
 import { createServiceRef } from 'haraka/core'
+import type { Locale } from 'haraka/i18n'
 import type { GroupwareService, JSCalendarEvent, ParsedCalendar } from '#groupware'
 import type { JmapPrincipal } from '../jmap/protocol.ts'
-import { BookingError, type JoinResult } from './engine.ts'
+import type { JoinResult } from './engine.ts'
+import { problems } from './errors.ts'
 import { macMatches, tokenMac } from './token.ts'
 import { checkedMeeting, EVENT_SLUG, httpUrl, JOIN_EARLY_MS, JOIN_LATE_MS, videoOf } from './video.ts'
 
@@ -17,6 +19,8 @@ export interface EventMeetingsOptions {
   readonly allowed: (principal: JmapPrincipal, signal?: Cancellable) => Promise<boolean>
   /** The account's owner while the account exists; null once it is gone. */
   readonly owner: (account: AccountId, signal?: Cancellable) => Promise<unknown>
+  /** The language of an account's owner (`languageOf.forAccount`), for the call's line in the description; absent: English. */
+  readonly language?: (account: AccountId, signal?: Cancellable) => Promise<Locale>
   readonly now: () => number
   readonly log: Logger
 }
@@ -42,7 +46,7 @@ const decode = (s: string): string | null => {
 }
 
 /** The page a refused join link shows: nothing of the event. */
-const NOBODY = { title: '', shownAs: '' }
+const NOBODY = { title: '', shownAs: '', language: '' } as const
 
 /**
  * Video calls on ordinary calendar events: one meeting per event, minted when the event is saved with a video call.
@@ -60,6 +64,10 @@ export class EventMeetings {
   /** A provider is loaded and the user's domain gives new meetings a video call. */
   async available(principal: JmapPrincipal, signal?: Cancellable): Promise<boolean> {
     return this.#o.video() !== undefined && (await this.#o.allowed(principal, signal))
+  }
+
+  async language(account: AccountId, signal?: Cancellable): Promise<Locale> {
+    return (await this.#o.language?.(account, signal)) ?? 'en'
   }
 
   /** The event's host URL on `base`; null when the provider cannot serve a meeting, which never fails the event. */
@@ -105,9 +113,9 @@ export class EventMeetings {
     signal?: Cancellable,
   ): Promise<JoinResult> {
     const named = this.#open(token)
-    if (!named || !(await this.#o.owner(named.account, signal))) throw new BookingError('not-found', 'no such meeting')
+    if (!named || !(await this.#o.owner(named.account, signal))) throw problems.noMeeting()
     const found = await this.#find(named.account, named.uid, `/book/${EVENT_SLUG}/h/${token}`, signal)
-    if (!found) throw new BookingError('not-found', 'no such meeting')
+    if (!found) throw problems.noMeeting()
     if (role === 'host') {
       const account = await who.account()
       if (account === null) return { kind: 'refused', reason: 'signin', page: NOBODY }
@@ -118,7 +126,7 @@ export class EventMeetings {
       if (now > found.end + JOIN_LATE_MS) return { kind: 'refused', reason: 'ended', page: NOBODY }
     }
     const provider = this.#o.video()
-    if (!provider) throw new BookingError('failed', 'no video provider is registered')
+    if (!provider) throw problems.noProvider()
     const booking: VideoBooking = {
       id: named.rand,
       slug: EVENT_SLUG,
@@ -130,10 +138,9 @@ export class EventMeetings {
     }
     const url = await provider.join(booking, role, signal).catch((err: unknown) => {
       if (signal?.aborted) throw err
-      throw new BookingError('failed', `the video provider ${provider.id} could not join: ${(err as Error).message}`)
+      throw problems.providerFailed(provider.id, (err as Error).message)
     })
-    if (!httpUrl(url))
-      throw new BookingError('failed', `the video provider ${provider.id} returned no http URL to join`)
+    if (!httpUrl(url)) throw problems.providerNoUrl(provider.id)
     return { kind: 'join', url, page: NOBODY }
   }
 

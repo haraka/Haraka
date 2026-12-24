@@ -3,6 +3,7 @@ import path from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { credentialEventsRef, directoryPrincipals, directoryServiceRef, type Principal } from '#auth'
 import {
+  type AccountId,
   type Cancellable,
   clockServiceRef,
   createServiceRef,
@@ -166,6 +167,9 @@ export function jmapServiceFactory(options: JmapServiceOptions = {}): ServiceFac
     const video = () => ctx.services.find(videoProviderRef)
     const linkKey = ctx.root ? persistentImageKey(path.join(ctx.root, 'data', 'booking.key')) : randomBytes(32)
     const groupwareService = ctx.services.find(groupwareServiceRef)
+    /** The language of an account's owner; the resolver may be composed after JMAP, so it is looked up per call. */
+    const ownerLanguage = async (account: AccountId, signal?: Cancellable) =>
+      (await ctx.services.find(languageOfRef)?.forAccount(account, signal)) ?? 'en'
     const meetings =
       cfg.booking.enabled && groupwareService && cfg.calendars.enabled
         ? new EventMeetings({
@@ -175,6 +179,7 @@ export function jmapServiceFactory(options: JmapServiceOptions = {}): ServiceFac
             allowed: async (p, signal) => (await domainOf(p, signal))?.videoCalls !== false,
             owner: async (account, signal) =>
               ctx.services.find(directoryServiceRef)?.principalByAccount?.(account, signal),
+            language: ownerLanguage,
             now,
             log,
           })
@@ -340,6 +345,7 @@ export function jmapServiceFactory(options: JmapServiceOptions = {}): ServiceFac
             },
             call: (principal, request, signal) => server.call(principal, request, signal),
             notification: (principal, n) => server.calendarNotification(principal, n),
+            ownerLanguage,
             mail: async (to, message, signal) => {
               const k = keys()
               await queueSystemMail(
