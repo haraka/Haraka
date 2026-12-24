@@ -238,7 +238,7 @@ test.describe('French', () => {
     await page.goto('/admin/?lang=fr-CA#/me')
     await withFrozenClock(
       async () => {
-        await page.getByRole('button', { name: 'Set up two-step sign-in' }).click()
+        await page.getByRole('button', { name: 'Configurer la connexion en deux étapes' }).click()
         const dialog = page.getByRole('dialog', { name: 'Confirmez votre mot de passe' })
         await expect(dialog).toBeVisible()
         await expect(dialog.getByText('Ce changement exige une connexion datant de moins de 5 minutes.')).toBeVisible()

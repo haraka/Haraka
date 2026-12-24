@@ -70,10 +70,6 @@
     "why": "special-use mailbox name the retention API takes as a value; the label comes from the catalog"
   },
   {
-    "file": "packages/kernel/suite/src/admin-ui/sharing.ts",
-    "pending": "AP-1"
-  },
-  {
     "file": "packages/kernel/suite/src/admin-ui/wizard.ts",
     "pending": "AP-2"
   },
@@ -1070,24 +1066,12 @@
     "why": "gesture state and debug-log tokens, never shown"
   },
   {
-    "file": "packages/kernel/suite/ui/admin-ui/accounts.tsx",
-    "pending": "AP-1"
-  },
-  {
-    "file": "packages/kernel/suite/ui/admin-ui/aliases.tsx",
-    "pending": "AP-1"
-  },
-  {
     "file": "packages/kernel/suite/ui/admin-ui/blocklists.tsx",
     "pending": "AP-2"
   },
   {
     "file": "packages/kernel/suite/ui/admin-ui/certificates.tsx",
     "pending": "AP-2"
-  },
-  {
-    "file": "packages/kernel/suite/ui/admin-ui/connected.tsx",
-    "pending": "AP-1"
   },
   {
     "file": "packages/kernel/suite/ui/admin-ui/dashboard.tsx",
@@ -1122,10 +1106,6 @@
     "why": "brand or protocol name"
   },
   {
-    "file": "packages/kernel/suite/ui/admin-ui/groups.tsx",
-    "pending": "AP-1"
-  },
-  {
     "file": "packages/kernel/suite/ui/admin-ui/hooks.ts",
     "text": "if (ctx === null) throw new Error('no app context')",
     "why": "A programming error raised when a component renders outside the provider; no person reads it."
@@ -1134,10 +1114,6 @@
     "file": "packages/kernel/suite/ui/admin-ui/mailing-list.tsx",
     "text": "<Trans ns={adminMailingList} k=\"noService\" slots={{ service: <code>lists</code> }} />",
     "why": "`lists` is the name of the config/services entry"
-  },
-  {
-    "file": "packages/kernel/suite/ui/admin-ui/me.tsx",
-    "pending": "AP-1"
   },
   {
     "file": "packages/kernel/suite/ui/admin-ui/publish-wait.tsx",
@@ -1156,14 +1132,6 @@
     "file": "packages/kernel/suite/ui/admin-ui/retention.tsx",
     "text": "<input name=\"mailboxValue\" required autocomplete=\"off\" placeholder=\"Lists/haraka\" />",
     "why": "brand or protocol name"
-  },
-  {
-    "file": "packages/kernel/suite/ui/admin-ui/sharing.tsx",
-    "pending": "AP-1"
-  },
-  {
-    "file": "packages/kernel/suite/ui/admin-ui/tenants.tsx",
-    "pending": "AP-1"
   },
   {
     "file": "packages/kernel/suite/ui/webmail/booking.tsx",

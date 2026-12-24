@@ -1,11 +1,14 @@
 import type { JSX } from 'preact'
 import { useState } from 'preact/hooks'
 import { addressList, emailAddress } from '../../src/admin-ui/validate.ts'
+import { adminDirectory } from './directory.i18n.ts'
 import { formValues, useAction, useApp, useLoad } from './hooks.ts'
+import { useT } from './i18n.tsx'
 import { Card, ConfirmButton, EmptyState, ErrorText, Loading, Page, Table } from './widgets.tsx'
 
 export function Aliases(): JSX.Element {
   const { session, notify } = useApp()
+  const t = useT(adminDirectory)
   const [domain, setDomain] = useState('')
   const domains = useLoad(() => session.directory.domains(), [])
   const list = useLoad(() => session.directory.aliases(domain || undefined), [domain])
@@ -18,28 +21,28 @@ export function Aliases(): JSX.Element {
     const targets = addressList(f.targets ?? '')
     const p =
       address === null
-        ? 'The alias is not a valid email address.'
+        ? t('aliases.problem.address')
         : targets.bad.length
-          ? `Not valid targets: ${targets.bad.join(', ')}`
+          ? t('aliases.problem.targets', { targets: targets.bad.join(', ') })
           : targets.ok.length === 0
-            ? 'Give at least one target address.'
+            ? t('aliases.problem.none')
             : null
     setProblem(p)
     if (p || address === null) return
     void action.run(async () => {
       await session.directory.putAlias(address, targets.ok)
       form.reset()
-      notify(`Saved alias ${address}`)
+      notify(t('aliases.saved', { address }))
       list.reload()
     })
   }
   return (
-    <Page title="Aliases">
+    <Page title={t('aliases.title')}>
       <div class="toolbar">
         <label>
-          Domain
+          {t('aliases.domain')}
           <select value={domain} onChange={(e) => setDomain((e.currentTarget as HTMLSelectElement).value)}>
-            <option value="">All</option>
+            <option value="">{t('aliases.allDomains')}</option>
             {(domains.data ?? []).map((d) => (
               <option key={d.name} value={d.name}>
                 {d.name}
@@ -50,16 +53,16 @@ export function Aliases(): JSX.Element {
       </div>
       <ErrorText error={list.error ?? action.error} />
       {list.data === undefined ? (
-        <Loading what="aliases" />
+        <Loading message={t('aliases.loading')} />
       ) : list.data.length === 0 ? (
-        <EmptyState icon="aliases" title="No aliases." />
+        <EmptyState icon="aliases" title={t('aliases.empty')} />
       ) : (
-        <Table label="Aliases">
+        <Table label={t('aliases.title')}>
           <thead>
             <tr>
-              <th scope="col">Alias</th>
-              <th scope="col">Delivers to</th>
-              <th scope="col">Actions</th>
+              <th scope="col">{t('aliases.col.alias')}</th>
+              <th scope="col">{t('aliases.col.targets')}</th>
+              <th scope="col">{t('actions')}</th>
             </tr>
           </thead>
           <tbody>
@@ -72,12 +75,12 @@ export function Aliases(): JSX.Element {
                 <td>
                   <div class="actions">
                     <ConfirmButton
-                      label="Delete"
-                      confirm={`Delete alias ${a.address}?`}
+                      label={t('delete')}
+                      confirm={t('aliases.delete.confirm', { address: a.address })}
                       onConfirm={() =>
                         action.run(async () => {
                           await session.directory.deleteAlias(a.address)
-                          notify(`Deleted alias ${a.address}`)
+                          notify(t('aliases.deleted', { address: a.address }))
                           list.reload()
                         })
                       }
@@ -89,19 +92,19 @@ export function Aliases(): JSX.Element {
           </tbody>
         </Table>
       )}
-      <Card title="Add or change an alias">
+      <Card title={t('aliases.form.title')}>
         <form class="form" onSubmit={submit}>
           <label>
-            Alias address
+            {t('aliases.form.address')}
             <input name="address" type="email" required autocomplete="off" />
           </label>
           <label>
-            Targets (addresses, one per line or comma-separated)
+            {t('aliases.form.targets')}
             <textarea name="targets" rows={3} required />
           </label>
           <ErrorText error={problem} />
           <button class="primary" type="submit" disabled={action.busy}>
-            Save alias
+            {t('aliases.form.submit')}
           </button>
         </form>
       </Card>

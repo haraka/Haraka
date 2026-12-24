@@ -1,7 +1,9 @@
 import type { JSX } from 'preact'
 import type { OAuthGrant } from '../../src/admin-ui/directory.ts'
 import { formatTime } from '../../src/admin-ui/format.ts'
+import { adminConnected } from './connected.i18n.ts'
 import { useAction, useApp, useLoad } from './hooks.ts'
+import { useT } from './i18n.tsx'
 import { Card, ConfirmButton, EmptyState, ErrorText, Table } from './widgets.tsx'
 
 /** Applications (AI assistants over MCP) allowed through OAuth; disconnecting one ends its access at once. */
@@ -13,24 +15,25 @@ export function ConnectedApps({
   revoke: (id: string) => Promise<void>
 }): JSX.Element {
   const { notify } = useApp()
+  const t = useT(adminConnected)
   const grants = useLoad(list, [])
   const action = useAction()
   const apps = grants.data ?? []
   return (
-    <Card title="Connected apps">
-      <p class="muted">AI assistants and other apps you allowed to use your mail through MCP.</p>
+    <Card title={t('title')}>
+      <p class="muted">{t('intro')}</p>
       <ErrorText error={grants.error ?? action.error} />
       {apps.length === 0 ? (
-        <EmptyState icon="key" inline title="No connected apps." />
+        <EmptyState icon="key" inline title={t('empty')} />
       ) : (
-        <Table label="Connected apps">
+        <Table label={t('title')}>
           <thead>
             <tr>
-              <th scope="col">App</th>
-              <th scope="col">Access</th>
-              <th scope="col">Connected</th>
-              <th scope="col">Last used</th>
-              <th scope="col">Actions</th>
+              <th scope="col">{t('col.app')}</th>
+              <th scope="col">{t('col.access')}</th>
+              <th scope="col">{t('col.connected')}</th>
+              <th scope="col">{t('col.lastUsed')}</th>
+              <th scope="col">{t('col.actions')}</th>
             </tr>
           </thead>
           <tbody>
@@ -40,7 +43,7 @@ export function ConnectedApps({
                 <td>
                   <span class="mono">{g.scopes.join(', ')}</span>
                   {g.historyDays === undefined ? null : (
-                    <div class="muted">limited to the last {g.historyDays} days</div>
+                    <div class="muted">{t('history', { count: g.historyDays })}</div>
                   )}
                 </td>
                 <td class="tnum">{formatTime(g.createdAt)}</td>
@@ -48,12 +51,12 @@ export function ConnectedApps({
                 <td>
                   <div class="actions">
                     <ConfirmButton
-                      label="Disconnect"
-                      confirm={`Disconnect ${g.client}? It loses access at once.`}
+                      label={t('disconnect')}
+                      confirm={t('disconnect.confirm', { client: g.client })}
                       onConfirm={() =>
                         action.run(async () => {
                           await revoke(g.id)
-                          notify(`Disconnected ${g.client}`)
+                          notify(t('disconnected', { client: g.client }))
                           grants.reload()
                         })
                       }

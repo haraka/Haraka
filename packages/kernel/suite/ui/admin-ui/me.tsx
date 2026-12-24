@@ -5,36 +5,41 @@ import { qrPath } from '../../src/admin-ui/qr.ts'
 import { formatTime } from '../../src/admin-ui/format.ts'
 import { passwordProblem, totpCode } from '../../src/admin-ui/validate.ts'
 import type { Credential } from '../../src/admin-ui/directory.ts'
-import { AppPasswords, RevokeAppPasswords } from './accounts.tsx'
+import { adminAccounts } from './accounts.i18n.ts'
+import { AppPasswords, RevokeAppPasswords, ROLE_BADGES } from './accounts.tsx'
 import { ConnectedApps } from './connected.tsx'
 import { formValues, type Loaded, useAction, useApp, useLoad } from './hooks.ts'
+import { Trans, useT } from './i18n.tsx'
+import { adminMe } from './me.i18n.ts'
 import { createPasskey, passkeysSupported } from './passkey.ts'
 import { useRecentSignIn } from './reauth.tsx'
 import { Badge, Card, ConfirmButton, CopyButton, EmptyState, ErrorText, Page, Table } from './widgets.tsx'
 
 export function Me(): JSX.Element {
   const { session } = useApp()
+  const t = useT(adminMe)
+  const roles = useT(adminAccounts)
   const me = session.store.get().principal
   const creds = useLoad(() => session.me.credentials(), [])
   const { guard, prompt } = useRecentSignIn()
   return (
-    <Page title="My account">
+    <Page title={t('title')}>
       {prompt}
       {me ? (
         <div class="card">
           <dl class="fields">
-            <dt>Username</dt>
+            <dt>{t('username')}</dt>
             <dd class="mono">{me.name}</dd>
-            <dt>Addresses</dt>
+            <dt>{t('addresses')}</dt>
             <dd class="mono break">{me.emails.join(', ')}</dd>
             {me.roles?.length ? (
               <>
-                <dt>Roles</dt>
+                <dt>{t('roles')}</dt>
                 <dd>
                   <span class="badge-group">
                     {me.roles.map((r) => (
                       <Badge key={r} kind="muted">
-                        {r}
+                        {roles(ROLE_BADGES[r])}
                       </Badge>
                     ))}
                   </span>
@@ -44,6 +49,7 @@ export function Me(): JSX.Element {
           </dl>
         </div>
       ) : null}
+      <LanguageCard />
       {me?.account ? <FilesAddress account={me.account} /> : null}
       <ChangePassword creds={creds} />
       <TwoStep creds={creds} guard={guard} />
@@ -59,16 +65,46 @@ export function Me(): JSX.Element {
   )
 }
 
+/** The person's language: kept in the account, or on this device alone where the sign-in has no account. */
+function LanguageCard(): JSX.Element {
+  const { session } = useApp()
+  const t = useT(adminMe)
+  const action = useAction()
+  const [choice, setChoice] = useState(session.languageChoice)
+  const deviceOnly = session.state.language?.mailbox !== true
+  const change = (e: Event) => {
+    const value = (e.currentTarget as HTMLSelectElement).value
+    void action.run(async () => {
+      await session.setLanguage(value)
+      setChoice(value)
+    })
+  }
+  return (
+    <Card title={t('language.title')}>
+      <label>
+        {t('language.label')}
+        <select name="language" value={choice} onChange={change} disabled={action.busy}>
+          <option value="">{t('language.automatic')}</option>
+          <option value="en">{t('language.english')}</option>
+          <option value="fr-CA">{t('language.french')}</option>
+        </select>
+      </label>
+      <p class="muted">{t('language.help')}</p>
+      {deviceOnly ? <p class="muted">{t('language.deviceOnly')}</p> : null}
+      <ErrorText error={action.error} />
+    </Card>
+  )
+}
+
 /** Where this account's files mount over WebDAV (`/dav/files/<account>/`, on the host that serves this page). */
 function FilesAddress({ account }: { account: string }): JSX.Element {
+  const t = useT(adminMe)
   const address = `${location.origin}/dav/files/${encodeURIComponent(account)}/`
   return (
-    <Card title="Files">
-      <p class="muted">
-        Mount your files in Finder, Explorer or rclone with this address, your email address and an app password.
-      </p>
+    <Card title={t('files.title')}>
+      <p class="muted">{t('files.intro')}</p>
       <p>
-        <span class="mono break">{address}</span> <CopyButton text={address} label="the WebDAV address" />
+        <span class="mono break">{address}</span> <CopyButton text={address} label={t('files.copyName')} />
       </p>
     </Card>
   )
@@ -76,17 +112,15 @@ function FilesAddress({ account }: { account: string }): JSX.Element {
 
 function SignOutEverywhere(): JSX.Element {
   const { session } = useApp()
+  const t = useT(adminMe)
   const action = useAction()
   return (
-    <Card title="Sign out everywhere">
-      <p class="muted">
-        Signs out every browser and device on this account, this one too, disconnects connected apps and revokes app
-        passwords. The password stays.
-      </p>
+    <Card title={t('signout.title')}>
+      <p class="muted">{t('signout.note')}</p>
       <ErrorText error={action.error} />
       <ConfirmButton
-        label="Sign out everywhere"
-        confirm="Sign out of every session, app and app password?"
+        label={t('signout.title')}
+        confirm={t('signout.confirm')}
         onConfirm={() => action.run(() => session.signOutEverywhere())}
       />
     </Card>
@@ -95,6 +129,7 @@ function SignOutEverywhere(): JSX.Element {
 
 function ChangePassword({ creds }: { creds: Loaded<readonly Credential[]> }): JSX.Element {
   const { session, notify } = useApp()
+  const t = useT(adminMe)
   const action = useAction()
   const [problem, setProblem] = useState<string | null>(null)
   const submit = (e: Event) => {
@@ -107,33 +142,29 @@ function ChangePassword({ creds }: { creds: Loaded<readonly Credential[]> }): JS
     void action.run(async () => {
       await session.auth.changePassword(f.current ?? '', f.new ?? '', { revokeAppPasswords })
       form.reset()
-      notify(
-        revokeAppPasswords
-          ? 'Password changed. Other sessions and app passwords of this account were signed out.'
-          : 'Password changed. Other sessions of this account were signed out.',
-      )
+      notify(t(revokeAppPasswords ? 'password.doneRevoked' : 'password.done'))
       if (revokeAppPasswords) creds.reload()
     })
   }
   return (
-    <Card title="Change password">
+    <Card title={t('password.title')}>
       <form class="form" onSubmit={submit}>
         <label>
-          Current password
+          {t('password.current')}
           <input name="current" type="password" autocomplete="current-password" required />
         </label>
         <label>
-          New password
+          {t('password.new')}
           <input name="new" type="password" autocomplete="new-password" required />
         </label>
         <label>
-          Repeat new password
+          {t('password.repeat')}
           <input name="confirm" type="password" autocomplete="new-password" required />
         </label>
         <RevokeAppPasswords creds={creds} />
         <ErrorText error={problem ?? action.error} />
         <button type="submit" disabled={action.busy}>
-          Change password
+          {t('password.title')}
         </button>
       </form>
     </Card>
@@ -145,12 +176,13 @@ type Guard = ReturnType<typeof useRecentSignIn>['guard']
 
 function TwoStep({ creds, guard }: { creds: Loaded<readonly Credential[]>; guard: Guard }): JSX.Element {
   const { session, notify } = useApp()
+  const t = useT(adminMe)
   const action = useAction()
   const [enrolment, setEnrolment] = useState<TotpEnrolment | null>(null)
   const enrolled = (creds.data ?? []).some((c) => c.kind === 'totp')
   const code = (e: Event): string | null => {
     const c = totpCode(formValues(e).code ?? '')
-    if (c === null) void action.run(() => Promise.reject(new Error('Enter the six digits your app shows.')))
+    if (c === null) void action.run(() => Promise.reject(new Error(t('twostep.problem.code'))))
     return c
   }
   const confirm = (e: Event) => {
@@ -159,7 +191,7 @@ function TwoStep({ creds, guard }: { creds: Loaded<readonly Credential[]>; guard
     void action.run(async () => {
       await session.auth.totpConfirm(c)
       setEnrolment(null)
-      notify('Two-step sign-in is on')
+      notify(t('twostep.enabled'))
       creds.reload()
     })
   }
@@ -170,50 +202,58 @@ function TwoStep({ creds, guard }: { creds: Loaded<readonly Credential[]>; guard
     void action.run(async () => {
       await guard(() => session.auth.totpDisable(c))
       form.reset()
-      notify('Two-step sign-in is off')
+      notify(t('twostep.disabled'))
       creds.reload()
     })
   }
   return (
-    <Card title="Two-step sign-in">
+    <Card title={t('twostep.title')}>
       <p>
-        Status: {enrolled ? <Badge kind="ok">on</Badge> : <Badge kind="muted">off</Badge>}{' '}
-        <span class="muted">
-          With it on, sign-in asks for a code from an authenticator app, and mail clients need app passwords.
-        </span>
+        <Trans
+          ns={adminMe}
+          k="twostep.status"
+          slots={{
+            state: enrolled ? (
+              <Badge kind="ok">{t('twostep.on')}</Badge>
+            ) : (
+              <Badge kind="muted">{t('twostep.off')}</Badge>
+            ),
+          }}
+        />{' '}
+        <span class="muted">{t('twostep.intro')}</span>
       </p>
       <ErrorText error={creds.error ?? action.error} />
       {enrolled ? (
         <form class="inline" onSubmit={disable}>
           <label>
-            Code to turn it off
+            {t('twostep.offCode')}
             <input name="code" inputMode="numeric" autocomplete="one-time-code" maxLength={7} required />
           </label>
           <button type="submit" class="danger" disabled={action.busy}>
-            Turn off
+            {t('twostep.turnOff')}
           </button>
         </form>
       ) : enrolment ? (
         <div class="enrol">
-          <QrCode text={enrolment.uri} label="QR code for your authenticator app" />
+          <QrCode text={enrolment.uri} label={t('twostep.qr')} />
           <div>
-            <p>Scan the code with an authenticator app, or type this key:</p>
+            <p>{t('twostep.scan')}</p>
             <p>
               <code class="mono" data-totp-secret>
                 {enrolment.secret}
               </code>{' '}
-              <CopyButton text={enrolment.secret} label="authenticator key" />
+              <CopyButton text={enrolment.secret} label={t('twostep.copyName')} />
             </p>
             <form class="inline" onSubmit={confirm}>
               <label>
-                Code from the app
+                {t('twostep.appCode')}
                 <input name="code" inputMode="numeric" autocomplete="one-time-code" maxLength={7} required autofocus />
               </label>
               <button type="submit" class="primary" disabled={action.busy}>
-                Turn on
+                {t('twostep.turnOn')}
               </button>
               <button type="button" onClick={() => setEnrolment(null)}>
-                Cancel
+                {t('twostep.cancel')}
               </button>
             </form>
           </div>
@@ -224,7 +264,7 @@ function TwoStep({ creds, guard }: { creds: Loaded<readonly Credential[]>; guard
           disabled={action.busy}
           onClick={() => action.run(async () => setEnrolment(await guard(() => session.auth.totpSetup())))}
         >
-          Set up two-step sign-in
+          {t('twostep.setup')}
         </button>
       )}
     </Card>
@@ -244,50 +284,51 @@ function QrCode({ text, label }: { text: string; label: string }): JSX.Element {
 
 function Passkeys({ creds, guard }: { creds: Loaded<readonly Credential[]>; guard: Guard }): JSX.Element {
   const { session, notify } = useApp()
+  const t = useT(adminMe)
   const action = useAction()
   const keys = (creds.data ?? []).filter((c) => c.kind === 'webauthn')
   const add = (e: Event) => {
     const form = e.currentTarget as HTMLFormElement
-    const label = (formValues(e).label ?? '').trim() || 'passkey'
+    const label = (formValues(e).label ?? '').trim() || t('passkeys.default')
     void action.run(async () => {
       const options = await guard(() => session.auth.passkeyRegisterOptions())
       await session.auth.passkeyRegister(await createPasskey(options), label)
       form.reset()
-      notify(`Added passkey ${label}`)
+      notify(t('passkeys.added', { name: label }))
       creds.reload()
     })
   }
   return (
-    <Card title="Passkeys">
-      <p class="muted">A passkey signs you in without a password; your device checks your fingerprint, face or PIN.</p>
+    <Card title={t('passkeys.title')}>
+      <p class="muted">{t('passkeys.intro')}</p>
       <ErrorText error={creds.error ?? action.error} />
       {keys.length === 0 ? (
-        <EmptyState icon="key" inline title="No passkeys." />
+        <EmptyState icon="key" inline title={t('passkeys.empty')} />
       ) : (
-        <Table label="Passkeys">
+        <Table label={t('passkeys.title')}>
           <thead>
             <tr>
-              <th scope="col">Label</th>
-              <th scope="col">Added</th>
-              <th scope="col">Last used</th>
-              <th scope="col">Actions</th>
+              <th scope="col">{t('passkeys.col.label')}</th>
+              <th scope="col">{t('passkeys.col.added')}</th>
+              <th scope="col">{t('passkeys.col.lastUsed')}</th>
+              <th scope="col">{t('passkeys.col.actions')}</th>
             </tr>
           </thead>
           <tbody>
             {keys.map((k) => (
               <tr key={k.id}>
-                <th scope="row">{k.label ?? 'passkey'}</th>
+                <th scope="row">{k.label ?? t('passkeys.default')}</th>
                 <td class="tnum">{formatTime(k.createdAt)}</td>
-                <td class="tnum">{k.lastUsedAt ? formatTime(k.lastUsedAt) : 'never'}</td>
+                <td class="tnum">{k.lastUsedAt ? formatTime(k.lastUsedAt) : t('passkeys.never')}</td>
                 <td>
                   <div class="actions">
                     <ConfirmButton
-                      label="Remove"
-                      confirm={`Remove passkey ${k.label ?? ''}?`}
+                      label={t('passkeys.remove')}
+                      confirm={t('passkeys.remove.confirm', { name: k.label ?? t('passkeys.default') })}
                       onConfirm={() =>
                         action.run(async () => {
                           await guard(() => session.me.revoke(k.id))
-                          notify(`Removed passkey ${k.label ?? ''}`)
+                          notify(t('passkeys.removed', { name: k.label ?? t('passkeys.default') }))
                           creds.reload()
                         })
                       }
@@ -302,15 +343,15 @@ function Passkeys({ creds, guard }: { creds: Loaded<readonly Credential[]>; guar
       {passkeysSupported() ? (
         <form class="inline" onSubmit={add}>
           <label>
-            Passkey label
-            <input name="label" placeholder="e.g. Laptop" autocomplete="off" />
+            {t('passkeys.form.label')}
+            <input name="label" placeholder={t('passkeys.form.placeholder')} autocomplete="off" />
           </label>
           <button type="submit" disabled={action.busy}>
-            Add a passkey
+            {t('passkeys.form.submit')}
           </button>
         </form>
       ) : (
-        <p class="muted">This browser does not support passkeys.</p>
+        <p class="muted">{t('passkeys.unsupported')}</p>
       )}
     </Card>
   )
