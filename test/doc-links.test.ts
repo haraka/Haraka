@@ -8,12 +8,16 @@ import assert from 'node:assert/strict'
 const SHARED = new Set(['AGENTS.md'])
 // verbatim copies of other projects' files (a v3 config/), whose docs/ paths are theirs
 const COPIED = /(^|\/)test\/fixtures\//
+// builds a throwaway docs/ tree in a temp directory: its docs/ paths are fixtures, not repo files
+const TEMP_TREES = new Set(['test/tools/docs-l10n.test.ts'])
 const TEXT = /\.(md|ts|tsx|js|cjs|mjs|json|jsonc|ya?ml|sh|ini|lua)$|(^|\/)(services|Dockerfile)$/
 
 const root = path.resolve(import.meta.dirname, '..')
 const files = execFileSync('git', ['ls-files'], { cwd: root, encoding: 'utf8' })
   .split('\n')
-  .filter((f) => TEXT.test(f) && !SHARED.has(f) && !COPIED.test(f) && fs.existsSync(path.join(root, f)))
+  .filter(
+    (f) => TEXT.test(f) && !SHARED.has(f) && !COPIED.test(f) && !TEMP_TREES.has(f) && fs.existsSync(path.join(root, f)),
+  )
 
 /** A path in the repo; docs/fr-CA/<p> also counts while the twin is unwritten, as long as docs/<p> exists. */
 function exists(target: string): boolean {
