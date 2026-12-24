@@ -15,6 +15,7 @@ import {
   supportsFilters,
   validateScript,
 } from '../../src/webmail/state/filters.ts'
+import { folderPath } from '../../src/webmail/folders.ts'
 import { errorText } from '../../src/webmail/state/mail.ts'
 import { useApp, useStore } from './hooks.ts'
 import { filters } from './filters.i18n.ts'
@@ -353,7 +354,9 @@ function RuleCard({
   const t = useT(filters)
   const locale = useLocale()
   const mailboxes = useStore(model.store, (s) => s.mailboxes)
-  const folders = [...new Set(mailboxes.map((m) => mailboxPath(mailboxes, m.id)))].sort(collator(locale).compare)
+  // the option's value is the stored path the script names; the label is what the person reads
+  const labels = new Map(mailboxes.map((m) => [mailboxPath(mailboxes, m.id), folderPath(m, mailboxes)] as const))
+  const folders = [...labels].sort((a, b) => collator(locale).compare(a[1], b[1]))
   const value = (e: Event) => (e.currentTarget as HTMLInputElement).value
   const setCondition = (i: number, c: Condition) =>
     onChange({ ...rule, conditions: rule.conditions.map((x, j) => (j === i ? c : x)) })
@@ -482,11 +485,13 @@ function RuleCard({
               value={a.mailbox}
               onChange={(e) => setAction(i, { ...a, mailbox: value(e) })}
             >
-              {(folders.includes(a.mailbox) ? folders : [a.mailbox, ...folders]).map((f) => (
-                <option key={f} value={f}>
-                  {f}
-                </option>
-              ))}
+              {(labels.has(a.mailbox) ? folders : [[a.mailbox, a.mailbox] as const, ...folders]).map(
+                ([path, label]) => (
+                  <option key={path} value={path}>
+                    {label}
+                  </option>
+                ),
+              )}
             </select>
           ) : null}
           {a.kind === 'redirect' ? (
