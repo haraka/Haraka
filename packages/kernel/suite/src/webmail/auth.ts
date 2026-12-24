@@ -1,5 +1,5 @@
-import { SIGN_IN_HINT } from '../auth/web/sign-in-hint.ts'
 import type { FetchLike } from './jmap/client.ts'
+import { signin } from './auth.i18n.ts'
 
 /**
  * The sign-in endpoints the webmail uses (s-auth's `/auth`):
@@ -25,7 +25,8 @@ export class AuthError extends Error {
   }
 }
 
-const signInFailed = (message: string, status: number) => new AuthError(`${message}. ${SIGN_IN_HINT}`, status)
+const signInFailed = (message: string, status: number) =>
+  new AuthError(signin.t('error.withHint', { message, hint: signin.t('hint') }), status)
 
 export interface AuthOptions {
   readonly fetch?: FetchLike
@@ -77,7 +78,7 @@ export class AuthClient {
       this.#session = null
       return null
     }
-    if (!res.ok) throw new AuthError(`The sign-in service answered ${res.status}`, res.status)
+    if (!res.ok) throw new AuthError(signin.t('error.service', { status: String(res.status) }), res.status)
     this.#session = (await res.json()) as AuthSession
     return this.#session
   }
@@ -93,11 +94,11 @@ export class AuthClient {
     })
     if (res.status === 401 || res.status === 403) {
       const type = ((await res.json().catch(() => ({}))) as { type?: string }).type
-      if (type === 'totp-required') throw new AuthError('Enter the code from your authenticator app', res.status, type)
-      throw signInFailed(totp ? 'Wrong password or code' : 'Wrong username or password', res.status)
+      if (type === 'totp-required') throw new AuthError(signin.t('error.code'), res.status, type)
+      throw signInFailed(totp ? signin.t('error.codeOrPassword') : signin.t('error.credentials'), res.status)
     }
-    if (res.status === 429) throw signInFailed('Too many attempts; try again later', res.status)
-    if (!res.ok) throw signInFailed(`Sign-in failed (${res.status})`, res.status)
+    if (res.status === 429) throw signInFailed(signin.t('error.tooMany'), res.status)
+    if (!res.ok) throw signInFailed(signin.t('error.failed', { status: String(res.status) }), res.status)
     this.#session = (await res.json()) as AuthSession
     return this.#session
   }
@@ -110,8 +111,8 @@ export class AuthClient {
       credentials: 'omit',
       headers: { authorization: basic },
     })
-    if (res.status === 401 || res.status === 403) throw signInFailed('Wrong username or password', res.status)
-    if (!res.ok) throw signInFailed(`Sign-in failed (${res.status})`, res.status)
+    if (res.status === 401 || res.status === 403) throw signInFailed(signin.t('error.credentials'), res.status)
+    if (!res.ok) throw signInFailed(signin.t('error.failed', { status: String(res.status) }), res.status)
     this.#basic = basic
     this.#session = { username, csrfToken: '' }
     return this.#session
@@ -128,7 +129,7 @@ export class AuthClient {
       headers: { 'content-type': 'application/json', ...this.headers() },
       body: '{}',
     })
-    if (!res.ok) throw new AuthError(`Signing out everywhere failed (${res.status})`, res.status)
+    if (!res.ok) throw new AuthError(signin.t('error.signOutEverywhere', { status: String(res.status) }), res.status)
     this.#basic = null
     this.#session = null
   }

@@ -1,7 +1,20 @@
 import type { JSX } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { CALENDAR_SHORTCUTS, CONTACTS_SHORTCUTS, FILES_SHORTCUTS, SHORTCUTS } from '../../src/webmail/keys.ts'
+import { foldForSearch, folderPath } from '../../src/webmail/folders.ts'
+import {
+  CALENDAR_SHORTCUTS,
+  CONTACTS_SHORTCUTS,
+  FILES_SHORTCUTS,
+  SHORTCUTS,
+  shortcutKeys,
+  shortcutLabel,
+} from '../../src/webmail/keys.ts'
+import { Asker, type ConfirmOptions, type Question, type TextOptions } from '../../src/webmail/state/ask.ts'
+import { dialogs } from './dialogs.i18n.ts'
 import { useApp, useStore } from './hooks.ts'
+import { useT } from './i18n.tsx'
+import { shell } from './shell.i18n.ts'
+import { shortcuts as shortcutsText } from '../../src/webmail/keys.i18n.ts'
 
 export function Dialog({
   title,
@@ -38,19 +51,22 @@ export function Dialog({
 }
 
 export function HelpDialog({ onClose }: { onClose: () => void }): JSX.Element {
+  const t = useT(dialogs)
   return (
-    <Dialog title="Keyboard shortcuts" onClose={onClose}>
+    <Dialog title={t('shortcuts.title')} onClose={onClose}>
       <ShortcutTable />
     </Dialog>
   )
 }
 
 export function ShortcutTable(): JSX.Element {
+  const t = useT(shell)
+  useT(shortcutsText)
   const sections = [
-    ['Mail', SHORTCUTS],
-    ['Calendar', CALENDAR_SHORTCUTS],
-    ['Contacts', CONTACTS_SHORTCUTS],
-    ['Files', FILES_SHORTCUTS],
+    [t('app.mail'), SHORTCUTS],
+    [t('app.calendar'), CALENDAR_SHORTCUTS],
+    [t('app.contacts'), CONTACTS_SHORTCUTS],
+    [t('app.files'), FILES_SHORTCUTS],
   ] as const
   return (
     <table class="shortcuts">
@@ -60,11 +76,11 @@ export function ShortcutTable(): JSX.Element {
             <th colSpan={2}>{name}</th>
           </tr>
           {list.map(([keys, , label]) => (
-            <tr key={keys}>
+            <tr key={label}>
               <td>
-                <kbd>{keys}</kbd>
+                <kbd>{shortcutKeys(keys)}</kbd>
               </td>
-              <td>{label}</td>
+              <td>{shortcutLabel(label)}</td>
             </tr>
           ))}
         </tbody>
@@ -76,35 +92,41 @@ export function ShortcutTable(): JSX.Element {
 /** `m`: type to filter folders, Enter moves to the first match. */
 export function MoveDialog({ onClose }: { onClose: () => void }): JSX.Element {
   const { model } = useApp()
+  const t = useT(dialogs)
   const tree = useStore(model.store, (s) => s.tree)
+  const mailboxes = useStore(model.store, (s) => s.mailboxes)
   const current = useStore(model.store, (s) => s.view.mailboxId)
   const [q, setQ] = useState('')
   const input = useRef<HTMLInputElement>(null)
   useEffect(() => input.current?.focus(), [])
-  const matches = tree.filter((t) => t.mailbox.id !== current && t.path.toLowerCase().includes(q.toLowerCase()))
+  const wanted = foldForSearch(q)
+  const matches = tree
+    .filter((n) => n.mailbox.id !== current)
+    .map((n) => ({ id: n.mailbox.id, path: folderPath(n.mailbox, mailboxes) }))
+    .filter((n) => foldForSearch(n.path).includes(wanted))
   const pick = (id: string): void => {
     onClose()
     model.move(model.targets(), id).catch(() => {})
   }
   return (
-    <Dialog title="Move to folder" onClose={onClose}>
+    <Dialog title={t('move.title')} onClose={onClose}>
       <input
         ref={input}
         type="search"
-        aria-label="Folder"
-        placeholder="Folder name"
+        aria-label={t('move.folder')}
+        placeholder={t('move.placeholder')}
         value={q}
         onInput={(e) => setQ(e.currentTarget.value)}
         onKeyDown={(e) => {
-          if (e.key === 'Enter' && matches[0]) pick(matches[0].mailbox.id)
+          if (e.key === 'Enter' && matches[0]) pick(matches[0].id)
           if (e.key === 'Escape') onClose()
         }}
       />
       <ul class="move-list">
-        {matches.map((t) => (
-          <li key={t.mailbox.id}>
-            <button type="button" class="link" onClick={() => pick(t.mailbox.id)}>
-              {t.path}
+        {matches.map((n) => (
+          <li key={n.id}>
+            <button type="button" class="link" onClick={() => pick(n.id)}>
+              {n.path}
             </button>
           </li>
         ))}
@@ -115,6 +137,7 @@ export function MoveDialog({ onClose }: { onClose: () => void }): JSX.Element {
 
 export function ToastView(): JSX.Element | null {
   const { model } = useApp()
+  const t = useT(dialogs)
   const toast = useStore(model.store, (s) => s.toast)
   useEffect(() => {
     if (toast === null) return
@@ -134,12 +157,84 @@ export function ToastView(): JSX.Element | null {
             toast.undo?.()
           }}
         >
-          Undo
+          {t('toast.undo')}
         </button>
       ) : null}
-      <button type="button" class="link" aria-label="Dismiss" onClick={() => model.dismissToast(toast.id)}>
+      <button type="button" class="link" aria-label={t('toast.dismiss')} onClick={() => model.dismissToast(toast.id)}>
         ✕
       </button>
     </div>
+  )
+}
+
+/** The questions the app asks: `await askConfirm(...)` and `await askText(...)` in the place of `window.confirm` and `window.prompt`. */
+export const asker = new Asker()
+export const askConfirm = (options: ConfirmOptions): Promise<boolean> => asker.confirm(options)
+export const askText = (options: TextOptions): Promise<string | null> => asker.text(options)
+
+/** Shows the question that is open; mount it once, beside the other hosts. */
+export function AskHost(): JSX.Element | null {
+  const question = useStore(asker.store, (s) => s.current)
+  useEffect(() => () => asker.close(), [])
+  if (question === null) return null
+  return question.kind === 'confirm' ? (
+    <ConfirmQuestion key={question.id} q={question} />
+  ) : (
+    <TextQuestion key={question.id} q={question} />
+  )
+}
+
+type Asked<K extends Question['kind']> = Extract<Question, { kind: K }>
+
+function ConfirmQuestion({ q }: { q: Asked<'confirm'> }): JSX.Element {
+  const t = useT(dialogs)
+  const dismiss = (): void => asker.answer(q.id, false)
+  return (
+    <Dialog title={q.title} onClose={dismiss}>
+      {q.message === undefined ? null : <p>{q.message}</p>}
+      <div class="form-foot">
+        <button type="button" class="push-right" onClick={dismiss}>
+          {t('ask.cancel')}
+        </button>
+        <button type="button" class={q.danger ? 'primary danger' : 'primary'} onClick={() => asker.answer(q.id, true)}>
+          {q.confirm}
+        </button>
+      </div>
+    </Dialog>
+  )
+}
+
+function TextQuestion({ q }: { q: Asked<'text'> }): JSX.Element {
+  const t = useT(dialogs)
+  const [text, setText] = useState(q.initial ?? '')
+  const dismiss = (): void => asker.answer(q.id, null)
+  return (
+    <Dialog title={q.title} onClose={dismiss}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          asker.answer(q.id, text)
+        }}
+      >
+        <label>
+          {q.label}
+          <input
+            type="text"
+            name="answer"
+            value={text}
+            placeholder={q.placeholder}
+            onInput={(e) => setText(e.currentTarget.value)}
+          />
+        </label>
+        <div class="form-foot">
+          <button type="button" class="push-right" onClick={dismiss}>
+            {t('ask.cancel')}
+          </button>
+          <button type="submit" class="primary" disabled={text.trim() === ''}>
+            {q.confirm}
+          </button>
+        </div>
+      </form>
+    </Dialog>
   )
 }

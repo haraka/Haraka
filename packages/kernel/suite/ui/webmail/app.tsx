@@ -14,7 +14,7 @@ import { ContactsModel } from '../../src/webmail/state/contacts.ts'
 import { FilesModel } from '../../src/webmail/state/files.ts'
 import { UploadQueue } from '../../src/webmail/state/uploads.ts'
 import { RemoteImagesModel } from '../../src/webmail/state/images.ts'
-import { useAccountLanguage } from './i18n.tsx'
+import { useAccountLanguage, useLocale, useT } from './i18n.tsx'
 import { MaskedModel } from '../../src/webmail/state/masked.ts'
 import { BookingModel } from '../../src/webmail/state/booking.ts'
 import { ComposeController } from '../../src/webmail/state/compose.ts'
@@ -32,7 +32,7 @@ import { CalendarAlerts } from './calendar-alerts.tsx'
 import { CalendarScreen } from './calendar.tsx'
 import { ComposePane } from './compose.tsx'
 import { ContactsScreen } from './contacts.tsx'
-import { HelpDialog, MoveDialog, ToastView } from './dialogs.tsx'
+import { AskHost, HelpDialog, MoveDialog, ToastView } from './dialogs.tsx'
 import { FilesScreen } from './files.tsx'
 import { type AppContext, Ctx, useStore } from './hooks.ts'
 import { errorText } from '../../src/webmail/state/mail.ts'
@@ -49,6 +49,7 @@ import { Settings } from './settings.tsx'
 import { UploadTray } from './upload-tray.tsx'
 import { ShareHost } from './sharing.tsx'
 import { Rail, sectionOf, TopBar } from './shell.tsx'
+import { shell } from './shell.i18n.ts'
 import { Sidebar } from './sidebar.tsx'
 import { SwipeNav } from './swipe-nav.ts'
 import { inboxOnScreen, tabCount, viewingInbox } from './tab-badge.ts'
@@ -86,6 +87,8 @@ export function App({
   config: RuntimeConfig
   onSignOut: () => void
 }): JSX.Element {
+  const t = useT(shell)
+  const locale = useLocale()
   const [route, setRoute] = useState<Route>(() => parseRoute(location.hash))
   const [compose, setCompose] = useState<ComposeController | null>(null)
   const [dialog, setDialog] = useState<'help' | 'move' | null>(null)
@@ -149,7 +152,7 @@ export function App({
             storage: indexedDbStorage(() => model.client.session.username),
             roots: async () => {
               const res = await fetch('./smime-roots.pem')
-              if (!res.ok) throw new Error(`The S/MIME trust roots did not load (${res.status})`)
+              if (!res.ok) throw new Error(shell.t('error.smimeRoots', { status: String(res.status) }))
               return new Uint8Array(await res.arrayBuffer())
             },
             // a server without JMAP Contacts answers with an error, which means no certificates from contacts
@@ -172,7 +175,7 @@ export function App({
           contacts: new ContactsModel(client),
           files: new FilesModel(client, {
             notify: (m, e, u) => model.notify(m, e, u),
-            rootName: owner === undefined ? 'Shared files' : ownerLabel(owner),
+            rootName: owner === undefined ? shell.t('files.shared') : ownerLabel(owner),
           }),
         }
         scoped.set(accountId, s)
@@ -323,10 +326,10 @@ export function App({
   useEffect(() => {
     const ac = new AbortController()
     model.start().then(() => {
-      sharing.load().catch((err) => model.notify(`Shared accounts: ${errorText(err)}`, true))
-      images.load().catch((err) => model.notify(`Settings: ${errorText(err)}`, true))
-      masked.load().catch((err) => model.notify(`Masked addresses: ${errorText(err)}`, true))
-      smime?.load().catch((err) => model.notify(`S/MIME: ${errorText(err)}`, true))
+      sharing.load().catch((err) => model.notify(shell.t('error.shared', { error: errorText(err) }), true))
+      images.load().catch((err) => model.notify(shell.t('error.settings', { error: errorText(err) }), true))
+      masked.load().catch((err) => model.notify(shell.t('error.masked', { error: errorText(err) }), true))
+      smime?.load().catch((err) => model.notify(shell.t('error.smime', { error: errorText(err) }), true))
       model.client
         .push(
           (c) => {
@@ -433,6 +436,10 @@ export function App({
   useEffect(() => {
     tabBadge.count(badge)
   }, [badge])
+  // the title is text, so it follows the language too
+  useEffect(() => {
+    tabBadge.refresh()
+  }, [locale])
   // Sign-out (unmount) clears it; as the cleanup of the effect above, it would restore the site icon before each new
   // count: a flicker.
   useEffect(() => () => tabBadge.count(null), [])
@@ -673,7 +680,7 @@ export function App({
           }}
         />
         <Sidebar route={route} section={section} onPick={closeFolders} />
-        <button type="button" class="scrim" aria-label="Close folders" onClick={closeFolders} />
+        <button type="button" class="scrim" aria-label={t('scrim.close')} onClick={closeFolders} />
         {route.account !== undefined && route.kind !== 'settings' && route.kind !== 'scheduled' ? (
           <SharedScreen
             route={route}
@@ -725,6 +732,7 @@ export function App({
         <CalendarAlerts />
         <ShareHost />
         <MenuHost />
+        <AskHost />
         <UploadTray />
         <ToastView />
         <PendingSendToasts pending={pending} />

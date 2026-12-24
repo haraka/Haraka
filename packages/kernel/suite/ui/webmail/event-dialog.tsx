@@ -1,8 +1,10 @@
 import type { JSX } from 'preact'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { calendarText as cal } from '../../src/webmail/cal/calendar.i18n.ts'
+import { weekdayName } from '../../src/webmail/cal/dates.ts'
 import { parseAddresses } from '../../src/webmail/compose.ts'
 import {
-  ALERT_CHOICES,
+  alertChoices,
   diff,
   type EventForm,
   eventProps,
@@ -18,16 +20,21 @@ import { organizerOf } from '../../src/webmail/cal/invite.ts'
 import { myParticipant, type Partstat, statusWords } from '../../src/webmail/cal/rsvp.ts'
 import { describeRule, presets, ruleOf, WEEKDAYS, type Frequency } from '../../src/webmail/cal/recurrence.ts'
 import { zoneList } from '../../src/webmail/cal/time.ts'
-import type { CalendarEvent, Weekday } from '../../src/webmail/cal/types.ts'
+import { titled } from '../../src/webmail/cal/words.ts'
+import type { CalendarEvent } from '../../src/webmail/cal/types.ts'
 import { type Scope, scopesFor } from '../../src/webmail/state/calendar.ts'
 import { Dialog } from './dialogs.tsx'
 import { useApp, useStore } from './hooks.ts'
+import { useT } from './i18n.tsx'
 
-export const RSVP_CHOICES: readonly (readonly [Partstat, string])[] = [
-  ['accepted', 'Yes'],
-  ['tentative', 'Maybe'],
-  ['declined', 'No'],
+export const rsvpChoices = (): readonly (readonly [Partstat, string])[] => [
+  ['accepted', cal.t('rsvp.yes')],
+  ['tentative', cal.t('rsvp.maybe')],
+  ['declined', cal.t('rsvp.no')],
 ]
+
+/** invite.tsx (WM-B) still maps over this name; it words the choices when the map runs, in the language on screen. */
+export const RSVP_CHOICES = { map: <T,>(fn: (choice: readonly [Partstat, string]) => T): T[] => rsvpChoices().map(fn) }
 
 /** The way into an event's video call: a new tab, with no `window.opener` for the page it opens. */
 export function JoinCall({ call }: { call: { href: string; label: string } }): JSX.Element {
@@ -36,16 +43,6 @@ export function JoinCall({ call }: { call: { href: string; label: string } }): J
       {call.label}
     </a>
   )
-}
-
-const DAY_LETTERS: Readonly<Record<Weekday, string>> = {
-  su: 'Sun',
-  mo: 'Mon',
-  tu: 'Tue',
-  we: 'Wed',
-  th: 'Thu',
-  fr: 'Fri',
-  sa: 'Sat',
 }
 
 /**
@@ -72,6 +69,7 @@ export function EventDialog({
   /** A shared calendar the user may only view (no mayWriteAll, jmap-calendars §4). */
   readOnly?: boolean
 }): JSX.Element {
+  const t = useT(cal)
   const { calendar } = useApp()
   const all = useStore(calendar.store, (s) => s.calendars)
   const calendars = readOnly ? all : all.filter((c) => c.myRights?.mayWriteAll !== false)
@@ -119,7 +117,7 @@ export function EventDialog({
   const remove = (): void => {
     if (onDelete === null) return
     if (recurring) setAsking({ verb: 'delete', scopes: ['this', 'following', 'all'] })
-    else if (window.confirm(`Delete "${f.title || '(No title)'}"?`)) run(() => onDelete('all'))
+    else if (window.confirm(t('event.deleteConfirm', { title: titled(f.title) }))) run(() => onDelete('all'))
   }
 
   if (asking !== null)
@@ -137,7 +135,7 @@ export function EventDialog({
     )
 
   return (
-    <Dialog title={existing === null ? 'New event' : 'Edit event'} onClose={onClose} wide>
+    <Dialog title={existing === null ? t('event.new') : t('event.edit')} onClose={onClose} wide>
       <form
         class="event-form"
         onSubmit={(e) => {
@@ -146,9 +144,9 @@ export function EventDialog({
         }}
       >
         {attendee && me !== null && onRsvp !== null ? (
-          <fieldset class="rsvp" aria-label="Going?">
-            <span>Going?</span>
-            {RSVP_CHOICES.map(([status, label]) => (
+          <fieldset class="rsvp" aria-label={t('rsvp.question')}>
+            <span>{t('rsvp.question')}</span>
+            {rsvpChoices().map(([status, label]) => (
               <button
                 key={status}
                 type="button"
@@ -163,21 +161,21 @@ export function EventDialog({
           </fieldset>
         ) : null}
         {attendee && existing?.organizerCalendarAddress ? (
-          <p class="muted">Organiser: {organizerOf(existing)}</p>
+          <p class="muted">{t('form.organiser', { name: organizerOf(existing) ?? '' })}</p>
         ) : null}
         {join ? <JoinCall call={join} /> : null}
         <label>
-          Title
+          {t('form.title')}
           <input
             ref={title}
             value={f.title}
-            placeholder="(No title)"
+            placeholder={t('event.untitled')}
             onInput={(e) => set({ title: e.currentTarget.value })}
           />
         </label>
         <div class="row2">
           <label>
-            Calendar
+            {t('calendar.label')}
             <select value={f.calendarId} onChange={(e) => set({ calendarId: e.currentTarget.value })}>
               {calendars.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -187,13 +185,13 @@ export function EventDialog({
             </select>
           </label>
           <label class="check">
-            <input type="checkbox" checked={f.allDay} onChange={(e) => set({ allDay: e.currentTarget.checked })} /> All
-            day
+            <input type="checkbox" checked={f.allDay} onChange={(e) => set({ allDay: e.currentTarget.checked })} />{' '}
+            {t('form.allDay')}
           </label>
         </div>
         <div class="row2">
           <label>
-            Starts
+            {t('form.starts')}
             <input
               type="date"
               required
@@ -203,7 +201,7 @@ export function EventDialog({
           </label>
           {f.allDay ? null : (
             <label>
-              Start time
+              {t('form.startTime')}
               <input
                 type="time"
                 required
@@ -213,23 +211,23 @@ export function EventDialog({
             </label>
           )}
           <label>
-            Ends
+            {t('form.ends')}
             <input type="date" required value={f.endDate} onInput={(e) => set({ endDate: e.currentTarget.value })} />
           </label>
           {f.allDay ? null : (
             <label>
-              End time
+              {t('form.endTime')}
               <input type="time" required value={f.endTime} onInput={(e) => set({ endTime: e.currentTarget.value })} />
             </label>
           )}
         </div>
         {f.allDay ? null : (
           <label>
-            Time zone
+            {t('form.timeZone')}
             <input
               list="event-zones"
               value={f.timeZone}
-              placeholder="Floating (the same clock time everywhere)"
+              placeholder={t('form.timeZonePlaceholder')}
               onChange={(e) => set({ timeZone: e.currentTarget.value.trim() })}
             />
             <datalist id="event-zones">
@@ -240,7 +238,7 @@ export function EventDialog({
           </label>
         )}
         <label>
-          Repeat
+          {t('form.repeat')}
           <select
             value={f.repeat.preset}
             onChange={(e) => setRepeat({ preset: e.currentTarget.value as EventForm['repeat']['preset'] })}
@@ -254,10 +252,10 @@ export function EventDialog({
         </label>
         {f.repeat.preset === 'custom' ? (
           <fieldset class="repeat-custom">
-            <legend>Custom repeat</legend>
+            <legend>{t('custom.title')}</legend>
             <div class="row2">
               <label>
-                Every
+                {t('custom.every')}
                 <input
                   type="number"
                   min={1}
@@ -266,20 +264,20 @@ export function EventDialog({
                 />
               </label>
               <label>
-                Unit
+                {t('custom.unit')}
                 <select
                   value={f.repeat.frequency}
                   onChange={(e) => setRepeat({ frequency: e.currentTarget.value as Frequency })}
                 >
-                  <option value="daily">days</option>
-                  <option value="weekly">weeks</option>
-                  <option value="monthly">months</option>
-                  <option value="yearly">years</option>
+                  <option value="daily">{t('custom.days')}</option>
+                  <option value="weekly">{t('custom.weeks')}</option>
+                  <option value="monthly">{t('custom.months')}</option>
+                  <option value="yearly">{t('custom.years')}</option>
                 </select>
               </label>
             </div>
             {f.repeat.frequency === 'weekly' ? (
-              <fieldset class="weekdays" aria-label="On days">
+              <fieldset class="weekdays" aria-label={t('custom.onDays')}>
                 {WEEKDAYS.map((d) => (
                   <label key={d} class="check">
                     <input
@@ -293,7 +291,7 @@ export function EventDialog({
                         })
                       }
                     />
-                    {DAY_LETTERS[d]}
+                    {weekdayName(WEEKDAYS.indexOf(d), 'short')}
                   </label>
                 ))}
               </fieldset>
@@ -303,19 +301,19 @@ export function EventDialog({
         {f.repeat.preset === 'none' ? null : (
           <div class="row2">
             <label>
-              Ends
+              {t('custom.ends')}
               <select
                 value={f.repeat.ends}
                 onChange={(e) => setRepeat({ ends: e.currentTarget.value as EventForm['repeat']['ends'] })}
               >
-                <option value="never">Never</option>
-                <option value="until">On a date</option>
-                <option value="count">After a number of times</option>
+                <option value="never">{t('custom.never')}</option>
+                <option value="until">{t('custom.until')}</option>
+                <option value="count">{t('custom.count')}</option>
               </select>
             </label>
             {f.repeat.ends === 'until' ? (
               <label>
-                Last date
+                {t('custom.lastDate')}
                 <input
                   type="date"
                   value={f.repeat.until}
@@ -325,7 +323,7 @@ export function EventDialog({
             ) : null}
             {f.repeat.ends === 'count' ? (
               <label>
-                Times
+                {t('custom.times')}
                 <input
                   type="number"
                   min={1}
@@ -338,24 +336,24 @@ export function EventDialog({
         )}
         {rule !== null && !Number.isNaN(start) ? <p class="muted rule-text">{describeRule(rule, start)}</p> : null}
         <fieldset class="alerts">
-          <legend>Alerts</legend>
+          <legend>{t('form.alerts')}</legend>
           {f.alerts.map((m, i) => (
             <div key={m} class="alert-row">
               <select
-                aria-label={`Alert ${i + 1}`}
+                aria-label={t('form.alertN', { n: i + 1 })}
                 value={m}
                 onChange={(e) =>
                   set({ alerts: [...new Set(f.alerts.map((x) => (x === m ? Number(e.currentTarget.value) : x)))] })
                 }
               >
-                {ALERT_CHOICES.map(([v, label]) => (
+                {alertChoices().map(([v, label]) => (
                   <option key={v} value={v}>
                     {label}
                   </option>
                 ))}
               </select>
               <button type="button" class="link" onClick={() => set({ alerts: f.alerts.filter((x) => x !== m) })}>
-                Remove
+                {t('action.remove')}
               </button>
             </div>
           ))}
@@ -363,19 +361,19 @@ export function EventDialog({
             type="button"
             class="link"
             onClick={() => {
-              const next = ALERT_CHOICES.find(([v]) => !f.alerts.includes(v))
+              const next = alertChoices().find(([v]) => !f.alerts.includes(v))
               if (next) set({ alerts: [...f.alerts, next[0]] })
             }}
           >
-            Add alert
+            {t('form.addAlert')}
           </button>
         </fieldset>
         <label>
-          Location
+          {t('form.location')}
           <input value={f.location} onInput={(e) => set({ location: e.currentTarget.value })} />
         </label>
         <label>
-          Participants
+          {t('form.participants')}
           <input
             value={f.participants}
             placeholder="name@example.com, …"
@@ -383,7 +381,7 @@ export function EventDialog({
           />
         </label>
         {existing !== null && Object.keys(existing.participants ?? {}).length ? (
-          <ul class="participants" aria-label="Replies">
+          <ul class="participants" aria-label={t('participants.replies')}>
             {Object.entries(existing.participants ?? {}).map(([id, p]) => (
               <li key={id}>
                 {p.name || participantEmail(p)} <span class="muted">· {statusWords(p.participationStatus)}</span>
@@ -398,17 +396,16 @@ export function EventDialog({
               checked={videoOn(f, offer)}
               onChange={(e) => set({ video: e.currentTarget.checked })}
             />{' '}
-            Add video call
+            {t('form.video')}
           </label>
         ) : null}
         {others && !attendee ? (
           <label class="check">
-            <input type="checkbox" checked={send} onChange={(e) => setSend(e.currentTarget.checked)} /> Send invitations
-            and updates to participants
+            <input type="checkbox" checked={send} onChange={(e) => setSend(e.currentTarget.checked)} /> {t('form.send')}
           </label>
         ) : null}
         <label>
-          Description
+          {t('form.description')}
           <textarea rows={4} value={f.description} onInput={(e) => set({ description: e.currentTarget.value })} />
         </label>
         {error ? (
@@ -419,15 +416,15 @@ export function EventDialog({
         <div class="form-foot">
           {readOnly ? null : (
             <button type="submit" class="primary" disabled={busy}>
-              Save
+              {t('action.save')}
             </button>
           )}
           <button type="button" onClick={onClose}>
-            Cancel
+            {t('action.cancel')}
           </button>
           {onDelete !== null ? (
             <button type="button" class="danger push-right" disabled={busy} onClick={remove}>
-              Delete
+              {t('action.delete')}
             </button>
           ) : null}
         </div>
@@ -436,11 +433,11 @@ export function EventDialog({
   )
 }
 
-const SCOPE_LABELS: Readonly<Record<Scope, string>> = {
-  this: 'This event',
-  following: 'This and following events',
-  all: 'All events',
-}
+const scopeLabels = (): Readonly<Record<Scope, string>> => ({
+  this: cal.t('scope.this'),
+  following: cal.t('scope.following'),
+  all: cal.t('scope.all'),
+})
 
 /** "This event / this and following / all": which occurrences of a series a change or a delete is for. */
 export function ScopeDialog({
@@ -454,11 +451,12 @@ export function ScopeDialog({
   onPick: (scope: Scope) => void
   onClose: () => void
 }): JSX.Element {
+  const t = useT(cal)
   const first = useRef<HTMLButtonElement>(null)
   useEffect(() => first.current?.focus(), [])
   return (
-    <Dialog title={verb === 'delete' ? 'Delete a repeating event' : 'Change a repeating event'} onClose={onClose}>
-      <p>{verb === 'delete' ? 'Which events do you want to delete?' : 'Which events do you want to change?'}</p>
+    <Dialog title={verb === 'delete' ? t('scope.deleteTitle') : t('scope.changeTitle')} onClose={onClose}>
+      <p>{verb === 'delete' ? t('scope.deleteAsk') : t('scope.changeAsk')}</p>
       <div class="scope-buttons">
         {scopes.map((s, i) => (
           <button
@@ -468,11 +466,11 @@ export function ScopeDialog({
             class={i === 0 ? 'primary' : ''}
             onClick={() => onPick(s)}
           >
-            {SCOPE_LABELS[s]}
+            {scopeLabels()[s]}
           </button>
         ))}
         <button type="button" class="scope-btn" onClick={onClose}>
-          Cancel
+          {t('action.cancel')}
         </button>
       </div>
     </Dialog>

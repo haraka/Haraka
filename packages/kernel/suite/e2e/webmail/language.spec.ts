@@ -56,7 +56,12 @@ test('?lang=en-XA shows the picker in the pseudo-language', async ({ page }) => 
 
 test('a device that remembers French follows the account when the account is automatic', async ({ page }) => {
   await seedDeviceLanguage(page, 'fr-CA')
-  await login(page)
+  await page.goto('/webmail/')
+  await expect(page.getByRole('button', { name: 'Se connecter' })).toBeVisible()
+  await page.locator('input[name=username]').fill('alice@example.com')
+  await page.locator('input[name=password]').fill('alice-password')
+  await page.locator('button[type=submit]').click()
+  await expect(page.locator('.app[data-status=ready]')).toBeAttached()
   await expect(html(page)).toHaveAttribute('lang', 'en')
   expect(await page.evaluate(() => localStorage.getItem('haraka.language'))).toBeNull()
 })

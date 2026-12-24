@@ -1,3 +1,5 @@
+import { collator, currentLocale } from 'haraka/i18n'
+import { calendarText as cal } from '../cal/calendar.i18n.ts'
 import { canonical, diff, type EventForm, eventProps, type VideoOffer } from '../cal/event-form.ts'
 import {
   movedStart,
@@ -191,7 +193,7 @@ export class CalendarModel {
   async loadCalendars(): Promise<void> {
     const res = await this.client.call<GetResponse<Calendar>>('Calendar/get', { ids: null })
     this.store.set({
-      calendars: res.list.toSorted((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name)),
+      calendars: sortCalendars(res.list),
     })
   }
 
@@ -285,7 +287,7 @@ export class CalendarModel {
   /** The whole event behind an occurrence (an occurrence id gives the occurrence with its override applied). */
   async event(id: Id): Promise<CalendarEvent> {
     const e = (await this.#get([id])).get(id)
-    if (e === undefined) throw new JmapError('notFound', 'The event no longer exists')
+    if (e === undefined) throw new JmapError('notFound', cal.t('event.gone'))
     return e
   }
 
@@ -363,7 +365,7 @@ export class CalendarModel {
     const events = await this.#get([...new Set([occ.id, occ.baseId])])
     const base = events.get(occ.baseId)
     const instance = current ?? events.get(occ.id)
-    if (base === undefined || instance === undefined) throw new JmapError('notFound', 'The event no longer exists')
+    if (base === undefined || instance === undefined) throw new JmapError('notFound', cal.t('event.gone'))
     const rid = instance.recurrenceId ?? base.start
     if (scope === 'all' || localMs(rid) <= localMs(base.start))
       return void (await this.#after(
@@ -440,7 +442,7 @@ export class CalendarModel {
     const events = await this.#get([...new Set([occ.id, occ.baseId])])
     const base = events.get(occ.baseId)
     const rid = events.get(occ.id)?.recurrenceId
-    if (base === undefined) throw new JmapError('notFound', 'The event no longer exists')
+    if (base === undefined) throw new JmapError('notFound', cal.t('event.gone'))
     if (!rid || localMs(rid) <= localMs(base.start) || !base.recurrenceRule)
       return void (await this.#after(this.#set({ destroy: [base.id] })))
     const { before } = splitOverrides(base.recurrenceOverrides, rid)
@@ -546,7 +548,7 @@ export class CalendarModel {
   async rsvp(id: Id, status: Partstat): Promise<void> {
     const event = await this.event(id)
     const me = myParticipant(event, await this.identities())
-    if (me === null) throw new JmapError('forbidden', 'You are not a participant of this event')
+    if (me === null) throw new JmapError('forbidden', cal.t('event.notParticipant'))
     await this.#after(this.#set({ update: { [id]: { [`participants/${me[0]}/participationStatus`]: status } } }))
   }
 
@@ -610,7 +612,13 @@ export class CalendarModel {
       start = Number.isNaN(zoned) ? null : zoned
     }
     this.#alertSeq += 1
-    const fired: FiredAlert = { key: `a${this.#alertSeq}`, alert, title: e?.title || '(No title)', start, allDay }
+    const fired: FiredAlert = {
+      key: `a${this.#alertSeq}`,
+      alert,
+      title: e?.title || cal.t('event.untitled'),
+      start,
+      allDay,
+    }
     this.store.set((s) => ({ alerts: [...s.alerts, fired] }))
     return fired
   }
@@ -630,6 +638,10 @@ export class CalendarModel {
     ).catch((err: Error) => this.#notify(err.message, true))
   }
 }
+
+/** By the owner's order, then by name in the app's language (fr-CA puts `cote` before `côte` before `coté`). */
+export const sortCalendars = (list: readonly Calendar[]): Calendar[] =>
+  list.toSorted((a, b) => a.sortOrder - b.sortOrder || collator(currentLocale()).compare(a.name, b.name))
 
 const utcFrom = (local: string, zone: string): number => utcOf(localMs(local), zone)
 

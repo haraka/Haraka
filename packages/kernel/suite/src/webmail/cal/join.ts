@@ -1,3 +1,4 @@
+import { calendarText as cal } from './calendar.i18n.ts'
 import { findUrls } from './link-text.ts'
 import { meetingProvider } from './meeting-hosts.ts'
 import type { CalendarEvent } from './types.ts'
@@ -41,5 +42,5 @@ export function joinCall(event: Joinable): { href: string; label: string } | nul
   const href = joinLink(event)
   if (href === null) return null
   const provider = meetingProvider(href)
-  return { href, label: provider === null ? 'Join video call' : `Join ${provider.label}` }
+  return { href, label: provider === null ? cal.t('join.video') : cal.t('join.provider', { provider: provider.label }) }
 }

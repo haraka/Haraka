@@ -1,5 +1,7 @@
 import type { JSX } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
+import { calendarText as cal } from '../../src/webmail/cal/calendar.i18n.ts'
+import { fullDate, monthYear, weekdayName } from '../../src/webmail/cal/dates.ts'
 import { viewRange } from '../../src/webmail/cal/layout.ts'
 import { addMonths, DAY_MS, localMs, startOfMonth, toDate } from '../../src/webmail/cal/time.ts'
 import { formatRoute, type Route } from '../../src/webmail/routes.ts'
@@ -7,15 +9,26 @@ import type { Calendar } from '../../src/webmail/cal/types.ts'
 import { errorText } from '../../src/webmail/state/mail.ts'
 import { colourOf, newEventFor } from './calendar.tsx'
 import { useApp, useStore } from './hooks.ts'
+import { useT } from './i18n.tsx'
 import { Icon } from './icons.tsx'
 import { contextMenu } from './menu.tsx'
 import { openShare, ShareButton } from './sharing.tsx'
 
 const PALETTE = ['#2f6fde', '#2e7d32', '#c62828', '#ef6c00', '#6a1b9a', '#00838f', '#ad1457', '#5d4037']
-const COLOUR_NAMES = ['Blue', 'Green', 'Red', 'Orange', 'Purple', 'Teal', 'Pink', 'Brown']
+const colourNames = (): readonly string[] => [
+  cal.t('colour.blue'),
+  cal.t('colour.green'),
+  cal.t('colour.red'),
+  cal.t('colour.orange'),
+  cal.t('colour.purple'),
+  cal.t('colour.teal'),
+  cal.t('colour.pink'),
+  cal.t('colour.brown'),
+]
 
 /** The calendars: show/hide, colour, rename, new and delete. */
 export function CalendarList(): JSX.Element {
+  const t = useT(cal)
   const ctx = useApp()
   const { calendar, model } = ctx
   const calendars = useStore(calendar.store, (s) => s.calendars)
@@ -23,11 +36,11 @@ export function CalendarList(): JSX.Element {
     p.catch((err) => model.notify(errorText(err), true))
   }
   const rename = (c: Calendar): void => {
-    const name = window.prompt('Calendar name', c.name)?.trim()
+    const name = window.prompt(t('calendars.namePrompt'), c.name)?.trim()
     if (name && name !== c.name) report(calendar.updateCalendar(c.id, { name }))
   }
   const remove = (c: Calendar): void => {
-    if (window.confirm(`Delete the calendar "${c.name}" and all its events?`)) report(calendar.destroyCalendar(c.id))
+    if (window.confirm(t('calendars.deleteConfirm', { name: c.name }))) report(calendar.destroyCalendar(c.id))
   }
   const showOnly = (id: string | null): void => {
     for (const c of calendars) {
@@ -38,35 +51,35 @@ export function CalendarList(): JSX.Element {
   const menu = (c: Calendar) =>
     contextMenu(c.name, () => [
       c.myRights?.mayWriteAll !== false && {
-        label: 'New event',
+        label: t('event.new'),
         icon: 'plus',
         run: () => newEventFor(ctx, { calendarId: c.id }),
       },
       '-',
-      { label: 'Show only this calendar', run: () => showOnly(c.id) },
-      { label: 'Show all calendars', disabled: calendars.every((x) => x.isVisible), run: () => showOnly(null) },
+      { label: t('calendars.showOnly'), run: () => showOnly(c.id) },
+      { label: t('calendars.showAll'), disabled: calendars.every((x) => x.isVisible), run: () => showOnly(null) },
       {
-        label: 'Colour',
+        label: t('calendars.colour'),
         items: PALETTE.map((p, i) => ({
-          label: COLOUR_NAMES[i] as string,
+          label: colourNames()[i] as string,
           swatch: p,
           checked: c.color?.toLowerCase() === p,
           run: () => report(calendar.updateCalendar(c.id, { color: p })),
         })),
       },
       '-',
-      { label: 'Rename…', icon: 'drafts', run: () => rename(c) },
+      { label: t('calendars.rename'), icon: 'drafts', run: () => rename(c) },
       c.myRights?.mayShare && {
-        label: 'Share…',
+        label: t('calendars.share'),
         icon: 'share',
         run: () => openShare({ kind: 'calendar', accountId: calendar.client.accountId, id: c.id, name: c.name }),
       },
       !c.isDefault && '-',
-      !c.isDefault && { label: 'Delete…', icon: 'trash', danger: true, run: () => remove(c) },
+      !c.isDefault && { label: t('action.deleteMenu'), icon: 'trash', danger: true, run: () => remove(c) },
     ])
   return (
     <div class="calendar-list">
-      <h3 class="side-head">Calendars</h3>
+      <h3 class="side-head">{t('calendars.title')}</h3>
       <ul class="folders">
         {calendars.map((c) => (
           <li key={c.id} class="folder cal-item" data-calendar={c.name} onContextMenu={menu(c)}>
@@ -82,7 +95,7 @@ export function CalendarList(): JSX.Element {
             <input
               type="color"
               class="swatch"
-              aria-label={`Colour of ${c.name}`}
+              aria-label={t('calendars.colourOf', { name: c.name })}
               value={/^#[0-9a-f]{6}$/i.test(c.color ?? '') ? (c.color as string) : PALETTE[0]}
               onChange={(e) => report(calendar.updateCalendar(c.id, { color: e.currentTarget.value }))}
             />
@@ -91,12 +104,22 @@ export function CalendarList(): JSX.Element {
                 target={{ kind: 'calendar', accountId: calendar.client.accountId, id: c.id, name: c.name }}
               />
             ) : null}
-            <button type="button" class="icon-btn folder-delete" title={`Rename ${c.name}`} onClick={() => rename(c)}>
-              <Icon name="drafts" label={`Rename ${c.name}`} />
+            <button
+              type="button"
+              class="icon-btn folder-delete"
+              title={t('calendars.renameTitle', { name: c.name })}
+              onClick={() => rename(c)}
+            >
+              <Icon name="drafts" label={t('calendars.renameTitle', { name: c.name })} />
             </button>
             {c.isDefault ? null : (
-              <button type="button" class="icon-btn folder-delete" title={`Delete ${c.name}`} onClick={() => remove(c)}>
-                <Icon name="close" label={`Delete ${c.name}`} />
+              <button
+                type="button"
+                class="icon-btn folder-delete"
+                title={t('calendars.deleteTitle', { name: c.name })}
+                onClick={() => remove(c)}
+              >
+                <Icon name="close" label={t('calendars.deleteTitle', { name: c.name })} />
               </button>
             )}
           </li>
@@ -106,23 +129,20 @@ export function CalendarList(): JSX.Element {
         type="button"
         class="link new-folder"
         onClick={() => {
-          const name = window.prompt('New calendar name')?.trim()
+          const name = window.prompt(t('calendars.newPrompt'))?.trim()
           if (name) report(calendar.createCalendar(name, PALETTE[calendars.length % PALETTE.length] as string))
         }}
       >
-        <Icon name="plus" /> New calendar
+        <Icon name="plus" /> {t('calendars.new')}
       </button>
-      <p class="muted small tz-note">Times shown in {calendar.zone}</p>
+      <p class="muted small tz-note">{t('calendars.timeZone', { zone: calendar.zone })}</p>
     </div>
   )
 }
 
-const monthFmt = new Intl.DateTimeFormat(undefined, { timeZone: 'UTC', month: 'long', year: 'numeric' })
-const narrowDay = new Intl.DateTimeFormat(undefined, { timeZone: 'UTC', weekday: 'narrow' })
-const longDay = new Intl.DateTimeFormat(undefined, { timeZone: 'UTC', dateStyle: 'full' })
-
 /** A month to jump around in: the days the view shows are marked, a click shows that day in the same view. */
 export function MiniMonth({ route }: { route: Route }): JSX.Element {
+  const t = useT(cal)
   const { calendar, navigate } = useApp()
   useStore(calendar.store, (s) => s.occurrences)
   const view = route.kind === 'calendar' ? route.view : 'week'
@@ -136,22 +156,32 @@ export function MiniMonth({ route }: { route: Route }): JSX.Element {
   const go = (d: number): void =>
     navigate(formatRoute({ kind: 'calendar', view, date: toDate(d), account: route.account }))
   return (
-    <section class="mini-month" aria-label="Month">
+    <section class="mini-month" aria-label={t('miniMonth.label')}>
       <div class="mini-head">
-        <span class="mini-title">{monthFmt.format(month)}</span>
-        <button type="button" class="icon-btn" title="Previous month" onClick={() => setMonth(addMonths(month, -1))}>
-          <Icon name="back" label="Previous month" />
+        <span class="mini-title">{monthYear(month)}</span>
+        <button
+          type="button"
+          class="icon-btn"
+          title={t('miniMonth.previous')}
+          onClick={() => setMonth(addMonths(month, -1))}
+        >
+          <Icon name="back" label={t('miniMonth.previous')} />
         </button>
-        <button type="button" class="icon-btn flip" title="Next month" onClick={() => setMonth(addMonths(month, 1))}>
-          <Icon name="back" label="Next month" />
+        <button
+          type="button"
+          class="icon-btn flip"
+          title={t('miniMonth.next')}
+          onClick={() => setMonth(addMonths(month, 1))}
+        >
+          <Icon name="back" label={t('miniMonth.next')} />
         </button>
       </div>
       <table class="mini-grid">
         <thead>
           <tr>
             {days.slice(0, 7).map((d) => (
-              <th key={d} scope="col" class="muted" abbr={longDay.format(d).split(',')[0]}>
-                {narrowDay.format(d)}
+              <th key={d} scope="col" class="muted" abbr={weekdayName(new Date(d).getUTCDay())}>
+                {weekdayName(new Date(d).getUTCDay(), 'narrow')}
               </th>
             ))}
           </tr>
@@ -163,7 +193,7 @@ export function MiniMonth({ route }: { route: Route }): JSX.Element {
                 <td key={d}>
                   <button
                     type="button"
-                    aria-label={longDay.format(d)}
+                    aria-label={fullDate(d)}
                     aria-current={d === today ? 'date' : undefined}
                     class={`mini-day${d >= shown.start && d < shown.end ? ' in-view' : ''}${d === today ? ' today' : ''}${new Date(d).getUTCMonth() === new Date(month).getUTCMonth() ? '' : ' other'}`}
                     onClick={() => go(d)}

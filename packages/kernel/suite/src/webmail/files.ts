@@ -1,4 +1,6 @@
 /** Files helpers with no DOM and no network: names, kinds, rights, error text, quota and list queries. */
+import { collator, currentLocale } from 'haraka/i18n'
+import { filesText } from './files.i18n.ts'
 import type { FileNode, FileNodeCapability, FileNodeRights, Quota, SetError } from './jmap/types.ts'
 
 /** What the list asks of each node (`FileNode/get properties`). */
@@ -43,16 +45,17 @@ export function validateName(
 ): { readonly ok: true; readonly name: string } | { readonly ok: false; readonly reason: string } {
   const name = raw.trim().normalize('NFC')
   const no = (reason: string) => ({ ok: false as const, reason })
-  if (name === '') return no('A name cannot be empty.')
-  if (name === '.' || name === '..') return no('“.” and “..” cannot be used as names.')
-  if (!name.isWellFormed()) return no('The name has a character that cannot be stored.')
+  if (name === '') return no(filesText.t('name.empty'))
+  if (name === '.' || name === '..') return no(filesText.t('name.dots'))
+  if (!name.isWellFormed()) return no(filesText.t('name.unstorable'))
   for (const ch of name) {
     const code = ch.codePointAt(0) as number
-    if (code <= 0x1f || (code >= 0x7f && code <= 0x9f)) return no('A name cannot contain control characters.')
-    if (ch === '/' || limits.forbiddenNameChars?.includes(ch)) return no(`A name cannot contain “${ch}”.`)
+    if (code <= 0x1f || (code >= 0x7f && code <= 0x9f)) return no(filesText.t('name.control'))
+    if (ch === '/' || limits.forbiddenNameChars?.includes(ch))
+      return no(filesText.t('name.forbiddenChar', { char: ch }))
   }
-  if (name.endsWith('.') || name.endsWith(' ')) return no('A name cannot end with a dot or a space.')
-  if (encoder.encode(name).length > limits.maxSizeFileNodeName) return no('That name is too long.')
+  if (name.endsWith('.') || name.endsWith(' ')) return no(filesText.t('name.trailing'))
+  if (encoder.encode(name).length > limits.maxSizeFileNodeName) return no(filesText.t('name.tooLong'))
   return { ok: true, name }
 }
 
@@ -82,61 +85,87 @@ export function truncate(text: string, max: number): string {
   return chars.length <= max ? text : `${chars.slice(0, max - 1).join('')}…`
 }
 
+type KindKey =
+  | 'kind.pdf'
+  | 'kind.image'
+  | 'kind.archive'
+  | 'kind.text'
+  | 'kind.spreadsheet'
+  | 'kind.document'
+  | 'kind.presentation'
+  | 'kind.audio'
+  | 'kind.video'
+  | 'kind.file'
+  | 'kind.folder'
+
 export interface Kind {
   readonly label: string
   readonly icon: string
 }
 
-const BY_EXTENSION: Readonly<Record<string, Kind>> = {
-  pdf: { label: 'PDF document', icon: 'file' },
-  png: { label: 'Image', icon: 'image' },
-  jpg: { label: 'Image', icon: 'image' },
-  jpeg: { label: 'Image', icon: 'image' },
-  gif: { label: 'Image', icon: 'image' },
-  webp: { label: 'Image', icon: 'image' },
-  svg: { label: 'Image', icon: 'image' },
-  heic: { label: 'Image', icon: 'image' },
-  zip: { label: 'Archive', icon: 'archive' },
-  gz: { label: 'Archive', icon: 'archive' },
-  tar: { label: 'Archive', icon: 'archive' },
-  '7z': { label: 'Archive', icon: 'archive' },
-  txt: { label: 'Text', icon: 'file' },
-  md: { label: 'Text', icon: 'file' },
-  csv: { label: 'Spreadsheet', icon: 'file' },
-  xlsx: { label: 'Spreadsheet', icon: 'file' },
-  ods: { label: 'Spreadsheet', icon: 'file' },
-  docx: { label: 'Document', icon: 'file' },
-  odt: { label: 'Document', icon: 'file' },
-  pptx: { label: 'Presentation', icon: 'file' },
-  mp3: { label: 'Audio', icon: 'file' },
-  wav: { label: 'Audio', icon: 'file' },
-  flac: { label: 'Audio', icon: 'file' },
-  mp4: { label: 'Video', icon: 'file' },
-  mov: { label: 'Video', icon: 'file' },
-  mkv: { label: 'Video', icon: 'file' },
+interface KindSpec {
+  readonly key: KindKey
+  readonly icon: string
 }
 
-const BY_MEDIA_TYPE: readonly (readonly [prefix: string, kind: Kind])[] = [
-  ['application/pdf', { label: 'PDF document', icon: 'file' }],
-  ['image/', { label: 'Image', icon: 'image' }],
-  ['text/', { label: 'Text', icon: 'file' }],
-  ['audio/', { label: 'Audio', icon: 'file' }],
-  ['video/', { label: 'Video', icon: 'file' }],
-]
+const PDF: KindSpec = { key: 'kind.pdf', icon: 'file' }
+const IMAGE: KindSpec = { key: 'kind.image', icon: 'image' }
+const ARCHIVE: KindSpec = { key: 'kind.archive', icon: 'archive' }
+const TEXT: KindSpec = { key: 'kind.text', icon: 'file' }
+const SPREADSHEET: KindSpec = { key: 'kind.spreadsheet', icon: 'file' }
+const DOCUMENT: KindSpec = { key: 'kind.document', icon: 'file' }
+const PRESENTATION: KindSpec = { key: 'kind.presentation', icon: 'file' }
+const AUDIO: KindSpec = { key: 'kind.audio', icon: 'file' }
+const VIDEO: KindSpec = { key: 'kind.video', icon: 'file' }
+const FILE: KindSpec = { key: 'kind.file', icon: 'file' }
 
-const FILE: Kind = { label: 'File', icon: 'file' }
+const BY_EXTENSION: Readonly<Record<string, KindSpec>> = {
+  pdf: PDF,
+  png: IMAGE,
+  jpg: IMAGE,
+  jpeg: IMAGE,
+  gif: IMAGE,
+  webp: IMAGE,
+  svg: IMAGE,
+  heic: IMAGE,
+  zip: ARCHIVE,
+  gz: ARCHIVE,
+  tar: ARCHIVE,
+  '7z': ARCHIVE,
+  txt: TEXT,
+  md: TEXT,
+  csv: SPREADSHEET,
+  xlsx: SPREADSHEET,
+  ods: SPREADSHEET,
+  docx: DOCUMENT,
+  odt: DOCUMENT,
+  pptx: PRESENTATION,
+  mp3: AUDIO,
+  wav: AUDIO,
+  flac: AUDIO,
+  mp4: VIDEO,
+  mov: VIDEO,
+  mkv: VIDEO,
+}
+
+const BY_MEDIA_TYPE: readonly (readonly [prefix: string, kind: KindSpec])[] = [
+  ['application/pdf', PDF],
+  ['image/', IMAGE],
+  ['text/', TEXT],
+  ['audio/', AUDIO],
+  ['video/', VIDEO],
+]
 
 /**
  * The words and icon for a node: by extension, then by media type. Display only: `mediaType` is what the uploader
  * claimed (draft-ietf-jmap-filenode §13.6) and never decides how bytes are shown.
  */
 export function kindOf(name: string, mediaType: string | null | undefined, directory = false): Kind {
-  if (directory) return { label: 'Folder', icon: 'folder' }
+  if (directory) return { label: filesText.t('kind.folder'), icon: 'folder' }
   const ext = splitName(name).ext.slice(1).toLowerCase()
-  const byExt = BY_EXTENSION[ext]
-  if (byExt !== undefined) return byExt
   const type = (mediaType ?? '').toLowerCase()
-  return BY_MEDIA_TYPE.find(([prefix]) => type.startsWith(prefix))?.[1] ?? FILE
+  const spec = BY_EXTENSION[ext] ?? BY_MEDIA_TYPE.find(([prefix]) => type.startsWith(prefix))?.[1] ?? FILE
+  return { label: filesText.t(spec.key), icon: spec.icon }
 }
 
 /**
@@ -161,34 +190,40 @@ export function fileErrorText(
   err: Pick<SetError, 'type' | 'description' | 'properties'>,
   ctx: { readonly name?: string },
 ): string {
-  const n = ctx.name === undefined ? undefined : `“${safeText(ctx.name)}”`
-  const it = n ?? 'This item'
+  const name = ctx.name === undefined ? undefined : safeText(ctx.name)
+  const t = filesText.t
+  const other = () => filesText.t('error.other', { detail: err.description ?? err.type })
   switch (err.type) {
     case 'alreadyExists':
-      return n === undefined ? 'An item with that name already exists here.' : `A file named ${n} already exists here.`
+      return name === undefined ? t('error.alreadyExists.unnamed') : t('error.alreadyExists.named', { name })
     case 'forbidden':
-      return `You are not allowed to do that with ${n ?? 'this item'}.`
+      return name === undefined ? t('error.forbidden.unnamed') : t('error.forbidden.named', { name })
     case 'overQuota':
-      return `Not enough storage for ${n ?? 'this item'}. Delete files or empty the Trash.`
+      return name === undefined ? t('error.overQuota.unnamed') : t('error.overQuota.named', { name })
     case 'tooLarge':
-      return `${it} is too large for this server.`
-    case 'invalidProperties':
-      if (err.properties?.includes('name')) return `${it} cannot be used as a name. ${err.description ?? ''}`.trim()
-      if (err.properties?.includes('parentId')) return `${it} cannot go there.`
-      return err.description ?? err.type
+      return name === undefined ? t('error.tooLarge.unnamed') : t('error.tooLarge.named', { name })
+    case 'invalidProperties': {
+      if (err.properties?.includes('name')) {
+        const message = name === undefined ? t('error.badName.unnamed') : t('error.badName.named', { name })
+        return err.description ? t('error.detail', { message, detail: err.description }) : message
+      }
+      if (err.properties?.includes('parentId'))
+        return name === undefined ? t('error.badParent.unnamed') : t('error.badParent.named', { name })
+      return other()
+    }
     case 'nodeHasChildren':
-      return `${it} is not empty.`
+      return name === undefined ? t('error.notEmpty.unnamed') : t('error.notEmpty.named', { name })
     case 'blobNotFound':
-      return `The upload of ${n ?? 'the file'} expired. Upload it again.`
+      return name === undefined ? t('error.uploadExpired.unnamed') : t('error.uploadExpired.named', { name })
     case 'notFound':
     case 'willDestroy':
-      return `${it} no longer exists.`
+      return name === undefined ? t('error.gone.unnamed') : t('error.gone.named', { name })
     case 'serverUnavailable':
-      return 'The server is busy. Try again.'
+      return t('error.busy')
     case 'network':
-      return 'Cannot reach the server'
+      return t('error.network')
     default:
-      return err.description ?? err.type
+      return other()
   }
 }
 
@@ -249,7 +284,7 @@ export function shareRoots(folders: readonly FileNode[]): FileNode[] {
   return folders
     .filter((f) => f.role !== 'trash' && f.myRights?.mayRead === true)
     .filter((f) => f.parentId === null || byId.get(f.parentId)?.myRights?.mayRead !== true)
-    .toSorted((a, b) => a.name.localeCompare(b.name))
+    .toSorted((a, b) => collator(currentLocale()).compare(a.name, b.name))
 }
 
 /** How full the storage is: a warning from 90%, an error when nothing is left. */

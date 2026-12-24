@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
+import { answerText } from './dialog.ts'
 import { login, reset, rows, serverState } from './support.ts'
 
 test.beforeEach(async ({ request }) => reset(request))
@@ -221,17 +222,17 @@ test('folder and app switcher menus', async ({ page, context }) => {
   await expect(item(page, 'Delete…')).toHaveAttribute('aria-disabled', 'true')
   await item(page, 'Copy link').click()
   expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/#\/mailbox\//)
-  page.once('dialog', (d) => d.accept('Projects'))
   await page.getByRole('button', { name: 'New folder' }).click()
+  await answerText(page, 'Projects', 'Create')
   const folder = page.locator('[data-mailbox=Projects]')
   await folder.click({ button: 'right' })
   await item(page, 'Rename…').click()
   await page.getByLabel('Folder name').fill('Clients')
   await page.keyboard.press('Enter')
   await expect(page.locator('[data-mailbox=Clients]')).toBeVisible()
-  page.once('dialog', (d) => d.accept('2027'))
   await page.locator('[data-mailbox=Clients]').click({ button: 'right' })
   await item(page, 'New folder inside…').click()
+  await answerText(page, '2027', 'Create')
   await expect(page.locator('[data-mailbox="2027"]')).toBeVisible()
   page.once('dialog', (d) => d.accept())
   await page.locator('[data-mailbox="2027"]').click({ button: 'right' })

@@ -47,6 +47,8 @@ export interface SuiteOptions {
   readonly testHooks?: boolean
   /** Compose `haraka-suite/webmail` too, for the header's link to it. */
   readonly webmail?: boolean
+  /** Compose `haraka-suite/jmap` too: the accounts then keep their own language. */
+  readonly jmap?: boolean
   /** The admin UI's `assets` dir; default: the package's ui-dist, built at start when missing. */
   readonly assets?: string
   /** Keep the data here instead of a temp dir removed on close. */
@@ -95,6 +97,7 @@ export async function startSuite(opts: SuiteOptions = {}): Promise<Suite> {
           'outbound',
           'suppression',
           ...(opts.testHooks ? [here('./test-hooks.ts')] : []),
+          ...(opts.jmap ? ['jmap'] : []),
           ...(opts.webmail ? ['webmail'] : []),
           'admin-ui',
         ],

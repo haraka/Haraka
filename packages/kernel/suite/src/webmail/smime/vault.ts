@@ -1,4 +1,5 @@
 import type { Key } from './cms.ts'
+import { smime } from './smime.i18n.ts'
 
 /**
  * The private key at rest in the browser: PKCS#8 bytes encrypted with AES-256-GCM under a key derived from the
@@ -18,7 +19,7 @@ export interface Sealed {
 
 export class WrongPassphrase extends Error {
   constructor() {
-    super('Wrong passphrase')
+    super(smime.t('error.wrongPassphrase'))
   }
 }
 

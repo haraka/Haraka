@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { Store } from '../../src/webmail/state/store.ts'
 import { useStore } from './hooks.ts'
 import { Icon } from './icons.tsx'
+import { shell } from './shell.i18n.ts'
 
 export interface MenuItem {
   readonly label: string
@@ -402,17 +403,28 @@ function MenuList({
   )
 }
 
+/** What `copyText` says it copied. */
+export type Copied = 'Link' | 'Address' | 'Name and address' | 'New address'
+
+const COPIED = {
+  Link: ['copied.link', 'copyFailed.link'],
+  Address: ['copied.address', 'copyFailed.address'],
+  'Name and address': ['copied.nameAndAddress', 'copyFailed.nameAndAddress'],
+  'New address': ['copied.newAddress', 'copyFailed.newAddress'],
+} as const
+
 /** Writes text to the clipboard and says so. */
 export async function copyText(
   text: string,
   notify: (m: string, error?: boolean) => void,
-  what: string,
+  what: Copied,
 ): Promise<void> {
+  const [done, failed] = COPIED[what]
   try {
     await navigator.clipboard.writeText(text)
-    notify(`${what} copied`)
+    notify(shell.t(done))
   } catch {
-    notify(`Could not copy the ${what.toLowerCase()}`, true)
+    notify(shell.t(failed), true)
   }
 }
 
