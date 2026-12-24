@@ -31,8 +31,8 @@ const ENGLISH = [
   'Sign and encrypt',
   'private key',
 ]
-/** Names inside the test certificates are the issuer's own words. */
-const PEOPLE: string[] = []
+/** The name or address a certificate carries is the issuer's own word. */
+const PEOPLE = ['.cert-row strong']
 
 async function signIn(page: Page): Promise<void> {
   await page.goto('/webmail/')
@@ -131,7 +131,7 @@ test('French: set up, sign and encrypt, read, unlock; then the pseudo-language a
   await test.step('pseudo-language', async () => {
     await page.goto('/webmail/?lang=en-XA#/settings/smime')
     await expect(page.locator('html')).toHaveAttribute('lang', 'en-XA')
-    await expect(page.locator('.smime-settings')).toBeVisible()
+    await expect(page.locator('.cert-row').nth(1)).toBeVisible()
     expectPseudo(await screenText(page, '.smime-settings', PEOPLE), ['S/MIME'])
   })
 
