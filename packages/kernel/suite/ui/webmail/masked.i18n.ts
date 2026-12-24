@@ -19,7 +19,8 @@ export const masked = defineNamespace('webmail-masked', {
   'row.disable': 'Disable',
   'row.enable': 'Enable',
   'row.delete': 'Delete',
-  'row.deleteConfirm': 'Delete {address}? Mail to it will be refused.',
+  'row.deleteTitle': 'Delete {address}?',
+  'row.deleteMessage': 'Mail to it will be refused.',
 } as const)
 
 registerCatalog('webmail-masked', 'fr-CA', () => import('./masked.fr-CA.ts'))

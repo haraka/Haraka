@@ -55,15 +55,29 @@ export function expectPseudo(texts: readonly string[], tokens: readonly string[]
   expect(bare, 'text that bypasses the catalog').toEqual([])
 }
 
-/** The page fits a phone: nothing runs past the right edge, and no button cuts its own text short. */
-export async function expectFitsWidth(page: Page): Promise<{ viewport: number; widest: number }> {
-  const measured = await page.evaluate(() => {
+/**
+ * The screen fits a phone: the page never scrolls sideways, and no button inside `scope` cuts its own text short. Buttons
+ * outside it (the shell's rail) belong to other screens; they come back in `cutElsewhere`.
+ */
+export async function expectFitsWidth(
+  page: Page,
+  scope = 'body',
+): Promise<{ viewport: number; widest: number; cutElsewhere: string[] }> {
+  const measured = await page.evaluate((selector) => {
+    const root = document.querySelector(selector)
     const cut = [...document.querySelectorAll('button, [role=button], a.button, label.check')]
       .filter((el) => el.checkVisibility() && el.scrollWidth > el.clientWidth + 1)
-      .map((el) => (el.textContent ?? '').trim().slice(0, 40))
+      .map((el) => [root?.contains(el) === true, (el.textContent ?? '').trim().slice(0, 40)] as const)
     return { viewport: innerWidth, widest: document.documentElement.scrollWidth, cut }
-  })
+  }, scope)
   expect(measured.widest, 'the page scrolls sideways').toBeLessThanOrEqual(measured.viewport)
-  expect(measured.cut, 'buttons whose text is cut').toEqual([])
-  return { viewport: measured.viewport, widest: measured.widest }
+  expect(
+    measured.cut.filter(([inside]) => inside).map(([, text]) => text),
+    'buttons whose text is cut',
+  ).toEqual([])
+  return {
+    viewport: measured.viewport,
+    widest: measured.widest,
+    cutElsewhere: measured.cut.filter(([inside]) => !inside).map(([, text]) => text),
+  }
 }
