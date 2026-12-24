@@ -16,9 +16,11 @@ import { heldPostsLabel } from '../../src/admin-ui/nav.ts'
 import { formatRoute } from '../../src/admin-ui/routes.ts'
 import { usageRows } from '../../src/admin-ui/storage.ts'
 import { addressList, emailAddress, formatBytes, passwordProblem, quotaFrom } from '../../src/admin-ui/validate.ts'
+import { adminAccounts } from './accounts.i18n.ts'
 import { ConnectedApps } from './connected.tsx'
 import { useRecentSignIn } from './reauth.tsx'
 import { formValues, type Loaded, useAction, useApp, useDebounced, useLoad, usePaged } from './hooks.ts'
+import { Trans, useT } from './i18n.tsx'
 import { AccountSharingCard } from './sharing.tsx'
 import {
   Badge,
@@ -33,18 +35,34 @@ import {
   Table,
 } from './widgets.tsx'
 
-const ACCOUNT_KINDS: readonly { kind: PrincipalKind; label: string }[] = [
-  { kind: 'individual', label: 'Person' },
-  { kind: 'shared', label: 'Shared mailbox' },
-  { kind: 'resource', label: 'Resource (room, equipment)' },
-]
+const ACCOUNT_KINDS = [
+  { kind: 'individual', label: 'kind.individual' },
+  { kind: 'shared', label: 'kind.shared' },
+  { kind: 'resource', label: 'kind.resource' },
+] as const satisfies readonly { kind: PrincipalKind; label: string }[]
+
+/** What a kind badge says for each kind the directory knows. */
+export const KIND_BADGES = {
+  individual: 'badge.individual',
+  group: 'badge.group',
+  list: 'badge.list',
+  shared: 'badge.shared',
+  resource: 'badge.resource',
+  domain: 'badge.domain',
+  tenant: 'badge.tenant',
+} as const satisfies Record<PrincipalKind, string>
+
+export const ROLE_BADGES = {
+  operator: 'badge.operator',
+  'tenant-admin': 'badge.tenant-admin',
+} as const satisfies Record<Role, string>
 
 export const SCOPES = ['imap', 'pop3', 'smtp', 'http', 'files'] as const
 
-const ROLE_LABELS: Record<Role, string> = {
-  operator: 'Operator (everything)',
-  'tenant-admin': 'Tenant admin (this tenant)',
-}
+const ROLE_LABELS = { operator: 'role.operator', 'tenant-admin': 'role.tenant-admin' } as const satisfies Record<
+  Role,
+  string
+>
 /** Operators may grant both roles; the server refuses `operator` from a tenant admin, who is offered only its own. */
 const roleChoices = (operator: boolean): Role[] => (operator ? ['operator', 'tenant-admin'] : ['tenant-admin'])
 const checkedRoles = (form: HTMLFormElement): Role[] =>
@@ -52,6 +70,7 @@ const checkedRoles = (form: HTMLFormElement): Role[] =>
 
 export function Accounts(): JSX.Element {
   const { session, access, navigate, notify } = useApp()
+  const t = useT(adminAccounts)
   const [kind, setKind] = useState<PrincipalKind>('individual')
   const [search, setSearch] = useState('')
   const query = useDebounced(search, 250)
@@ -67,7 +86,7 @@ export function Accounts(): JSX.Element {
     const form = e.currentTarget as HTMLFormElement
     const f = formValues(e)
     const name = emailAddress(f.name ?? '')
-    if (name === null) return setFormError('The address is not a valid email address.')
+    if (name === null) return setFormError(t('problem.address'))
     const problem = f.password ? passwordProblem(f.password, f.confirm ?? '') : null
     if (problem) return setFormError(problem)
     const quota = quotaFrom(f)
@@ -87,67 +106,71 @@ export function Accounts(): JSX.Element {
       const p = await session.directory.createPrincipal(input)
       form.reset()
       setNewKind('individual')
-      notify(`Created ${p.name}`)
+      notify(t('created', { name: p.name }))
       navigate(formatRoute({ view: 'accounts', id: p.id }))
     })
   }
   return (
-    <Page title="Accounts">
-      <search class="toolbar" aria-label="Find accounts">
+    <Page title={t('title')}>
+      <search class="toolbar" aria-label={t('search.label')}>
         <label>
-          Kind
+          {t('field.kind')}
           <select value={kind} onChange={(e) => setKind((e.currentTarget as HTMLSelectElement).value as PrincipalKind)}>
             {ACCOUNT_KINDS.map((k) => (
               <option key={k.kind} value={k.kind}>
-                {k.label}
+                {t(k.label)}
               </option>
             ))}
           </select>
         </label>
         <label>
-          Search
+          {t('field.search')}
           <input
             type="search"
             value={search}
-            placeholder="name or address"
+            placeholder={t('search.placeholder')}
             onInput={(e) => setSearch((e.currentTarget as HTMLInputElement).value)}
           />
         </label>
       </search>
       <ErrorText error={list.error} />
-      {list.data === undefined ? <Loading what="accounts" /> : <PrincipalTable items={list.data} view="accounts" />}
+      {list.data === undefined ? (
+        <Loading message={t('loading')} />
+      ) : (
+        <PrincipalTable items={list.data} view="accounts" />
+      )}
       <MoreButton list={list} />
-      <Card title="New account">
+      <Card title={t('new.title')}>
         <form class="form" onSubmit={submit}>
           <label>
-            Kind
+            {t('field.kind')}
             <select
               name="kind"
               onChange={(e) => setNewKind((e.currentTarget as HTMLSelectElement).value as PrincipalKind)}
             >
               {ACCOUNT_KINDS.map((k) => (
                 <option key={k.kind} value={k.kind}>
-                  {k.label}
+                  {t(k.label)}
                 </option>
               ))}
             </select>
           </label>
           <label>
-            Email address
+            {t('field.email')}
             <input name="name" type="email" required autocomplete="off" />
           </label>
           <label>
-            Display name
+            {t('field.displayName')}
             <input name="displayName" autocomplete="off" />
           </label>
           {access.operator ? (
             <label>
-              Tenant
+              {t('field.tenant')}
               <select name="tenant">
-                <option value="">None</option>
-                {(tenants.data ?? []).map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name} ({t.id})
+                <option value="">{t('tenant.none')}</option>
+                {(tenants.data ?? []).map((tenant) => (
+                  <option key={tenant.id} value={tenant.id}>
+                    {tenant.name} ({tenant.id})
                   </option>
                 ))}
               </select>
@@ -155,17 +178,15 @@ export function Accounts(): JSX.Element {
           ) : null}
           <RoleFields choices={roleChoices(access.operator)} />
           {newKind === 'shared' ? (
-            <p class="muted">
-              A shared mailbox has no password (nobody signs in as it). After creating it, choose who can use it.
-            </p>
+            <p class="muted">{t('shared.note')}</p>
           ) : (
             <>
               <label>
-                Password
+                {t('field.password')}
                 <input name="password" type="password" autocomplete="new-password" />
               </label>
               <label>
-                Repeat password
+                {t('field.repeatPassword')}
                 <input name="confirm" type="password" autocomplete="new-password" />
               </label>
             </>
@@ -173,7 +194,7 @@ export function Accounts(): JSX.Element {
           <QuotaFields />
           <ErrorText error={formError ?? create.error} />
           <button class="primary" type="submit" disabled={create.busy}>
-            Create account
+            {t('new.submit')}
           </button>
         </form>
       </Card>
@@ -191,15 +212,17 @@ export function PrincipalTable({
   /** Posts held for moderation by list id: a count on each list's row, opening the list that holds them. */
   held?: ReadonlyMap<string, number>
 }): JSX.Element {
-  if (items.length === 0) return <EmptyState icon={view === 'accounts' ? 'accounts' : 'groups'} title="None found." />
+  const t = useT(adminAccounts)
+  if (items.length === 0)
+    return <EmptyState icon={view === 'accounts' ? 'accounts' : 'groups'} title={t('table.empty')} />
   return (
-    <Table label={view === 'accounts' ? 'Accounts' : 'Groups and lists'}>
+    <Table label={t(view === 'accounts' ? 'table.accounts' : 'table.groups')}>
       <thead>
         <tr>
-          <th scope="col">Name</th>
-          <th scope="col">Display name</th>
-          <th scope="col">Tenant</th>
-          <th scope="col">{view === 'accounts' ? 'Status' : 'Members'}</th>
+          <th scope="col">{t('col.name')}</th>
+          <th scope="col">{t('col.displayName')}</th>
+          <th scope="col">{t('col.tenant')}</th>
+          <th scope="col">{t(view === 'accounts' ? 'col.status' : 'col.members')}</th>
         </tr>
       </thead>
       <tbody>
@@ -214,14 +237,18 @@ export function PrincipalTable({
             <td>
               {view === 'groups' ? (
                 <span class="tnum">
-                  <Badge kind="muted">{p.kind}</Badge> {p.members?.length ?? 0} members
+                  <Badge kind="muted">{t(KIND_BADGES[p.kind])}</Badge> {t('members', { count: p.members?.length ?? 0 })}
                 </span>
               ) : (
                 <span class="badge-group">
-                  {p.disabled ? <Badge kind="error">disabled</Badge> : <Badge kind="ok">active</Badge>}
+                  {p.disabled ? (
+                    <Badge kind="error">{t('status.disabled')}</Badge>
+                  ) : (
+                    <Badge kind="ok">{t('status.active')}</Badge>
+                  )}
                   {(p.roles ?? []).map((r) => (
                     <Badge key={r} kind="muted">
-                      {r}
+                      {t(ROLE_BADGES[r])}
                     </Badge>
                   ))}
                 </span>
@@ -236,12 +263,13 @@ export function PrincipalTable({
 
 /** The next page of a paged list, appended. */
 export function MoreButton({ list }: { list: { next: string | null; more(): Promise<void> } }): JSX.Element | null {
+  const t = useT(adminAccounts)
   const action = useAction()
   if (list.next === null) return null
   return (
     <p class="buttons">
       <button type="button" class="ghost" disabled={action.busy} onClick={() => void action.run(list.more)}>
-        More
+        {t('more')}
       </button>
       <ErrorText error={action.error} />
     </p>
@@ -263,13 +291,14 @@ function HeldCount({ id, count }: { id: string; count: number }): JSX.Element | 
 }
 
 function RoleFields({ choices, roles }: { choices: readonly Role[]; roles?: readonly Role[] }): JSX.Element {
+  const t = useT(adminAccounts)
   return (
     <fieldset>
-      <legend>Roles</legend>
+      <legend>{t('roles.legend')}</legend>
       {choices.map((r) => (
         <label key={r} class="check">
           <input type="checkbox" name="role" value={r} defaultChecked={roles?.includes(r) ?? false} />
-          {ROLE_LABELS[r]}
+          {t(ROLE_LABELS[r])}
         </label>
       ))}
     </fieldset>
@@ -277,23 +306,24 @@ function RoleFields({ choices, roles }: { choices: readonly Role[]; roles?: read
 }
 
 function QuotaFields({ quota }: { quota?: Quota | undefined }): JSX.Element {
+  const t = useT(adminAccounts)
   return (
     <fieldset>
-      <legend>Quota (empty = unlimited)</legend>
+      <legend>{t('quota.legend')}</legend>
       <label>
-        Storage (mail, calendars, contacts and files)
+        {t('quota.storage')}
         <input
           name="storage"
-          placeholder="e.g. 2 GB"
+          placeholder={t('quota.storage.placeholder')}
           defaultValue={quota?.storage === null || quota?.storage === undefined ? '' : formatBytes(quota.storage)}
         />
       </label>
       <label>
-        Messages
+        {t('quota.messages')}
         <input name="messages" inputMode="numeric" defaultValue={String(quota?.messages ?? '')} />
       </label>
       <label>
-        Mailboxes
+        {t('quota.mailboxes')}
         <input name="mailboxes" inputMode="numeric" defaultValue={String(quota?.mailboxes ?? '')} />
       </label>
     </fieldset>
@@ -302,6 +332,7 @@ function QuotaFields({ quota }: { quota?: Quota | undefined }): JSX.Element {
 
 export function AccountDetail({ id }: { id: string }): JSX.Element {
   const { session, access, navigate, notify } = useApp()
+  const t = useT(adminAccounts)
   const p = useLoad(() => session.directory.principal(id), [id])
   const tenants = useLoad(() => (access.operator ? session.directory.tenants() : Promise.resolve([])), [])
   const save = useAction()
@@ -309,7 +340,11 @@ export function AccountDetail({ id }: { id: string }): JSX.Element {
   const signOut = useAction()
   const [formError, setFormError] = useState<string | null>(null)
   if (p.data === undefined)
-    return <Page title="Account">{p.error ? <ErrorText error={p.error} /> : <Loading what="account" />}</Page>
+    return (
+      <Page title={t('detail.title')}>
+        {p.error ? <ErrorText error={p.error} /> : <Loading message={t('detail.loading')} />}
+      </Page>
+    )
   const principal = p.data
   const update = (input: PrincipalInput, message: string) =>
     save.run(async () => {
@@ -321,7 +356,7 @@ export function AccountDetail({ id }: { id: string }): JSX.Element {
     const form = e.currentTarget as HTMLFormElement
     const f = formValues(e)
     const emails = addressList(f.emails ?? '')
-    if (emails.bad.length) return setFormError(`Not valid addresses: ${emails.bad.join(', ')}`)
+    if (emails.bad.length) return setFormError(t('problem.addresses', { addresses: emails.bad.join(', ') }))
     const quota = quotaFrom(f)
     if (typeof quota === 'string') return setFormError(quota)
     const roles = checkedRoles(form)
@@ -334,7 +369,7 @@ export function AccountDetail({ id }: { id: string }): JSX.Element {
         roles,
         ...(access.operator ? { tenant: f.tenant || null } : {}),
       },
-      `Saved ${principal.name}`,
+      t('detail.saved', { name: principal.name }),
     )
   }
   return (
@@ -348,46 +383,50 @@ export function AccountDetail({ id }: { id: string }): JSX.Element {
           onClick={() =>
             update(
               { disabled: !principal.disabled },
-              `${principal.disabled ? 'Enabled' : 'Disabled'} ${principal.name}`,
+              t(principal.disabled ? 'detail.enabled' : 'detail.disabled', { name: principal.name }),
             )
           }
         >
-          {principal.disabled ? 'Enable account' : 'Disable account'}
+          {t(principal.disabled ? 'detail.enable' : 'detail.disable')}
         </button>
       }
     >
       <div class="subbar">
         <Breadcrumb
-          parent="Accounts"
+          parent={t('title')}
           href={formatRoute({ view: 'accounts' })}
-          label="← All accounts"
+          label={t('detail.back')}
           current={principal.name}
           mono
         />
         <span class="meta-inline">
-          {principal.disabled ? <Badge kind="error">disabled</Badge> : <Badge kind="ok">active</Badge>}
-          <Badge kind="muted">{principal.kind}</Badge>
+          {principal.disabled ? (
+            <Badge kind="error">{t('status.disabled')}</Badge>
+          ) : (
+            <Badge kind="ok">{t('status.active')}</Badge>
+          )}
+          <Badge kind="muted">{t(KIND_BADGES[principal.kind])}</Badge>
         </span>
       </div>
-      <Card title="Profile">
+      <Card title={t('profile.title')}>
         <form class="form" key={JSON.stringify(principal)} onSubmit={submit}>
           <label>
-            Display name
+            {t('field.displayName')}
             <input name="displayName" defaultValue={principal.displayName ?? ''} />
           </label>
           <label>
-            Addresses (one per line)
+            {t('profile.addresses')}
             <textarea name="emails" rows={3} defaultValue={principal.emails.join('\n')} />
           </label>
           {access.operator ? (
             <label>
-              Tenant
+              {t('field.tenant')}
               <select name="tenant">
-                <option value="">None</option>
-                {(tenants.data ?? []).map((t) => (
+                <option value="">{t('tenant.none')}</option>
+                {(tenants.data ?? []).map((tenant) => (
                   // `selected` on the option: Preact sets a select's defaultValue before its options exist
-                  <option key={t.id} value={t.id} selected={t.id === principal.tenant}>
-                    {t.name} ({t.id})
+                  <option key={tenant.id} value={tenant.id} selected={tenant.id === principal.tenant}>
+                    {tenant.name} ({tenant.id})
                   </option>
                 ))}
               </select>
@@ -397,7 +436,7 @@ export function AccountDetail({ id }: { id: string }): JSX.Element {
           <RoleFields choices={roleChoices(access.operator)} roles={principal.roles} />
           <ErrorText error={formError ?? save.error} />
           <button class="primary" type="submit" disabled={save.busy}>
-            Save
+            {t('profile.save')}
           </button>
         </form>
       </Card>
@@ -411,33 +450,30 @@ export function AccountDetail({ id }: { id: string }): JSX.Element {
           revoke={(g) => session.directory.revokeGrant(principal.id, g)}
         />
       ) : null}
-      <Card title="Sign out everywhere">
-        <p class="muted">Ends its sessions, connected apps and app passwords. The password stays.</p>
+      <Card title={t('signout.title')}>
+        <p class="muted">{t('signout.note')}</p>
         <ErrorText error={signOut.error} />
         <ConfirmButton
-          label="Sign out everywhere"
-          confirm={`Sign ${principal.name} out of every session, app and app password?`}
+          label={t('signout.title')}
+          confirm={t('signout.confirm', { name: principal.name })}
           onConfirm={() =>
             signOut.run(async () => {
               await session.directory.signOutEverywhere(principal.id)
-              notify(`${principal.name} was signed out everywhere`)
+              notify(t('signout.done', { name: principal.name }))
             })
           }
         />
       </Card>
-      <Card title="Delete">
-        <p class="muted">
-          Deletes its mail, calendars, contacts, files, Sieve scripts, shares and credentials for good. Disable the
-          account to keep them. A legal hold blocks deletion.
-        </p>
+      <Card title={t('delete.title')}>
+        <p class="muted">{t('delete.note')}</p>
         <ErrorText error={del.error} />
         <ConfirmButton
-          label="Delete account"
-          confirm={`Delete ${principal.name} with all its mail, calendars, contacts and files? This cannot be undone.`}
+          label={t('delete.button')}
+          confirm={t('delete.confirm', { name: principal.name })}
           onConfirm={() =>
             del.run(async () => {
               await session.directory.deletePrincipal(principal.id)
-              notify(`Deleted ${principal.name}`)
+              notify(t('delete.done', { name: principal.name }))
               navigate(formatRoute({ view: 'accounts' }))
             })
           }
@@ -450,19 +486,20 @@ export function AccountDetail({ id }: { id: string }): JSX.Element {
 /** What the account holds against its storage quota: one pool for mail, calendars, contacts and files. */
 function UsageCard({ principal }: { principal: Principal }): JSX.Element {
   const { session } = useApp()
+  const t = useT(adminAccounts)
   const usage = useLoad(() => session.storage.usage(principal.id), [principal.id])
   return (
-    <Card title="Storage">
+    <Card title={t('storage.title')}>
       <ErrorText error={usage.error} />
       {usage.data ? (
-        <dl class="stats" aria-label="Storage">
+        <dl class="stats" aria-label={t('storage.title')}>
           {usageRows(usage.data).flatMap((r) => [
             <dt key={`${r.label}-t`}>{r.label}</dt>,
             <dd key={`${r.label}-d`}>{r.value}</dd>,
           ])}
         </dl>
       ) : usage.loading ? (
-        <Loading what="storage use" />
+        <Loading message={t('storage.loading')} />
       ) : null}
     </Card>
   )
@@ -486,41 +523,42 @@ function AccountCredentials({ principal }: { principal: Principal }): JSX.Elemen
   )
 }
 
-const MASKED_STATES: Readonly<Record<MaskedState, string>> = {
-  pending: 'pending',
-  enabled: 'enabled',
-  disabled: 'disabled',
-  deleted: 'deleted',
-}
+const MASKED_STATES = {
+  pending: 'masked.state.pending',
+  enabled: 'masked.state.enabled',
+  disabled: 'masked.state.disabled',
+  deleted: 'masked.state.deleted',
+} as const satisfies Record<MaskedState, string>
 
 /** The account's masked addresses, read only but for switching one off or on; the user makes and deletes them. */
 function MaskedCard({ principal }: { principal: Principal }): JSX.Element {
   const { session, notify } = useApp()
+  const t = useT(adminAccounts)
   const list = useLoad(() => session.directory.masked(principal.id), [principal.id])
   const action = useAction()
   const set = (m: MaskedEmail, state: 'enabled' | 'disabled') =>
     action.run(async () => {
       await session.directory.setMaskedState(principal.id, m.id, state)
-      notify(`${state === 'disabled' ? 'Disabled' : 'Enabled'} ${m.email}`)
+      notify(t(state === 'disabled' ? 'masked.disabled' : 'masked.enabled', { address: m.email }))
       list.reload()
     })
   return (
-    <Card title="Masked addresses">
+    <Card title={t('masked.title')}>
       <ErrorText error={list.error ?? action.error} />
       {list.data === undefined ? (
-        <Loading what="masked addresses" />
+        <Loading message={t('masked.loading')} />
       ) : list.data.length === 0 ? (
-        <EmptyState icon="mail" inline title="No masked addresses." />
+        <EmptyState icon="mail" inline title={t('masked.empty')} />
       ) : (
-        <Table label="Masked addresses">
+        <Table label={t('masked.title')}>
           <thead>
             <tr>
-              <th scope="col">Address</th>
-              <th scope="col">Label</th>
-              <th scope="col">State</th>
-              <th scope="col">Created</th>
-              <th scope="col">Last message</th>
-              <th scope="col">Actions</th>
+              <th scope="col">{t('masked.col.address')}</th>
+              <th scope="col">{t('masked.col.label')}</th>
+              <th scope="col">{t('masked.col.state')}</th>
+              <th scope="col">{t('masked.col.created')}</th>
+              <th scope="col">{t('masked.col.last')}</th>
+              <th scope="col">{t('masked.col.actions')}</th>
             </tr>
           </thead>
           <tbody>
@@ -532,19 +570,19 @@ function MaskedCard({ principal }: { principal: Principal }): JSX.Element {
                 <td>{m.description || m.forDomain || '-'}</td>
                 <td>
                   <Badge kind={m.state === 'enabled' ? 'ok' : m.state === 'pending' ? 'muted' : 'error'}>
-                    {MASKED_STATES[m.state]}
+                    {t(MASKED_STATES[m.state])}
                   </Badge>
                 </td>
                 <td class="tnum">{formatTime(m.createdAt)}</td>
-                <td class="tnum">{m.lastMessageAt === null ? 'never' : formatTime(m.lastMessageAt)}</td>
+                <td class="tnum">{m.lastMessageAt === null ? t('never') : formatTime(m.lastMessageAt)}</td>
                 <td>
                   {m.state === 'enabled' || m.state === 'pending' ? (
                     <button type="button" class="small" disabled={action.busy} onClick={() => set(m, 'disabled')}>
-                      Disable
+                      {t('masked.disable')}
                     </button>
                   ) : m.state === 'disabled' ? (
                     <button type="button" class="small" disabled={action.busy} onClick={() => set(m, 'enabled')}>
-                      Enable
+                      {t('masked.enable')}
                     </button>
                   ) : null}
                 </td>
@@ -567,6 +605,7 @@ function SetPassword({
   guard: ReturnType<typeof useRecentSignIn>['guard']
 }): JSX.Element {
   const { session, notify } = useApp()
+  const t = useT(adminAccounts)
   const action = useAction()
   const [problem, setProblem] = useState<string | null>(null)
   const submit = (e: Event) => {
@@ -579,27 +618,25 @@ function SetPassword({
     void action.run(async () => {
       await guard(() => session.directory.setPassword(principal.id, f.password ?? '', { revokeAppPasswords }))
       form.reset()
-      notify(
-        `Password set for ${principal.name}; its sessions${revokeAppPasswords ? ' and app passwords' : ''} were signed out`,
-      )
+      notify(t(revokeAppPasswords ? 'password.doneRevoked' : 'password.done', { name: principal.name }))
       if (revokeAppPasswords) creds.reload()
     })
   }
   return (
-    <Card title="Set password">
+    <Card title={t('password.title')}>
       <form class="form" onSubmit={submit}>
         <label>
-          New password
+          {t('password.new')}
           <input name="password" type="password" autocomplete="new-password" required />
         </label>
         <label>
-          Repeat new password
+          {t('password.repeat')}
           <input name="confirm" type="password" autocomplete="new-password" required />
         </label>
         <RevokeAppPasswords creds={creds} />
         <ErrorText error={problem ?? action.error} />
         <button type="submit" disabled={action.busy}>
-          Set password
+          {t('password.title')}
         </button>
       </form>
     </Card>
@@ -608,13 +645,12 @@ function SetPassword({
 
 /** The password forms' choice to also revoke every app password; unchecked, mail apps stay signed in. */
 export function RevokeAppPasswords({ creds }: { creds: Loaded<readonly Credential[]> }): JSX.Element {
+  const t = useT(adminAccounts)
   const count = creds.data?.filter((c) => c.kind === 'app-password').length
   return (
     <label class="check">
-      <input type="checkbox" name="revokeAppPasswords" /> Also revoke app passwords (sign out mail apps)
-      {count === undefined ? null : (
-        <span class="muted">{count === 1 ? '1 app password' : `${count} app passwords`}</span>
-      )}
+      <input type="checkbox" name="revokeAppPasswords" /> {t('revoke.also')}
+      {count === undefined ? null : <span class="muted">{t('revoke.count', { count })}</span>}
     </label>
   )
 }
@@ -633,6 +669,7 @@ export function AppPasswords({
   revoke: (id: string) => Promise<void>
 }): JSX.Element {
   const { notify } = useApp()
+  const t = useT(adminAccounts)
   const action = useAction()
   const [created, setCreated] = useState<CreatedAppPassword | null>(null)
   const submit = (e: Event) => {
@@ -640,60 +677,60 @@ export function AppPasswords({
     const f = formValues(e)
     const scopes = [...form.querySelectorAll<HTMLInputElement>('input[name=scope]:checked')].map((i) => i.value)
     void action.run(async () => {
-      setCreated(await create(f.label?.trim() || 'app password', scopes))
+      setCreated(await create(f.label?.trim() || t('apps.default'), scopes))
       form.reset()
       creds.reload()
     })
   }
   const apps = (creds.data ?? []).filter((c) => c.kind === 'app-password')
   return (
-    <Card title="App passwords">
+    <Card title={t('apps.title')}>
       <ErrorText error={creds.error ?? action.error} />
       {created ? (
         <div class="secret" role="status">
           <p>
-            New app password <strong>{created.label}</strong>. Copy it now: it is not shown again.
+            <Trans ns={adminAccounts} k="apps.created" slots={{ name: <strong>{created.label}</strong> }} />
           </p>
           <div class="secret-row">
             <code class="mono" data-secret>
               {created.secret}
             </code>
-            <CopyButton text={created.secret} label="app password" />
+            <CopyButton text={created.secret} label={t('apps.copyName')} />
             <button type="button" class="small" onClick={() => setCreated(null)}>
-              Done
+              {t('apps.done')}
             </button>
           </div>
         </div>
       ) : null}
       {apps.length === 0 ? (
-        <EmptyState icon="key" inline title="No app passwords." />
+        <EmptyState icon="key" inline title={t('apps.empty')} />
       ) : (
-        <Table label="App passwords">
+        <Table label={t('apps.title')}>
           <thead>
             <tr>
-              <th scope="col">Label</th>
-              <th scope="col">Protocols</th>
-              <th scope="col">Created</th>
-              <th scope="col">Last used</th>
-              <th scope="col">Actions</th>
+              <th scope="col">{t('apps.col.label')}</th>
+              <th scope="col">{t('apps.col.protocols')}</th>
+              <th scope="col">{t('apps.col.created')}</th>
+              <th scope="col">{t('apps.col.lastUsed')}</th>
+              <th scope="col">{t('apps.col.actions')}</th>
             </tr>
           </thead>
           <tbody>
             {apps.map((c) => (
               <tr key={c.id} data-credential={c.id}>
                 <th scope="row">{c.label ?? c.id}</th>
-                <td class="mono">{c.scopes?.length ? c.scopes.join(', ') : 'all'}</td>
+                <td class="mono">{c.scopes?.length ? c.scopes.join(', ') : t('apps.allProtocols')}</td>
                 <td class="tnum">{formatTime(c.createdAt)}</td>
-                <td class="tnum">{c.lastUsedAt ? formatTime(c.lastUsedAt) : 'never'}</td>
+                <td class="tnum">{c.lastUsedAt ? formatTime(c.lastUsedAt) : t('never')}</td>
                 <td>
                   <div class="actions">
                     <ConfirmButton
-                      label="Revoke"
-                      confirm={`Revoke ${c.label ?? 'this app password'}?`}
+                      label={t('apps.revoke')}
+                      confirm={c.label ? t('apps.revoke.confirm', { name: c.label }) : t('apps.revoke.confirmThis')}
                       onConfirm={() =>
                         action.run(async () => {
                           await revoke(c.id)
-                          notify(`Revoked ${c.label ?? c.id}`)
+                          notify(t('apps.revoked', { name: c.label ?? c.id }))
                           creds.reload()
                         })
                       }
@@ -707,11 +744,11 @@ export function AppPasswords({
       )}
       <form class="form" onSubmit={submit}>
         <label>
-          Label
-          <input name="label" placeholder="e.g. Phone" required />
+          {t('apps.form.label')}
+          <input name="label" placeholder={t('apps.form.placeholder')} required />
         </label>
         <fieldset>
-          <legend>Protocols (none = all)</legend>
+          <legend>{t('apps.form.protocols')}</legend>
           {SCOPES.map((s) => (
             <label key={s} class="check">
               <input type="checkbox" name="scope" value={s} /> {s.toUpperCase()}
@@ -719,7 +756,7 @@ export function AppPasswords({
           ))}
         </fieldset>
         <button type="submit" disabled={action.busy}>
-          Create app password
+          {t('apps.form.submit')}
         </button>
       </form>
     </Card>

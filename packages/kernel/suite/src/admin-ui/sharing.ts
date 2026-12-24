@@ -1,7 +1,9 @@
 import { normalizeRights, PRESETS, type Rights, type TemplateKind } from 'haraka/core/rights'
+import type { PlaceholdersOf } from 'haraka/i18n'
 import { ApiError, type ApiClient, seg } from './api.ts'
 import type { Principal } from './directory.ts'
 import { describeError } from './format.ts'
+import { adminSharing } from './sharing.i18n.ts'
 
 export type { TemplateKind }
 export type SendRight = 'as' | 'on-behalf'
@@ -40,68 +42,89 @@ export class SharingApi {
 
 export const KINDS: readonly TemplateKind[] = ['mailbox', 'calendar', 'addressbook']
 
-export const KIND_LABELS: Readonly<Record<TemplateKind, string>> = {
-  mailbox: 'Mail',
-  calendar: 'Calendars',
-  addressbook: 'Contacts',
-}
+const KIND_KEYS = {
+  mailbox: 'kind.mailbox',
+  calendar: 'kind.calendar',
+  addressbook: 'kind.addressbook',
+} as const satisfies Record<TemplateKind, string>
+
+export const kindLabel = (kind: TemplateKind): string => adminSharing.t(KIND_KEYS[kind])
+
+type StaticKey = {
+  [K in keyof typeof adminSharing.en]: [PlaceholdersOf<(typeof adminSharing.en)[K]>] extends [never] ? K : never
+}[keyof typeof adminSharing.en]
 
 export interface Level {
   /** `none`, a `PRESETS` name, or `custom` (letters set over IMAP SETACL or DAV). */
   readonly id: string
+  /** In the language on screen when it is read. */
   readonly label: string
   readonly rights: Rights
 }
 
-const level = (id: string, label: string, rights: Rights): Level => ({ id, label, rights })
+const level = (id: string, key: StaticKey, rights: Rights): Level => ({
+  id,
+  rights,
+  get label() {
+    return adminSharing.t(key)
+  },
+})
 
 /** The choices an admin picks from, in plain words, weakest first. */
 export const LEVELS: Readonly<Record<TemplateKind, readonly Level[]>> = {
   mailbox: [
-    level('none', 'No access', ''),
-    level('read', 'Can read', PRESETS.mailbox.read),
-    level('write', 'Can read, file and delete', PRESETS.mailbox.write),
-    level('manage', 'Full control, including sharing', PRESETS.mailbox.manage),
+    level('none', 'level.none', ''),
+    level('read', 'level.mailbox.read', PRESETS.mailbox.read),
+    level('write', 'level.mailbox.write', PRESETS.mailbox.write),
+    level('manage', 'level.manage', PRESETS.mailbox.manage),
   ],
   calendar: [
-    level('none', 'No access', ''),
-    level('freeBusy', 'Can see free/busy only', PRESETS.calendar.freeBusy),
-    level('read', 'Can view', PRESETS.calendar.read),
-    level('write', 'Can edit and respond to invitations', PRESETS.calendar.write),
-    level('manage', 'Full control, including sharing', PRESETS.calendar.manage),
+    level('none', 'level.none', ''),
+    level('freeBusy', 'level.calendar.freeBusy', PRESETS.calendar.freeBusy),
+    level('read', 'level.view', PRESETS.calendar.read),
+    level('write', 'level.calendar.write', PRESETS.calendar.write),
+    level('manage', 'level.manage', PRESETS.calendar.manage),
   ],
   addressbook: [
-    level('none', 'No access', ''),
-    level('read', 'Can view', PRESETS.addressbook.read),
-    level('write', 'Can edit', PRESETS.addressbook.write),
-    level('manage', 'Full control, including sharing', PRESETS.addressbook.manage),
+    level('none', 'level.none', ''),
+    level('read', 'level.view', PRESETS.addressbook.read),
+    level('write', 'level.edit', PRESETS.addressbook.write),
+    level('manage', 'level.manage', PRESETS.addressbook.manage),
   ],
 }
 
 /** The level whose rights equal `rights`, or a `custom` level carrying them. */
 export function levelOf(kind: TemplateKind, rights: Rights | undefined): Level {
   const r = normalizeRights(kind, rights ?? '')
-  return LEVELS[kind].find((l) => l.rights === r) ?? level('custom', `Custom (${r})`, r)
+  return (
+    LEVELS[kind].find((l) => l.rights === r) ?? {
+      id: 'custom',
+      rights: r,
+      get label() {
+        return adminSharing.t('level.custom', { rights: r })
+      },
+    }
+  )
 }
 
-export const SEND_LABELS: Readonly<Record<SendRight | 'none', string>> = {
-  none: 'Cannot send',
-  as: 'Send as this account',
-  'on-behalf': 'Send on behalf of this account',
-}
+const SEND_KEYS = {
+  none: 'send.none',
+  as: 'send.as',
+  'on-behalf': 'send.onBehalf',
+} as const satisfies Record<SendRight | 'none', StaticKey>
 
-export const SEEN_LABELS: Readonly<Record<SeenMode, string>> = {
-  'per-user': 'Each person keeps their own read/unread state',
-  shared: 'Everyone shares one read/unread state',
-}
+export const sendLabel = (send: SendRight | 'none'): string => adminSharing.t(SEND_KEYS[send])
+
+const SEEN_KEYS = { 'per-user': 'seen.perUser', shared: 'seen.shared' } as const satisfies Record<SeenMode, StaticKey>
+
+export const seenLabel = (mode: SeenMode): string => adminSharing.t(SEEN_KEYS[mode])
 
 /**
  * A refused grant in plain words. The server gives one answer for unknown, other-tenant and non-target names, so
  * the message lists what may be named.
  */
 export function shareProblem(err: unknown, who: string): string {
-  if (err instanceof ApiError && err.status === 404)
-    return `${who} cannot be given access: only people and groups of this account's tenant can.`
+  if (err instanceof ApiError && err.status === 404) return adminSharing.t('problem.notTarget', { who })
   return describeError(err)
 }
 
@@ -117,9 +140,9 @@ export function shareRights(levels: Readonly<Partial<Record<TemplateKind, Rights
 
 /** How a grantee reads in a table: groups as `Group <name>`, `anyone` as everyone in the tenant. */
 export function granteeLabel(share: Pick<AccountShare, 'grantee' | 'name'>): string {
-  if (share.grantee === 'anyone') return 'Everyone in the tenant'
-  if (!share.name) return `Deleted principal (${share.grantee})`
-  return share.name.startsWith('$') ? `Group ${share.name.slice(1)}` : share.name
+  if (share.grantee === 'anyone') return adminSharing.t('grantee.everyone')
+  if (!share.name) return adminSharing.t('grantee.deleted', { id: share.grantee })
+  return share.name.startsWith('$') ? adminSharing.t('grantee.group', { name: share.name.slice(1) }) : share.name
 }
 
 /** Principals from a read-only directory (LDAP ids are `ldap:<uuid or dn>`): change them in the directory itself. */

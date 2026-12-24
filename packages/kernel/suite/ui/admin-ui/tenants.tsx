@@ -1,9 +1,12 @@
 import type { JSX } from 'preact'
+import { adminDirectory } from './directory.i18n.ts'
 import { formValues, useAction, useApp, useLoad } from './hooks.ts'
+import { useT } from './i18n.tsx'
 import { Card, ConfirmButton, EmptyState, ErrorText, Loading, Page, Table } from './widgets.tsx'
 
 export function Tenants(): JSX.Element {
   const { session, notify } = useApp()
+  const t = useT(adminDirectory)
   const list = useLoad(() => session.directory.tenants(), [])
   const action = useAction()
   const submit = (e: Event) => {
@@ -11,49 +14,46 @@ export function Tenants(): JSX.Element {
     const f = formValues(e)
     const id = (f.id ?? '').trim().toLowerCase()
     void action.run(async () => {
-      if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(id)) throw new Error('The id is lower-case letters, digits and dashes.')
+      if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(id)) throw new Error(t('tenants.problem.id'))
       await session.directory.putTenant({ id, name: f.name?.trim() || id })
       form.reset()
-      notify(`Saved tenant ${id}`)
+      notify(t('tenants.saved', { id }))
       list.reload()
     })
   }
   return (
-    <Page title="Tenants">
-      <p class="muted">
-        A tenant groups domains and accounts; its tenant admins manage only those. Assign domains and accounts to a
-        tenant from their pages.
-      </p>
+    <Page title={t('tenants.title')}>
+      <p class="muted">{t('tenants.intro')}</p>
       <ErrorText error={list.error ?? action.error} />
       {list.data === undefined ? (
-        <Loading what="tenants" />
+        <Loading message={t('tenants.loading')} />
       ) : list.data.length === 0 ? (
-        <EmptyState icon="tenants" title="No tenants." />
+        <EmptyState icon="tenants" title={t('tenants.empty')} />
       ) : (
-        <Table label="Tenants">
+        <Table label={t('tenants.title')}>
           <thead>
             <tr>
-              <th scope="col">Id</th>
-              <th scope="col">Name</th>
-              <th scope="col">Actions</th>
+              <th scope="col">{t('tenants.col.id')}</th>
+              <th scope="col">{t('tenants.col.name')}</th>
+              <th scope="col">{t('actions')}</th>
             </tr>
           </thead>
           <tbody>
-            {list.data.map((t) => (
-              <tr key={t.id}>
+            {list.data.map((tenant) => (
+              <tr key={tenant.id}>
                 <th scope="row" class="mono">
-                  {t.id}
+                  {tenant.id}
                 </th>
-                <td>{t.name}</td>
+                <td>{tenant.name}</td>
                 <td>
                   <div class="actions">
                     <ConfirmButton
-                      label="Delete"
-                      confirm={`Delete tenant ${t.id}?`}
+                      label={t('delete')}
+                      confirm={t('tenants.delete.confirm', { id: tenant.id })}
                       onConfirm={() =>
                         action.run(async () => {
-                          await session.directory.deleteTenant(t.id)
-                          notify(`Deleted tenant ${t.id}`)
+                          await session.directory.deleteTenant(tenant.id)
+                          notify(t('tenants.deleted', { id: tenant.id }))
                           list.reload()
                         })
                       }
@@ -65,18 +65,18 @@ export function Tenants(): JSX.Element {
           </tbody>
         </Table>
       )}
-      <Card title="Add or rename a tenant">
+      <Card title={t('tenants.form.title')}>
         <form class="form" onSubmit={submit}>
           <label>
-            Tenant id
+            {t('tenants.form.id')}
             <input name="id" required autocomplete="off" />
           </label>
           <label>
-            Name
+            {t('tenants.form.name')}
             <input name="name" autocomplete="off" />
           </label>
           <button class="primary" type="submit" disabled={action.busy}>
-            Save tenant
+            {t('tenants.form.submit')}
           </button>
         </form>
       </Card>

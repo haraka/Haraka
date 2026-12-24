@@ -61,10 +61,6 @@
     "pending": "AP-4"
   },
   {
-    "file": "packages/kernel/suite/src/admin-ui/sharing.ts",
-    "pending": "AP-1"
-  },
-  {
     "file": "packages/kernel/suite/src/admin-ui/storage.ts",
     "pending": "AP-3"
   },
@@ -814,14 +810,6 @@
     "why": "JMAP or code type name"
   },
   {
-    "file": "packages/kernel/suite/ui/admin-ui/accounts.tsx",
-    "pending": "AP-1"
-  },
-  {
-    "file": "packages/kernel/suite/ui/admin-ui/aliases.tsx",
-    "pending": "AP-1"
-  },
-  {
     "file": "packages/kernel/suite/ui/admin-ui/bans.tsx",
     "pending": "AP-3"
   },
@@ -836,10 +824,6 @@
   {
     "file": "packages/kernel/suite/ui/admin-ui/certificates.tsx",
     "pending": "AP-2"
-  },
-  {
-    "file": "packages/kernel/suite/ui/admin-ui/connected.tsx",
-    "pending": "AP-1"
   },
   {
     "file": "packages/kernel/suite/ui/admin-ui/dashboard.tsx",
@@ -887,16 +871,8 @@
     "why": "header name"
   },
   {
-    "file": "packages/kernel/suite/ui/admin-ui/groups.tsx",
-    "pending": "AP-1"
-  },
-  {
     "file": "packages/kernel/suite/ui/admin-ui/mailing-list.tsx",
     "pending": "AP-4"
-  },
-  {
-    "file": "packages/kernel/suite/ui/admin-ui/me.tsx",
-    "pending": "AP-1"
   },
   {
     "file": "packages/kernel/suite/ui/admin-ui/publish-wait.tsx",
@@ -925,16 +901,8 @@
     "why": "brand or protocol name"
   },
   {
-    "file": "packages/kernel/suite/ui/admin-ui/sharing.tsx",
-    "pending": "AP-1"
-  },
-  {
     "file": "packages/kernel/suite/ui/admin-ui/suppression.tsx",
     "pending": "AP-4"
-  },
-  {
-    "file": "packages/kernel/suite/ui/admin-ui/tenants.tsx",
-    "pending": "AP-1"
   },
   {
     "file": "packages/kernel/suite/ui/lists/archive.ts",
