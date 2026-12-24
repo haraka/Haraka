@@ -1,5 +1,6 @@
 import type { DoctorReport, HostCertificate, PlannedChange } from './onboard.ts'
 import { recordLabel } from './onboard.ts'
+import { adminPublish } from './publish.i18n.ts'
 
 /**
  * After a publish: `publishing` until the zone's name servers have the record, `published` while resolvers still
@@ -45,8 +46,6 @@ export function elapsed(ms: number): string {
 
 /** Why records are not visible yet, with the zone's negative TTL when the check found one. */
 export function cacheNote(report: DoctorReport): string {
-  if (report.negativeTtl === undefined)
-    return 'DNS caches can hold the old answer until its TTL runs out; records the DNS host has not published yet need a little longer.'
-  const m = Math.ceil(report.negativeTtl / 60)
-  return `They are published; DNS caches can hold the old answer for up to ${m} minute${m === 1 ? '' : 's'}.`
+  if (report.negativeTtl === undefined) return adminPublish.t('cache.unknown')
+  return adminPublish.t('cache.known', { count: Math.ceil(report.negativeTtl / 60) })
 }

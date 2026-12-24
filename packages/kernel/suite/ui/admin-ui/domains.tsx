@@ -8,9 +8,12 @@ import { canManageDomains } from '../../src/admin-ui/nav.ts'
 import { type DkimAlgorithm, type DkimKey, type DoctorReport, sortKeys } from '../../src/admin-ui/onboard.ts'
 import { formatRoute } from '../../src/admin-ui/routes.ts'
 import { OnboardingWizard, STEPS, type Step } from '../../src/admin-ui/wizard.ts'
+import { adminDns } from '../../src/admin-ui/dns.i18n.ts'
 import { BlocklistsCard } from './blocklists.tsx'
 import { DoctorTable, RecordsTable } from './dns.tsx'
+import { adminDomains } from './domains.i18n.ts'
 import { formValues, useAction, useApp, useLoad, useStore } from './hooks.ts'
+import { Trans, useT } from './i18n.tsx'
 import { PublishCard } from './publish.tsx'
 import {
   Badge,
@@ -25,55 +28,62 @@ import {
   Table,
 } from './widgets.tsx'
 
+const KIND = { local: 'kind.local', relay: 'kind.relay', alias: 'kind.alias' } as const
+
+const STATE = { active: 'state.active', pending: 'state.pending', retired: 'state.retired' } as const
+
 function DnsBadge({ domain }: { domain: string }): JSX.Element {
-  const { dns } = useApp()
-  const status = dns?.find((d) => d.domain === domain)
-  if (!status) return <span class="muted">not checked yet</span>
+  const t = useT(adminDomains)
+  const dns = useT(adminDns)
+  const { dns: statuses } = useApp()
+  const status = statuses?.find((d) => d.domain === domain)
+  if (!status) return <span class="muted">{t('dns.notChecked')}</span>
   const severity = domainSeverity(status)
   const failing = status.checks.filter((c) => c.required && ['missing', 'wrong', 'error'].includes(c.status)).length
   return (
     <a href={formatRoute({ view: 'domains', id: domain, sub: 'dns' })}>
       <Badge kind={severity ?? 'ok'}>
-        {severity === 'error' ? `${failing} to fix` : severity === 'warn' ? 'advice' : 'OK'}
+        {severity === 'error'
+          ? dns('summary.fix', { count: failing })
+          : severity === 'warn'
+            ? t('dns.advice')
+            : t('dns.ok')}
       </Badge>
     </a>
   )
 }
 
 export function Domains(): JSX.Element {
+  const t = useT(adminDomains)
   const { session, access, notify, reloadStatus } = useApp()
   const list = useLoad(() => session.directory.domains(), [])
   const action = useAction()
   const manage = canManageDomains(access)
   return (
     <Page
-      title="Domains"
+      title={t('list.title')}
       actions={
         manage ? (
           <a class="button primary" href={formatRoute({ view: 'domains', id: 'new' })}>
-            Add domain
+            {t('list.add')}
           </a>
         ) : null
       }
     >
       <ErrorText error={list.error ?? action.error} />
       {list.data === undefined ? (
-        <Loading what="domains" />
+        <Loading message={t('list.loading')} />
       ) : list.data.length === 0 ? (
-        <EmptyState
-          icon="domains"
-          title="No domains yet."
-          detail="Add a domain to generate DKIM keys and DNS records."
-        />
+        <EmptyState icon="domains" title={t('list.empty')} detail={t('list.empty.detail')} />
       ) : (
-        <Table label="Domains">
+        <Table label={t('list.title')}>
           <thead>
             <tr>
-              <th scope="col">Domain</th>
-              <th scope="col">Kind</th>
-              <th scope="col">Tenant</th>
-              <th scope="col">DNS</th>
-              <th scope="col">Actions</th>
+              <th scope="col">{t('col.domain')}</th>
+              <th scope="col">{t('col.kind')}</th>
+              <th scope="col">{t('col.tenant')}</th>
+              <th scope="col">{t('col.dns')}</th>
+              <th scope="col">{t('col.actions')}</th>
             </tr>
           </thead>
           <tbody>
@@ -82,7 +92,7 @@ export function Domains(): JSX.Element {
                 <th scope="row" class="mono">
                   <a href={formatRoute({ view: 'domains', id: d.name })}>{d.name}</a>
                 </th>
-                <td>{d.kind === 'alias' ? `alias of ${d.aliasOf}` : d.kind}</td>
+                <td>{d.kind === 'alias' && d.aliasOf ? t('kind.aliasOf', { domain: d.aliasOf }) : t(KIND[d.kind])}</td>
                 <td>{d.tenant ?? '—'}</td>
                 <td>{d.kind === 'local' ? <DnsBadge domain={d.name} /> : '—'}</td>
                 <td>
@@ -90,15 +100,15 @@ export function Domains(): JSX.Element {
                     {manage ? (
                       <>
                         <a class="button small" href={formatRoute({ view: 'domains', id: d.name, sub: 'setup' })}>
-                          Setup
+                          {t('row.setup')}
                         </a>
                         <ConfirmButton
-                          label="Delete"
-                          confirm={`Delete ${d.name}?`}
+                          label={t('action.delete')}
+                          confirm={t('delete.confirm', { name: d.name })}
                           onConfirm={() =>
                             action.run(async () => {
                               await session.directory.deleteDomain(d.name)
-                              notify(`Deleted ${d.name}`)
+                              notify(t('delete.done', { name: d.name }))
                               list.reload()
                               reloadStatus()
                             })
@@ -131,6 +141,8 @@ export function DomainDetail({
   section?: string | null
   focus?: string | null
 }): JSX.Element {
+  const t = useT(adminDomains)
+  const dns = useT(adminDns)
   const { session, access, reloadStatus } = useApp()
   const domain = useLoad(() => session.directory.domain(name), [name])
   const records = useLoad(() => session.onboard.records(name), [name])
@@ -153,42 +165,50 @@ export function DomainDetail({
       actions={
         manage ? (
           <a class="button" href={formatRoute({ view: 'domains', id: name, sub: 'setup' })}>
-            Setup wizard
+            {t('detail.wizard')}
           </a>
         ) : null
       }
     >
       <div class="subbar">
         <Breadcrumb
-          parent="Domains"
+          parent={t('list.title')}
           href={formatRoute({ view: 'domains' })}
-          label="← All domains"
+          label={t('detail.all')}
           current={name}
           mono
         />
         {domain.data ? (
           <span class="meta-inline">
-            <Badge kind="muted">{domain.data.kind}</Badge>
+            <Badge kind="muted">{t(KIND[domain.data.kind])}</Badge>
             <span>
-              Tenant: <strong>{domain.data.tenant ?? 'none'}</strong>
+              <Trans
+                ns={adminDomains}
+                k="detail.tenant"
+                slots={{ name: <strong>{domain.data.tenant ?? t('detail.tenant.none')}</strong> }}
+              />
             </span>
             {domain.data.catchAll ? (
               <span>
-                Catch-all: <strong class="mono">{domain.data.catchAll}</strong>
+                <Trans
+                  ns={adminDomains}
+                  k="detail.catchAll"
+                  slots={{ address: <strong class="mono">{domain.data.catchAll}</strong> }}
+                />
               </span>
             ) : null}
           </span>
         ) : null}
       </div>
       <ErrorText error={domain.error} />
-      <Card title="DNS check">
+      <Card title={dns('doctor.title')}>
         <p>
           <button
             type="button"
             disabled={check.busy}
             onClick={() => check.run(async () => showReport(await session.onboard.doctor(name)))}
           >
-            {check.busy ? 'Checking…' : report ? 'Re-check DNS' : 'Check DNS'}
+            {check.busy ? t('check.busy') : report ? t('check.again') : t('check.run')}
           </button>
         </p>
         <ErrorText error={check.error ?? latest.error} />
@@ -198,36 +218,25 @@ export function DomainDetail({
         <SubaddressCard domain={domain.data} manage={manage} onSaved={domain.reload} />
       ) : null}
       {domain.data?.kind === 'local' ? (
+        <LanguageCard domain={domain.data} manage={manage} onSaved={domain.reload} />
+      ) : null}
+      {domain.data?.kind === 'local' ? (
         <MaskedEmailCard domain={domain.data} manage={manage} onSaved={domain.reload} />
       ) : null}
       {domain.data?.kind === 'local' ? (
         <BookingPagesCard domain={domain.data} manage={manage} onSaved={domain.reload} />
       ) : null}
       {domain.data?.kind === 'local' ? (
-        <SwitchCard
-          domain={domain.data}
-          manage={manage}
-          onSaved={domain.reload}
-          field="videoCalls"
-          title="Video calls"
-          label="Video calls on new meetings"
-        />
+        <SwitchCard domain={domain.data} manage={manage} onSaved={domain.reload} field="videoCalls" />
       ) : null}
       {domain.data?.kind === 'local' ? (
-        <SwitchCard
-          domain={domain.data}
-          manage={manage}
-          onSaved={domain.reload}
-          field="files"
-          title="Files"
-          label="File storage for accounts of this domain"
-        />
+        <SwitchCard domain={domain.data} manage={manage} onSaved={domain.reload} field="files" />
       ) : null}
       <DkimCard domain={name} manage={manage} onChange={records.reload} />
       <PublishCard domain={name} onPublished={showReport} />
-      <Card title="DNS records">
+      <Card title={t('step.records')}>
         <ErrorText error={records.error} />
-        {records.data ? <RecordsTable records={records.data} /> : <Loading what="records" />}
+        {records.data ? <RecordsTable records={records.data} /> : <Loading message={t('records.loading')} />}
       </Card>
     </Page>
   )
@@ -243,6 +252,7 @@ function SubaddressCard({
   manage: boolean
   onSaved: () => void
 }): JSX.Element {
+  const t = useT(adminDomains)
   const { session, notify } = useApp()
   const action = useAction()
   const [serverDefault, setServerDefault] = useState(domain.separators === undefined)
@@ -251,16 +261,16 @@ function SubaddressCard({
     const separators = serverDefault ? undefined : typed
     void action.run(async () => {
       await session.directory.putDomain({ ...domain, separators })
-      notify(`Saved the subaddress separators of ${domain.name}`)
+      notify(t('sub.saved', { domain: domain.name }))
       onSaved()
     })
   }
   return (
-    <Card title="Subaddresses">
+    <Card title={t('sub.title')}>
       <ErrorText error={action.error} />
       <form class="form" onSubmit={save}>
         <label>
-          Subaddress separators
+          {t('sub.label')}
           <input
             name="separators"
             class="mono"
@@ -271,10 +281,7 @@ function SubaddressCard({
             disabled={!manage || serverDefault}
           />
         </label>
-        <p class="muted">
-          Characters that start a tag: with + and -, matt+news@ and matt-news@ reach matt@. Empty: none. Unset: the
-          server default (auth.ini).
-        </p>
+        <p class="muted">{t('sub.help')}</p>
         <label class="check">
           <input
             type="checkbox"
@@ -282,11 +289,65 @@ function SubaddressCard({
             disabled={!manage}
             onChange={(e) => setServerDefault(e.currentTarget.checked)}
           />{' '}
-          Unset (server default)
+          {t('sub.unset')}
         </label>
         {manage ? (
           <button class="primary" type="submit" disabled={action.busy}>
-            Save
+            {t('save')}
+          </button>
+        ) : null}
+      </form>
+    </Card>
+  )
+}
+
+const LANGUAGES = [
+  ['', 'lang.default'],
+  ['en', 'lang.en'],
+  ['fr-CA', 'lang.fr-CA'],
+] as const
+
+/** The language of mail and pages for people of the domain who chose none (`DomainInfo.language`). The directory replaces the whole domain, so the form sends it all. */
+function LanguageCard({
+  domain,
+  manage,
+  onSaved,
+}: {
+  domain: Domain
+  manage: boolean
+  onSaved: () => void
+}): JSX.Element {
+  const t = useT(adminDomains)
+  const { session, notify } = useApp()
+  const action = useAction()
+  const [choice, setChoice] = useState<string>(domain.language ?? '')
+  const save = (e: Event) => {
+    e.preventDefault()
+    const { language: _old, ...rest } = domain
+    void action.run(async () => {
+      await session.directory.putDomain(choice === '' ? rest : { ...rest, language: choice as 'en' | 'fr-CA' })
+      notify(t('lang.saved', { domain: domain.name }))
+      onSaved()
+    })
+  }
+  return (
+    <Card title={t('lang.title')}>
+      <ErrorText error={action.error} />
+      <form class="form" onSubmit={save}>
+        <label>
+          {t('lang.label')}
+          <select name="language" disabled={!manage} value={choice} onChange={(e) => setChoice(e.currentTarget.value)}>
+            {LANGUAGES.map(([value, label]) => (
+              <option key={value} value={value}>
+                {t(label)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <p class="muted">{t('lang.help')}</p>
+        {manage ? (
+          <button class="primary" type="submit" disabled={action.busy}>
+            {t('save')}
           </button>
         ) : null}
       </form>
@@ -295,9 +356,9 @@ function SubaddressCard({
 }
 
 const MASKED_CHOICES = [
-  ['default', 'Only for accounts whose primary address is here'],
-  ['allowed', 'For every account with an address here'],
-  ['refused', 'Never'],
+  ['default', 'masked.default'],
+  ['allowed', 'masked.allowed'],
+  ['refused', 'masked.refused'],
 ] as const
 
 /** Whether the domain's accounts may make masked addresses here (`DomainInfo.maskedEmail`). */
@@ -310,6 +371,7 @@ function MaskedEmailCard({
   manage: boolean
   onSaved: () => void
 }): JSX.Element {
+  const t = useT(adminDomains)
   const { session, notify } = useApp()
   const action = useAction()
   const [choice, setChoice] = useState<string>(
@@ -320,16 +382,16 @@ function MaskedEmailCard({
     const { maskedEmail: _old, ...rest } = domain
     void action.run(async () => {
       await session.directory.putDomain(choice === 'default' ? rest : { ...rest, maskedEmail: choice === 'allowed' })
-      notify(`Saved the masked address setting of ${domain.name}`)
+      notify(t('masked.saved', { domain: domain.name }))
       onSaved()
     })
   }
   return (
-    <Card title="Masked addresses">
+    <Card title={t('masked.title')}>
       <ErrorText error={action.error} />
       <form class="form" onSubmit={save}>
         <label>
-          Masked addresses here
+          {t('masked.label')}
           <select
             name="maskedEmail"
             disabled={!manage}
@@ -338,14 +400,14 @@ function MaskedEmailCard({
           >
             {MASKED_CHOICES.map(([value, label]) => (
               <option key={value} value={value}>
-                {label}
+                {t(label)}
               </option>
             ))}
           </select>
         </label>
         {manage ? (
           <button class="primary" type="submit" disabled={action.busy}>
-            Save
+            {t('save')}
           </button>
         ) : null}
       </form>
@@ -363,6 +425,7 @@ function BookingPagesCard({
   manage: boolean
   onSaved: () => void
 }): JSX.Element {
+  const t = useT(adminDomains)
   const { session, notify } = useApp()
   const action = useAction()
   const [allowed, setAllowed] = useState(domain.bookingPages !== false)
@@ -370,12 +433,12 @@ function BookingPagesCard({
     e.preventDefault()
     void action.run(async () => {
       await session.directory.putDomain({ ...domain, bookingPages: allowed ? undefined : false })
-      notify(`Saved the booking page setting of ${domain.name}`)
+      notify(t('booking.saved', { domain: domain.name }))
       onSaved()
     })
   }
   return (
-    <Card title="Booking pages">
+    <Card title={t('booking.title')}>
       <ErrorText error={action.error} />
       <form class="form" onSubmit={save}>
         <label class="check">
@@ -386,11 +449,11 @@ function BookingPagesCard({
             disabled={!manage}
             onChange={(e) => setAllowed(e.currentTarget.checked)}
           />{' '}
-          Accounts here may publish booking pages
+          {t('booking.label')}
         </label>
         {manage ? (
           <button class="primary" type="submit" disabled={action.busy}>
-            Save
+            {t('save')}
           </button>
         ) : null}
       </form>
@@ -398,7 +461,12 @@ function BookingPagesCard({
   )
 }
 
-type DomainSwitch = 'videoCalls' | 'files'
+const SWITCH = {
+  videoCalls: { title: 'video.title', label: 'video.label', saved: 'video.saved' },
+  files: { title: 'files.title', label: 'files.label', saved: 'files.saved' },
+} as const
+
+type DomainSwitch = keyof typeof SWITCH
 
 /** A checkbox for a domain setting that is on unless the directory says `false`; saving it on removes the setting. */
 function SwitchCard({
@@ -406,16 +474,13 @@ function SwitchCard({
   manage,
   onSaved,
   field,
-  title,
-  label,
 }: {
   domain: Domain
   manage: boolean
   onSaved: () => void
   field: DomainSwitch
-  title: string
-  label: string
 }): JSX.Element {
+  const t = useT(adminDomains)
   const { session, notify } = useApp()
   const action = useAction()
   const [allowed, setAllowed] = useState(domain[field] !== false)
@@ -423,12 +488,12 @@ function SwitchCard({
     e.preventDefault()
     void action.run(async () => {
       await session.directory.putDomain({ ...domain, [field]: allowed ? undefined : false })
-      notify(`Saved the ${title.toLowerCase()} setting of ${domain.name}`)
+      notify(t(SWITCH[field].saved, { domain: domain.name }))
       onSaved()
     })
   }
   return (
-    <Card title={title}>
+    <Card title={t(SWITCH[field].title)}>
       <ErrorText error={action.error} />
       <form class="form" onSubmit={save}>
         <label class="check">
@@ -439,11 +504,11 @@ function SwitchCard({
             disabled={!manage}
             onChange={(e) => setAllowed(e.currentTarget.checked)}
           />{' '}
-          {label}
+          {t(SWITCH[field].label)}
         </label>
         {manage ? (
           <button class="primary" type="submit" disabled={action.busy}>
-            Save
+            {t('save')}
           </button>
         ) : null}
       </form>
@@ -464,6 +529,7 @@ export function DkimCard({
   manage: boolean
   onChange?: () => void
 }): JSX.Element {
+  const t = useT(adminDomains)
   const { session, notify } = useApp()
   const keys = useLoad(async () => sortKeys(await session.onboard.dkim(domain)), [domain])
   const action = useAction()
@@ -477,7 +543,7 @@ export function DkimCard({
       try {
         await session.onboard.activateDkim(domain, selector, force)
         setUnpublished(null)
-        notify(`Activated DKIM key ${selector}`)
+        notify(t('dkim.activated', { selector }))
         changed()
       } catch (err) {
         if (err instanceof ApiError && err.type === 'dkim-not-published') setUnpublished(selector)
@@ -488,35 +554,35 @@ export function DkimCard({
     const algorithm = (formValues(e).algorithm ?? 'rsa-sha256') as DkimAlgorithm
     void action.run(async () => {
       const key = await session.onboard.generateDkim(domain, algorithm)
-      notify(`Generated DKIM key ${key.selector} (${key.state})`)
+      notify(t('dkim.generated', { selector: key.selector, state: t(STATE[key.state]) }))
       changed()
     })
   }
   return (
-    <Card title="DKIM keys">
+    <Card title={t('dkim.title')}>
       <ErrorText error={keys.error ?? action.error} />
       {unpublished ? (
         <p>
           <button type="button" class="danger" onClick={() => activate(unpublished, true)}>
-            Activate {unpublished} anyway
+            {t('dkim.activateAnyway', { selector: unpublished })}
           </button>{' '}
-          <span class="muted">Receivers will fail signatures until the record is visible.</span>
+          <span class="muted">{t('dkim.unpublished')}</span>
         </p>
       ) : null}
       {keys.data === undefined ? (
-        <Loading what="DKIM keys" />
+        <Loading message={t('dkim.loading')} />
       ) : keys.data.length === 0 ? (
-        <EmptyState icon="key" inline title={`No DKIM key yet: outgoing mail for ${domain} is not signed.`} />
+        <EmptyState icon="key" inline title={t('dkim.empty', { domain })} />
       ) : (
-        <Table label="DKIM keys">
+        <Table label={t('dkim.title')}>
           <thead>
             <tr>
-              <th scope="col">Selector</th>
-              <th scope="col">Algorithm</th>
-              <th scope="col">State</th>
-              <th scope="col">Created</th>
-              <th scope="col">Record</th>
-              {manage ? <th scope="col">Actions</th> : null}
+              <th scope="col">{t('col.selector')}</th>
+              <th scope="col">{t('col.algorithm')}</th>
+              <th scope="col">{t('col.state')}</th>
+              <th scope="col">{t('col.created')}</th>
+              <th scope="col">{t('col.record')}</th>
+              {manage ? <th scope="col">{t('col.actions')}</th> : null}
             </tr>
           </thead>
           <tbody>
@@ -530,14 +596,16 @@ export function DkimCard({
                   {k.bits ? ` (${k.bits})` : ''}
                 </td>
                 <td>
-                  <Badge kind={k.state === 'active' ? 'ok' : k.state === 'pending' ? 'warn' : 'muted'}>{k.state}</Badge>
-                  {kept(k) ? <span class="muted"> kept until {formatTime(k.keepUntil)}</span> : null}
+                  <Badge kind={k.state === 'active' ? 'ok' : k.state === 'pending' ? 'warn' : 'muted'}>
+                    {t(STATE[k.state])}
+                  </Badge>
+                  {kept(k) ? <span class="muted"> {t('dkim.kept', { time: formatTime(k.keepUntil) })}</span> : null}
                 </td>
                 <td class="tnum">{formatTime(k.createdAt)}</td>
                 <td>
                   <div class="dns-val">
                     <code class="mono break">{k.record.name}</code>
-                    <CopyButton text={k.record.value} label={`DKIM ${k.selector} record`} />
+                    <CopyButton text={k.record.value} label={t('dkim.copy', { selector: k.selector })} />
                   </div>
                 </td>
                 {manage ? (
@@ -550,17 +618,17 @@ export function DkimCard({
                           disabled={action.busy}
                           onClick={() => activate(k.selector, false)}
                         >
-                          Activate
+                          {t('dkim.activate')}
                         </button>
                       ) : null}
                       {k.state !== 'active' && !kept(k) ? (
                         <ConfirmButton
-                          label="Delete"
-                          confirm={`Delete key ${k.selector}?`}
+                          label={t('action.delete')}
+                          confirm={t('dkim.delete.confirm', { selector: k.selector })}
                           onConfirm={() =>
                             action.run(async () => {
                               await session.onboard.deleteDkim(domain, k.selector)
-                              notify(`Deleted DKIM key ${k.selector}`)
+                              notify(t('dkim.deleted', { selector: k.selector }))
                               changed()
                             })
                           }
@@ -577,14 +645,14 @@ export function DkimCard({
       {manage ? (
         <form class="inline" onSubmit={generate}>
           <label>
-            Algorithm
+            {t('col.algorithm')}
             <select name="algorithm">
               <option value="rsa-sha256">RSA (rsa-sha256)</option>
               <option value="ed25519-sha256">Ed25519 (ed25519-sha256)</option>
             </select>
           </label>
           <button type="submit" disabled={action.busy}>
-            {keys.data?.some((k) => k.state === 'active') ? 'Generate new key (pending)' : 'Generate key'}
+            {keys.data?.some((k) => k.state === 'active') ? t('dkim.generateNew') : t('dkim.generate')}
           </button>
         </form>
       ) : null}
@@ -592,15 +660,16 @@ export function DkimCard({
   )
 }
 
-const STEP_LABEL: Readonly<Record<Step, string>> = {
-  domain: 'Domain',
-  dkim: 'DKIM key',
-  records: 'DNS records',
-  doctor: 'DNS check',
-  done: 'Done',
-}
+const STEP_LABEL = {
+  domain: 'step.domain',
+  dkim: 'step.dkim',
+  records: 'step.records',
+  doctor: 'step.doctor',
+  done: 'step.done',
+} as const satisfies Readonly<Record<Step, string>>
 
 export function DomainWizard({ domain }: { domain: string | null }): JSX.Element {
+  const t = useT(adminDomains)
   const { session, access, notify } = useApp()
   const wizard = useMemo(() => new OnboardingWizard(session.directory, session.onboard), [session])
   useEffect(() => {
@@ -612,41 +681,41 @@ export function DomainWizard({ domain }: { domain: string | null }): JSX.Element
     const f = formValues(e)
     if (await wizard.create({ name: f.name ?? '', tenant: f.tenant || null, kind: 'local' })) {
       history.replaceState(null, '', formatRoute({ view: 'domains', id: wizard.state.domain, sub: 'setup' }))
-      notify(`Domain ${wizard.state.domain} is ready to set up`)
+      notify(t('wizard.ready', { domain: wizard.state.domain ?? '' }))
     }
   }
   const current = STEPS.indexOf(state.step)
   return (
-    <Page title={state.domain ? `Set up ${state.domain}` : 'Add a domain'}>
+    <Page title={state.domain ? t('wizard.title', { domain: state.domain }) : t('wizard.titleNew')}>
       <div class="subbar">
         <Breadcrumb
-          parent="Domains"
+          parent={t('list.title')}
           href={formatRoute({ view: 'domains' })}
-          label="← All domains"
-          current={state.domain ? `${state.domain} · Setup` : 'Add domain'}
+          label={t('detail.all')}
+          current={state.domain ? t('wizard.crumb', { domain: state.domain }) : t('wizard.crumbNew')}
           mono={state.domain !== null}
         />
       </div>
-      <ol class="steps" aria-label="Setup steps">
+      <ol class="steps" aria-label={t('wizard.steps')}>
         {STEPS.map((s, i) => (
           <li
             key={s}
             class={i < current ? 'done' : i === current ? 'current' : ''}
             aria-current={i === current ? 'step' : undefined}
           >
-            {STEP_LABEL[s]}
+            {t(STEP_LABEL[s])}
           </li>
         ))}
       </ol>
       <ErrorText error={state.error} />
       {state.step === 'domain' ? (
         domain !== null ? (
-          <Loading what={domain} />
+          <Loading message={t('wizard.loading', { domain })} />
         ) : (
           <div class="card">
             <form class="form" onSubmit={create}>
               <label>
-                Domain name
+                {t('wizard.name')}
                 <input
                   name="name"
                   required
@@ -658,9 +727,9 @@ export function DomainWizard({ domain }: { domain: string | null }): JSX.Element
               </label>
               {access.operator ? (
                 <label>
-                  Tenant
+                  {t('wizard.tenant')}
                   <select name="tenant">
-                    <option value="">None</option>
+                    <option value="">{t('wizard.tenant.none')}</option>
                     {(tenants.data ?? []).map((t) => (
                       <option key={t.id} value={t.id}>
                         {t.name} ({t.id})
@@ -670,7 +739,7 @@ export function DomainWizard({ domain }: { domain: string | null }): JSX.Element
                 </label>
               ) : null}
               <button class="primary" type="submit" disabled={state.busy}>
-                Create domain
+                {t('wizard.create')}
               </button>
             </form>
           </div>
@@ -679,13 +748,16 @@ export function DomainWizard({ domain }: { domain: string | null }): JSX.Element
       {state.step === 'dkim' && state.domain ? (
         <div class="card">
           <p class="lead">
-            Generate a DKIM key so that mail sent as <strong class="mono">{state.domain}</strong> is signed. Its public
-            key is one of the records to publish next.
+            <Trans
+              ns={adminDomains}
+              k="wizard.dkim.lead"
+              slots={{ domain: <strong class="mono">{state.domain}</strong> }}
+            />
           </p>
           <WizardKeys wizard={wizard} />
           <div class="buttons">
             <button class="primary" type="button" disabled={state.busy} onClick={() => wizard.showRecords()}>
-              Next: DNS records
+              {t('wizard.next.records')}
             </button>
           </div>
         </div>
@@ -695,16 +767,14 @@ export function DomainWizard({ domain }: { domain: string | null }): JSX.Element
       ) : null}
       {state.step === 'records' ? (
         <div class="card">
-          <p class="lead">
-            Publish these records at your DNS host, then run the check. Changes can take up to the TTL to appear.
-          </p>
+          <p class="lead">{t('wizard.records.lead')}</p>
           <RecordsTable records={state.records} />
           <div class="buttons">
             <button type="button" onClick={() => wizard.back()}>
-              Back
+              {t('wizard.back')}
             </button>
             <button class="primary" type="button" disabled={state.busy} onClick={() => wizard.check()}>
-              {state.busy ? 'Checking…' : 'Next: check DNS'}
+              {state.busy ? t('check.busy') : t('wizard.next.check')}
             </button>
           </div>
         </div>
@@ -714,18 +784,18 @@ export function DomainWizard({ domain }: { domain: string | null }): JSX.Element
           <DoctorTable report={state.report} />
           <div class="buttons">
             <button type="button" onClick={() => wizard.back()}>
-              Back
+              {t('wizard.back')}
             </button>
             <button type="button" disabled={state.busy} onClick={() => wizard.check()}>
-              {state.busy ? 'Checking…' : 'Re-check'}
+              {state.busy ? t('check.busy') : t('wizard.recheck')}
             </button>
             {state.report.ok ? (
               <button class="primary" type="button" onClick={() => wizard.finish()}>
-                Finish
+                {t('wizard.finish')}
               </button>
             ) : (
               <button type="button" class="danger" onClick={() => wizard.finish(true)}>
-                Finish anyway
+                {t('wizard.finishAnyway')}
               </button>
             )}
           </div>
@@ -734,15 +804,14 @@ export function DomainWizard({ domain }: { domain: string | null }): JSX.Element
       {state.step === 'done' && state.domain ? (
         <div class="card" role="status">
           <p>
-            <strong class="mono">{state.domain}</strong> is set up. Add accounts and aliases for it, and re-run the DNS
-            check from the domain page after any DNS change.
+            <Trans ns={adminDomains} k="wizard.done" slots={{ domain: <strong class="mono">{state.domain}</strong> }} />
           </p>
           <p class="buttons">
             <a class="button primary" href={formatRoute({ view: 'accounts' })}>
-              Add accounts
+              {t('wizard.addAccounts')}
             </a>
             <a class="button" href={formatRoute({ view: 'domains', id: state.domain })}>
-              Domain page
+              {t('wizard.domainPage')}
             </a>
           </p>
         </div>
@@ -752,6 +821,7 @@ export function DomainWizard({ domain }: { domain: string | null }): JSX.Element
 }
 
 function WizardKeys({ wizard }: { wizard: OnboardingWizard }): JSX.Element {
+  const t = useT(adminDomains)
   const keys = useStore(wizard.store, (s) => s.keys)
   const busy = useStore(wizard.store, (s) => s.busy)
   const generate = (e: Event) => {
@@ -760,10 +830,10 @@ function WizardKeys({ wizard }: { wizard: OnboardingWizard }): JSX.Element {
   return (
     <>
       {keys.length ? (
-        <ul class="keys" aria-label="DKIM keys">
+        <ul class="keys" aria-label={t('dkim.title')}>
           {keys.map((k) => (
             <li key={k.selector}>
-              <Badge kind={k.state === 'active' ? 'ok' : 'warn'}>{k.state}</Badge>{' '}
+              <Badge kind={k.state === 'active' ? 'ok' : 'warn'}>{t(STATE[k.state])}</Badge>{' '}
               <span class="mono">{k.selector}</span> {k.algorithm}
             </li>
           ))}
@@ -771,14 +841,14 @@ function WizardKeys({ wizard }: { wizard: OnboardingWizard }): JSX.Element {
       ) : null}
       <form class="inline" onSubmit={generate}>
         <label>
-          Algorithm
+          {t('col.algorithm')}
           <select name="algorithm">
             <option value="rsa-sha256">RSA (rsa-sha256)</option>
             <option value="ed25519-sha256">Ed25519 (ed25519-sha256)</option>
           </select>
         </label>
         <button type="submit" disabled={busy}>
-          {busy ? 'Generating…' : keys.length ? 'Generate another key' : 'Generate DKIM key'}
+          {busy ? t('wizard.generating') : keys.length ? t('wizard.generateAnother') : t('wizard.generateKey')}
         </button>
       </form>
     </>

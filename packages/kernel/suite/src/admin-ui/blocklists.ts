@@ -1,4 +1,5 @@
-import type { BlocklistRow, BlocklistStatus } from './onboard.ts'
+import { adminBlocklists } from './blocklists.i18n.ts'
+import { type BlocklistRow, type BlocklistStatus, onboardText } from './onboard.ts'
 
 /** Listed pairs that are not muted: the banner's lines, red. */
 export const blocklistAlerts = (s: BlocklistStatus): BlocklistRow[] =>
@@ -28,16 +29,25 @@ export function blocklistsByAddress(s: BlocklistStatus): AddressBlocklists[] {
   })
 }
 
-/** What one answer means: `127.0.0.2 (SBL: …)`, or the code alone. */
-export const answerText = (r: BlocklistRow): string =>
-  r.answers.map((a, i) => (r.meanings[i] ? `${a} (${r.meanings[i]})` : a)).join(', ')
+/** What each answer means: `127.0.0.2 (SBL: …)`, or the code alone. */
+export const answerText = (r: BlocklistRow, t?: Parameters<typeof onboardText>[2]): string =>
+  r.answers
+    .map((a, i) => {
+      const meaning = onboardText(r.meaningTexts?.[i], r.meanings[i] ?? '', t)
+      return meaning ? `${a} (${meaning})` : a
+    })
+    .join(', ')
 
 /** Spamhaus answers public resolvers and heavy users with a refusal, not a listing. */
 export const usesSpamhausWithoutKey = (s: BlocklistStatus): boolean =>
   !s.dqs && s.lists.some((l) => l.zone === 'zen.spamhaus.org')
 
-export const SKIP_REASON: Readonly<Record<string, string>> = {
-  range: 'a range: only single addresses are checked',
-  'not an address': 'not an address',
-  'not public': 'not a public address',
-}
+const SKIP_REASONS = {
+  range: 'skip.range',
+  'not an address': 'skip.notAddress',
+  'not public': 'skip.notPublic',
+} as const
+
+/** Why an address is not checked; a reason the server adds later shows as it is. */
+export const skipReasonText = (reason: string): string =>
+  Object.hasOwn(SKIP_REASONS, reason) ? adminBlocklists.t(SKIP_REASONS[reason as keyof typeof SKIP_REASONS]) : reason

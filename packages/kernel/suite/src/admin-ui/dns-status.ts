@@ -1,3 +1,4 @@
+import { adminDns } from './dns.i18n.ts'
 import type { DoctorCheck } from './onboard.ts'
 import { recordLabel } from './onboard.ts'
 import { formatRoute } from './routes.ts'
@@ -69,12 +70,21 @@ export function dnsSummary(domains: readonly DomainStatus[] | null): {
   readonly value: string
   readonly meta: string
 } {
-  if (domains === null || domains.length === 0) return { dot: 'dot-muted', value: '—', meta: 'Not checked yet' }
+  if (domains === null || domains.length === 0)
+    return { dot: 'dot-muted', value: '—', meta: adminDns.t('summary.notChecked') }
   const { failing, warning } = dnsCounts(domains)
   const ok = domains.length - failing - warning
   return {
     dot: failing ? 'dot-error' : warning ? 'dot-warn' : 'dot-ok',
-    value: failing ? `${failing} to fix` : warning ? 'Advice' : 'All OK',
-    meta: `${ok} OK · ${failing} failing · ${warning} with advice`,
+    value: failing
+      ? adminDns.t('summary.fix', { count: failing })
+      : warning
+        ? adminDns.t('summary.advice')
+        : adminDns.t('summary.allOk'),
+    meta: [
+      adminDns.t('summary.ok', { count: ok }),
+      adminDns.t('summary.failing', { count: failing }),
+      adminDns.t('summary.withAdvice', { count: warning }),
+    ].join(' · '),
   }
 }

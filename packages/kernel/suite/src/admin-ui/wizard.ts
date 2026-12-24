@@ -1,4 +1,5 @@
 import type { DirectoryApi, Domain } from './directory.ts'
+import { adminDns } from './dns.i18n.ts'
 import { describeError } from './format.ts'
 import type { DkimAlgorithm, DkimKey, DnsRecord, DoctorReport, OnboardApi } from './onboard.ts'
 import { sortKeys } from './onboard.ts'
@@ -67,7 +68,10 @@ export class OnboardingWizard {
   create(input: DomainInput): Promise<boolean> {
     const name = domainName(input.name)
     if (name === null) {
-      this.store.set({ error: `${input.name.trim() || 'An empty name'} is not a valid domain name.` })
+      const typed = input.name.trim()
+      this.store.set({
+        error: typed ? adminDns.t('wizard.invalidName', { name: typed }) : adminDns.t('wizard.emptyName'),
+      })
       return Promise.resolve(false)
     }
     return this.#run(async () => {
@@ -85,7 +89,7 @@ export class OnboardingWizard {
 
   #domain(): string {
     const d = this.state.domain
-    if (d === null) throw new Error('No domain yet.')
+    if (d === null) throw new Error(adminDns.t('wizard.noDomain'))
     return d
   }
 
@@ -100,7 +104,7 @@ export class OnboardingWizard {
   /** The DNS records step; needs a DKIM key, since the records include it. */
   showRecords(): Promise<boolean> {
     if (!this.state.keys.some((k) => k.state !== 'retired')) {
-      this.store.set({ error: 'Generate a DKIM key first: its record is one of those to publish.' })
+      this.store.set({ error: adminDns.t('wizard.needKey') })
       return Promise.resolve(false)
     }
     return this.#run(async () => ({ step: 'records', records: await this.#onboard.records(this.#domain()) }))
@@ -120,7 +124,7 @@ export class OnboardingWizard {
   finish(anyway = false): boolean {
     const report = this.state.report
     if (!anyway && !report?.ok) {
-      this.store.set({ error: 'Some required records are not right yet. Fix them and re-check, or finish anyway.' })
+      this.store.set({ error: adminDns.t('wizard.notRight') })
       return false
     }
     this.store.set({ step: 'done', error: null })

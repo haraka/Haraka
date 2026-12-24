@@ -7,26 +7,31 @@ import {
   type ProviderCredentialsInput,
   type PublishInfo,
   type PublishPreview,
+  onboardText,
   recordLabel,
 } from '../../src/admin-ui/onboard.ts'
+import { onboard } from '../../src/admin-ui/onboard.i18n.ts'
+import { adminPublish } from '../../src/admin-ui/publish.i18n.ts'
 import { written } from '../../src/admin-ui/publish-wait.ts'
+import { adminCore } from './core.i18n.ts'
 import { DnsHostNote } from './dns.tsx'
 import { formValues, useAction, useApp, useLoad } from './hooks.ts'
+import { Trans, useT } from './i18n.tsx'
 import { PublishWait } from './publish-wait.tsx'
 import { Badge, Card, ConfirmButton, CopyButton, ErrorText, Loading, Table } from './widgets.tsx'
 
-const KIND: Readonly<Record<ChangeKind, { label: string; badge: string }>> = {
-  create: { label: 'Create', badge: 'ok' },
-  update: { label: 'Update', badge: 'warn' },
-  unchanged: { label: 'Unchanged', badge: 'muted' },
-  conflict: { label: 'Conflict', badge: 'error' },
-  manual: { label: 'By hand', badge: 'muted' },
-}
+const KIND = {
+  create: { label: 'kind.create', badge: 'ok' },
+  update: { label: 'kind.update', badge: 'warn' },
+  unchanged: { label: 'kind.unchanged', badge: 'muted' },
+  conflict: { label: 'kind.conflict', badge: 'error' },
+  manual: { label: 'kind.manual', badge: 'muted' },
+} as const satisfies Readonly<Record<ChangeKind, { label: string; badge: string }>>
 
 function credentialsText(c: Readonly<Record<string, string>>): string {
-  if (c.provider === 'cloudflare') return `the Cloudflare API token ${c.token}`
-  if (c.mode === 'role') return "this server's AWS role"
-  return `the Route 53 access key ${c.accessKeyId}`
+  if (c.provider === 'cloudflare') return adminPublish.t('creds.cloudflare', { value: c.token ?? '' })
+  if (c.mode === 'role') return adminPublish.t('creds.role')
+  return adminPublish.t('creds.route53', { key: c.accessKeyId ?? '' })
 }
 
 /** The DNS host, its credentials, and one button: preview the changes, accept conflicts, apply, check. */
@@ -37,6 +42,7 @@ export function PublishCard({
   domain: string
   onPublished: (report: DoctorReport) => void
 }): JSX.Element {
+  const t = useT(adminPublish)
   const { session, notify } = useApp()
   const info = useLoad(() => session.onboard.publishInfo(domain), [domain])
   const [editing, setEditing] = useState(false)
@@ -47,9 +53,9 @@ export function PublishCard({
   const data = info.data
   if (data === undefined)
     return (
-      <Card title="Publish DNS records">
+      <Card title={t('title')}>
         <ErrorText error={info.error} />
-        {info.error ? null : <Loading what="the DNS host" />}
+        {info.error ? null : <Loading message={t('loading.host')} />}
       </Card>
     )
   const provider = data.host.provider
@@ -67,11 +73,11 @@ export function PublishCard({
     action.run(async () => {
       const result = await session.onboard.publish(domain, [...accepted])
       setPreview(null)
-      notify(`Published ${count} change${count === 1 ? '' : 's'} at ${provider?.name}`)
+      notify(t('published', { count, provider: provider?.name ?? '' }))
       setWaiting({ changes: written(result.changes, accepted), report: result.report })
     })
   return (
-    <Card title="Publish DNS records">
+    <Card title={t('title')}>
       {waiting ? (
         <PublishWait
           domain={domain}
@@ -87,15 +93,19 @@ export function PublishCard({
       <ErrorText error={action.error} />
       {!provider?.publish ? (
         <p>
-          Add the records below at{' '}
-          {provider ? (
-            <a href={provider.docs} target="_blank" rel="noopener noreferrer">
-              {provider.name}
-            </a>
-          ) : (
-            'your DNS host'
-          )}
-          : copy each value, or download them as a zone file to import.
+          <Trans
+            ns={adminPublish}
+            k="manual"
+            slots={{
+              host: provider ? (
+                <a href={provider.docs} target="_blank" rel="noopener noreferrer">
+                  {provider.name}
+                </a>
+              ) : (
+                t('manual.host')
+              ),
+            }}
+          />
         </p>
       ) : data.credentials === null || editing ? (
         <CredentialsForm
@@ -110,13 +120,13 @@ export function PublishCard({
       ) : (
         <>
           <p class="publish-creds">
-            <span>Publishing with {credentialsText(data.credentials)}.</span>
+            <span>{credentialsText(data.credentials)}</span>
             <button type="button" class="ghost small" onClick={() => setEditing(true)}>
-              Change credentials
+              {t('creds.change')}
             </button>
             <ConfirmButton
-              label="Forget"
-              confirm="Forget these credentials?"
+              label={t('creds.forget')}
+              confirm={t('creds.forget.confirm')}
               onConfirm={() =>
                 action.run(async () => {
                   await session.onboard.removeCredentials(domain)
@@ -128,7 +138,7 @@ export function PublishCard({
           </p>
           <p class="buttons">
             <button type="button" class="primary" disabled={action.busy} onClick={runPreview}>
-              {action.busy && !preview ? 'Reading the zone…' : preview ? 'Preview again' : 'Preview changes'}
+              {action.busy && !preview ? t('preview.reading') : preview ? t('preview.again') : t('preview.run')}
             </button>
           </p>
           {preview ? (
@@ -145,16 +155,9 @@ export function PublishCard({
               />
               <p class="buttons">
                 <button type="button" class="primary" disabled={action.busy || count === 0} onClick={apply}>
-                  {action.busy
-                    ? 'Publishing…'
-                    : count
-                      ? `Apply ${count} change${count === 1 ? '' : 's'}`
-                      : 'Nothing to apply'}
+                  {action.busy ? t('apply.busy') : count ? t('apply.count', { count }) : t('apply.none')}
                 </button>
-                <span class="muted">
-                  Only these changes are written; nothing else in {preview.zone} is touched. Resolvers may show the old
-                  answers until the TTL runs out.
-                </span>
+                <span class="muted">{t('apply.note', { zone: preview.zone })}</span>
               </p>
             </>
           ) : null}
@@ -173,21 +176,23 @@ function ChangesTable({
   accepted: ReadonlySet<string>
   onToggle: (id: string, on: boolean) => void
 }): JSX.Element {
+  const t = useT(adminPublish)
+  const o = useT(onboard)
   return (
-    <Table label="DNS changes">
+    <Table label={t('changes.table')}>
       <thead>
         <tr>
-          <th scope="col">Change</th>
-          <th scope="col">Record</th>
-          <th scope="col">Value</th>
-          <th scope="col">Why</th>
+          <th scope="col">{t('col.change')}</th>
+          <th scope="col">{t('col.record')}</th>
+          <th scope="col">{t('col.value')}</th>
+          <th scope="col">{t('col.why')}</th>
         </tr>
       </thead>
       <tbody>
         {changes.map((c) => (
           <tr key={c.id} data-change={c.id} data-kind={c.kind}>
             <td>
-              <Badge kind={KIND[c.kind].badge}>{KIND[c.kind].label}</Badge>
+              <Badge kind={KIND[c.kind].badge}>{t(KIND[c.kind].label)}</Badge>
             </td>
             <th scope="row">
               <div class="record-title">{recordLabel(c.id)}</div>
@@ -198,11 +203,11 @@ function ChangesTable({
             <td class="value">
               <code class="mono break">{c.value}</code>
               {c.kind === 'update' || c.kind === 'conflict' ? (
-                <div class="muted small-text break">now: {c.found.join(', ')}</div>
+                <div class="muted small-text break">{t('changes.now', { found: c.found.join(', ') })}</div>
               ) : null}
             </td>
             <td class="break">
-              {c.kind === 'unchanged' ? null : c.reason}
+              {c.kind === 'unchanged' ? null : onboardText(c.text, c.reason, o)}
               {c.kind === 'conflict' ? (
                 <label class="inline-check">
                   <input
@@ -210,7 +215,7 @@ function ChangesTable({
                     checked={accepted.has(c.id)}
                     onChange={(e) => onToggle(c.id, (e.currentTarget as HTMLInputElement).checked)}
                   />
-                  <span>Replace {recordLabel(c.id)}</span>
+                  <span>{t('changes.replace', { record: recordLabel(c.id) })}</span>
                 </label>
               ) : null}
             </td>
@@ -232,6 +237,8 @@ function CredentialsForm({
   onSaved: () => void
   onCancel: (() => void) | null
 }): JSX.Element {
+  const t = useT(adminPublish)
+  const core = useT(adminCore)
   const { session, notify } = useApp()
   const action = useAction()
   const provider = info.host.provider
@@ -253,7 +260,7 @@ function CredentialsForm({
             }
     void action.run(async () => {
       await session.onboard.saveCredentials(domain, input)
-      notify(`${provider?.name} credentials saved`)
+      notify(t('creds.saved', { provider: provider?.name ?? '' }))
       onSaved()
     })
   }
@@ -263,61 +270,66 @@ function CredentialsForm({
       {provider?.id === 'cloudflare' ? (
         <>
           <p class="muted">
-            Create an API token with <strong>Zone · DNS · Edit</strong> for the zone{' '}
-            <strong class="mono">{info.host.zone}</strong> only (Cloudflare dashboard → My Profile → API Tokens). It is
-            stored encrypted and never shown again.
+            <Trans
+              ns={adminPublish}
+              k="cf.help"
+              slots={{
+                scope: <strong>Zone · DNS · Edit</strong>,
+                zone: <strong class="mono">{info.host.zone}</strong>,
+              }}
+            />
           </p>
           <label>
-            API token
+            {t('cf.token')}
             <input name="token" type="password" required autocomplete="off" spellcheck={false} />
           </label>
         </>
       ) : (
         <>
           <fieldset class="radios">
-            <legend>Route 53 access</legend>
+            <legend>{t('r53.legend')}</legend>
             <label>
-              <input type="radio" name="mode" checked={mode === 'keys'} onChange={() => setMode('keys')} /> An access
-              key
+              <input type="radio" name="mode" checked={mode === 'keys'} onChange={() => setMode('keys')} />{' '}
+              {t('r53.keys')}
             </label>
             <label>
-              <input type="radio" name="mode" checked={mode === 'role'} onChange={() => setMode('role')} /> This
-              server's AWS role (EC2 instance profile)
+              <input type="radio" name="mode" checked={mode === 'role'} onChange={() => setMode('role')} />{' '}
+              {t('r53.role')}
             </label>
           </fieldset>
           {mode === 'keys' ? (
             <>
               <label>
-                Access key ID
+                {t('r53.keyId')}
                 <input name="accessKeyId" required autocomplete="off" spellcheck={false} />
               </label>
               <label>
-                Secret access key
+                {t('r53.secret')}
                 <input name="secretAccessKey" type="password" required autocomplete="off" spellcheck={false} />
               </label>
             </>
           ) : null}
           <label>
-            Hosted zone ID (optional)
+            {t('r53.zoneId')}
             <input name="hostedZoneId" placeholder="Z0123456789ABC" autocomplete="off" spellcheck={false} />
           </label>
           {info.policy ? (
             <details class="policy">
-              <summary>IAM policy for these credentials (this zone only)</summary>
+              <summary>{t('r53.policy')}</summary>
               <pre class="mono">{info.policy}</pre>
-              <CopyButton text={info.policy} label="IAM policy" />
+              <CopyButton text={info.policy} label={t('r53.policy.copy')} />
             </details>
           ) : null}
-          <p class="muted">The keys are checked against Route 53, stored encrypted, and never shown again.</p>
+          <p class="muted">{t('r53.note')}</p>
         </>
       )}
       <p class="buttons">
         <button type="submit" class="primary" disabled={action.busy}>
-          {action.busy ? 'Checking…' : 'Save credentials'}
+          {action.busy ? t('creds.checking') : t('creds.save')}
         </button>
         {onCancel ? (
           <button type="button" onClick={onCancel}>
-            Cancel
+            {core('action.cancel')}
           </button>
         ) : null}
       </p>
