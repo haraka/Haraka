@@ -11,7 +11,7 @@ const fr: Translation<typeof uploadText.en> = {
   'state.refused': 'Non téléversé',
   'state.canceled': 'Annulé',
   'summary.waiting': { one: '{count} fichier attend votre réponse', other: '{count} fichiers attendent votre réponse' },
-  'summary.progress': 'Téléversement de {current} sur {total} · {percent}',
+  'summary.progress': 'Téléversement du fichier {current} sur {total} · {percent}',
   'summary.failed': {
     one: '{count} fichier n’a pas pu être téléversé',
     other: '{count} fichiers n’ont pas pu être téléversés',
@@ -24,10 +24,10 @@ const fr: Translation<typeof uploadText.en> = {
   'tray.dismiss': 'Retirer {name}',
   'conflict.title': 'Un fichier nommé «\u00a0{name}\u00a0» existe déjà',
   'conflict.new': 'Nouveau\u00a0: {size} · {date}',
-  'conflict.legend': 'Que faire',
+  'conflict.legend': 'Que faire?',
   'conflict.keepBoth': 'Conserver les deux',
   'conflict.replace': 'Remplacer',
-  'conflict.toTrash': 'L’ancien fichier est placé dans la corbeille.',
+  'conflict.toTrash': 'L’ancien fichier est mis à la corbeille.',
   'conflict.deleted': 'L’ancien fichier est supprimé définitivement.',
   'conflict.skip': 'Ignorer',
   'conflict.all': {
@@ -36,10 +36,10 @@ const fr: Translation<typeof uploadText.en> = {
   },
   'conflict.cancelAll': 'Tout annuler',
   'conflict.continue': 'Continuer',
-  'error.busy': 'Le serveur est occupé. Réessayez.',
+  'error.busy': 'Le serveur est occupé. Réessayez dans un instant.',
   'error.skipped': 'Ignoré',
   'error.tooBig':
-    '«\u00a0{name}\u00a0» fait {size}. Ce serveur accepte dans le navigateur les fichiers d’au plus {max}. Les fichiers plus gros peuvent être ajoutés avec WebDAV.',
+    '«\u00a0{name}\u00a0» fait {size}. Dans le navigateur, ce serveur accepte les fichiers d’au plus {max}. Les fichiers plus volumineux peuvent être ajoutés avec WebDAV.',
   'error.refused': '«\u00a0{name}\u00a0»\u00a0: {reason}',
 }
 export default fr
