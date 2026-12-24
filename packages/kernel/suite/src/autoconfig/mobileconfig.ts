@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto'
+import { loadCatalogs, type Locale } from 'haraka/i18n'
 import type { ClientSettings } from './config.ts'
+import { profileNames } from './mobileconfig.i18n.ts'
 import { escapeXml as x } from './xml.ts'
 
 /** A stable UUID from a name, so a downloaded profile replaces the earlier one instead of adding a second account. */
@@ -27,13 +29,17 @@ function plist(v: PlistValue, indent: string): string {
   ].join('\n')
 }
 
+/** Loads the French names of the profile's accounts; English is built in. */
+export const loadProfileText = (locale: Locale) => loadCatalogs(locale, [profileNames.name])
+
 /**
  * An unsigned Apple configuration profile (Apple's Configuration Profile Reference, github.com/apple/device-management)
  * that sets up mail (`com.apple.mail.managed`), calendars (`com.apple.caldav.account`) and contacts
  * (`com.apple.carddav.account`) in one install. iOS and macOS warn that it is unsigned and ask for the password (an
- * app password) per account. Null when there is nothing to describe.
+ * app password) per account. Null when there is nothing to describe. The names of the calendar and contact accounts
+ * are in `locale`, whose catalog {@link loadProfileText} has loaded.
  */
-export function mobileconfig(s: ClientSettings, email: string): string | null {
+export function mobileconfig(s: ClientSettings, email: string, locale: Locale = 'en'): string | null {
   const domain = email.slice(email.lastIndexOf('@') + 1)
   const reverse = domain.split('.').reverse().join('.')
   const label = s.name || domain
@@ -76,19 +82,21 @@ export function mobileconfig(s: ClientSettings, email: string): string | null {
     for (const [kind, prefix, what] of [
       ['caldav', 'CalDAV', 'calendars'],
       ['carddav', 'CardDAV', 'contacts'],
-    ] as const)
+    ] as const) {
+      const description = profileNames.in(locale).t(what, { name: label })
       payloads.push({
         PayloadType: `com.apple.${kind}.account`,
         PayloadVersion: 1,
         ...ids(kind),
-        PayloadDisplayName: `${label} ${what}`,
-        [`${prefix}AccountDescription`]: `${label} ${what}`,
+        PayloadDisplayName: description,
+        [`${prefix}AccountDescription`]: description,
         [`${prefix}HostName`]: s.dav.host,
         [`${prefix}Port`]: s.dav.port,
         [`${prefix}UseSSL`]: s.dav.secure,
         [`${prefix}PrincipalURL`]: s.dav.url,
         [`${prefix}Username`]: email,
       })
+    }
   }
   if (payloads.length === 0) return null
   const profile = {

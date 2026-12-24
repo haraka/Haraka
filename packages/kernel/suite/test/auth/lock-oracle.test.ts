@@ -266,7 +266,9 @@ describe('a locked account answers as a wrong password, as a made-up name does',
     }
     const [error] = (await sameAnswers(admin)) as string[]
     assert.equal(error, `Wrong username, password or code. ${SIGN_IN_HINT}`)
-    assert.ok(loginPage('n', 'client', 'site').includes(JSON.stringify(SIGN_IN_HINT)))
+    assert.ok(
+      loginPage('n', 'en', 'client', 'site').includes(JSON.stringify(`Wrong username or password. ${SIGN_IN_HINT}`)),
+    )
     // a failure after the sign-in itself went through is no failed sign-in: no hint
     const loadFails = new AdminSession({ authUrl: '/auth', apiUrl: '/api/v1' }, async (url) =>
       String(url).endsWith('/login')

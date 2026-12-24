@@ -1,7 +1,9 @@
 import { HarakaError, type SuppressionList, type SuppressionReason, type TenantId } from '#core'
+import { type DisplayLocale, fillSlots, loadCatalogs, negotiate, type Part, PSEUDO_LOCALE } from '#i18n'
 import { csvField, parseCsv } from './csv.ts'
 import { MAX_PAGE, REASONS } from './store.ts'
 import { readUnsubscribeToken } from './token.ts'
+import { unsubscribePage } from './unsubscribe.i18n.ts'
 
 /** The admin API prefix. */
 export const ADMIN_PREFIX = '/api/v1/suppression'
@@ -151,13 +153,29 @@ function exportCsv(list: SuppressionList, tenant: TenantId | null): Response {
 const escapeHtml = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string)
 
-const page = (status: number, title: string, body: string) =>
+/** A message with its slots filled by trusted markup; the text around them is escaped. */
+const markup = (parts: readonly Part[], slots: { readonly [slot: string]: string }) =>
+  fillSlots(
+    parts.map((p) => (typeof p === 'string' ? escapeHtml(p) : p)),
+    slots,
+  ).join('')
+
+/** `?lang=`, then `Accept-Language`: the recipient is no user, so no setting or default applies. */
+function pageLocale(request: Request, url: URL): DisplayLocale {
+  const explicit = url.searchParams.get('lang')
+  if (explicit?.toLowerCase() === PSEUDO_LOCALE.toLowerCase()) return PSEUDO_LOCALE
+  return negotiate({ explicit, accept: request.headers.get('accept-language') })
+}
+
+const page = (locale: DisplayLocale, status: number, title: string, body: string) =>
   new Response(
-    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title></head><body style="font-family:system-ui,sans-serif;max-width:32rem;margin:3rem auto;padding:0 1rem"><h1>${title}</h1>${body}</body></html>`,
+    `<!doctype html><html lang="${locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title></head><body style="font-family:system-ui,sans-serif;max-width:32rem;margin:3rem auto;padding:0 1rem"><h1>${escapeHtml(title)}</h1>${body}</body></html>`,
     {
       status,
       headers: {
         'content-type': 'text/html; charset=utf-8',
+        'content-language': locale === PSEUDO_LOCALE ? 'en' : locale,
+        vary: 'Accept-Language',
         'cache-control': 'no-store',
         'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'",
         'referrer-policy': 'no-referrer',
@@ -174,18 +192,28 @@ export function unsubscribeHandler(list: SuppressionList, secret: string) {
     const url = new URL(request.url)
     const token = url.pathname.slice(UNSUBSCRIBE_PREFIX.length + 1)
     const who = readUnsubscribeToken(secret, token)
-    if (who === null) return page(404, 'Link not valid', '<p>This unsubscribe link is not valid.</p>')
-    const address = escapeHtml(who.address)
+    const locale = pageLocale(request, url)
+    await loadCatalogs(locale, [unsubscribePage.name])
+    const say = unsubscribePage.in(locale)
+    if (who === null) {
+      const invalid = say.t('invalid.body')
+      return page(locale, 404, say.t('invalid.title'), `<p>${escapeHtml(invalid)}</p>`)
+    }
+    const address = { address: `<strong>${escapeHtml(who.address)}</strong>` }
     if (request.method === 'POST') {
       await list.add({ tenant: who.tenant, target: who.address, reason: 'unsubscribe', source: 'unsubscribe' })
-      return page(200, 'Unsubscribed', `<p>No more mail will be sent to <strong>${address}</strong>.</p>`)
+      const done = markup(say.parts('done.body'), address)
+      return page(locale, 200, say.t('done.title'), `<p>${done}</p>`)
     }
     if (request.method !== 'GET' && request.method !== 'HEAD')
       return new Response(null, { status: 405, headers: { allow: 'GET, HEAD, POST' } })
+    const ask = markup(say.parts('ask.body'), address)
+    const button = escapeHtml(say.t('ask.button'))
     return page(
+      locale,
       200,
-      'Unsubscribe',
-      `<p>Stop sending mail to <strong>${address}</strong>?</p><form method="post"><button type="submit">Unsubscribe</button></form>`,
+      say.t('ask.title'),
+      `<p>${ask}</p><form method="post"><button type="submit">${button}</button></form>`,
     )
   }
 }
