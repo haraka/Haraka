@@ -27,7 +27,7 @@ sudo systemctl restart haraka
 
 1. Lisez le [CHANGELOG](../../../CHANGELOG.md) (en anglais) de la version pour connaître les paramètres et les comportements
    modifiés.
-2. Sauvegardez d’abord : [Sauvegardes](../../guide/README.md#backups) (en anglais). C’est le seul moyen de revenir en arrière
+2. Sauvegardez d’abord : [Sauvegardes](README.md#backups). C’est le seul moyen de revenir en arrière
    après un changement de schéma (ci-dessous).
 3. Exécutez le `config check` de la nouvelle version avant de l’installer. Il valide chaque fichier que lisent les services de
    `config/services` et les modules d’extension de `config/plugins`, par rapport aux schémas de la nouvelle version. Une valeur
@@ -39,7 +39,7 @@ sudo systemctl restart haraka
    répertoires d’installation et de file d’attente sont accessibles en écriture, sous l’utilisateur qui l’exécute.
 4. Installez la nouvelle version, puis redémarrez sans tarder : le serveur en cours d’exécution a encore l’ancien code en
    mémoire.
-5. Un redémarrage commence par vider les sessions : les sessions ouvertes se terminent ou reçoivent `421`, pendant au plus
+5. Un redémarrage attend d’abord que les sessions se vident : les sessions ouvertes se terminent ou reçoivent `421`, pendant au plus
    `smtp.ini [main] drain_timeout` (quickstart le fixe à 10 s). Les expéditeurs réessaient; la file d’attente reste sur
    disque.
 
@@ -63,15 +63,15 @@ l’ancienne version.
 
 ## Une grappe {#a-cluster}
 
-Les nœuds qui partagent Postgres et S3 ([Grappe](../../guide/README.md#cluster) (en anglais)) passent à tour de rôle :
+Les nœuds qui partagent Postgres et S3 ([Grappe](README.md#cluster)) passent à tour de rôle :
 mettez à niveau et redémarrez un nœud à la fois, derrière l’équilibreur de charge ou la liste MX. Le premier nœud mis à
 niveau migre les schémas partagés, sous un verrou de base de données, de sorte que les nœuds qui démarrent en même temps
-s’attendent. Dès lors, un nœud plus ancien refuse de redémarrer : terminez le déploiement, et pour revenir en arrière,
-faites-le pour toute la grappe à partir des sauvegardes de la base de données et du seau.
+s’attendent. Dès lors, un nœud plus ancien refuse de redémarrer : terminez le déploiement; pour revenir en arrière,
+restaurez toute la grappe à partir des sauvegardes de la base de données et du compartiment.
 
 ## Versions antérieures à 4.0.0 {#releases-before-400}
 
-Une alpha (`4.0.0-alpha.N`) peut changer les paramètres, l’API des modules d’extension et les données stockées; son journal
+Une version alpha (`4.0.0-alpha.N`) peut changer les paramètres, l’API des modules d’extension et les données stockées; son journal
 des modifications indique quoi faire.
 
 De `4.0.0-beta.1` à `4.0.0` :

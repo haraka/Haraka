@@ -24,7 +24,7 @@ la messagerie Web, et des téléphones et des ordinateurs configurés à partir 
 - Un serveur Linux avec Node 24.22 ou plus récent et une adresse publique. Ports entrants 25, 80, 443, 465, 587 et 993
   ouverts; 143, 110/995 et 4190 pour les clients plus anciens et Sieve. Le port 25 sortant doit aussi être ouvert : beaucoup
   de services infonuagiques le bloquent pour les nouveaux comptes
-  ([DNS inverse et port 25](../../../guide/README.md#reverse-dns-and-port-25) (en anglais)).
+  ([DNS inverse et port 25](../README.md#reverse-dns-and-port-25)).
 - Un domaine dont vous pouvez modifier le DNS. Les exemples utilisent `example.com`, l’hôte `mail.example.com` et l’adresse
   `203.0.113.10`.
 
@@ -35,7 +35,7 @@ sudo dnf module install nodejs:24
 ```
 
 Ailleurs, installez la plus récente version de Node 24 depuis nodejs.org dans `/usr/local` et vérifiez sa somme SHA-256 (sur
-arm64, écrivez `linux-arm64` à la place de `linux-x64`). Par-dessus un Node plus ancien, exécutez d’abord
+arm64, écrivez `linux-arm64` à la place de `linux-x64`). Si un Node plus ancien y est déjà installé, exécutez d’abord
 `sudo rm -rf /usr/local/lib/node_modules/npm`, sinon npm ne fonctionne plus (`Class extends value undefined`) :
 
 ```sh
@@ -71,12 +71,12 @@ Quickstart écrit l’installation dans `/srv/haraka` et affiche :
   tant que vous ne l’avez pas publié, `wrong` quand le domaine a déjà un enregistrement différent. Interroger directement
   les serveurs de noms ne laisse aucune réponse « aucun enregistrement » dans le cache DNS du serveur.
 
-Passez `--ip` une fois par adresse publique, IPv6 comprise : elles vont dans les enregistrements A/AAAA et SPF. Avec une
+Indiquez `--ip` une fois par adresse publique, IPv6 comprise : elles vont dans les enregistrements A/AAAA et SPF. Avec une
 adresse IPv6, chaque point d’écoute se lie à `::`, ce qui, sous Linux, couvre aussi IPv4; sans elle, à `0.0.0.0`.
 `--listen <address>` en définit une autre. `--host` change le nom d’hôte (par défaut `mail.<domain>`).
 `haraka-suite quickstart --help` énumère le reste.
 
-## Exécuter comme service {#run-it-as-a-service}
+## Exécuter en tant que service {#run-it-as-a-service}
 
 `/etc/systemd/system/haraka.service` :
 
@@ -120,9 +120,9 @@ Demandez ensuite à votre hébergeur de faire pointer l’enregistrement PTR de 
 serveurs de réception classent comme pourriel ou refusent le courriel provenant d’une adresse qui n’en a pas.
 
 La page du domaine vérifie chaque enregistrement en direct et indique quoi changer; un enregistrement publié mais encore
-masqué par un cache DNS s’affiche comme publié, pas encore visible, jusqu’au TTL négatif de la zone. Le serveur vérifie de
-nouveau chaque heure et affiche une bannière tant que quelque chose cloche. Détails :
-[Configurer le DNS](../../../guide/README.md#setting-up-dns) (en anglais).
+masqué par un cache DNS s’affiche comme publié, pas encore visible, pendant au plus la durée du TTL négatif de la zone. Le serveur vérifie de
+nouveau toutes les heures et affiche une bannière tant qu’un problème subsiste. Détails :
+[Configurer le DNS](../README.md#setting-up-dns).
 
 ## TLS avec Let’s Encrypt {#tls-with-lets-encrypt}
 
@@ -159,17 +159,17 @@ d’administration, le montre. Pour utiliser plutôt votre propre certificat, la
 Les clients se configurent d’eux-mêmes à partir de l’adresse courriel et du mot de passe :
 
 - **iPhone, iPad, Mac** : ouvrez `https://mail.example.com/mobileconfig?email=alice@example.com` dans Safari et installez le
-  profil. Il ajoute le courrier, les calendriers et les contacts.
+  profil. Il ajoute le courriel, les calendriers et les contacts.
 - **Thunderbird, Outlook** : ajoutez le compte avec l’adresse; ils trouvent les paramètres grâce à `autoconfig` et
   `autodiscover`.
 
 Chaque personne devrait utiliser un mot de passe d’application par appareil (interface d’administration → **Mon compte** →
 mots de passe d’application). Paramètres manuels, calendriers, contacts et Android :
-[Clients de courriel](../../../guide/README.md#mail-clients) (en anglais) et
-[Calendriers et contacts](../../../guide/README.md#calendars-and-contacts) (en anglais).
+[Clients de courriel](../README.md#mail-clients) et
+[Calendriers et contacts](../README.md#calendars-and-contacts).
 
 ## Suite {#next}
 
-- [Sauvegardes](../../../guide/README.md#backups) (en anglais) : `haraka backup` et `haraka restore`.
+- [Sauvegardes](../README.md#backups) : `haraka backup` et `haraka restore`.
 - [Migrer depuis Dovecot et Postfix](../migrating.md) : boîtes aux lettres, contacts, calendriers et filtres.
 - [Guides](../guides.md) : filtres Sieve, réponses automatiques d’absence et tous les autres sujets.

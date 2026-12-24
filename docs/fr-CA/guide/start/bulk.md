@@ -78,7 +78,7 @@ curl -H "Authorization: Bearer $SECRET" -H 'Content-Type: application/json' \
 ```
 
 La réponse énumère chaque destinataire comme `queued` (avec son identifiant de file d’attente), `suppressed`, `invalid` ou
-`failed`. Chaque copie est générée à partir du modèle, signée DKIM avec la clé du domaine From et mise en file d’attente.
+`failed`. Chaque copie est produite à partir du modèle, signée DKIM avec la clé du domaine From et mise en file d’attente.
 Renvoyer le même `idempotency_key` dans les 24 heures retourne la première réponse et ne met rien en file d’attente.
 `unsubscribe` ajoute un `List-Unsubscribe` signé en un clic (RFC 8058).
 
@@ -125,10 +125,10 @@ réchauffement, ses plafonds et ce qui reste aujourd’hui.
 
 ## Régulation {#shaping}
 
-La livraison est limitée par adresse de sortie et par **le site MX** : tous les domaines dont le courrier va au même
+La livraison est limitée par adresse de sortie et par **site MX** : tous les domaines dont le courrier va au même
 fournisseur partagent une seule limite, de sorte qu’une campagne vers une centaine de domaines Workspace compte comme un
-seul site. Les règles livrées connaissent Gmail, Microsoft, Yahoo/AOL, iCloud, Fastmail, Proofpoint et Mimecast, et
-ralentissent lorsqu’ils répondent par une limitation : trois refus `reputation` en une heure retirent une source de la
+seul site. Les règles fournies connaissent Gmail, Microsoft, Yahoo/AOL, iCloud, Fastmail, Proofpoint et Mimecast, et
+ralentissent l’envoi quand ces fournisseurs répondent par une limitation : trois refus `reputation` en une heure retirent une source de la
 rotation pendant une heure. Ajoutez vos propres limites à `shaping.yaml` :
 
 ```yaml
@@ -185,7 +185,7 @@ secret = a-long-random-string
 ```
 
 Les événements arrivent par lots en NDJSON, signés dans `X-Haraka-Signature` (HMAC-SHA256 de `<t>.<body>`). La livraison se
-fait au moins une fois : éliminez les répétitions selon `id`. Un webhook en panne accumule un arriéré sur disque et ne
+fait au moins une fois : éliminez les doublons selon `id`. Un webhook en panne accumule un arriéré sur disque et ne
 ralentit jamais la livraison. S3 et un fichier local sont les autres destinations. Champs et destinations :
 [README de bulk-events](../../../../packages/kernel/haraka/README.md) (en anglais).
 
@@ -208,4 +208,4 @@ Connectez-vous à `/admin/` en tant qu’exploitant :
   seul hôte; plusieurs hôtes utilisent `store = postgres` avec `[postgres] shared = true`, les corps de messages sur S3
   ([README de haraka](../../../../packages/kernel/haraka/README.md#configuration) (en anglais)).
 
-Mesuré contre KumoMTA : [tests de performance de l’envoi en masse](../../../BENCHMARKS-BULK.md) (en anglais).
+Mesures comparées à KumoMTA : [tests de performance de l’envoi en masse](../../../BENCHMARKS-BULK.md) (en anglais).

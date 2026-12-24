@@ -28,7 +28,7 @@ sudo useradd --system --create-home --home-dir /srv/haraka haraka
 sudo -u haraka haraka-suite quickstart notify.example.com --dir /srv/haraka --ip 203.0.113.10
 ```
 
-Exécutez-le ensuite comme service, publiez les enregistrements DNS et activez Let’s Encrypt comme dans
+Exécutez-le ensuite en tant que service, publiez les enregistrements DNS et activez Let’s Encrypt comme dans
 [Un serveur de courriel en 15 minutes](mail-server.md#run-it-as-a-service). Quickstart configure toute la suite; les
 composants de boîte aux lettres (IMAP, messagerie Web) vous permettent de lire les messages de non-livraison.
 
@@ -54,7 +54,7 @@ Donnez ces paramètres à l’application :
 | From et expéditeur de l’enveloppe | l’une des adresses du compte                                      |
 
 La soumission exige AUTH. Tout autre From ou expéditeur de l’enveloppe reçoit
-`550 5.7.1 <addr> is not an address you may send as`; un alias qui pointe vers le compte ne compte pas. Testez avec
+`550 5.7.1 <addr> is not an address you may send as`; un alias qui pointe vers le compte n’est pas accepté. Testez avec
 [swaks](https://jetmore.org/john/code/swaks/) :
 
 ```sh
@@ -65,7 +65,7 @@ swaks --server mail.notify.example.com:587 --tls --auth PLAIN --auth-user shop -
 ## DKIM {#dkim}
 
 Quickstart a créé une clé DKIM pour `notify.example.com`, et le module d’extension `dkim_sign` de `config/plugins` signe
-chaque message relayé avec la clé de son domaine From (`d=notify.example.com`, aligné pour DMARC). Faites la rotation des
+chaque message relayé avec la clé de son domaine From (`d=notify.example.com`, aligné pour DMARC). Effectuez la rotation des
 clés sous **Domaines** dans l’interface d’administration. Pour envoyer depuis un autre domaine, ajoutez-le là aussi : il
 reçoit sa propre clé et ses propres enregistrements DNS. Même chose avec le jeton d’administration :
 
@@ -95,8 +95,8 @@ section `[domain:<domain>]` définit un autre pied de page pour un domaine d’e
 
 ## Livraison {#delivery}
 
-Le service outbound cherche le MX de chaque domaine de destinataire et livre par STARTTLS lorsqu’il est offert, MTA-STS
-appliqué. Une réponse `4xx` est réessayée (après 1, 5, 10, 20 et 40 minutes, puis à quelques heures d’intervalle), une
+Le service outbound recherche le MX de chaque domaine de destinataire et livre par STARTTLS lorsqu’il est offert, en
+appliquant MTA-STS. Une réponse `4xx` est réessayée (après 1, 5, 10, 20 et 40 minutes, puis à quelques heures d’intervalle), une
 réponse `5xx` produit aussitôt un message de non-livraison, et un message encore non livré après 5 jours en produit un;
 l’expéditeur reçoit un avis de retard après 4 heures. `outbound.ini [retry]` définit le calendrier, `[relay]` envoie plutôt
 tout par un serveur relais (smarthost)

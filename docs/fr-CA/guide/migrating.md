@@ -25,14 +25,14 @@ Haraka v4 (imapsync 2.326 de l’image Docker `gilleslamiral/imapsync`).
 ## Prérequis {#prerequisites}
 
 - Haraka v4 installé et joignable sur IMAPS (993) et ManageSieve (4190), avec les domaines ajoutés
-  ([Domaines et utilisateurs](../../guide/README.md#domains-and-users) (en anglais)). Gardez le MX sur l’ancien serveur pour
+  ([Domaines et utilisateurs](README.md#domains-and-users)). Gardez le MX sur l’ancien serveur pour
   l’instant.
 - imapsync sur une machine qui joint les deux serveurs : un paquet (`brew install imapsync`, `apt install imapsync`) ou
   `docker run --rm gilleslamiral/imapsync imapsync …`.
 - Pour chaque personne, un accès à l’ancien serveur : son mot de passe, un mot de passe d’application, ou une connexion
   d’administration que l’ancien serveur accepte avec un authzid (utilisateurs maîtres de Dovecot :
   `--authuser1 master --password1 … --authmech1 PLAIN`).
-- Une connexion d’exploitant sur Haraka. Si elle a TOTP, utilisez un mot de passe d’application avec les portées `imap` et
+- Une connexion d’exploitant sur Haraka. Si TOTP est activé pour elle, utilisez un mot de passe d’application avec les portées `imap` et
   `sieve`.
 
 ## Créer les comptes {#create-the-accounts}
@@ -53,7 +53,7 @@ while read -r login; do
 done < logins.txt
 ```
 
-Un domaine ajouté ici vient avec `postmaster@` et `abuse@`, des alias du premier exploitant;
+Un domaine ajouté ici reçoit `postmaster@` et `abuse@`, des alias du premier exploitant;
 `sudo -u haraka haraka-suite roles ensure -c /srv/haraka` les ajoute aux domaines qui n’en ont pas.
 
 `user add … --password-stdin` définit un mot de passe à partir de l’entrée standard; `user passwd <login> --password-stdin`
@@ -120,10 +120,10 @@ d’exploitant fait échouer toutes les connexions, et après quelques-unes le s
 
 ## Bascule {#cutover}
 
-1. Un jour d’avance, abaissez le TTL des enregistrements MX (et des noms d’hôte des clients) à 300 secondes.
+1. Un jour à l’avance, abaissez le TTL des enregistrements MX (et des noms d’hôte des clients) à 300 secondes.
 2. Faites pointer le MX (ainsi que `autoconfig`, les enregistrements SRV et les noms d’hôte des clients) vers Haraka.
    Publiez les enregistrements DNS que Haraka affiche pour chaque domaine
-   ([Configurer le DNS](../../guide/README.md#setting-up-dns) (en anglais)).
+   ([Configurer le DNS](README.md#setting-up-dns)).
 3. Quand l’ancien serveur ne reçoit plus de courrier, exécutez la boucle une dernière fois : l’écart final.
 4. Réglez `impersonation = false` (ou retirez-le) dans `auth.ini` et redémarrez. Les connexions imapsync en tant
    qu’exploitant échouent désormais.
@@ -193,8 +193,8 @@ sieve-connect --server mail.example.com --user admin@example.com --authzid alice
   --activate --remotesieve filters
 ```
 
-`--passwordfd 0 < admin.pass` lit le mot de passe depuis un fichier. Les scripts qui utilisent des extensions que Haraka n’a
-pas échouent au téléversement avec la raison : corrigez-les et téléversez-les de nouveau.
+`--passwordfd 0 < admin.pass` lit le mot de passe depuis un fichier. Les scripts qui utilisent des extensions que Haraka ne prend
+pas en charge échouent au téléversement avec la raison : corrigez-les et téléversez-les de nouveau.
 
 ## Ce qui ne se transfère pas {#what-does-not-transfer}
 
