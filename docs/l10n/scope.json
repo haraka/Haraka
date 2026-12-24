@@ -67,6 +67,10 @@
       {
         "text": "folder → Share → bob",
         "reason": "A mail client's menu."
+      },
+      {
+        "text": "Apps → Mail → Mail Accounts",
+        "reason": "iOS settings path."
       }
     ]
   },

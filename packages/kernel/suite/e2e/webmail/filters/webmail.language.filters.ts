@@ -99,7 +99,7 @@ test('French: scripts, status words, the rule editor and the name a new rule is 
   expectNoEnglish(texts, ENGLISH)
   for (const french of [
     'Quand',
-    'toutes ces conditions sont vraies',
+    'toutes les conditions sont remplies',
     'Contient une pièce jointe',
     'Transférer à',
     'Ko',

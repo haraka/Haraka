@@ -141,7 +141,7 @@ test('a contact in French: the list, the card, the editor and the address books'
     const card = page.getByRole('article', { name: NAME })
     await expect(card).toBeVisible()
     await expect(card.locator('dt', { hasText: 'Courriel (travail)' })).toBeVisible()
-    await expect(card.locator('dt', { hasText: 'Téléphone (mobile)' })).toBeVisible()
+    await expect(card.locator('dt', { hasText: 'Téléphone (cellulaire)' })).toBeVisible()
     await expect(card.locator('dt', { hasText: 'Adresse' })).toBeVisible()
     await expect(card.locator('dt', { hasText: 'Notes' })).toBeVisible()
     await expect(card.locator('.vip-toggle')).toHaveAttribute('title', 'Ajouter aux VIP')
@@ -161,7 +161,7 @@ test('a contact in French: the list, the card, the editor and the address books'
     await expect(form.getByLabel('Type du courriel 1').locator('option')).toHaveText(['Autre', 'Travail', 'Domicile'])
     await expect(form.getByLabel('Type du téléphone 1').locator('option')).toHaveText([
       'Autre',
-      'Mobile',
+      'Cellulaire',
       'Travail',
       'Domicile',
     ])

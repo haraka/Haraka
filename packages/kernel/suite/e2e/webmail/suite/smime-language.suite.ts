@@ -50,7 +50,9 @@ test('French: set up, sign and encrypt, read, unlock; then the pseudo-language a
     await page.goto('/webmail/?lang=fr-CA#/settings/smime')
     await expect(page.getByRole('heading', { name: 'S/MIME', level: 2 })).toBeVisible()
     await expect(page.getByText('Signez et chiffrez vos courriels avec votre certificat.')).toBeVisible()
-    await expect(page.getByRole('region', { name: 'Vos certificats' })).toContainText('Aucun pour l’instant.')
+    await expect(page.getByRole('region', { name: 'Vos certificats' })).toContainText(
+      'Aucun certificat pour l’instant.',
+    )
     await page.getByLabel('Certificat à approuver').setInputFiles(file('root.pem'))
     await expect(page.getByText('Confiance accordée à 1 certificat')).toBeVisible()
     const others = page.getByRole('region', { name: 'Autres certificats' })
@@ -107,7 +109,7 @@ test('French: set up, sign and encrypt, read, unlock; then the pseudo-language a
     const details = banner.locator('.smime-details')
     await expect(details).toContainText('Émis par')
     await expect(details).toContainText(/Validité\s*Du .+ au .+/)
-    await expect(details).toContainText('Signé (selon sa propre horloge)')
+    await expect(details).toContainText('Signé (selon l’horloge du signataire)')
     await banner.getByRole('button', { name: 'Masquer' }).click()
   })
 

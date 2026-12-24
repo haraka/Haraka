@@ -25,7 +25,7 @@ const fr: Translation<typeof smime.en> = {
   'details.issuer': 'Émis par',
   'details.valid': 'Validité',
   'details.validity': 'Du {from} au {to}',
-  'details.signedAt': 'Signé (selon sa propre horloge)',
+  'details.signedAt': 'Signé (selon l’horloge du signataire)',
   'details.trust': 'Faire confiance à ce certificat pour {address}',
   'trust.done':
     'Vous faites maintenant confiance au certificat «\u00a0{name}\u00a0» pour les courriels envoyés par {address}',
@@ -40,7 +40,7 @@ const fr: Translation<typeof smime.en> = {
   'settings.intro':
     'Signez et chiffrez vos courriels avec votre certificat. Votre clé privée reste dans ce navigateur, verrouillée par votre phrase de passe, et n’est jamais envoyée au serveur. Importez-la dans chaque navigateur que vous utilisez.',
   'yours.title': 'Vos certificats',
-  'yours.none': 'Aucun pour l’instant.',
+  'yours.none': 'Aucun certificat pour l’instant.',
   'yours.lock': 'Verrouiller',
   'import.label': 'Importer un certificat',
   'import.title': 'Importer un certificat et une clé (.p12, .pfx)',
@@ -55,7 +55,7 @@ const fr: Translation<typeof smime.en> = {
   'others.label': 'Autres certificats',
   'others.title': 'Certificats d’autres personnes',
   'others.help':
-    'Certificats recueillis dans les courriels signés que vous recevez, pour leur écrire des messages chiffrés; et certificats auxquels vous faites confiance, comme celui de l’autorité de certification de votre organisation.',
+    'Certificats recueillis dans les courriels signés que vous recevez, pour pouvoir leur envoyer des messages chiffrés; et certificats auxquels vous faites confiance, comme celui de l’autorité de certification de votre organisation.',
   'others.trust': 'Faire confiance à un certificat (.pem, .cer, .crt)…',
   'others.trustFile': 'Certificat à approuver',
   'others.trusted': {
@@ -79,18 +79,18 @@ const fr: Translation<typeof smime.en> = {
   'reason.algorithm': 'La signature utilise un algorithme non pris en charge',
   'reason.expired': 'Le certificat du signataire n’était pas valide le {date}',
   'reason.notForEmail':
-    'Le certificat du signataire n’est pas destiné au courriel (son utilisation de clé étendue l’exclut)',
+    'Le certificat du signataire n’est pas destiné au courriel (son utilisation étendue de la clé ne le prévoit pas)',
   'reason.untrusted': 'Le certificat du signataire n’est pas approuvé (en anglais\u00a0: {detail})',
   'reason.mismatch': 'Le certificat est destiné à {addresses}, et non à la personne expéditrice',
-  'reason.mismatchNone': 'Le certificat n’est destiné à aucune adresse',
+  'reason.mismatchNone': 'Le certificat n’est destiné à aucune adresse, donc pas à la personne expéditrice',
   'decrypt.unreadable': 'Le message chiffré est illisible',
   'decrypt.failed': 'Impossible de déchiffrer le message (en anglais\u00a0: {detail})',
   'decrypt.key': 'Impossible de déchiffrer le message avec votre clé',
   'decrypt.notForYou': 'Le message n’est chiffré pour aucun de vos certificats',
   'decrypt.notForYouEcdh':
-    'Le message n’est chiffré pour aucun de vos certificats (les destinataires à courbe elliptique ne sont pas pris en charge)',
+    'Le message n’est chiffré pour aucun de vos certificats (le chiffrement pour des clés à courbe elliptique n’est pas pris en charge)',
   'decrypt.cipher':
-    'Le message utilise un chiffrement que cette messagerie Web ne peut pas déchiffrer (seul AES-CBC est pris en charge)',
+    'Le message utilise un algorithme de chiffrement que cette messagerie Web ne peut pas déchiffrer (seul AES-CBC est pris en charge)',
   'p12.notPkcs12': 'Ce fichier n’est pas un fichier PKCS#12 (.p12 ou .pfx)',
   'p12.password': 'Mot de passe incorrect pour ce fichier',
   'p12.unreadable': 'Impossible de lire le fichier (en anglais\u00a0: {detail})',
