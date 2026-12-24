@@ -1,5 +1,20 @@
 # haraka-suite
 
+## 4.0.0-alpha.25
+
+### Patch Changes
+
+- 028c910: fix(webmail): open a conversation at its first new message
+- 47b772b: fix(webmail): mark mail read that arrives in an open thread
+- 9dd303d: fix(backup): restore past a plugin that is not installed
+- 2b64c39: feat(backup): S3 instance-role credentials
+- 0286641: feat: built-in backup and restore
+- 19deb07: feat(webmail): show unread mail in the app switcher
+- Updated dependencies [9dd303d]
+- Updated dependencies [2b64c39]
+- Updated dependencies [0286641]
+  - haraka@4.0.0-alpha.25
+
 ## 4.0.0-alpha.24
 
 ### Patch Changes

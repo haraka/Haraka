@@ -1,5 +1,13 @@
 # haraka
 
+## 4.0.0-alpha.25
+
+### Patch Changes
+
+- 9dd303d: fix(backup): restore past a plugin that is not installed
+- 2b64c39: feat(backup): S3 instance-role credentials
+- 0286641: feat: built-in backup and restore
+
 ## 4.0.0-alpha.24
 
 No changes in this release.
