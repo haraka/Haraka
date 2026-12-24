@@ -1,7 +1,9 @@
 import type { JSX } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { type PendingSend, type PendingSends, shownSends } from '../../src/webmail/state/pending-sends.ts'
+import { compose } from '../../src/webmail/compose.i18n.ts'
 import { useStore } from './hooks.ts'
+import { useT } from './i18n.tsx'
 
 /** The time now; re-renders once a second while a countdown shows. */
 function useClock(running: boolean): number {
@@ -19,6 +21,7 @@ function useClock(running: boolean): number {
  * app, which pads the screen's bottom so the toasts never cover its content.
  */
 export function PendingSendToasts({ pending }: { pending: PendingSends }): JSX.Element | null {
+  const t = useT(compose)
   const items = useStore(pending.store, (s) => s.items)
   const now = useClock(items.some((i) => i.phase === 'scheduled'))
   const stack = useRef<HTMLDivElement>(null)
@@ -38,7 +41,7 @@ export function PendingSendToasts({ pending }: { pending: PendingSends }): JSX.E
   const { shown, hidden } = shownSends(items)
   return (
     <div class="pending-sends" ref={stack}>
-      {hidden > 0 ? <p class="pending-more">+{hidden} sending</p> : null}
+      {hidden > 0 ? <p class="pending-more">{t('pending.more', { count: hidden })}</p> : null}
       {shown.map((item) => (
         <PendingSendToast key={item.id} item={item} left={secondsLeft(item, now)} pending={pending} />
       ))}
@@ -58,6 +61,7 @@ function PendingSendToast({
   left: number
   pending: PendingSends
 }): JSX.Element {
+  const t = useT(compose)
   const { phase } = item
   const failed = phase === 'failed'
   const sending = phase === 'preparing' || phase === 'scheduled'
@@ -67,30 +71,32 @@ function PendingSendToast({
         {sending ? (
           <>
             {/* the countdown stays out of the live region: it would be read out every second */}
-            <span class="vh">Sending message, undo available</span>
+            <span class="vh">{t('pending.assistive')}</span>
             <span class="pending-state" aria-hidden="true">
-              {phase === 'scheduled' && left > 0 ? `Sending in ${left}s` : 'Sending…'}
+              {phase === 'scheduled' && left > 0 ? t('pending.countdown', { seconds: left }) : t('pending.sending')}
             </span>
           </>
         ) : (
-          <span class="pending-state">{failed ? `Couldn't send: ${item.error}` : 'Message sent'}</span>
+          <span class="pending-state">
+            {failed ? t('pending.failed', { error: item.error ?? '' }) : t('message.sent')}
+          </span>
         )}
         <span class="pending-summary">{item.summary}</span>
       </div>
       {phase === 'scheduled' && left > 0 ? (
         <button type="button" class="link pending-action" onClick={() => pending.undo(item.id)}>
-          Undo
+          {t('pending.undo')}
         </button>
       ) : null}
       {failed ? (
         <>
           <button type="button" class="link pending-action" onClick={() => pending.openDraft(item.id)}>
-            Open draft
+            {t('pending.open-draft')}
           </button>
           <button
             type="button"
             class="link pending-action"
-            aria-label="Dismiss"
+            aria-label={t('pending.dismiss')}
             onClick={() => pending.dismiss(item.id)}
           >
             ✕

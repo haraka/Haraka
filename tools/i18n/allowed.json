@@ -553,10 +553,6 @@
     "pending": "WM-F"
   },
   {
-    "file": "packages/kernel/suite/src/webmail/compose.ts",
-    "pending": "WM-C"
-  },
-  {
     "file": "packages/kernel/suite/src/webmail/files.ts",
     "pending": "WM-G"
   },
@@ -590,10 +586,6 @@
     "file": "packages/kernel/suite/src/webmail/push.ts",
     "text": "export const PUSH_TYPES: readonly string[] = ['EmailDelivery', 'CalendarAlert']",
     "why": "JMAP or code type name"
-  },
-  {
-    "file": "packages/kernel/suite/src/webmail/schedule.ts",
-    "pending": "WM-C"
   },
   {
     "file": "packages/kernel/suite/src/webmail/search.ts",
@@ -647,10 +639,6 @@
     "why": "JMAP or code type name"
   },
   {
-    "file": "packages/kernel/suite/src/webmail/state/compose.ts",
-    "pending": "WM-C"
-  },
-  {
     "file": "packages/kernel/suite/src/webmail/state/contacts.ts",
     "pending": "WM-F"
   },
@@ -676,10 +664,6 @@
   {
     "file": "packages/kernel/suite/src/webmail/state/mail.ts",
     "pending": "WM-B"
-  },
-  {
-    "file": "packages/kernel/suite/src/webmail/state/pending-sends.ts",
-    "pending": "WM-C"
   },
   {
     "file": "packages/kernel/suite/src/webmail/state/settings.ts",
@@ -900,10 +884,6 @@
     "pending": "WM-E"
   },
   {
-    "file": "packages/kernel/suite/ui/webmail/compose.tsx",
-    "pending": "WM-C"
-  },
-  {
     "file": "packages/kernel/suite/ui/webmail/connected-apps.tsx",
     "pending": "WM-H"
   },
@@ -1000,20 +980,8 @@
     "pending": "WM-H"
   },
   {
-    "file": "packages/kernel/suite/ui/webmail/pending-sends.tsx",
-    "pending": "WM-C"
-  },
-  {
     "file": "packages/kernel/suite/ui/webmail/reader.tsx",
     "pending": "WM-B"
-  },
-  {
-    "file": "packages/kernel/suite/ui/webmail/rich-editor.tsx",
-    "pending": "WM-C"
-  },
-  {
-    "file": "packages/kernel/suite/ui/webmail/scheduled.tsx",
-    "pending": "WM-C"
   },
   {
     "file": "packages/kernel/suite/ui/webmail/settings.tsx",
@@ -1101,5 +1069,35 @@
     "file": "packages/kernel/suite/src/lists/message.ts",
     "text": "['List-Id', `${phrase(o.title)} <${o.listId}>`],",
     "why": "protocol header value (RFC 2919): the list's own title, not product text"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/compose.ts",
+    "text": "const REPLY_PREFIX = 'Re:'",
+    "why": "subject prefix that stays ASCII in every language (RFC 5322 §3.6.5)"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/compose.ts",
+    "text": "const FORWARD_PREFIX = 'Fwd:'",
+    "why": "subject prefix that stays ASCII in every language"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/compose.ts",
+    "text": "`From: ${formatAddresses(email.from)}`,",
+    "why": "header name in a forward block; other clients read it"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/compose.ts",
+    "text": "`Date: ${fullDate(email.sentAt ?? email.receivedAt, opts)}`,",
+    "why": "header name in a forward block; other clients read it"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/compose.ts",
+    "text": "`Subject: ${email.subject ?? ''}`,",
+    "why": "header name in a forward block; other clients read it"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/compose.ts",
+    "text": "out += '<blockquote type=\"cite\">'",
+    "why": "HTML markup (RFC 3676 §4.5), not text for a person"
   }
 ]

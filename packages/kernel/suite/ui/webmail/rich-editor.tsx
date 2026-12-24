@@ -2,19 +2,21 @@ import DOMPurify from 'dompurify'
 import type { JSX } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { htmlToText } from '../../src/webmail/format.ts'
+import { compose } from '../../src/webmail/compose.i18n.ts'
 import { cleanComposeHtml } from '../../src/webmail/sanitise.ts'
 import { type BodyView, readEditable, restoreEditable } from './body-view.ts'
+import { useT } from './i18n.tsx'
 
-const TOOLS: readonly (readonly [command: string, label: string, text: string, arg?: string])[] = [
-  ['bold', 'Bold (Ctrl+B)', 'B'],
-  ['italic', 'Italic (Ctrl+I)', 'I'],
-  ['underline', 'Underline (Ctrl+U)', 'U'],
-  ['insertUnorderedList', 'Bulleted list', '•'],
-  ['insertOrderedList', 'Numbered list', '1.'],
-  ['formatBlock', 'Quote', '❝', 'blockquote'],
-  ['createLink', 'Link', '🔗'],
-  ['removeFormat', 'Clear formatting', '⌫'],
-]
+const TOOLS = [
+  ['bold', 'rich.bold', 'B'],
+  ['italic', 'rich.italic', 'I'],
+  ['underline', 'rich.underline', 'U'],
+  ['insertUnorderedList', 'rich.bullets', '•'],
+  ['insertOrderedList', 'rich.numbers', '1.'],
+  ['formatBlock', 'rich.quote', '❝', 'blockquote'],
+  ['createLink', 'rich.link', '🔗'],
+  ['removeFormat', 'rich.clear', '⌫'],
+] as const satisfies readonly (readonly [command: string, label: keyof typeof compose.en, text: string, arg?: string])[]
 
 const STATE_COMMANDS = new Set(['bold', 'italic', 'underline', 'insertUnorderedList', 'insertOrderedList'])
 
@@ -38,6 +40,7 @@ export function RichEditor({
   restore?: BodyView | undefined
   onView?: (view: BodyView) => void
 }): JSX.Element {
+  const t = useT(compose)
   const ref = useRef<HTMLDivElement>(null)
   const [active, setActive] = useState<ReadonlySet<string>>(new Set())
   useEffect(() => {
@@ -83,7 +86,7 @@ export function RichEditor({
   }
   const run = (command: string, arg?: string): void => {
     if (command === 'createLink') {
-      const url = window.prompt('Link address')?.trim()
+      const url = window.prompt(t('rich.link.prompt'))?.trim()
       if (!url || !/^(https?:|mailto:)/i.test(url)) return
       document.execCommand('createLink', false, url)
     } else document.execCommand(command, false, arg)
@@ -93,8 +96,9 @@ export function RichEditor({
   }
   return (
     <div class="rich">
-      <div class="rich-tools" role="toolbar" aria-label="Formatting">
-        {TOOLS.map(([command, label, text, arg]) => {
+      <div class="rich-tools" role="toolbar" aria-label={t('rich.toolbar')}>
+        {TOOLS.map(([command, key, text, arg]) => {
+          const label = t(key)
           const isOn = active.has(command)
           return (
             <button
@@ -122,7 +126,7 @@ export function RichEditor({
         contentEditable
         role="textbox"
         aria-multiline="true"
-        aria-label="Message"
+        aria-label={t('field.message')}
         tabIndex={0}
         onInput={() => {
           changed()

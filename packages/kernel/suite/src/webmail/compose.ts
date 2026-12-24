@@ -1,3 +1,5 @@
+import { type DisplayLocale, currentLocale, PSEUDO_LOCALE, resolveLocale } from 'haraka/i18n'
+import { compose } from './compose.i18n.ts'
 import { fullDate, htmlToText } from './format.ts'
 import type { Email, EmailAddress, EmailBodyPart, Id, Identity } from './jmap/types.ts'
 
@@ -106,14 +108,19 @@ export function invalidAddresses(input: string): string[] {
     .map((a) => a.email)
 }
 
+/** The prefixes stay ASCII in every language (RFC 5322 §3.6.5 names `Re:`); the other forms are recognised, never written. */
+const REPLY_PREFIX = 'Re:'
+const FORWARD_PREFIX = 'Fwd:'
+
+/** `TR :` is Outlook French for a forward; it is kept as it stands when replying too. */
 export function replySubject(subject: string | null): string {
   const s = (subject ?? '').trim()
-  return /^(re|aw|sv|antw)\s*:/i.test(s) ? s : `Re: ${s}`
+  return /^(re|aw|sv|antw|tr|r[eé]f)\s*:/i.test(s) ? s : `${REPLY_PREFIX} ${s}`
 }
 
 export function forwardSubject(subject: string | null): string {
   const s = (subject ?? '').trim()
-  return /^(fwd?|wg)\s*:/i.test(s) ? s : `Fwd: ${s}`
+  return /^(fwd?|wg|tr)\s*:/i.test(s) ? s : `${FORWARD_PREFIX} ${s}`
 }
 
 /** The original message text for quoting: its text/plain parts, else its HTML as text. */
@@ -140,7 +147,14 @@ const lower = (a: EmailAddress): string => a.email.toLowerCase()
 export interface ReplyOptions {
   readonly identities: readonly Identity[]
   readonly timeZone?: string
+  /** The sender's language writes the text; default the language on screen. */
   readonly locale?: string
+}
+
+/** The catalog language of the text written into a message: the options' tag, else the language on screen. */
+function writerLocale(opts: ReplyOptions): DisplayLocale {
+  if (opts.locale === undefined) return currentLocale()
+  return opts.locale === PSEUDO_LOCALE ? PSEUDO_LOCALE : resolveLocale(opts.locale)
 }
 
 /** The identity a reply goes out from: the one the message was addressed to, else the first. */
@@ -178,7 +192,11 @@ export function replyDraft(email: Email, all: boolean, opts: ReplyOptions): Draf
     : []
   const who = email.from?.[0]
   const when = email.sentAt ?? email.receivedAt
-  const intro = `On ${fullDate(when, opts)}, ${who === undefined ? 'someone' : formatAddress(who)} wrote:`
+  const text = compose.in(writerLocale(opts))
+  const intro = text.t('reply.intro', {
+    date: fullDate(when, opts),
+    sender: who === undefined ? text.t('reply.someone') : formatAddress(who),
+  })
   return {
     ...emptyDraft(identity),
     to: formatAddresses(to),
@@ -192,8 +210,10 @@ export function replyDraft(email: Email, all: boolean, opts: ReplyOptions): Draf
 
 export function forwardDraft(email: Email, opts: ReplyOptions): Draft {
   const identity = pickIdentity(email, opts.identities)
+  const text = compose.in(writerLocale(opts))
+  // other clients read these header names
   const header = [
-    '---------- Forwarded message ----------',
+    text.t('forward.banner'),
     `From: ${formatAddresses(email.from)}`,
     `Date: ${fullDate(email.sentAt ?? email.receivedAt, opts)}`,
     `Subject: ${email.subject ?? ''}`,
@@ -209,7 +229,7 @@ export function forwardDraft(email: Email, opts: ReplyOptions): Draft {
       .map((p) => ({
         blobId: p.blobId as Id,
         type: p.type,
-        name: p.name ?? 'attachment',
+        name: p.name ?? text.t('attachment.default'),
         size: p.size,
         cid: p.cid ?? null,
         disposition: p.disposition === 'inline' ? 'inline' : 'attachment',
@@ -230,7 +250,12 @@ export function draftFromEmail(email: Email): Draft {
     body: bodyText(email),
     attachments: (email.attachments ?? [])
       .filter((p) => p.blobId !== null)
-      .map((p) => ({ blobId: p.blobId as Id, type: p.type, name: p.name ?? 'attachment', size: p.size })),
+      .map((p) => ({
+        blobId: p.blobId as Id,
+        type: p.type,
+        name: p.name ?? compose.t('attachment.default'),
+        size: p.size,
+      })),
     inReplyTo: email.inReplyTo ?? null,
     references: email.references ?? null,
     replyOf: null,
