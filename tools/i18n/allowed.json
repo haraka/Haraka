@@ -78,7 +78,13 @@
   },
   {
     "file": "packages/kernel/suite/src/auth/notice.ts",
-    "pending": "MC-2"
+    "text": "from: { name: t('from.name', { server: o.me }), email: `MAILER-DAEMON@${o.me}` },",
+    "why": "the sender address; its display name is in the catalog"
+  },
+  {
+    "file": "packages/kernel/suite/src/auth/notice.ts",
+    "text": "o.log.info(`password notice queued for principal=${id}`)",
+    "why": "log line"
   },
   {
     "file": "packages/kernel/suite/src/auth/oauth/page.ts",
@@ -293,7 +299,188 @@
   },
   {
     "file": "packages/kernel/suite/src/lists/engine.ts",
-    "pending": "MC-2"
+    "text": "if (!p) throw new Error(`list ${id} is not in the directory`)",
+    "why": "developer error"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/engine.ts",
+    "text": "o.log.info(`DMARC policy of ${authorDomain} unknown (${err.message}): From rewritten`)",
+    "why": "log line"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/engine.ts",
+    "text": "`<mailto:${command(list, 'subscribe')}?subject=subscribe>,\\r\\n <${url}/lists/subscribe?l=${encodeURIComponent(primary)}>`,",
+    "why": "protocol header value built from addresses"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/engine.ts",
+    "text": "const top = `List-Unsubscribe: <${web}>,\\r\\n <mailto:${command(list, `unsubscribe-${mac}`)}>\\r\\nList-Unsubscribe-Post: List-Unsubscribe=One-Click\\r\\n`",
+    "why": "protocol header value built from addresses"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/engine.ts",
+    "text": "log.error(`${parts(list).primary}: post not archived: ${err.message}`)",
+    "why": "log line"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/engine.ts",
+    "text": "log.info(`${parts(list).primary}: post sent to ${all.length} members${kept ? ' and the archive' : ''}`)",
+    "why": "log line"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/engine.ts",
+    "text": "return discarded('request limit')",
+    "why": "internal outcome reason, logged only"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/engine.ts",
+    "text": "d.log.warn(`${parts(d.list).primary}: moderation queue full, post from ${author} refused`)",
+    "why": "log line"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/engine.ts",
+    "text": "d.log.info(`${parts(d.list).primary}: post from ${author} held for moderation as ${held.id}`)",
+    "why": "log line"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/engine.ts",
+    "text": "return discarded('held for moderation')",
+    "why": "internal outcome reason, logged only"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/engine.ts",
+    "text": "if (d.item.mailFrom.isNull() || d.item.mailFrom.address === '') return discarded('bounce sent to the list address')",
+    "why": "internal outcome reason, logged only"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/engine.ts",
+    "text": "if (d.size > s.maxSize) return rejected(552, '5.3.4', `Message too big for ${label} (${s.maxSize} bytes)`)",
+    "why": "SMTP reply text"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/engine.ts",
+    "text": "if (raw === null) return rejected(552, '5.3.4', `Message too big for ${label} (${s.maxSize} bytes)`)",
+    "why": "SMTP reply text"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/engine.ts",
+    "text": "d.log.info(`${label}: own post came back, dropped`)",
+    "why": "log line"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/engine.ts",
+    "text": "return discarded('list loop')",
+    "why": "internal outcome reason, logged only"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/engine.ts",
+    "text": "if (automatic(msg, true)) return discarded('automatic message to the list')",
+    "why": "internal outcome reason, logged only"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/engine.ts",
+    "text": "o.log.info(`${found.address}: ${found.action} ${found.list} confirmed`)",
+    "why": "log line"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/engine.ts",
+    "text": "if (d.size > COMMAND_MAX) return discarded('command message too big')",
+    "why": "internal outcome reason, logged only"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/engine.ts",
+    "text": "if (!arg) return discarded('bounce of a list notice')",
+    "why": "internal outcome reason, logged only"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/engine.ts",
+    "text": "if (!member) return discarded('bounce for no member')",
+    "why": "internal outcome reason, logged only"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/engine.ts",
+    "text": "if (!hardBounce(msg, raw)) return discarded('not a hard bounce')",
+    "why": "internal outcome reason, logged only"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/engine.ts",
+    "text": "if (now_.status === 'disabled') d.log.warn(`${label}: ${member} disabled after ${now_.bounces} hard bounces`)",
+    "why": "log line"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/engine.ts",
+    "text": "else d.log.info(`${label}: hard bounce ${now_.bounces} of ${member}`)",
+    "why": "log line"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/engine.ts",
+    "text": "return discarded('bounce processed')",
+    "why": "internal outcome reason, logged only"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/engine.ts",
+    "text": "return discarded('automatic message to a list command address')",
+    "why": "internal outcome reason, logged only"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/engine.ts",
+    "text": "d.log.info(`${label}: ${member ?? 'unknown member'} unsubscribed by mail`)",
+    "why": "log line"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/engine.ts",
+    "text": "return discarded(`${verb} requested`)",
+    "why": "internal outcome reason, logged only"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/engine.ts",
+    "text": "if (!found || found.list !== d.list.id) return discarded('unknown confirmation')",
+    "why": "internal outcome reason, logged only"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/engine.ts",
+    "text": "d.log.warn(`${label}: ${verb} of ${id} by ${sender} refused`)",
+    "why": "log line"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/engine.ts",
+    "text": "return discarded('not a moderator')",
+    "why": "internal outcome reason, logged only"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/engine.ts",
+    "text": "d.log.info(`${label}: held post ${id} ${verb}ed by ${sender}`)",
+    "why": "log line"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/engine.ts",
+    "text": "if (msg.get('X-Loop')?.toLowerCase().includes(command(d.list, 'owner'))) return discarded('list loop')",
+    "why": "internal outcome reason, logged only"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/engine.ts",
+    "text": "if (!s.owners.length) return discarded('the list has no owner')",
+    "why": "internal outcome reason, logged only"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/engine.ts",
+    "text": "bytes: Buffer.concat([Buffer.from(`X-Loop: ${command(d.list, 'owner')}\\r\\n`), raw]),",
+    "why": "protocol header value built from addresses"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/engine.ts",
+    "text": "return discarded('help sent')",
+    "why": "internal outcome reason, logged only"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/engine.ts",
+    "text": "if (!s) return discarded('not a mailing list')",
+    "why": "internal outcome reason, logged only"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/engine.ts",
+    "text": "o.log.info(`${a}: unsubscribed from ${list} (one-click)`)",
+    "why": "log line"
   },
   {
     "file": "packages/kernel/suite/src/lists/engine.ts",
@@ -448,7 +635,13 @@
   },
   {
     "file": "packages/kernel/suite/src/system-mail.ts",
-    "pending": "MC-2"
+    "text": ".map((s) => `DKIM-Signature:${s}\\r\\n`)",
+    "why": "header name"
+  },
+  {
+    "file": "packages/kernel/suite/src/system-mail.ts",
+    "text": "if (!queue) throw new Error('the queue is not running')",
+    "why": "developer error"
   },
   {
     "file": "packages/kernel/suite/src/webmail/auth.ts",

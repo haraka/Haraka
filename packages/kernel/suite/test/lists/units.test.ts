@@ -76,6 +76,18 @@ describe('listSettings', () => {
     assert.equal(listSettings({ archiveAccess: 'members' }, s).archiveAccess, 'members')
   })
 
+  it('keeps a language: empty for the domain’s, else a locale; any French tag is fr-CA', () => {
+    assert.equal(base.language, '')
+    const fr = listSettings({ language: 'fr' }, base)
+    assert.equal(fr.language, 'fr-CA')
+    assert.equal(listSettings({ language: 'fr_CA' }, base).language, 'fr-CA')
+    assert.equal(listSettings({ language: 'en-GB' }, fr).language, 'en')
+    assert.equal(listSettings({}, fr).language, 'fr-CA')
+    assert.equal(listSettings({ language: '' }, fr).language, '')
+    for (const bad of ['de', 'french', ' ', null, 7, ['fr']])
+      assert.throws(() => listSettings({ language: bad }, base), { code: 'LIST_INVALID', message: /^language: / })
+  })
+
   it('refuses header injection, bad addresses and out-of-range values', () => {
     for (const bad of [
       { subjectPrefix: '[t]\r\nBcc: victim@x.test' },

@@ -14,14 +14,17 @@ import type {
 import type { DirectoryBackend, Principal } from '#auth'
 import { type ListDelivery, type MailingLists, type RecipientOutcome, toAddress } from '#deliver'
 import { authservId } from 'haraka/mailauth'
+import { loadCatalogs, type Locale, negotiate } from 'haraka/i18n'
 import { fromAligned, type QueueItem, SENDER_AUTH_NOTE } from 'haraka/queue'
 import { resinfos } from '#dav/scheduling/auth-results'
 import { messageIds } from '@haraka/message-index'
+import { encodeText } from '../jmap/mail/compose.ts'
 import { archiveSegment, archiveUrl } from './archive-url.ts'
 import { hardBounce } from './bounce.ts'
 import type { RequestLimiter } from './limits.ts'
 import type { ListArchive } from './list-archive.ts'
 import { ListMessage, mailbox, noticeMail, phrase, prefixSubject } from './message.ts'
+import { listNotices } from './notices.i18n.ts'
 import type { ListSettings } from './settings.ts'
 import type { ConfirmAction, HeldMessage, ListStore } from './store.ts'
 import { listMac, macMatches } from './tokens.ts'
@@ -79,10 +82,17 @@ export interface ListEngineOptions {
   readonly maxHeld?: number
   /** How long a post waits for a moderator before it is dropped. Default 14 days. */
   readonly heldTtlMs?: number
+  /** The language of a mail domain, for a list whose own `language` is empty. */
+  readonly domainLanguage?: (domain: string, signal?: Cancellable) => Promise<string | null>
+  /** `i18n.ini [main] language`, read at each notice. */
+  readonly serverLanguage?: () => string
   /** Bounds the `+subscribe`, `+unsubscribe` and `+help` replies; without it only the per-address cooldown holds. */
   readonly limiter?: RequestLimiter
   readonly now?: () => number
 }
+
+/** What a list's notice is about; kept in the queue note of the message (`notes.list.notice`). */
+export type ListNoticeKind = 'confirm-subscribe' | 'confirm-unsubscribe' | 'help' | 'held'
 
 export interface ListEngine extends MailingLists, ListBounces {
   /** Sends a held post to the list; false when it is gone (decided already). */
@@ -106,6 +116,12 @@ const COMMAND_MAX = 256 * 1024
 
 const isRecord = (v: JsonValue | undefined): v is { readonly [key: string]: JsonValue } =>
   typeof v === 'object' && v !== null && !Array.isArray(v)
+
+/** Rows of `label value` with the values in one column; the label's width differs by language. */
+const aligned = (rows: readonly (readonly [label: string, value: string])[]): string[] => {
+  const width = rows.reduce((widest, [label]) => Math.max(widest, label.length), 0) + 1
+  return rows.map(([label, value]) => `${label.padEnd(width)}${value}`)
+}
 
 const discarded = (reason: string): RecipientOutcome => ({ outcome: 'discarded', reason })
 
@@ -209,11 +225,22 @@ export function createListEngine(o: ListEngineOptions): ListEngine {
     return dkim ? Buffer.concat([Buffer.from(dkim), bytes]) : bytes
   }
 
+  /** The list's own language, else its domain's, else the server's; its catalog loaded, so `t` is ready to use. */
+  async function voice(list: Principal, s: ListSettings, signal?: Cancellable) {
+    const wanted = negotiate({
+      override: s.language,
+      domainDefault: (await o.domainLanguage?.(parts(list).domain, signal)) ?? null,
+      serverDefault: o.serverLanguage?.() ?? null,
+    })
+    await loadCatalogs(wanted, [listNotices.name])
+    return { locale: wanted, t: listNotices.in(wanted).t }
+  }
+
   async function notice(
     list: Principal,
     to: string,
-    subject: string,
-    text: string,
+    kind: ListNoticeKind,
+    content: { readonly subject: string; readonly text: string; readonly locale: Locale },
     extra: { readonly replyTo?: string; readonly auto?: 'auto-replied' | 'auto-generated' } = {},
     signal?: Cancellable,
   ): Promise<void> {
@@ -224,8 +251,9 @@ export function createListEngine(o: ListEngineOptions): ListEngine {
       listId: listId(list),
       domain,
       to,
-      subject,
-      text,
+      subject: content.subject,
+      text: content.text,
+      language: content.locale,
       now: now(),
       auto: extra.auto ?? 'auto-replied',
       ...(extra.replyTo && { replyTo: extra.replyTo }),
@@ -235,7 +263,7 @@ export function createListEngine(o: ListEngineOptions): ListEngine {
         mailFrom: command(list, 'bounces'),
         to,
         bytes: await signed(bytes, domain, signal),
-        notes: { list: { id: list.id, notice: subject } },
+        notes: { list: { id: list.id, notice: kind } },
         item: null,
       },
       signal,
@@ -273,8 +301,10 @@ export function createListEngine(o: ListEngineOptions): ListEngine {
       rewritten = policy === 'quarantine' || policy === 'reject'
     }
     const originalFrom = msg.get('From')
+    const say = async () => (await voice(list, s, signal)).t
     if (rewritten && author) {
-      msg.set('From', `${phrase(`${author.name || author.address} via ${title(list)}`)} <${primary}>`)
+      const via = (await say())('post.via', { name: author.name || author.address, list: title(list) })
+      msg.set('From', `${phrase(via)} <${primary}>`)
       msg.set('X-Original-From', originalFrom as string)
     }
     if (s.replyTo === 'list') msg.set('Reply-To', rewritten ? `<${primary}>, ${originalFrom}` : `<${primary}>`)
@@ -282,7 +312,10 @@ export function createListEngine(o: ListEngineOptions): ListEngine {
     const subject = prefixSubject(msg.get('Subject'), s.subjectPrefix)
     if (subject !== undefined) msg.set('Subject', subject)
     msg.add('List-Id', `${phrase(s.description || title(list))} <${listId(list)}>`)
-    msg.add('List-Post', s.post === 'moderated' ? `<mailto:${primary}> (moderated)` : `<mailto:${primary}>`)
+    // an RFC 5322 comment is ASCII: a translated word is an encoded word (RFC 2047 §5)
+    const word = s.post === 'moderated' ? encodeText((await say())('post.moderated')) : ''
+    const moderated = word && ` (${word})`
+    msg.add('List-Post', `<mailto:${primary}>${moderated}`)
     msg.add('List-Help', `<mailto:${command(list, 'help')}?subject=help>`)
     if (s.subscription === 'open')
       msg.add(
@@ -393,26 +426,27 @@ export function createListEngine(o: ListEngineOptions): ListEngine {
     const mac = listMac(o.secret, 'moderate', d.list.id, held.id)
     const approve = command(d.list, `approve-${held.id}-${mac}`)
     const reject = command(d.list, `reject-${held.id}-${mac}`)
-    for (const to of new Set([...s.owners, ...s.moderators])) {
-      await notice(
-        d.list,
-        to,
-        `Post to ${parts(d.list).primary} held for approval`,
-        [
-          `A post to ${parts(d.list).primary} waits for approval.`,
-          '',
-          `From:    ${author}`,
-          `Subject: ${subject}`,
-          `Size:    ${raw.byteLength} bytes`,
-          '',
-          'To approve it, reply to this message.',
-          `To reject it, send a message to ${reject}`,
-          'Both can also be done in the admin UI.',
-        ].join('\n'),
-        { replyTo: approve, auto: 'auto-generated' },
-        signal,
-      )
+    const { locale, t } = await voice(d.list, s, signal)
+    const list = parts(d.list).primary
+    const content = {
+      locale,
+      subject: t('held.subject', { list }),
+      text: [
+        t('held.intro', { list }),
+        '',
+        ...aligned([
+          [t('held.label.from'), author],
+          [t('held.label.subject'), subject],
+          [t('held.label.size'), t('held.size', { count: raw.byteLength })],
+        ]),
+        '',
+        t('held.approve'),
+        t('held.reject', { address: reject }),
+        t('held.admin'),
+      ].join('\n'),
     }
+    for (const to of new Set([...s.owners, ...s.moderators]))
+      await notice(d.list, to, 'held', content, { replyTo: approve, auto: 'auto-generated' }, signal)
     d.log.info(`${parts(d.list).primary}: post from ${author} held for moderation as ${held.id}`)
     return discarded('held for moderation')
   }
@@ -500,18 +534,23 @@ export function createListEngine(o: ListEngineOptions): ListEngine {
     const token = await o.store.confirmation(list.id, address, action, cooldown, signal)
     if (token === null) return false
     const { primary } = parts(list)
+    const { locale, t } = await voice(list, s, signal)
     await notice(
       list,
       address,
-      `Confirm: ${action} ${primary}`,
-      [
-        `Someone, perhaps you, asked to ${action} ${address} ${action === 'subscribe' ? 'to' : 'from'} ${primary}.`,
-        '',
-        'To confirm, reply to this message, or open:',
-        `${url}/lists/confirm?t=${token}`,
-        '',
-        'If you did not ask for this, ignore this message.',
-      ].join('\n'),
+      action === 'subscribe' ? 'confirm-subscribe' : 'confirm-unsubscribe',
+      {
+        locale,
+        subject: t(`confirm.subject.${action}`, { list: primary }),
+        text: [
+          t(`confirm.ask.${action}`, { address, list: primary }),
+          '',
+          t('confirm.how'),
+          `${url}/lists/confirm?t=${token}`,
+          '',
+          t('confirm.ignore'),
+        ].join('\n'),
+      },
       { replyTo: command(list, `confirm-${token}`) },
       signal,
     )
@@ -612,23 +651,34 @@ export function createListEngine(o: ListEngineOptions): ListEngine {
         }
         return { outcome: 'forwarded', queueIds }
       }
-      case 'help':
+      case 'help': {
+        const { locale, t } = await voice(d.list, s, signal)
+        const heading = title(d.list)
         await notice(
           d.list,
           sender,
-          `Help for ${label}`,
-          [
-            `${title(d.list)}${s.description ? `: ${s.description}` : ''}`,
-            '',
-            `Post:        ${label}`,
-            ...(s.subscription === 'open' ? [`Subscribe:   ${command(d.list, 'subscribe')}`] : []),
-            `Unsubscribe: ${command(d.list, 'unsubscribe')}`,
-            `Owner:       ${command(d.list, 'owner')}`,
-          ].join('\n'),
+          'help',
+          {
+            locale,
+            subject: t('help.subject', { list: label }),
+            text: [
+              s.description ? t('help.heading', { title: heading, description: s.description }) : heading,
+              '',
+              ...aligned([
+                [t('help.label.post'), label],
+                ...(s.subscription === 'open'
+                  ? [[t('help.label.subscribe'), command(d.list, 'subscribe')] as const]
+                  : []),
+                [t('help.label.unsubscribe'), command(d.list, 'unsubscribe')],
+                [t('help.label.owner'), command(d.list, 'owner')],
+              ]),
+            ].join('\n'),
+          },
           {},
           signal,
         )
         return discarded('help sent')
+      }
     }
     return undefined
   }
