@@ -76,7 +76,8 @@ export const calendarText = defineNamespace('webmail-calendar', {
 
   'calendars.title': 'Calendars',
   'calendars.new': 'New calendar',
-  'calendars.newPrompt': 'New calendar name',
+  'calendars.createConfirm': 'Create',
+  'calendars.renameConfirm': 'Rename',
   'calendars.namePrompt': 'Calendar name',
   'calendars.deleteConfirm': 'Delete the calendar "{name}" and all its events?',
   'calendars.showOnly': 'Show only this calendar',

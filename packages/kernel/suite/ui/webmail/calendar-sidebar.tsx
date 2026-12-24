@@ -8,6 +8,7 @@ import { formatRoute, type Route } from '../../src/webmail/routes.ts'
 import type { Calendar } from '../../src/webmail/cal/types.ts'
 import { errorText } from '../../src/webmail/state/mail.ts'
 import { colourOf, newEventFor } from './calendar.tsx'
+import { askConfirm, askText } from './dialogs.tsx'
 import { useApp, useStore } from './hooks.ts'
 import { useT } from './i18n.tsx'
 import { Icon } from './icons.tsx'
@@ -35,12 +36,25 @@ export function CalendarList(): JSX.Element {
   const report = (p: Promise<unknown>): void => {
     p.catch((err) => model.notify(errorText(err), true))
   }
-  const rename = (c: Calendar): void => {
-    const name = window.prompt(t('calendars.namePrompt'), c.name)?.trim()
+  const rename = async (c: Calendar): Promise<void> => {
+    const name = (
+      await askText({
+        title: t('calendars.renameTitle', { name: c.name }),
+        label: t('calendars.namePrompt'),
+        initial: c.name,
+        confirm: t('calendars.renameConfirm'),
+      })
+    )?.trim()
     if (name && name !== c.name) report(calendar.updateCalendar(c.id, { name }))
   }
-  const remove = (c: Calendar): void => {
-    if (window.confirm(t('calendars.deleteConfirm', { name: c.name }))) report(calendar.destroyCalendar(c.id))
+  const remove = async (c: Calendar): Promise<void> => {
+    const sure = await askConfirm({
+      title: t('calendars.deleteTitle', { name: c.name }),
+      message: t('calendars.deleteConfirm', { name: c.name }),
+      confirm: t('action.delete'),
+      danger: true,
+    })
+    if (sure) report(calendar.destroyCalendar(c.id))
   }
   const showOnly = (id: string | null): void => {
     for (const c of calendars) {
@@ -128,8 +142,14 @@ export function CalendarList(): JSX.Element {
       <button
         type="button"
         class="link new-folder"
-        onClick={() => {
-          const name = window.prompt(t('calendars.newPrompt'))?.trim()
+        onClick={async () => {
+          const name = (
+            await askText({
+              title: t('calendars.new'),
+              label: t('calendars.namePrompt'),
+              confirm: t('calendars.createConfirm'),
+            })
+          )?.trim()
           if (name) report(calendar.createCalendar(name, PALETTE[calendars.length % PALETTE.length] as string))
         }}
       >
