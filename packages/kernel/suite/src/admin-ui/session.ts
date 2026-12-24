@@ -19,8 +19,8 @@ import type { CredentialJson, LoginOptionsJson } from './webauthn.ts'
 
 /** What the session needs of the language holder (`AppLocale`): the browser app passes it, tests and servers do without. */
 export interface LanguageHolder {
-  /** The signed-in person: their setting (`null`: the sign-in has no account to keep it, so the device's stands) and the server's default. */
-  setPerson(setting: string | null, fallback: string | null): Promise<unknown>
+  /** The signed-in person: their setting (`null`: the sign-in has no account to keep it, so the device's stands) and the default of their domain or the server. */
+  setPerson(setting: string | null, defaultLanguage?: string): Promise<unknown>
   /** The choice of a person whose sign-in has no account to keep it in. */
   setDevice(tag: string): Promise<unknown>
   /** The language this device remembers; `''` when none. */
@@ -114,7 +114,7 @@ export class AdminSession {
     this.auth.forget()
     this.#pending = null
     this.store.set({ status: 'signed-out', principal: null, access: null, error, busy: false, language: null })
-    void this.#locale?.setPerson(null, null)
+    void this.#locale?.setPerson(null)
   }
 
   /** The principal and its language; the language is on screen before the signed-in app renders. */
@@ -125,7 +125,7 @@ export class AdminSession {
         ? null
         : { setting: me.language, effective: me.effectiveLanguage ?? '', mailbox: me.account !== null }
     this.#pending = null
-    await this.#locale?.setPerson(language?.mailbox ? language.setting : null, language?.effective || null)
+    await this.#locale?.setPerson(language?.mailbox ? language.setting : null, language?.effective)
     this.store.set({
       status: 'ready',
       principal: me,

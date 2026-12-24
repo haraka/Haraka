@@ -20,10 +20,12 @@ const CANDIDATES = 25
  */
 export class RemoteImagesModel {
   /** `loaded`: the server's settings have arrived, so the defaults in `settings` are not taken for the user's choice. */
-  readonly store = new Store<{ readonly settings: WebmailSettings; readonly loaded: boolean }>({
-    settings: DEFAULT_SETTINGS,
-    loaded: false,
-  })
+  readonly store = new Store<{
+    readonly settings: WebmailSettings
+    readonly loaded: boolean
+    /** The language the server gives this user until they choose one (their domain's, else the server's); `''` when it names none. */
+    readonly defaultLanguage: string
+  }>({ settings: DEFAULT_SETTINGS, loaded: false, defaultLanguage: '' })
   readonly #client: JmapClient
   readonly #sentMailbox: () => Id | null
   /** Per session: who the user knows changes rarely, and each answer costs two queries. */
@@ -51,7 +53,16 @@ export class RemoteImagesModel {
     this.#state = res.state
     const { id: _, ...stored } = (res.list[0] ?? DEFAULT_SETTINGS) as WebmailSettings & { readonly id?: Id }
     // every property the server sent, so one this build does not know yet is not lost
-    this.store.set({ settings: { ...DEFAULT_SETTINGS, ...stored }, loaded: true })
+    this.store.set({
+      settings: { ...DEFAULT_SETTINGS, ...stored },
+      loaded: true,
+      defaultLanguage: this.#defaultLanguage(),
+    })
+  }
+
+  #defaultLanguage(): string {
+    const cap = this.#client.session.capabilities[CAPABILITY.webmail] as { defaultLanguage?: unknown } | undefined
+    return typeof cap?.defaultLanguage === 'string' ? cap.defaultLanguage : ''
   }
 
   async save(patch: Partial<WebmailSettings>): Promise<void> {

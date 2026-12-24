@@ -8,6 +8,7 @@ import {
   createServiceRef,
   kvServiceRef,
   metricsServiceRef,
+  type PrincipalId,
   type ServiceRef,
   videoProviderRef,
 } from 'haraka/core'
@@ -47,7 +48,7 @@ import { ownerDomain, SlugRegistry } from '../booking/registry.ts'
 import { VideoPages } from '../booking/video-pages.ts'
 import { persistentImageKey } from '../webmail/image-proxy.ts'
 import { queueSystemMail } from '../system-mail.ts'
-import { accountLanguagesRef } from '../i18n-server.ts'
+import { accountLanguagesRef, languageOfRef } from '../i18n-server.ts'
 import { accountLanguages } from './language.ts'
 
 /** RFC 8292 `sub`: jmap.ini's, else this server's postmaster (Apple's push service refuses a localhost contact). */
@@ -246,6 +247,17 @@ export function jmapServiceFactory(options: JmapServiceOptions = {}): ServiceFac
           return dir === undefined ? null : dir.domain(domain, signal)
         }),
       imageProxy: () => ctx.services.find(imageProxyRef),
+      // the resolver may be composed after JMAP; without it the session names no default
+      defaultLanguage: async (p, signal) =>
+        (await ctx.services.find(languageOfRef)?.defaultForPerson(
+          {
+            id: (p.principalId ?? p.username) as PrincipalId,
+            account: p.accountId,
+            emails: p.emails,
+            name: p.username,
+          },
+          signal,
+        )) ?? '',
       masked: () => ctx.services.find(directoryServiceRef)?.masked,
       authserv: await trustedAuthserv(ctx),
       ...(cfg.main.public_url ? { publicUrl: cfg.main.public_url } : {}),

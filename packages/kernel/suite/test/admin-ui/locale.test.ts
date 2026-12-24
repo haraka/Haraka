@@ -1,18 +1,18 @@
 import assert from 'node:assert/strict'
 import { afterEach, describe, it } from 'node:test'
 import { setLocale } from 'haraka/i18n'
-import { AppLocale, chooseLocale, DEVICE_KEY, type LocaleEnv } from '../../src/webmail/locale.ts'
+import { AppLocale, chooseLocale, DEFAULT_KEY, DEVICE_KEY, type LocaleEnv } from '../../src/webmail/locale.ts'
 
 afterEach(() => setLocale('en'))
 
 describe('the language of the admin UI', () => {
   it('goes ?lang=, the setting, the device, the browser, then the default the server reports, then English', () => {
-    assert.equal(chooseLocale({ search: '?lang=en-XA', account: 'fr-CA', fallback: 'fr-CA' }), 'en-XA')
-    assert.equal(chooseLocale({ account: 'en', device: 'fr-CA', languages: ['fr'], fallback: 'fr-CA' }), 'en')
-    assert.equal(chooseLocale({ account: '', device: 'en', languages: ['fr'], fallback: 'fr-CA' }), 'en')
-    assert.equal(chooseLocale({ device: '', languages: ['en-US'], fallback: 'fr-CA' }), 'en')
-    assert.equal(chooseLocale({ languages: ['de'], fallback: 'fr-CA' }), 'fr-CA')
-    assert.equal(chooseLocale({ languages: [], fallback: 'de' }), 'en')
+    assert.equal(chooseLocale({ search: '?lang=en-XA', account: 'fr-CA', defaultLanguage: 'fr-CA' }), 'en-XA')
+    assert.equal(chooseLocale({ account: 'en', device: 'fr-CA', languages: ['fr'], defaultLanguage: 'fr-CA' }), 'en')
+    assert.equal(chooseLocale({ account: '', device: 'en', languages: ['fr'], defaultLanguage: 'fr-CA' }), 'en')
+    assert.equal(chooseLocale({ device: '', languages: ['en-US'], defaultLanguage: 'fr-CA' }), 'en')
+    assert.equal(chooseLocale({ languages: ['de'], defaultLanguage: 'fr-CA' }), 'fr-CA')
+    assert.equal(chooseLocale({ languages: [], defaultLanguage: 'de' }), 'en')
     assert.equal(chooseLocale({ languages: [] }), 'en')
   })
 })
@@ -34,12 +34,14 @@ function holder(languages: string[] = ['de'], stored: Record<string, string> = {
 }
 
 describe('AppLocale for a person who signs in and out', () => {
-  it('follows the default the server reports when the person and the browser name none', async () => {
-    const { locale, root } = holder()
+  it('follows the default the server reports when the person and the browser name none, and remembers it on the device', async () => {
+    const { locale, root, items } = holder()
     assert.equal(await locale.start(), 'en')
     assert.equal(await locale.setPerson('', 'fr-CA'), 'fr-CA')
     assert.equal(root.lang, 'fr-CA')
-    assert.equal(await locale.setPerson(null, null), 'en')
+    assert.equal(items.get(DEFAULT_KEY), 'fr-CA')
+    assert.equal(await locale.setPerson(null), 'fr-CA')
+    assert.equal(await locale.setPerson(null, 'en'), 'en')
     assert.equal(root.lang, 'en')
   })
 
@@ -47,7 +49,7 @@ describe('AppLocale for a person who signs in and out', () => {
     const { locale, items } = holder(['en'])
     await locale.setPerson('fr-CA', 'fr-CA')
     assert.equal(items.get(DEVICE_KEY), 'fr-CA')
-    await locale.setPerson(null, null)
+    await locale.setPerson(null)
     assert.equal(items.get(DEVICE_KEY), 'fr-CA')
     assert.equal(locale.locale, 'fr-CA')
     await locale.setPerson('', 'en')
