@@ -35,7 +35,7 @@ describe('compose in French', () => {
     new ComposeController(m, { ...emptyDraft(), to, ...extra }, { timers, undoSendMs: 0 })
 
   test('the reasons a draft cannot go out', () => {
-    assert.equal(controller('').problem(), 'Ajoutez au moins un destinataire')
+    assert.equal(controller('').problem(), 'Ajoutez au moins une personne destinataire')
     assert.equal(controller('nope').problem(), `Adresse courriel non valide${NB}: nope`)
     assert.equal(controller('a, b').problem(), `Adresses courriel non valides${NB}: a et b`)
     assert.equal(controller('a, b, c').problem(), `Adresses courriel non valides${NB}: a, b et c`)
@@ -84,7 +84,7 @@ describe('compose in French', () => {
     assert.equal(pending.items[0]?.summary, 'À Ann, bob@example.net +1 · Budget')
     const quiet = new ComposeController(m, { ...emptyDraft(), cc: 'dee@example.net' }, { timers, undoSendMs: 0 })
     pending.start(quiet)
-    assert.equal(pending.items[1]?.summary, 'À dee@example.net · (aucun objet)')
+    assert.equal(pending.items[1]?.summary, 'À dee@example.net · (sans objet)')
   })
 })
 
@@ -97,10 +97,13 @@ describe('the server holds mail for a number of days', () => {
     assert.equal(scheduleProblem(far, now, 86_400), 'The server holds mail for at most 1 day')
     assert.equal(scheduleProblem(far, now, 2 * 86_400), 'The server holds mail for at most 2 days')
     setLocale('fr-CA')
-    assert.equal(scheduleProblem(far, now, 86_400), 'Le serveur conserve les messages pendant 1 jour au plus')
-    assert.equal(scheduleProblem(far, now, 30 * 86_400), 'Le serveur conserve les messages pendant 30 jours au plus')
-    assert.equal(scheduleProblem(now + 1000, now, 3600), 'Choisissez une heure au moins une minute dans le futur')
-    assert.equal(scheduleProblem(far, now, 0), 'Ce serveur ne permet pas d’envoyer plus tard')
+    assert.equal(scheduleProblem(far, now, 86_400), 'Le serveur peut retenir un message pendant 1 jour au plus')
+    assert.equal(scheduleProblem(far, now, 30 * 86_400), 'Le serveur peut retenir un message pendant 30 jours au plus')
+    assert.equal(
+      scheduleProblem(now + 1000, now, 3600),
+      'Choisissez une heure au moins une minute après l’heure actuelle',
+    )
+    assert.equal(scheduleProblem(far, now, 0), 'Ce serveur ne permet pas de programmer l’envoi')
   })
 
   test('the time of a send follows the language on screen, 24-hour in French', () => {

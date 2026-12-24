@@ -49,9 +49,9 @@ test('French: create, disable, enable and delete an address', async ({ page, bro
   await form.getByRole('button', { name: 'Créer' }).click()
   const row = page.locator('.masked-row').filter({ hasText: 'Boutique' })
   await expect(row).toContainText('Activée')
-  await expect(row).toContainText(/Créée\u00a0: \d{1,2} h \d{2} · aucun courriel pour l’instant/)
+  await expect(row).toContainText(/Créée\u00a0: \d{1,2} h \d{2} · aucun message pour l’instant/)
   await row.getByRole('button', { name: 'Désactiver' }).click()
-  await expect(row).toContainText('Désactivée\u00a0: les courriels vont dans la corbeille')
+  await expect(row).toContainText('Désactivée\u00a0: courriels à la corbeille')
   await row.getByRole('button', { name: 'Activer' }).click()
   await expect(row).toContainText('Activée')
   expectNoEnglish(await screenText(page, SCREEN, PEOPLE), ENGLISH)
@@ -61,7 +61,7 @@ test('French: create, disable, enable and delete an address', async ({ page, bro
   await expect(dialog.getByRole('heading')).toHaveText(/^Supprimer [^\s]+@suite\.test\?$/)
   await expect(dialog).toContainText('Les courriels envoyés à cette adresse seront refusés.')
   await answerConfirm(page, 'Supprimer')
-  await expect(row).toContainText('Supprimée\u00a0: les courriels sont refusés')
+  await expect(row).toContainText('Supprimée\u00a0: courriels refusés')
 })
 
 test('pseudo-language: every text comes from the catalog', async ({ page, browserName }) => {
