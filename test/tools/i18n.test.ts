@@ -346,7 +346,7 @@ describe('english-only list', () => {
 })
 
 /** Packages of docs/plans/i18n.md whose branch is not merged yet. Empty this list when the last one lands. */
-const UNMERGED: readonly string[] = ['MC-4']
+const UNMERGED: readonly string[] = []
 
 describe('tools/i18n/allowed.json', () => {
   it('keeps no pending entry for a package that is merged', () => {
