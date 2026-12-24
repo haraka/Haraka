@@ -1,18 +1,24 @@
+import { calendarText as cal } from './calendar.i18n.ts'
 import type { CalendarEvent, Participant, ParticipantIdentity } from './types.ts'
 
 export type Partstat = 'accepted' | 'tentative' | 'declined'
 
-/** RFC 8984 §4.4.6 participationStatus in plain words. */
-const STATUS_WORDS: Readonly<Record<string, string>> = {
-  accepted: 'Accepted',
-  tentative: 'Maybe',
-  declined: 'Declined',
-  'needs-action': 'Not answered yet',
-  delegated: 'Delegated',
-}
+const STATUS_KEYS: ReadonlyMap<
+  string,
+  'status.accepted' | 'status.tentative' | 'status.declined' | 'status.needsAction' | 'status.delegated'
+> = new Map([
+  ['accepted', 'status.accepted'],
+  ['tentative', 'status.tentative'],
+  ['declined', 'status.declined'],
+  ['needs-action', 'status.needsAction'],
+  ['delegated', 'status.delegated'],
+] as const)
 
-export const statusWords = (status: string | undefined): string =>
-  STATUS_WORDS[status ?? 'needs-action'] ?? status ?? ''
+/** RFC 8984 §4.4.6 participationStatus in plain words. */
+export function statusWords(status: string | undefined): string {
+  const key = STATUS_KEYS.get(status ?? 'needs-action')
+  return key === undefined ? (status ?? '') : cal.t(key)
+}
 
 const address = (p: Participant): string =>
   (p.calendarAddress ?? (p.email ? `mailto:${p.email}` : '')).trim().toLowerCase()
