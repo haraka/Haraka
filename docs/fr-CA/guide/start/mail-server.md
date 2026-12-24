@@ -24,7 +24,7 @@ la messagerie Web, et des téléphones et des ordinateurs configurés à partir 
 - Un serveur Linux avec Node 24.22 ou plus récent et une adresse publique. Ports entrants 25, 80, 443, 465, 587 et 993
   ouverts; 143, 110/995 et 4190 pour les clients plus anciens et Sieve. Le port 25 sortant doit aussi être ouvert : beaucoup
   de services infonuagiques le bloquent pour les nouveaux comptes
-  ([DNS inverse et port 25](../../../guide/README.md#reverse-dns-and-port-25) (en anglais)).
+  ([DNS inverse et port 25](../README.md#reverse-dns-and-port-25)).
 - Un domaine dont vous pouvez modifier le DNS. Les exemples utilisent `example.com`, l’hôte `mail.example.com` et l’adresse
   `203.0.113.10`.
 
@@ -122,7 +122,7 @@ serveurs de réception classent comme pourriel ou refusent le courriel provenant
 La page du domaine vérifie chaque enregistrement en direct et indique quoi changer; un enregistrement publié mais encore
 masqué par un cache DNS s’affiche comme publié, pas encore visible, jusqu’au TTL négatif de la zone. Le serveur vérifie de
 nouveau chaque heure et affiche une bannière tant que quelque chose cloche. Détails :
-[Configurer le DNS](../../../guide/README.md#setting-up-dns) (en anglais).
+[Configurer le DNS](../README.md#setting-up-dns).
 
 ## TLS avec Let’s Encrypt {#tls-with-lets-encrypt}
 
@@ -165,11 +165,11 @@ Les clients se configurent d’eux-mêmes à partir de l’adresse courriel et d
 
 Chaque personne devrait utiliser un mot de passe d’application par appareil (interface d’administration → **Mon compte** →
 mots de passe d’application). Paramètres manuels, calendriers, contacts et Android :
-[Clients de courriel](../../../guide/README.md#mail-clients) (en anglais) et
-[Calendriers et contacts](../../../guide/README.md#calendars-and-contacts) (en anglais).
+[Clients de courriel](../README.md#mail-clients) et
+[Calendriers et contacts](../README.md#calendars-and-contacts).
 
 ## Suite {#next}
 
-- [Sauvegardes](../../../guide/README.md#backups) (en anglais) : `haraka backup` et `haraka restore`.
+- [Sauvegardes](../README.md#backups) : `haraka backup` et `haraka restore`.
 - [Migrer depuis Dovecot et Postfix](../migrating.md) : boîtes aux lettres, contacts, calendriers et filtres.
 - [Guides](../guides.md) : filtres Sieve, réponses automatiques d’absence et tous les autres sujets.

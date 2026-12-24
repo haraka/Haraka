@@ -25,7 +25,7 @@ Haraka v4 (imapsync 2.326 de l’image Docker `gilleslamiral/imapsync`).
 ## Prérequis {#prerequisites}
 
 - Haraka v4 installé et joignable sur IMAPS (993) et ManageSieve (4190), avec les domaines ajoutés
-  ([Domaines et utilisateurs](../../guide/README.md#domains-and-users) (en anglais)). Gardez le MX sur l’ancien serveur pour
+  ([Domaines et utilisateurs](README.md#domains-and-users)). Gardez le MX sur l’ancien serveur pour
   l’instant.
 - imapsync sur une machine qui joint les deux serveurs : un paquet (`brew install imapsync`, `apt install imapsync`) ou
   `docker run --rm gilleslamiral/imapsync imapsync …`.
@@ -123,7 +123,7 @@ d’exploitant fait échouer toutes les connexions, et après quelques-unes le s
 1. Un jour d’avance, abaissez le TTL des enregistrements MX (et des noms d’hôte des clients) à 300 secondes.
 2. Faites pointer le MX (ainsi que `autoconfig`, les enregistrements SRV et les noms d’hôte des clients) vers Haraka.
    Publiez les enregistrements DNS que Haraka affiche pour chaque domaine
-   ([Configurer le DNS](../../guide/README.md#setting-up-dns) (en anglais)).
+   ([Configurer le DNS](README.md#setting-up-dns)).
 3. Quand l’ancien serveur ne reçoit plus de courrier, exécutez la boucle une dernière fois : l’écart final.
 4. Réglez `impersonation = false` (ou retirez-le) dans `auth.ini` et redémarrez. Les connexions imapsync en tant
    qu’exploitant échouent désormais.
