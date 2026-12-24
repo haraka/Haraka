@@ -13,27 +13,27 @@ Check every term against the glossary.
 
 Use `vous` everywhere. Never `tu`, never `on` for the reader.
 
-| Do | Do not |
-|---|---|
-| Choisissez un dossier. | Choisis un dossier. |
+| Do                            | Do not                   |
+| ----------------------------- | ------------------------ |
+| Choisissez un dossier.        | Choisis un dossier.      |
 | Vous avez 3 messages non lus. | T’as 3 messages non lus. |
 
 ## 2. Typography (OQLF, Banque de dépannage linguistique 22039)
 
 Quebec rules differ from France. Most of the difference is in the spaces. `⍽` below is U+00A0 (no-break space).
 
-| Sign | Rule | Example |
-|---|---|---|
-| `:` | U+00A0 before, normal space after | `Objet⍽: réunion` |
-| `;` `!` `?` | **No space before** (OQLF; France puts a thin space) | `Supprimer cette règle?` |
-| `« »` | Guillemets, U+00A0 inside each one | `«⍽Boîte de réception⍽»` |
-| Quote in a quote | `“ ”` | `«⍽Il a écrit “urgent”⍽»` |
-| `%` | U+00A0 before | `12,5⍽%` |
-| `$` | U+00A0 before, symbol after the number | `25,50⍽$` |
-| Apostrophe | Typographic `’` (U+2019) in every catalog | `l’événement`, `d’abord` |
-| Ellipsis | One character `…` (U+2026) | `Chargement…`, `Déplacer vers…` |
-| Range | `à`, not a dash | `de 9 h à 17 h`, `du 3 au 7 mars` |
-| Number sign | `n°` | `Message n°⍽12` |
+| Sign             | Rule                                                 | Example                           |
+| ---------------- | ---------------------------------------------------- | --------------------------------- |
+| `:`              | U+00A0 before, normal space after                    | `Objet⍽: réunion`                 |
+| `;` `!` `?`      | **No space before** (OQLF; France puts a thin space) | `Supprimer cette règle?`          |
+| `« »`            | Guillemets, U+00A0 inside each one                   | `«⍽Boîte de réception⍽»`          |
+| Quote in a quote | `“ ”`                                                | `«⍽Il a écrit “urgent”⍽»`         |
+| `%`              | U+00A0 before                                        | `12,5⍽%`                          |
+| `$`              | U+00A0 before, symbol after the number               | `25,50⍽$`                         |
+| Apostrophe       | Typographic `’` (U+2019) in every catalog            | `l’événement`, `d’abord`          |
+| Ellipsis         | One character `…` (U+2026)                           | `Chargement…`, `Déplacer vers…`   |
+| Range            | `à`, not a dash                                      | `de 9 h à 17 h`, `du 3 au 7 mars` |
+| Number sign      | `n°`                                                 | `Message n°⍽12`                   |
 
 Use `’`, never `'`: the folding step of the banned-pattern check treats both the same, and a straight `'` is an
 escape character in ICU MessageFormat. Haraka messages do not use ICU syntax (see section 4), but one apostrophe
@@ -47,18 +47,18 @@ Use U+00A0, not U+202F, in strings you write. `Intl` emits U+00A0 for number gro
 **Format with `Intl` and the catalog locale.** Never build a number, date, time, size or list by hand, and never put a
 formatted value inside a translation: pass it as a placeholder or let the caller format it.
 
-| What | fr-CA | English source | Note |
-|---|---|---|---|
-| Number | `1⍽234⍽567,89` | `1,234,567.89` | Grouping U+00A0, decimal comma |
-| Percent | `12,5⍽%` | `12.5%` | |
-| Date, long | `14 mars 2026` | `March 14, 2026` | No capital on months |
-| Date, with day | `samedi 14 mars 2026` | `Saturday, March 14, 2026` | No capital on days |
-| Date, numeric | `2026-03-14` | `2026-03-14` | `dateStyle: 'short'` gives ISO |
-| First of the month | `1er mars 2026` | `March 1, 2026` | |
-| Time | `9 h 00`, `14 h 30` | `9:00 AM`, `2:30 PM` | 24-hour clock. Use `hour: 'numeric', minute: '2-digit'`. `timeStyle: 'short'` pads: `09 h 05` |
-| Relative time | `il y a 3 jours`, `hier` | `3 days ago`, `yesterday` | `Intl.RelativeTimeFormat` |
-| List | `a, b et c` | `a, b, and c` | `Intl.ListFormat`; no comma before `et` |
-| Size | `1536⍽o`, `1,5⍽Ko`, `2,0⍽Mo`, `3,0⍽Go` | `1.5 KB` | `formatBytes` of `haraka/i18n`; see below |
+| What               | fr-CA                                  | English source             | Note                                                                                          |
+| ------------------ | -------------------------------------- | -------------------------- | --------------------------------------------------------------------------------------------- |
+| Number             | `1⍽234⍽567,89`                         | `1,234,567.89`             | Grouping U+00A0, decimal comma                                                                |
+| Percent            | `12,5⍽%`                               | `12.5%`                    |                                                                                               |
+| Date, long         | `14 mars 2026`                         | `March 14, 2026`           | No capital on months                                                                          |
+| Date, with day     | `samedi 14 mars 2026`                  | `Saturday, March 14, 2026` | No capital on days                                                                            |
+| Date, numeric      | `2026-03-14`                           | `2026-03-14`               | `dateStyle: 'short'` gives ISO                                                                |
+| First of the month | `1er mars 2026`                        | `March 1, 2026`            |                                                                                               |
+| Time               | `9 h 00`, `14 h 30`                    | `9:00 AM`, `2:30 PM`       | 24-hour clock. Use `hour: 'numeric', minute: '2-digit'`. `timeStyle: 'short'` pads: `09 h 05` |
+| Relative time      | `il y a 3 jours`, `hier`               | `3 days ago`, `yesterday`  | `Intl.RelativeTimeFormat`                                                                     |
+| List               | `a, b et c`                            | `a, b, and c`              | `Intl.ListFormat`; no comma before `et`                                                       |
+| Size               | `1536⍽o`, `1,5⍽Ko`, `2,0⍽Mo`, `3,0⍽Go` | `1.5 KB`                   | `formatBytes` of `haraka/i18n`; see below                                                     |
 
 Sizes: `formatBytes` counts octets in steps of 1024 and writes `o`, `Ko`, `Mo`, `Go`, `To` (the Quebec convention, capital `K`)
 with a decimal comma and U+00A0 before the unit. `Intl` unit formatting prints a lowercase `ko`, so Haraka does not use it. A typed `KB`, `MB` or
@@ -84,14 +84,15 @@ Say `fin de semaine`, never `week-end`.
 - **Inline links, bold and buttons.** A message with an inline element is cut into pieces, never HTML. The sentence
   holds a named slot and the caller fills it with an element. The element text is its own key:
 
-  | Key | fr-CA |
-  |---|---|
-  | `signin.terms` | `En continuant, vous acceptez {terms}.` |
-  | `signin.terms.link` | `les conditions d’utilisation` |
+  | Key                 | fr-CA                                   |
+  | ------------------- | --------------------------------------- |
+  | `signin.terms`      | `En continuant, vous acceptez {terms}.` |
+  | `signin.terms.link` | `les conditions d’utilisation`          |
 
   Put the article and preposition in the slot text (`les conditions…`, not `à {terms}` with `conditions`), so that `à + le` becomes `au`
   inside the piece that knows its noun. Slot names are identical in `en` and `fr-CA`. Do not split a sentence at a
   word that agrees with the next piece.
+
 - Never put markup characters (`<`, `>`, `&`, `*`) in a message.
 
 ## 5. Capitals: sentence case
@@ -99,29 +100,30 @@ Say `fin de semaine`, never `week-end`.
 Titles, buttons, menu items, tabs, column headers and mail subjects use sentence case: a capital on the first word
 and on proper nouns only (OQLF BDL 21497).
 
-| Do | Do not |
-|---|---|
-| Boîte de réception | Boîte De Réception |
-| Page de réservation | Page De Réservation |
+| Do                       | Do not                   |
+| ------------------------ | ------------------------ |
+| Boîte de réception       | Boîte De Réception       |
+| Page de réservation      | Page De Réservation      |
 | Paramètres du calendrier | Paramètres Du Calendrier |
 
 No capital on months, days, languages or nationalities: `mars`, `lundi`, `français`.
 
 ## 6. How UI text is phrased
 
-| Element | Form | Example |
-|---|---|---|
-| Button, menu action, link that acts | **Infinitive** | `Envoyer`, `Marquer comme lu`, `Téléverser des fichiers` |
-| Instruction, empty state, help | Imperative with `vous` | `Choisissez un fichier.` `Glissez des fichiers ici.` |
-| Status | Past participle or short phrase, agreeing with its noun | `Envoyé`, `En file d’attente`, `Reporté jusqu’à 14 h 30` |
-| Confirmation dialog | Question, then buttons that name the action | `Supprimer la règle?` [Annuler] [Supprimer] |
-| Field label | Noun, no colon in the label itself | `Adresse courriel`, `Objet` |
-| Push title | Short noun phrase or sentence, no final period | `Nouveau message de {sender}` |
-| Placeholder | A noun phrase or an example, not an instruction | `Rechercher dans les courriels` |
+| Element                             | Form                                                    | Example                                                  |
+| ----------------------------------- | ------------------------------------------------------- | -------------------------------------------------------- |
+| Button, menu action, link that acts | **Infinitive**                                          | `Envoyer`, `Marquer comme lu`, `Téléverser des fichiers` |
+| Instruction, empty state, help      | Imperative with `vous`                                  | `Choisissez un fichier.` `Glissez des fichiers ici.`     |
+| Status                              | Past participle or short phrase, agreeing with its noun | `Envoyé`, `En file d’attente`, `Reporté jusqu’à 14 h 30` |
+| Confirmation dialog                 | Question, then buttons that name the action             | `Supprimer la règle?` [Annuler] [Supprimer]              |
+| Field label                         | Noun, no colon in the label itself                      | `Adresse courriel`, `Objet`                              |
+| Push title                          | Short noun phrase or sentence, no final period          | `Nouveau message de {sender}`                            |
+| Placeholder                         | A noun phrase or an example, not an instruction         | `Rechercher dans les courriels`                          |
 
 Never use a bare `OK` button; name the action. Never `Cliquez ici`; the link text names its target.
 
 **Error messages.** Say what happened, then what to do. Be calm and specific.
+
 - No `Erreur!` alone, no exclamation mark, no `Oups`, no blame (`Vous avez saisi…`), no code as the only text.
 - Name the object: `Impossible d’enregistrer la règle. Réessayez dans un instant.`
 - When the server sends an unmapped English error, show it in parentheses after the French sentence (plan: server text).
@@ -141,35 +143,35 @@ Role names use the function: `Administration`, `Lecture seule`.
 
 The glossary is binding; its `forbidden` column lists what a translator must not write. The main decisions:
 
-| Decision | Rule |
-|---|---|
-| `email` | `courriel` (OQLF). `courrier électronique` is allowed in formal text. One item is a `message`. |
-| `spam` | `pourriel`. Folder `Pourriels`. |
-| `upload` / `download` | `téléverser` / `télécharger`. Never `télécharger` for upload. |
-| `mailbox` | One IMAP or JMAP mailbox is a **`dossier`**. The whole store of an account is the **`boîte aux lettres`**. |
-| `thread` | `conversation`. |
-| `label` / `keyword` | `étiquette` in the UI; `mot-clé` only in protocol text. |
-| `queue` | `file d’attente` (outbound: `file d’envoi`). |
-| `bounce` | `message de non-livraison`; never `rebond`. |
-| `calendar` | `calendrier`; never `agenda`. |
-| `retention` | `conservation`; never `rétention`. |
-| `subject` | `objet`; never `sujet`. |
-| `weekend` | `fin de semaine`. |
-| `chat` | `clavardage`. |
+| Decision              | Rule                                                                                                       |
+| --------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `email`               | `courriel` (OQLF). `courrier électronique` is allowed in formal text. One item is a `message`.             |
+| `spam`                | `pourriel`. Folder `Pourriels`.                                                                            |
+| `upload` / `download` | `téléverser` / `télécharger`. Never `télécharger` for upload.                                              |
+| `mailbox`             | One IMAP or JMAP mailbox is a **`dossier`**. The whole store of an account is the **`boîte aux lettres`**. |
+| `thread`              | `conversation`.                                                                                            |
+| `label` / `keyword`   | `étiquette` in the UI; `mot-clé` only in protocol text.                                                    |
+| `queue`               | `file d’attente` (outbound: `file d’envoi`).                                                               |
+| `bounce`              | `message de non-livraison`; never `rebond`.                                                                |
+| `calendar`            | `calendrier`; never `agenda`.                                                                              |
+| `retention`           | `conservation`; never `rétention`.                                                                         |
+| `subject`             | `objet`; never `sujet`.                                                                                    |
+| `weekend`             | `fin de semaine`.                                                                                          |
+| `chat`                | `clavardage`.                                                                                              |
 
 System folders are shown by role in the user's language when the stored name is the English default:
 `Boîte de réception`, `Brouillons`, `Envoyés`, `Corbeille`, `Pourriels`, `Archives`. A folder the user renamed is never changed.
 
 Examples by area:
 
-| Area | Terms |
-|---|---|
-| Mail | `Rédiger`, `Répondre`, `Répondre à tous`, `Transférer`, `Annuler l’envoi`, `Programmer l’envoi`, `Reporter`, `Pièce jointe`, `Accusé de lecture`, `Réponse d’absence`, `Adresse masquée` |
-| Calendar | `Événement`, `Invitation`, `Participant`, `Récurrence`, `Rappel`, `Toute la journée`, `Fuseau horaire`, `Page de réservation`, `Disponibilité`, `Peut-être` |
-| Contacts | `Carnet d’adresses`, `Contact`, `Groupe` |
-| Files | `Fichier`, `Téléverser`, `Lien de partage`, `Lecture seule`, `Propriétaire`, `Partagé avec vous` |
-| Admin | `Domaine`, `Enregistrement DNS`, `Clé DKIM`, `File d’attente`, `Relais`, `Quota`, `Liste de blocage`, `Liste d’autorisation`, `Liste d’exclusion`, `Conservation`, `Journal de vérification`, `Sauvegarde`, `Locataire` |
-| Security | `Se connecter`, `Se déconnecter partout`, `Mot de passe`, `Mot de passe d’application`, `Clé d’accès`, `Connexion en deux étapes`, `Jeton d’API`, `Chiffrer`, `Signature numérique`, `Certificat`, `Hameçonnage` |
+| Area     | Terms                                                                                                                                                                                                                   |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Mail     | `Rédiger`, `Répondre`, `Répondre à tous`, `Transférer`, `Annuler l’envoi`, `Programmer l’envoi`, `Reporter`, `Pièce jointe`, `Accusé de lecture`, `Réponse d’absence`, `Adresse masquée`                                |
+| Calendar | `Événement`, `Invitation`, `Participant`, `Récurrence`, `Rappel`, `Toute la journée`, `Fuseau horaire`, `Page de réservation`, `Disponibilité`, `Peut-être`                                                             |
+| Contacts | `Carnet d’adresses`, `Contact`, `Groupe`                                                                                                                                                                                |
+| Files    | `Fichier`, `Téléverser`, `Lien de partage`, `Lecture seule`, `Propriétaire`, `Partagé avec vous`                                                                                                                        |
+| Admin    | `Domaine`, `Enregistrement DNS`, `Clé DKIM`, `File d’attente`, `Relais`, `Quota`, `Liste de blocage`, `Liste d’autorisation`, `Liste d’exclusion`, `Conservation`, `Journal de vérification`, `Sauvegarde`, `Locataire` |
+| Security | `Se connecter`, `Se déconnecter partout`, `Mot de passe`, `Mot de passe d’application`, `Clé d’accès`, `Connexion en deux étapes`, `Jeton d’API`, `Chiffrer`, `Signature numérique`, `Certificat`, `Hameçonnage`        |
 
 Quebec forms, not France forms: `courriel`, `pourriel`, `téléverser`, `clavardage`, `fin de semaine`, `infolettre`,
 `hameçonnage`, `pièce jointe`, `journal de vérification`, `notification poussée`, `se désabonner`.
@@ -197,24 +199,24 @@ Do not invent abbreviations a reader must guess. `p. j.` and `Cci` are the only 
 
 ## 11. Examples
 
-| English | Wrong (France or machine) | fr-CA |
-|---|---|---|
-| Compose | Composer | Rédiger |
-| Send | Envoyer le mail | Envoyer |
-| Email address | Adresse e-mail | Adresse courriel |
-| Upload files | Uploader des fichiers | Téléverser des fichiers |
-| Mark as spam | Marquer comme spam | Signaler comme pourriel |
-| You have 3 unread messages | Vous avez 3 message(s) non lu(s) | Vous avez 3 messages non lus. |
-| Attachments (3) | Pièces attachées (3) | 3 pièces jointes |
-| Snooze until tomorrow | Snoozer jusqu’à demain | Reporter à demain |
-| Delete this rule? | Supprimer cette règle ? | Supprimer cette règle? |
-| Meeting at 2:30 PM | Meeting à 2:30 PM | Réunion à 14 h 30 |
-| Couldn’t save the filter. Try again. | Oups! Erreur lors de la sauvegarde. | Impossible d’enregistrer le filtre. Réessayez dans un instant. |
-| Sign out everywhere | Se délogger partout | Se déconnecter partout |
-| Set up two-step sign-in | Activer la double authentification | Configurer la connexion en deux étapes |
-| Messages stay in Trash for {days} days. | Les messages restent {days} jours dans la poubelle. | Les messages restent dans la corbeille pendant {days} jours. |
-| Open Settings → Masked addresses | Ouvrez Réglages → Adresses jetables | Ouvrez Paramètres → Adresses masquées |
-| Quota almost full | Contingent presque atteint | Quota presque atteint |
+| English                                 | Wrong (France or machine)                           | fr-CA                                                          |
+| --------------------------------------- | --------------------------------------------------- | -------------------------------------------------------------- |
+| Compose                                 | Composer                                            | Rédiger                                                        |
+| Send                                    | Envoyer le mail                                     | Envoyer                                                        |
+| Email address                           | Adresse e-mail                                      | Adresse courriel                                               |
+| Upload files                            | Uploader des fichiers                               | Téléverser des fichiers                                        |
+| Mark as spam                            | Marquer comme spam                                  | Signaler comme pourriel                                        |
+| You have 3 unread messages              | Vous avez 3 message(s) non lu(s)                    | Vous avez 3 messages non lus.                                  |
+| Attachments (3)                         | Pièces attachées (3)                                | 3 pièces jointes                                               |
+| Snooze until tomorrow                   | Snoozer jusqu’à demain                              | Reporter à demain                                              |
+| Delete this rule?                       | Supprimer cette règle ?                             | Supprimer cette règle?                                         |
+| Meeting at 2:30 PM                      | Meeting à 2:30 PM                                   | Réunion à 14 h 30                                              |
+| Couldn’t save the filter. Try again.    | Oups! Erreur lors de la sauvegarde.                 | Impossible d’enregistrer le filtre. Réessayez dans un instant. |
+| Sign out everywhere                     | Se délogger partout                                 | Se déconnecter partout                                         |
+| Set up two-step sign-in                 | Activer la double authentification                  | Configurer la connexion en deux étapes                         |
+| Messages stay in Trash for {days} days. | Les messages restent {days} jours dans la poubelle. | Les messages restent dans la corbeille pendant {days} jours.   |
+| Open Settings → Masked addresses        | Ouvrez Réglages → Adresses jetables                 | Ouvrez Paramètres → Adresses masquées                          |
+| Quota almost full                       | Contingent presque atteint                          | Quota presque atteint                                          |
 
 ## 12. How a reviewer checks a translation
 
