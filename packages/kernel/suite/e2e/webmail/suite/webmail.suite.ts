@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { SIGN_IN_HINT } from '../../../src/auth/web/sign-in-hint.ts'
+import { answerText } from '../dialog.ts'
 import { ALICE } from './global-setup.ts'
 
 const rows = (page: import('@playwright/test').Page) => page.locator('.row:not(.placeholder)')
@@ -330,8 +331,8 @@ test('attachment previews: an image thumbnail opens larger', async ({ page }) =>
 
 test('folders and search operators against the real query engine', async ({ page }) => {
   await login(page)
-  page.once('dialog', (d) => d.accept('Projects'))
   await page.getByRole('button', { name: 'New folder' }).click()
+  await answerText(page, 'Projects', 'Create')
   await expect(page.locator('[data-mailbox=Projects]')).toBeVisible()
   await rows(page).filter({ hasText: 'Suite message 27' }).dragTo(page.locator('[data-mailbox=Projects]'))
   await expect(page.getByRole('status')).toContainText('to Projects')

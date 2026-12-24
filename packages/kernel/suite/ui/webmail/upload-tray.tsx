@@ -1,44 +1,36 @@
 import type { JSX } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
+import { currentLocale, formatPercent } from 'haraka/i18n'
 import { safeText, truncate } from '../../src/webmail/files.ts'
 import { formatSize, listDate } from '../../src/webmail/format.ts'
-import type { UploadItem } from '../../src/webmail/state/uploads.ts'
+import { type UploadItem, uploadSummary } from '../../src/webmail/state/uploads.ts'
+import { uploadText } from '../../src/webmail/state/uploads.i18n.ts'
 import { Dialog } from './dialogs.tsx'
 import { useApp, useStore } from './hooks.ts'
 import { Icon } from './icons.tsx'
+import { useT } from './i18n.tsx'
 
-const LABEL: Readonly<Record<UploadItem['state'], string>> = {
-  queued: 'Waiting',
-  uploading: 'Uploading',
-  committing: 'Adding',
-  done: 'Added',
-  conflict: 'Name taken',
-  error: 'Failed',
-  refused: 'Not uploaded',
-  canceled: 'Canceled',
-}
+const STATE_KEY = {
+  queued: 'state.queued',
+  uploading: 'state.uploading',
+  committing: 'state.committing',
+  done: 'state.done',
+  conflict: 'state.conflict',
+  error: 'state.error',
+  refused: 'state.refused',
+  canceled: 'state.canceled',
+} as const satisfies Readonly<Record<UploadItem['state'], string>>
 
 /** Uploads on every screen: a card on a desktop, a bar on a phone that opens into a sheet. */
 export function UploadTray(): JSX.Element | null {
   const { uploads } = useApp()
+  const t = useT(uploadText)
   const items = useStore(uploads.store, (s) => s.items)
   const [open, setOpen] = useState(true)
   const [announce, setAnnounce] = useState('')
   const last = useRef(0)
   const running = items.filter((i) => i.state === 'uploading' || i.state === 'committing' || i.state === 'queued')
-  const done = items.filter((i) => i.state === 'done').length
-  const failed = items.filter((i) => i.state === 'error' || i.state === 'refused').length
-  const share =
-    items.length === 0 ? 0 : items.reduce((n, i) => n + (i.state === 'done' ? 1 : i.progress), 0) / items.length
-  const waiting = items.filter((i) => i.state === 'conflict').length
-  const summary =
-    waiting > 0
-      ? `${waiting} ${waiting === 1 ? 'file needs' : 'files need'} your answer`
-      : running.length > 0
-        ? `Uploading ${Math.min(done + 1, items.length)} of ${items.length} · ${Math.round(share * 100)}%`
-        : failed > 0
-          ? `${failed} could not be uploaded`
-          : `Uploaded ${done} ${done === 1 ? 'file' : 'files'}`
+  const summary = uploadSummary(items)
   // a polite line for screen readers, at most one change every two seconds
   useEffect(() => {
     const now = Date.now()
@@ -58,19 +50,14 @@ export function UploadTray(): JSX.Element | null {
   if (items.length === 0) return <UploadConflicts />
   return (
     <>
-      <section class={`upload-tray${open ? ' open' : ''}`} aria-label="Uploads">
+      <section class={`upload-tray${open ? ' open' : ''}`} aria-label={t('tray.label')}>
         <header class="upload-head">
           <button type="button" class="upload-title" aria-expanded={open} onClick={() => setOpen(!open)}>
             <span>{summary}</span>
             <Icon name="down" />
           </button>
           {running.length === 0 ? (
-            <button
-              type="button"
-              class="icon-btn"
-              aria-label="Close the upload list"
-              onClick={() => uploads.clearFinished()}
-            >
+            <button type="button" class="icon-btn" aria-label={t('tray.close')} onClick={() => uploads.clearFinished()}>
               <Icon name="close" />
             </button>
           ) : null}
@@ -98,18 +85,19 @@ export function UploadTray(): JSX.Element | null {
                   </span>
                 ) : null}
                 <span class="upload-state" role={i.state === 'error' || i.state === 'refused' ? 'alert' : undefined}>
-                  {i.error ?? (i.state === 'uploading' ? `${Math.round(i.progress * 100)}%` : LABEL[i.state])}
+                  {i.error ??
+                    (i.state === 'uploading' ? formatPercent(currentLocale(), i.progress) : t(STATE_KEY[i.state]))}
                 </span>
                 {i.state === 'error' ? (
                   <button type="button" class="link" onClick={() => uploads.retry(i.id)}>
-                    Retry
+                    {t('tray.retry')}
                   </button>
                 ) : null}
                 {i.state === 'queued' || i.state === 'uploading' || i.state === 'committing' ? (
                   <button
                     type="button"
                     class="icon-btn"
-                    aria-label={`Cancel ${truncate(safeText(i.name), 40)}`}
+                    aria-label={t('tray.cancel', { name: truncate(safeText(i.name), 40) })}
                     onClick={() => uploads.cancel(i.id)}
                   >
                     <Icon name="close" />
@@ -118,7 +106,7 @@ export function UploadTray(): JSX.Element | null {
                   <button
                     type="button"
                     class="icon-btn"
-                    aria-label={`Dismiss ${truncate(safeText(i.name), 40)}`}
+                    aria-label={t('tray.dismiss', { name: truncate(safeText(i.name), 40) })}
                     onClick={() => uploads.dismiss(i.id)}
                   >
                     <Icon name="close" />
@@ -137,6 +125,7 @@ export function UploadTray(): JSX.Element | null {
 /** A name taken by an upload: the same question as a move that clashes. */
 function UploadConflicts(): JSX.Element | null {
   const { uploads, files } = useApp()
+  const t = useT(uploadText)
   const items = useStore(uploads.store, (s) => s.items)
   const clashes = items.filter((i) => i.state === 'conflict')
   const [choice, setChoice] = useState<'rename' | 'replace' | 'skip'>('rename')
@@ -145,7 +134,7 @@ function UploadConflicts(): JSX.Element | null {
   if (first === undefined) return null
   return (
     <Dialog
-      title={`A file named “${truncate(safeText(first.name), 60)}” already exists`}
+      title={t('conflict.title', { name: truncate(safeText(first.name), 60) })}
       onClose={() => uploads.resolveConflict('skip', true)}
     >
       <form
@@ -157,39 +146,41 @@ function UploadConflicts(): JSX.Element | null {
         }}
       >
         <p class="muted">
-          New: {formatSize(first.size)} · {listDate(new Date(first.file.lastModified || Date.now()).toISOString())}
+          {t('conflict.new', {
+            size: formatSize(first.size),
+            date: listDate(new Date(first.file.lastModified || Date.now()).toISOString()),
+          })}
         </p>
         <fieldset>
-          <legend class="vh">What to do</legend>
+          <legend class="vh">{t('conflict.legend')}</legend>
           <label class="check conflict-choice">
             <input type="radio" name="conflict" checked={choice === 'rename'} onChange={() => setChoice('rename')} />{' '}
-            Keep both
+            {t('conflict.keepBoth')}
           </label>
           <label class="check conflict-choice">
             <input type="radio" name="conflict" checked={choice === 'replace'} onChange={() => setChoice('replace')} />{' '}
-            Replace
+            {t('conflict.replace')}
           </label>
           {choice === 'replace' ? (
-            <p class="muted small">
-              {files.canTrash ? 'The old file goes to the Trash.' : 'The old file is deleted for good.'}
-            </p>
+            <p class="muted small">{files.canTrash ? t('conflict.toTrash') : t('conflict.deleted')}</p>
           ) : null}
           <label class="check conflict-choice">
-            <input type="radio" name="conflict" checked={choice === 'skip'} onChange={() => setChoice('skip')} /> Skip
+            <input type="radio" name="conflict" checked={choice === 'skip'} onChange={() => setChoice('skip')} />{' '}
+            {t('conflict.skip')}
           </label>
         </fieldset>
         {clashes.length > 1 ? (
           <label class="check">
-            <input type="checkbox" checked={all} onChange={(e) => setAll(e.currentTarget.checked)} /> Do this for the
-            next {clashes.length - 1} {clashes.length === 2 ? 'conflict' : 'conflicts'}
+            <input type="checkbox" checked={all} onChange={(e) => setAll(e.currentTarget.checked)} />{' '}
+            {t('conflict.all', { count: clashes.length - 1 })}
           </label>
         ) : null}
         <div class="form-foot">
           <button type="button" class="push-right" onClick={() => uploads.resolveConflict('skip', true)}>
-            Cancel all
+            {t('conflict.cancelAll')}
           </button>
           <button type="submit" class="primary">
-            Continue
+            {t('conflict.continue')}
           </button>
         </div>
       </form>
