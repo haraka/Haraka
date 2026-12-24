@@ -15,7 +15,7 @@
       "flags": "iu",
       "use": "courriel (or message)",
       "reason": "France French or anglicism; Quebec says courriel for the medium and message for one item.",
-      "allow": ["Haraka Mail"]
+      "allow": ["Haraka Mail", "Apple Mail", "K-9 Mail", "Apps → Mail", "MAIL FROM", "MAIL/RCPT"]
     },
     {
       "id": "fr.term.mel",
@@ -79,7 +79,7 @@
       "flags": "iu",
       "use": "brouillon",
       "reason": "Untranslated folder name leaking from the server default.",
-      "allow": []
+      "allow": ["draft-ietf-jmap-filenode-22"]
     },
     {
       "id": "fr.term.snooze",
@@ -143,7 +143,7 @@
       "flags": "iu",
       "use": "connexion, or identifiant",
       "reason": "Anglicism; the glossary says se connecter, connexion or identifiant.",
-      "allow": []
+      "allow": ["LOGIN"]
     },
     {
       "id": "fr.term.loguer",

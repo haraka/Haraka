@@ -305,16 +305,34 @@ function checkTwin(site: Site, page: string, english: Doc, twin: Doc): TwinResul
     structure(site, page, english, twin, at)
     if (catalog) quotedLabels(site, english, twin, catalog, at)
     const enSections = sectionsOf(english)
-    const twSections = sectionsOf(twin)
-    for (const [id, blocks] of twSections) {
+    for (const [id, blocks] of sectionsOf(twin)) {
       const source = enSections.get(id)
       if (!source) continue
-      const proseOf = (list: Block[]) =>
-        list.filter(isProse).flatMap((b) => renders(b, 'token').map((r) => squash(r.text)))
-      for (const what of glossaryProblems(proseOf(source), proseOf(blocks).join(' '), glossary))
-        at(blocks[0]?.line, 'wording', `${what} (section ${describeSection(twin, id)})`)
+      const units = (list: Block[]) =>
+        list.filter(isProse).map((b) => ({
+          line: b.line,
+          text: renders(b, 'token')
+            .map((r) => collapse(r.text))
+            .join(' '),
+        }))
+      const english = units(source)
+      const french = units(blocks)
+      // Blocks pair one to one when the section has the same shape in both languages; otherwise the whole section is the unit.
+      const pairs =
+        english.length === french.length
+          ? french.map((f, i) => ({ en: [english[i]?.text ?? ''], fr: f }))
+          : [
+              {
+                en: english.map((e) => e.text),
+                fr: { line: blocks[0]?.line, text: french.map((f) => f.text).join(' ') },
+              },
+            ]
+      for (const { en, fr } of pairs)
+        for (const what of glossaryProblems(en, fr.text, glossary))
+          at(fr.line, 'wording', `${what} (section ${describeSection(twin, id)})`)
     }
   }
+
   return { problems: out, stale, status }
 }
 
