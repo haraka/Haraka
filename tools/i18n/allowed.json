@@ -698,10 +698,6 @@
     "why": "JMAP or code type name"
   },
   {
-    "file": "packages/kernel/suite/src/webmail/card.ts",
-    "pending": "WM-F"
-  },
-  {
     "file": "packages/kernel/suite/src/webmail/compose.ts",
     "pending": "WM-C"
   },
@@ -741,10 +737,6 @@
     "pending": "WM-H"
   },
   {
-    "file": "packages/kernel/suite/src/webmail/state/booking.ts",
-    "pending": "WM-F"
-  },
-  {
     "file": "packages/kernel/suite/src/webmail/state/calendar.ts",
     "text": "else if ('CalendarEvent' in types && this.state.status === 'ready') await this.load()",
     "why": "JMAP or code type name"
@@ -765,16 +757,17 @@
   },
   {
     "file": "packages/kernel/suite/src/webmail/state/contacts.ts",
-    "pending": "WM-F"
-  },
-  {
-    "file": "packages/kernel/suite/src/webmail/state/contacts.ts",
     "text": "else if ('ContactCard' in types && this.state.status === 'ready') await this.load()",
     "why": "JMAP or code type name"
   },
   {
     "file": "packages/kernel/suite/src/webmail/state/contacts.ts",
     "text": "if ('AddressBook' in types) await this.resync()",
+    "why": "JMAP or code type name"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/state/contacts.ts",
+    "text": "const res = await this.#set({ create: { c: { '@type': 'Card', version: '2.0', kind: 'individual', ...props } } })",
     "why": "JMAP or code type name"
   },
   {
@@ -946,7 +939,8 @@
   },
   {
     "file": "packages/kernel/suite/ui/webmail/booking.tsx",
-    "pending": "WM-F"
+    "text": "onClick={() => void copyText(booking.link(p), (text, error) => model.notify(text, error), 'Link')}",
+    "why": "token naming the copied thing"
   },
   {
     "file": "packages/kernel/suite/ui/webmail/compose.tsx",
@@ -958,15 +952,6 @@
   },
   {
     "file": "packages/kernel/suite/ui/webmail/contacts.tsx",
-    "pending": "WM-F"
-  },
-  {
-    "file": "packages/kernel/suite/ui/webmail/contacts.tsx",
-    "text": "<Icon name=\"star\" /> <span class=\"name\">VIPs</span>",
-    "why": "brand or protocol name"
-  },
-  {
-    "file": "packages/kernel/suite/ui/webmail/contacts.tsx",
     "text": "<Icon name=\"star\" label=\"VIP\" />",
     "why": "brand or protocol name"
   },
@@ -974,6 +959,21 @@
     "file": "packages/kernel/suite/ui/webmail/contacts.tsx",
     "text": "<span class=\"vip\" title=\"VIP\">",
     "why": "brand or protocol name"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/contacts.tsx",
+    "text": "const search = addresses.map((a) => `from:${a} OR to:${a}`).join(' OR ')",
+    "why": "search operators stay English"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/contacts.tsx",
+    "text": "run: () => copyText(linkTo(hash), model.notify.bind(model), 'Link'),",
+    "why": "token naming the copied thing"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/contacts.tsx",
+    "text": "run: () => copyText(email, model.notify.bind(model), 'Address'),",
+    "why": "token naming the copied thing"
   },
   {
     "file": "packages/kernel/suite/ui/webmail/hooks.ts",
