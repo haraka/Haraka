@@ -143,6 +143,36 @@ describe('the completeness check on fixture namespaces', () => {
     assert.deepEqual(problems('Vérifier l’e-mail du serveur et un email'), ['fr.anglicism.email: use courriel'])
   })
 
+  it('does not read a package name, a scoped name or an address as the forbidden word', () => {
+    const rows: Context = {
+      banned,
+      used: new Set(['save', 'greet', 'files']),
+      glossary: [
+        {
+          en: 'plugin',
+          fr: 'module d’extension',
+          forbidden: ['plugin', 'plugiciel'],
+          partOfSpeech: 'noun',
+          note: '',
+          source: 'test',
+        },
+      ],
+    }
+    const english = { ...en, save: 'Install the plugin' }
+    const problems = (text: string) => run({ ...fr, save: text }, english, rows).map((p) => p.replace('fx: save: ', ''))
+    assert.deepEqual(problems('Installez haraka-plugin-dkim et @haraka/plugin-spf'), [])
+    assert.deepEqual(problems('Installez haraka-plugin.'), [])
+    assert.deepEqual(problems('Voir (haraka-plugin-syslog), puis le module d’extension'), [])
+    assert.deepEqual(problems('Installez le plugin'), ['glossary: "plugin" is "module d’extension", not "plugin"'])
+    assert.deepEqual(problems('Installez le plugiciel'), [
+      'glossary: "plugin" is "module d’extension", not "plugiciel"',
+    ])
+    assert.deepEqual(problems('Installez le plugin-dkim'), ['glossary: "plugin" is "module d’extension", not "plugin"'])
+    assert.deepEqual(problems('Installez le plugin dkim-plugin-x'), [
+      'glossary: "plugin" is "module d’extension", not "plugin"',
+    ])
+  })
+
   it('finds a glossary term written the forbidden way, only where English uses the term', () => {
     const english = { ...en, save: 'Move to junk' }
     const problems = (text: string) => run({ ...fr, save: text }, english).map((p) => p.replace('fx: save: ', ''))
@@ -289,6 +319,19 @@ describe('the fr-CA reference files', () => {
       })
       assert.equal(result.status, 'safe', `${e.id} can backtrack super-linearly`)
     }
+  })
+
+  it('lets protocol words through that the banned wording would hit, and still catches the plain words', () => {
+    const ids = (text: string) => bannedHits(text, entries).map((e) => e.id)
+    assert.deepEqual(ids('Les mécanismes PLAIN ou LOGIN'), [])
+    assert.deepEqual(ids('Votre login'), ['fr.term.login'])
+    assert.deepEqual(ids('Le serveur vérifie MAIL FROM et RCPT TO'), [])
+    assert.deepEqual(ids('Un paramètre MAIL/RCPT inconnu'), [])
+    assert.deepEqual(ids('Dans K-9 Mail ou Apple Mail, ouvrez Réglages → Apps → Mail → Comptes'), [])
+    assert.deepEqual(ids('Voir draft-ietf-jmap-filenode-22'), [])
+    assert.deepEqual(ids('Voir le draft'), ['fr.term.drafts'])
+    assert.deepEqual(ids('Un mail de plus'), ['fr.term.mail'])
+    assert.deepEqual(ids('Un mail FROM'), ['fr.term.mail'])
   })
 
   it('has glossary rows with unique English terms, a French term, and sources', () => {
