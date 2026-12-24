@@ -80,7 +80,8 @@ const fr: Translation<typeof calendarText.en> = {
 
   'calendars.title': 'Calendriers',
   'calendars.new': 'Nouveau calendrier',
-  'calendars.newPrompt': 'Nom du nouveau calendrier',
+  'calendars.createConfirm': 'Créer',
+  'calendars.renameConfirm': 'Renommer',
   'calendars.namePrompt': 'Nom du calendrier',
   'calendars.deleteConfirm': 'Supprimer le calendrier «\u00a0{name}\u00a0» et tous ses événements?',
   'calendars.showOnly': 'Afficher seulement ce calendrier',

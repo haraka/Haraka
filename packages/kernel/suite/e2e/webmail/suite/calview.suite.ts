@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
+import { answerConfirm } from '../dialog.ts'
 import { ALICE } from './global-setup.ts'
 
 test.describe.configure({ mode: 'serial' })
@@ -83,7 +84,7 @@ test('event popover: details, Edit and Delete; Escape closes it and focus return
   await expect(page.getByRole('dialog', { name: 'Edit event' }).getByLabel('Title')).toHaveValue('Board meeting')
   await page.getByRole('dialog', { name: 'Edit event' }).getByRole('button', { name: 'Cancel' }).click()
   await ev.click()
-  page.once('dialog', (d) => d.accept())
   await pop.getByRole('button', { name: 'Delete' }).click()
+  await answerConfirm(page, 'Delete')
   await expect(ev).toHaveCount(0)
 })
