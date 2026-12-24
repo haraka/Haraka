@@ -277,25 +277,283 @@
   },
   {
     "file": "packages/kernel/suite/src/lists/archive-html.ts",
-    "pending": "AP-5"
+    "text": "if (part.truncated) out += `<p class=\"muted\">${cut}</p>`",
+    "why": "HTML markup around catalog text, not text for a person"
   },
   {
-    "file": "packages/kernel/suite/src/lists/archive-http.ts",
-    "pending": "AP-5"
+    "file": "packages/kernel/suite/src/lists/archive-html.ts",
+    "text": "out = `<div class=\"post\" data-frame-title=\"${frameTitle}\" data-html=\"${html(obscure(raw.replace(AT_ENTITY, '@')))}\">${out}</div>`",
+    "why": "HTML markup around catalog text, not text for a person"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/archive-html.ts",
+    "text": "out += `<ul class=\"files\">${body.attachments.map((a) => `<li>${attachment(a)}</li>`).join('')}</ul>`",
+    "why": "HTML markup around catalog text, not text for a person"
   },
   {
     "file": "packages/kernel/suite/src/lists/archive-http.ts",
     "text": "\"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'\"",
-    "why": "security header value"
+    "why": "HTTP header name and value, not text for a person"
   },
   {
     "file": "packages/kernel/suite/src/lists/archive-http.ts",
     "text": "'content-type': 'text/html; charset=utf-8',",
-    "why": "content type"
+    "why": "HTTP header name and value, not text for a person"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/archive-http.ts",
+    "text": "return `From MAILER-DAEMON ${asctime(date)}\\n${text}${text.endsWith('\\n') ? '' : '\\n'}\\n`",
+    "why": "mbox separator line, not text for a person"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/archive-http.ts",
+    "text": "const headers = { etag, 'cache-control': 'public, no-cache', 'content-type': 'text/javascript; charset=utf-8' }",
+    "why": "HTTP header name and value, not text for a person"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/archive-http.ts",
+    "text": "'cache-control': `${settings.archiveAccess === 'public' ? 'public' : 'private'}, no-cache`,",
+    "why": "HTTP header name and value, not text for a person"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/archive-http.ts",
+    "text": "vary: settings.archiveAccess === 'members' ? 'Accept-Language, cookie, authorization' : 'Accept-Language',",
+    "why": "HTTP header name and value, not text for a person"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/archive-http.ts",
+    "text": "const table = `<table><thead><tr><th>${month}</th><th class=\"n\">${posts}</th><th>${download}</th></tr></thead>`",
+    "why": "HTML markup around catalog text, not text for a person"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/archive-http.ts",
+    "text": "`<tr><td><a href=\"${base}${m.month}\">${html(monthName(m.month, locale))}</a></td><td class=\"n\">${formatNumber(locale, m.count)}</td>` +",
+    "why": "HTML markup around catalog text, not text for a person"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/archive-http.ts",
+    "text": "`<td><a href=\"${base}${m.month}.mbox\">mbox</a></td></tr>`,",
+    "why": "HTML markup around catalog text, not text for a person"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/archive-http.ts",
+    "text": "paragraph(`<a href=\"${base}${first}.mbox\">${download}</a>`, 'meta') + threadList(f, threads),",
+    "why": "HTML markup around catalog text, not text for a person"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/archive-http.ts",
+    "text": "'content-disposition': `attachment; filename=\"${name.replace(/[^\\w.@-]/g, '_')}\"`,",
+    "why": "HTTP header name and value, not text for a person"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/archive-http.ts",
+    "text": "const links = `<a href=\"${html(`${base}thread/${archiveSegment(id)}`)}\">${whole}</a> · <a href=\"${base}${month}\">${html(monthName(month, locale))}</a>`",
+    "why": "HTML markup around catalog text, not text for a person"
   },
   {
     "file": "packages/kernel/suite/src/lists/archive-render.ts",
-    "pending": "AP-5"
+    "text": "export const paragraph = (inner: string, cls = '') => `<p${cls ? ` class=\"${cls}\"` : ''}>${inner}</p>`",
+    "why": "HTML markup around catalog text, not text for a person"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/archive-render.ts",
+    "text": "export const link = (href: string, text: string) => `<a href=\"${html(href)}\">${text}</a>`",
+    "why": "HTML markup around catalog text, not text for a person"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/archive-render.ts",
+    "text": "out += `${html(line.slice(last, m.index))}<a href=\"${html(url)}\" rel=\"nofollow noopener noreferrer\">${html(url)}</a>`",
+    "why": "HTML markup around catalog text, not text for a person"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/archive-render.ts",
+    "text": "return `<div class=\"text\">${lines",
+    "why": "HTML markup around catalog text, not text for a person"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/archive-render.ts",
+    "text": ".map((l) => (l.startsWith('>') ? `<span class=\"q\">${linkify(l)}</span>` : linkify(l)))",
+    "why": "HTML markup around catalog text, not text for a person"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/archive-render.ts",
+    "text": "const CSS = `",
+    "why": "HTML markup around catalog text, not text for a person"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/archive-render.ts",
+    "text": "`<a class=\"list\" href=\"${html(f.base)}\">${name}</a>` +",
+    "why": "HTML markup around catalog text, not text for a person"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/archive-render.ts",
+    "text": "`<form class=\"search\" method=\"get\" action=\"${html(f.base)}search\" role=\"search\">` +",
+    "why": "HTML markup around catalog text, not text for a person"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/archive-render.ts",
+    "text": "`<input type=\"search\" name=\"q\" value=\"${html(f.query ?? '')}\" aria-label=\"${label}\" maxlength=\"200\">` +",
+    "why": "HTML markup around catalog text, not text for a person"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/archive-render.ts",
+    "text": "`<button type=\"submit\">${button}</button></form>`",
+    "why": "HTML markup around catalog text, not text for a person"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/archive-render.ts",
+    "text": "`<!doctype html><html lang=\"${intlTag(f.locale)}\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\">` +",
+    "why": "HTML markup around catalog text, not text for a person"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/archive-render.ts",
+    "text": "`<meta name=\"color-scheme\" content=\"light dark\"><title>${html(title)}</title>` +",
+    "why": "HTML markup around catalog text, not text for a person"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/archive-render.ts",
+    "text": "`<style>${CSS}</style>${f.script ? `<script src=\"${html(f.base)}archive.js\" defer></script>` : ''}</head>` +",
+    "why": "HTML markup around catalog text, not text for a person"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/archive-render.ts",
+    "text": "return `${href ? `<a href=\"${html(href)}\">${subject}</a>` : subject} <span class=\"meta\">${html(author(m, f.locale))}, ${html(when(m.date, f.locale))}</span>`",
+    "why": "HTML markup around catalog text, not text for a person"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/archive-render.ts",
+    "text": "`<li>${t.message ? entry(f, t.message) : `<span class=\"muted\">${sayIn(f.locale)('message.earlier')}</span>`}${threadList(f, t.children, '')}</li>`,",
+    "why": "HTML markup around catalog text, not text for a person"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/archive-render.ts",
+    "text": ": `<ul class=\"threads\">${found.map((m) => `<li>${entry(f, m)}</li>`).join('')}</ul>`",
+    "why": "HTML markup around catalog text, not text for a person"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/archive-render.ts",
+    "text": "`<article${depth ? ` class=\"reply\" style=\"--depth:${Math.min(depth, 8)}\"` : ''}>` +",
+    "why": "HTML markup around catalog text, not text for a person"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/archive-render.ts",
+    "text": "`<div class=\"meta\">${html(obscure(from))} · ${html(when(m.date, f.locale))}` +",
+    "why": "HTML markup around catalog text, not text for a person"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/web.ts",
+    "text": "'content-type': 'text/html; charset=utf-8',",
+    "why": "HTTP header name and value, not text for a person"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/web.ts",
+    "text": "'content-security-policy': \"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'\",",
+    "why": "HTTP header name and value, not text for a person"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/web.ts",
+    "text": "`<!doctype html><html lang=\"${intlTag(language.locale)}\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\">` +",
+    "why": "HTML markup around catalog text, not text for a person"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/web.ts",
+    "text": "`<title>${html(title)}</title></head><body style=\"font-family:system-ui;max-width:32rem;margin:3rem auto\">` +",
+    "why": "HTML markup around catalog text, not text for a person"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/web.ts",
+    "text": "`<form method=\"post\" action=\"${html(action)}\">${fields}<button type=\"submit\">${html(button)}</button></form>`",
+    "why": "HTML markup around catalog text, not text for a person"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/web.ts",
+    "text": "`<input type=\"hidden\" name=\"l\" value=\"${html(address)}\"><label>${label} <input type=\"email\" name=\"email\" required></label> `,",
+    "why": "HTML markup around catalog text, not text for a person"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/web.ts",
+    "text": "if (request.method !== 'GET' && !post) return new Response(null, { status: 405, headers: { allow: 'GET, POST' } })",
+    "why": "HTTP header name and value, not text for a person"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/web.ts",
+    "text": "const input = `<input type=\"hidden\" name=\"l\" value=\"${html(list)}\"><label>${label} <input type=\"email\" name=\"email\" required></label> `",
+    "why": "HTML markup around catalog text, not text for a person"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/web.ts",
+    "text": "if (m !== 'GET') return problem(405, 'GET only')",
+    "why": "operator API detail: stays English for API clients"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/web.ts",
+    "text": "if (principal?.kind !== 'list') return problem(404, `no list principal ${id}`)",
+    "why": "operator API detail: stays English for API clients"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/web.ts",
+    "text": "if (!settings) return problem(404, `${id} is not a mailing list`)",
+    "why": "operator API detail: stays English for API clients"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/web.ts",
+    "text": "if (!o.listArchive) throw invalid('archive: the mail store is not running')",
+    "why": "operator API detail: stays English for API clients"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/web.ts",
+    "text": ": problem(404, 'not a mailing list')",
+    "why": "operator API detail: stays English for API clients"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/web.ts",
+    "text": "return problem(405, 'GET, PUT or DELETE')",
+    "why": "operator API detail: stays English for API clients"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/web.ts",
+    "text": "if (!(await o.store.settings(id, signal))) return problem(404, `${id} is not a mailing list`)",
+    "why": "operator API detail: stays English for API clients"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/web.ts",
+    "text": "return problem(400, 'status: active, unsubscribed or disabled')",
+    "why": "operator API detail: stays English for API clients"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/web.ts",
+    "text": ": problem(404, 'no such subscriber')",
+    "why": "operator API detail: stays English for API clients"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/web.ts",
+    "text": "return problem(405, 'PUT or DELETE')",
+    "why": "operator API detail: stays English for API clients"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/web.ts",
+    "text": "return post ? json(heldView(post)) : problem(404, 'no such held post')",
+    "why": "operator API detail: stays English for API clients"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/web.ts",
+    "text": "return done ? new Response(null, { status: 204 }) : problem(404, 'no such held post')",
+    "why": "operator API detail: stays English for API clients"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/web.ts",
+    "text": "return problem(404, 'not found')",
+    "why": "operator API detail: stays English for API clients"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/web.ts",
+    "text": "if (err instanceof SyntaxError) return problem(400, 'the body is not JSON')",
+    "why": "operator API detail: stays English for API clients"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/web.ts",
+    "text": "if (err instanceof URIError) return problem(400, 'a malformed escape in the path')",
+    "why": "operator API detail: stays English for API clients"
   },
   {
     "file": "packages/kernel/suite/src/lists/engine.ts",
@@ -536,20 +794,6 @@
     "file": "packages/kernel/suite/src/lists/engine.ts",
     "text": "const fields = msg.all('Authentication-Results')",
     "why": "header name"
-  },
-  {
-    "file": "packages/kernel/suite/src/lists/web.ts",
-    "pending": "AP-5"
-  },
-  {
-    "file": "packages/kernel/suite/src/lists/web.ts",
-    "text": "'content-security-policy': \"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'\",",
-    "why": "security header value"
-  },
-  {
-    "file": "packages/kernel/suite/src/lists/web.ts",
-    "text": "'content-type': 'text/html; charset=utf-8',",
-    "why": "content type"
   },
   {
     "file": "packages/kernel/suite/src/mcp/tools.ts",
@@ -935,10 +1179,6 @@
   {
     "file": "packages/kernel/suite/ui/admin-ui/tenants.tsx",
     "pending": "AP-1"
-  },
-  {
-    "file": "packages/kernel/suite/ui/lists/archive.ts",
-    "pending": "AP-5"
   },
   {
     "file": "packages/kernel/suite/ui/webmail/book.tsx",

@@ -36,6 +36,24 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
     ].join('\n'),
     Date.UTC(2026, 11, 9, 13),
   )
+  await archive.post(
+    [
+      'Message-ID: <h3@example.com>',
+      'Content-Type: multipart/mixed; boundary=m',
+      '',
+      '--m',
+      'Content-Type: text/plain',
+      '',
+      'Just a body.',
+      '--m',
+      'Content-Type: application/octet-stream',
+      'Content-Disposition: attachment',
+      '',
+      'x'.repeat(1536),
+      '--m--',
+    ].join('\n'),
+    Date.UTC(2026, 11, 9, 14),
+  )
   const server = http.createServer(async (req, res) => {
     const response = await archive.handler(
       new Request(`http://${req.headers.host}${req.url}`, { headers: req.headers as Record<string, string> }),

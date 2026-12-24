@@ -1,16 +1,18 @@
 import type { Cancellable, PrincipalId } from 'haraka/core'
 import { HarakaError } from 'haraka/core'
+import { type DisplayLocale, intlTag } from 'haraka/i18n'
 import type { DirectoryBackend } from '#auth'
-import { page as renderPage } from './archive-render.ts'
+import { link, page as renderPage, paragraph, sayIn, sayWith, textIn } from './archive-render.ts'
 import { archiveUrl, homepageUrl } from './archive-url.ts'
 import type { ListEngine } from './engine.ts'
 import type { RequestLimiter } from './limits.ts'
 import type { ListArchive } from './list-archive.ts'
 import { heldSummary, heldView } from './held-view.ts'
+import { type PageLanguage, type PageLanguageOptions, pageLanguage } from './page-language.ts'
 import { invalid, listAddress, listSettings, listSettingsDefaults } from './settings.ts'
 import type { ListStore, SubscriberStatus } from './store.ts'
 
-export interface ListsHttpOptions {
+export interface ListsHttpOptions extends PageLanguageOptions {
   readonly engine: ListEngine
   readonly store: ListStore
   readonly directory: Pick<DirectoryBackend, 'principal' | 'resolveAddress'>
@@ -38,13 +40,19 @@ const respond = (body: string, status = 200, headers: Record<string, string> = {
     },
   })
 
-const page = (title: string, body: string, status = 200, headers: Record<string, string> = {}) =>
+const page = (
+  language: PageLanguage,
+  title: string,
+  body: string,
+  status = 200,
+  headers: Record<string, string> = {},
+) =>
   respond(
-    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">` +
+    `<!doctype html><html lang="${intlTag(language.locale)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">` +
       `<title>${html(title)}</title></head><body style="font-family:system-ui;max-width:32rem;margin:3rem auto">` +
       `<h1>${html(title)}</h1>${body}</body></html>`,
     status,
-    headers,
+    { ...language.headers, ...headers },
   )
 
 const form = (action: string, button: string, fields = '') =>
@@ -73,6 +81,13 @@ function sameOrigin(request: Request, url: URL): boolean {
   return site === null || site === 'same-origin' || site === 'none'
 }
 
+/** This URL with `?lang=` set: a form posts back in the language of the page that carries it, as the post has no list to take one from. */
+function withLanguage(url: URL, locale: DisplayLocale): string {
+  const query = new URLSearchParams(url.search)
+  query.set('lang', locale)
+  return `${url.pathname}?${query}`
+}
+
 const ARCHIVE_PATH = /^\/lists\/[^/]+\/archive(?:\/|$)/
 const HOME_PATH = /^\/lists\/([^/@]*@[^/]*)(\/?)$/
 
@@ -82,8 +97,10 @@ const HOME_PATH = /^\/lists\/([^/@]*@[^/]*)(\/?)$/
  * and a subscribe form for the double opt-in at `/lists/subscribe`. A list is public when its archive is: any other
  * list, known or not, gets the same 404.
  */
-async function homepage(o: ListsHttpOptions, raw: string, signal: Cancellable): Promise<Response> {
-  const notFound = () => page('Not found', '', 404)
+async function homepage(o: ListsHttpOptions, request: Request, raw: string, signal: Cancellable): Promise<Response> {
+  // a list that is not public answers like one that does not exist, so its language must not show
+  const visitor = await pageLanguage(o, request, null, signal)
+  const notFound = () => page(visitor, textIn(visitor.locale)('page.notFound'), '', 404)
   let address: string
   try {
     address = decodeURIComponent(raw).toLowerCase()
@@ -94,29 +111,36 @@ async function homepage(o: ListsHttpOptions, raw: string, signal: Cancellable): 
   if (r?.type !== 'list' || !r.list.emails.includes(address)) return notFound()
   const settings = await o.store.settings(r.list.id, signal)
   if (settings?.archiveAccess !== 'public') return notFound()
+  const language = await pageLanguage(o, request, { address, language: settings.language }, signal)
+  const { locale } = language
+  const say = sayIn(locale)
   const title = r.list.displayName || address
   const posts = o.archive && settings.archive ? ((await o.listArchive?.posts(r.list, signal)) ?? 0) : 0
   const archive = posts > 0 ? archiveUrl('', address) : ''
+  const label = say('home.address')
   const subscribe =
     settings.subscription === 'open'
       ? form(
-          '/lists/subscribe',
-          'Subscribe',
-          `<input type="hidden" name="l" value="${html(address)}"><label>Your address <input type="email" name="email" required></label> `,
+          `/lists/subscribe?lang=${locale}`,
+          textIn(locale)('subscribe.button'),
+          `<input type="hidden" name="l" value="${html(address)}"><label>${label} <input type="email" name="email" required></label> `,
         )
-      : '<p class="muted">Subscription is closed: the list\'s owners add members.</p>'
+      : paragraph(say('home.closed'), 'muted')
+  const posting = sayWith(locale, 'home.post', { address: `<strong>${html(address)}</strong>` })
+  const read = say('home.archive')
+  const heading = say('home.subscribe')
   return respond(
     renderPage(
-      { title, base: archive, wide: true },
+      { locale, title, base: archive, wide: true },
       title,
-      (settings.description ? `<p>${html(settings.description)}</p>` : '') +
-        `<p>Post to <strong>${html(address)}</strong>.</p>` +
-        (archive ? `<p><a href="${html(archive)}">Read the archive</a></p>` : '') +
-        `<h2>Subscribe</h2>${subscribe}`,
+      (settings.description ? paragraph(html(settings.description)) : '') +
+        paragraph(posting) +
+        (archive ? paragraph(link(archive, read)) : '') +
+        `<h2>${heading}</h2>${subscribe}`,
       title,
     ),
     200,
-    { 'cache-control': 'no-cache' },
+    { ...language.headers, 'cache-control': 'no-cache' },
   )
 }
 
@@ -131,66 +155,90 @@ export function listsPublicHandler(o: ListsHttpOptions) {
     const home = request.method === 'GET' ? HOME_PATH.exec(url.pathname) : null
     if (home)
       return home[2]
-        ? homepage(o, home[1] as string, signal)
+        ? homepage(o, request, home[1] as string, signal)
         : new Response(null, { status: 301, headers: { location: `${url.pathname}/` } })
     const q = url.searchParams
     const post = request.method === 'POST'
     if (request.method !== 'GET' && !post) return new Response(null, { status: 405, headers: { allow: 'GET, POST' } })
+    const visitor = await pageLanguage(o, request, null, signal)
     // RFC 8058 §3.2: one-click unsubscribe POSTs come from the mail provider, so only the forms served here are checked
-    if (post && url.pathname !== '/lists/unsubscribe' && !sameOrigin(request, url))
-      return page('Forbidden', '<p>This form was sent from another site.</p>', 403)
+    if (post && url.pathname !== '/lists/unsubscribe' && !sameOrigin(request, url)) {
+      const t = textIn(visitor.locale)
+      return page(visitor, t('page.forbidden'), paragraph(sayIn(visitor.locale)('page.forbidden.body')), 403)
+    }
     const fields = post ? await formOf(request) : new URLSearchParams()
     const param = (k: string) => q.get(k) ?? fields.get(k) ?? ''
     switch (url.pathname) {
       case '/lists/unsubscribe': {
         const [list, address, mac] = [param('l'), param('a'), param('t')]
+        // the link carries the list's id, which only the mail it came in names
+        const principal = post ? null : await o.directory.principal(list as PrincipalId, signal).catch(() => null)
+        const settings = principal?.kind === 'list' ? await o.store.settings(principal.id, signal) : null
+        const language = settings
+          ? await pageLanguage(o, request, { address: principal?.emails[0] ?? '', language: settings.language }, signal)
+          : visitor
+        const { locale } = language
+        const t = textIn(locale)
+        const say = sayIn(locale)
         if (!post)
           return page(
-            'Unsubscribe',
-            `<p>Unsubscribe ${html(address)}?</p>${form(url.pathname + url.search, 'Unsubscribe')}`,
+            language,
+            t('unsubscribe.title'),
+            paragraph(say('unsubscribe.ask', { address })) + form(withLanguage(url, locale), t('unsubscribe.button')),
           )
         const done = await o.engine.unsubscribe(list as PrincipalId, address, mac, signal)
         return done
-          ? page('Unsubscribed', `<p>${html(address)} gets no more mail from this list.</p>`)
-          : page('Unsubscribe', '<p>This link is not valid.</p>', 400)
+          ? page(language, t('unsubscribe.done.title'), paragraph(say('unsubscribe.done', { address })))
+          : page(language, t('unsubscribe.title'), paragraph(say('unsubscribe.invalid')), 400)
       }
       case '/lists/confirm': {
         const token = param('t')
-        if (!post) return page('Confirm', form(url.pathname + url.search, 'Confirm'))
+        const { locale } = visitor
+        const t = textIn(locale)
+        const say = sayIn(locale)
+        if (!post) return page(visitor, t('confirm.title'), form(withLanguage(url, locale), t('confirm.button')))
         const found = /^[0-9a-f]{32}$/i.test(token) ? await o.engine.confirm(token, signal) : null
+        const done = found?.action === 'subscribe' ? 'confirm.done.subscribe' : 'confirm.done.unsubscribe'
         return found
-          ? page('Confirmed', `<p>${html(found.address)}: ${found.action} confirmed.</p>`)
-          : page('Confirm', '<p>This link is not valid or has expired.</p>', 400)
+          ? page(visitor, t('confirm.done.title'), paragraph(say(done, { address: found.address })))
+          : page(visitor, t('confirm.title'), paragraph(say('confirm.invalid')), 400)
       }
       case '/lists/subscribe': {
         const list = param('l')
         const email = param('email')
-        const input = `<input type="hidden" name="l" value="${html(list)}"><label>Address <input type="email" name="email" required></label> `
-        if (!post) return page(`Subscribe to ${list}`, form(url.pathname, 'Subscribe', input))
+        // the form does not tell which lists exist: only a list with a public page lends it its language
+        const r = post ? null : await o.directory.resolveAddress(list, signal).catch(() => null)
+        const settings = r?.type === 'list' ? await o.store.settings(r.list.id, signal) : null
+        const language =
+          settings?.archiveAccess === 'public'
+            ? await pageLanguage(o, request, { address: list.toLowerCase(), language: settings.language }, signal)
+            : visitor
+        const { locale } = language
+        const t = textIn(locale)
+        const say = sayIn(locale)
+        const title = t('subscribe.title', { list })
+        const label = say('subscribe.address')
+        const input = `<input type="hidden" name="l" value="${html(list)}"><label>${label} <input type="email" name="email" required></label> `
+        const button = t('subscribe.button')
+        const action = `${url.pathname}?lang=${locale}`
+        if (!post) return page(language, title, form(action, button, input))
         let address: string
         try {
           address = listAddress(email)
         } catch {
-          return page(
-            `Subscribe to ${list}`,
-            `<p>That is not an address.</p>${form(url.pathname, 'Subscribe', input)}`,
-            400,
-          )
+          return page(language, title, paragraph(say('subscribe.invalid')) + form(action, button, input), 400)
         }
         if (o.limiter && !(await o.limiter.admit({ ip: client?.ip ?? null, address }, signal)))
-          return page(`Subscribe to ${list}`, '<p>Too many requests. Try again later.</p>', 429, {
+          return page(language, title, paragraph(say('subscribe.limit')), 429, {
             'retry-after': String(Math.ceil(o.limiter.windowMs / 1000)),
           })
-        const r = await o.directory.resolveAddress(list, signal).catch(() => null)
-        if (r?.type === 'list') await o.engine.request(r.list.id, address, 'subscribe', signal)
+        const target = await o.directory.resolveAddress(list, signal).catch(() => null)
+        if (target?.type === 'list') await o.engine.request(target.list.id, address, 'subscribe', signal)
         // the same answer either way: the form does not tell who is subscribed or which lists exist
-        return page(
-          `Subscribe to ${list}`,
-          `<p>If ${html(address)} can subscribe, a confirmation request is on its way.</p>`,
-        )
+        return page(language, title, paragraph(say('subscribe.sent', { address })))
       }
     }
-    return page('Not found', '', 404)
+    return page(visitor, textIn(visitor.locale)('page.notFound'), '', 404)
   }
 }
 
