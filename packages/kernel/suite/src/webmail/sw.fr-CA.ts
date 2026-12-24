@@ -6,7 +6,7 @@ const fr: Translation<typeof swText.en> = {
   'mail.body': 'Vous avez de nouveaux messages',
   'quiet.title': 'Courriel',
   'quiet.body': 'Aucun nouveau message',
-  'sender.unknown': 'Expéditeur inconnu',
+  'sender.unknown': 'Provenance inconnue',
   'subject.none': '(sans objet)',
   'notice.title': '{sender}\u00a0: {subject}',
   'notice.account': '{account}\u00a0: {title}',

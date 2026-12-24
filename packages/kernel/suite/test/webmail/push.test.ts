@@ -938,7 +938,7 @@ test('notices in French: the title keeps the no-break space before the colon, th
   )
   assert.equal(bare.notices[0]?.title, 'a@example.com\u00a0: (sans objet)')
   const none = newMailNotices({ mailboxes: BOXES, emails: [email('e1', 1, { from: null })] }, null, APP, undefined, FR)
-  assert.match(none.notices[0]?.title ?? '', /^Expéditeur inconnu\u00a0: /)
+  assert.match(none.notices[0]?.title ?? '', /^Provenance inconnue\u00a0: /)
 
   const shared = pushIo({ B: { mail: { mailboxes: BOXES, emails: [email('b1', 2)] }, name: 'Support' } })
   const [support] = await pushNotices({ ...GENERIC, accounts: ['B'] }, shared.io, APP, FR)
