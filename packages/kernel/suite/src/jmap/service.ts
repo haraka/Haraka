@@ -47,6 +47,8 @@ import { ownerDomain, SlugRegistry } from '../booking/registry.ts'
 import { VideoPages } from '../booking/video-pages.ts'
 import { persistentImageKey } from '../webmail/image-proxy.ts'
 import { queueSystemMail } from '../system-mail.ts'
+import { accountLanguagesRef } from '../i18n-server.ts'
+import { accountLanguages } from './language.ts'
 
 /** RFC 8292 `sub`: jmap.ini's, else this server's postmaster (Apple's push service refuses a localhost contact). */
 export const vapidSubject = (configured: string, me: string): string => configured || `mailto:postmaster@${me}`
@@ -306,6 +308,10 @@ export function jmapServiceFactory(options: JmapServiceOptions = {}): ServiceFac
         event: ((applied.object.parsed as ParsedCalendar | undefined)?.events[0] ?? {}) as Record<string, unknown>,
       })
     }
+    const languages = accountLanguages(server, async (account, signal) => {
+      const owner = await ctx.services.find(directoryServiceRef)?.principalByAccount?.(account, signal)
+      return owner ? principalFromDirectory(owner) : null
+    })
     const keys = () => ctx.services.find(dkimKeyStoreRef)
     const engine =
       booking && groupwareService && cfg.calendars.enabled
@@ -389,6 +395,7 @@ export function jmapServiceFactory(options: JmapServiceOptions = {}): ServiceFac
       provides: [
         { ref: jmapServerRef, impl: server },
         { ref: itipAppliedRef as ServiceRef<unknown>, impl: itipApplied },
+        { ref: accountLanguagesRef as ServiceRef<unknown>, impl: languages },
         ...(engine ? [{ ref: bookingEngineRef as ServiceRef<unknown>, impl: engine }] : []),
         ...(meetings ? [{ ref: eventMeetingsRef as ServiceRef<unknown>, impl: meetings }] : []),
       ],

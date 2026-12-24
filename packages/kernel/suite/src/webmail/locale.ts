@@ -1,0 +1,142 @@
+import {
+  type DisplayLocale,
+  loadCatalogs,
+  type Locale,
+  matchLocale,
+  namespaces,
+  negotiate,
+  PSEUDO_LOCALE,
+  setLocale,
+} from 'haraka/i18n'
+import { Store } from './state/store.ts'
+
+/** The language this device remembers; the signed-in setting is written here so the next start paints right. */
+export const DEVICE_KEY = 'haraka.language'
+
+export interface LanguageSources {
+  /** `location.search`. */
+  readonly search?: string
+  /** The language the server chose for this page (`pageLanguage`): a booking page's owner or the visitor's request. */
+  readonly page?: string | null
+  /** The signed-in person's setting: `''` is automatic. */
+  readonly account?: string | null
+  readonly device?: string | null
+  /** `navigator.languages`. */
+  readonly languages?: readonly string[]
+}
+
+/** `?lang=` names a language, or the pseudo-locale that shows what bypasses the catalog. */
+const explicitOf = (search: string): string | null => new URLSearchParams(search).get('lang')
+
+/** The language of the page, first match wins: `?lang=`, the person's setting, this device's, the browser's, English. */
+export function chooseLocale(from: LanguageSources): DisplayLocale {
+  const explicit = explicitOf(from.search ?? '')
+  if (explicit?.toLowerCase() === PSEUDO_LOCALE.toLowerCase()) return PSEUDO_LOCALE
+  return negotiate({
+    explicit,
+    account: from.account ?? null,
+    device: from.device ?? null,
+    override: from.page ?? null,
+    accept: from.languages ?? [],
+  })
+}
+
+/**
+ * The language a server-rendered page chose for itself: `window.__LANG__`, or `data-lang` on `<html>` (the page's CSP
+ * allows no inline script, and `<html lang>` of the shipped page says `en` whatever the server decided). Null: the
+ * server said nothing, so the browser's languages speak.
+ */
+export function pageLanguage(
+  win: { readonly __LANG__?: unknown },
+  root: { readonly dataset: Readonly<Record<string, string | undefined>> },
+): string | null {
+  const given = typeof win.__LANG__ === 'string' ? win.__LANG__ : root.dataset.lang
+  return given && matchLocale(given) ? given : null
+}
+
+export interface LocaleEnv {
+  readonly storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
+  readonly search: string
+  readonly languages: readonly string[]
+  /** The language the server chose for the page; see {@link pageLanguage}. */
+  readonly page?: string | null
+  /** `document.documentElement`. */
+  readonly root: { lang: string; dir: string }
+  /** Keeps the language where the service worker reads it. */
+  readonly remember?: (locale: Locale) => Promise<void>
+  /** The namespaces to have loaded before a language shows; default: every namespace the build registered. */
+  readonly names?: () => readonly string[]
+}
+
+const textDirection = (tag: string): string => {
+  const locale = new Intl.Locale(tag) as Intl.Locale & { getTextInfo?: () => { direction: string } }
+  return locale.getTextInfo?.().direction ?? 'ltr'
+}
+
+/**
+ * The language the app shows. A change loads the catalogs first and switches after, so no text flashes in the old
+ * language or in English; `<html lang>` and `dir` follow, and the device and the service worker keep the choice.
+ */
+export class AppLocale {
+  readonly store: Store<{ readonly locale: DisplayLocale }>
+  readonly #env: LocaleEnv
+  #account: string | null = null
+  #turn = 0
+
+  constructor(env: LocaleEnv) {
+    this.#env = env
+    this.store = new Store<{ readonly locale: DisplayLocale }>({ locale: 'en' })
+  }
+
+  get locale(): DisplayLocale {
+    return this.store.get().locale
+  }
+
+  /** What the person chose, whatever `?lang=` shows now. */
+  get #chosen(): Locale {
+    return negotiate({
+      account: this.#account,
+      device: this.#env.storage.getItem(DEVICE_KEY),
+      override: this.#env.page ?? null,
+      accept: this.#env.languages,
+    })
+  }
+
+  /** Before the first paint: resolves the language from the URL, this device and the browser, and loads its catalogs. */
+  async start(): Promise<DisplayLocale> {
+    return this.#apply()
+  }
+
+  /**
+   * The signed-in person's setting (`''` automatic), from `WebmailSettings` at sign-in, from the picker or from a push
+   * after another device changed it. The device remembers it.
+   */
+  async setAccount(setting: string): Promise<DisplayLocale> {
+    this.#account = setting
+    const chosen = matchLocale(setting)
+    if (chosen) this.#env.storage.setItem(DEVICE_KEY, chosen)
+    else this.#env.storage.removeItem(DEVICE_KEY)
+    return this.#apply()
+  }
+
+  async #apply(): Promise<DisplayLocale> {
+    const turn = ++this.#turn
+    const next = chooseLocale({
+      search: this.#env.search,
+      page: this.#env.page ?? null,
+      account: this.#account,
+      device: this.#env.storage.getItem(DEVICE_KEY),
+      languages: this.#env.languages,
+    })
+    const names = this.#env.names?.() ?? namespaces().map((n) => n.name)
+    // a catalog that fails to load renders in English: the failure is not retried
+    await loadCatalogs(next, names)
+    if (turn !== this.#turn) return this.locale
+    setLocale(next)
+    this.#env.root.lang = next
+    this.#env.root.dir = textDirection(next)
+    this.store.set({ locale: next })
+    void this.#env.remember?.(this.#chosen).catch(() => {})
+    return next
+  }
+}

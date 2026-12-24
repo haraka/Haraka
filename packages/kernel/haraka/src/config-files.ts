@@ -439,6 +439,11 @@ export const CONFIG_FILES: readonly ConfigFile[] = [
     shapes: [{ module: 'haraka-suite/config', name: 'adminConfigShape' }],
   },
   {
+    file: 'i18n.ini',
+    services: ['auth'],
+    shapes: [{ module: 'haraka-suite/config', name: 'i18nConfigShape' }],
+  },
+  {
     file: 'webmail.ini',
     services: ['webmail'],
     shapes: [{ module: 'haraka-suite/config', name: 'webmailConfigShape' }],

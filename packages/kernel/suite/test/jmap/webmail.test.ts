@@ -29,7 +29,7 @@ describe('WebmailSettings and ImageProxy/sign', () => {
 
   it('reads the defaults, then keeps what is set', async () => {
     const got = only(await h.call([['WebmailSettings/get', { accountId: A }, 'g']], { using }))
-    assert.deepEqual(got.list, [{ id: 'singleton', remoteImages: 'ask', remoteImageSenders: [] }])
+    assert.deepEqual(got.list, [{ id: 'singleton', remoteImages: 'ask', remoteImageSenders: [], language: '' }])
     const set = only(
       await h.call(
         [
@@ -49,11 +49,44 @@ describe('WebmailSettings and ImageProxy/sign', () => {
     )
     assert.ok('singleton' in set.updated)
     const now = only(await h.call([['WebmailSettings/get', { accountId: A }, 'g']], { using }))
-    assert.deepEqual(now.list, [{ id: 'singleton', remoteImages: 'known', remoteImageSenders: ['news@shop.example'] }])
+    assert.deepEqual(now.list, [
+      { id: 'singleton', remoteImages: 'known', remoteImageSenders: ['news@shop.example'], language: '' },
+    ])
     const ch = only(
       await h.call([['WebmailSettings/changes', { accountId: A, sinceState: got.state }, 'c']], { using }),
     )
     assert.deepEqual(ch.updated, ['singleton'])
+  })
+
+  it('keeps the language as a setting of its own: automatic, English or Canadian French', async () => {
+    const set = (language: unknown) =>
+      h.call([['WebmailSettings/set', { accountId: A, update: { singleton: { language } } }, 's']], { using })
+    const language = async () =>
+      only(await h.call([['WebmailSettings/get', { accountId: A, properties: ['language'] }, 'g']], { using })).list[0]
+        .language
+    assert.equal(await language(), '')
+    for (const value of ['fr-CA', 'en', '']) {
+      assert.ok('singleton' in only(await set(value)).updated, value)
+      assert.equal(await language(), value)
+    }
+    await set('fr-CA')
+    // a patch of another property leaves it alone
+    await h.call([['WebmailSettings/set', { accountId: A, update: { singleton: { remoteImages: 'always' } } }, 's']], {
+      using,
+    })
+    assert.equal(await language(), 'fr-CA')
+    await set('')
+  })
+
+  it('refuses a language with no catalog, a loose tag and a non-string', async () => {
+    for (const bad of ['de', 'fr', 'fr_CA', 'EN', 'en-XA', 'fr-CA ', 7, null]) {
+      const r = only(
+        await h.call([['WebmailSettings/set', { accountId: A, update: { singleton: { language: bad } } }, 's']], {
+          using,
+        }),
+      )
+      assert.deepEqual(r.notUpdated.singleton.properties, ['language'], String(bad))
+    }
   })
 
   it('adds and removes allow-list entries with a patch', async () => {

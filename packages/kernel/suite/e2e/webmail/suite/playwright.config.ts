@@ -16,7 +16,7 @@ export default defineConfig({
     {
       name: 'chromium',
       testIgnore: ['phone.suite.ts', 'files-phone.suite.ts'],
-      use: { ...devices['Desktop Chrome'], viewport: { width: 1400, height: 900 } },
+      use: { ...devices['Desktop Chrome'], locale: 'en-US', viewport: { width: 1400, height: 900 } },
     },
     ...PHONES.map((p) => ({
       ...p,

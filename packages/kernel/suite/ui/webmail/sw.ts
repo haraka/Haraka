@@ -14,12 +14,16 @@ import {
   showNotice,
 } from '../../src/webmail/push.ts'
 import type { RuntimeConfig } from '../../src/webmail/runtime-config.ts'
-import { cacheRule, SHELL } from '../../src/webmail/offline.ts'
+import { cacheRule, type LanguageChunks, prefetchCatalogs, SHELL } from '../../src/webmail/offline.ts'
+import { LANGUAGE_PREF, workerLocale } from '../../src/webmail/sw-language.ts'
+import { matchLocale, type Locale } from 'haraka/i18n'
 import { appIcon } from './app-icon.ts'
 import { idbRequest } from './idb.ts'
 
 /** The app script of this build (`build.ts` defines it). */
 declare const BUILD: string
+/** The French catalog chunks of this build (`build.ts` defines it). */
+declare const CHUNKS: LanguageChunks
 
 /**
  * The webmail's service worker: keeps the app shell for offline starts and turns Web Push messages (RFC 8030, JMAP
@@ -33,9 +37,22 @@ sw.addEventListener('install', (e) => {
   e.waitUntil(
     caches
       .open(CACHE)
-      .then((c) => c.addAll(SHELL.map((f) => `./${f}`)))
+      .then((c) => c.addAll(SHELL.map((f) => `./${f}`)).then(() => keepCatalogs(c)))
       .then(() => sw.skipWaiting()),
   )
+})
+
+/** The catalogs of the language the page last wrote, kept for offline starts; a failure leaves the app in English offline. */
+async function keepCatalogs(cache: Cache, locale?: Locale): Promise<void> {
+  const stored = await idbRequest('webmail-prefs', 'prefs', 'readonly', (s) => s.get(LANGUAGE_PREF)).catch(() => null)
+  await prefetchCatalogs(cache, locale ?? workerLocale(stored, sw.navigator.languages), CHUNKS).catch(() => {})
+}
+
+// the page tells the worker when the language changes: a worker already installed has not seen the new one
+sw.addEventListener('message', (e) => {
+  const m = e.data as { type?: unknown; locale?: unknown } | null
+  const locale = typeof m?.locale === 'string' ? matchLocale(m.locale) : undefined
+  if (m?.type === 'language' && locale) e.waitUntil(caches.open(CACHE).then((c) => keepCatalogs(c, locale)))
 })
 
 sw.addEventListener('activate', (e) => {

@@ -120,7 +120,9 @@ describe('RemoteImagesModel against the server', () => {
   it('keeps the settings on the server, so another device reads them', async () => {
     const m = new RemoteImagesModel(client, () => sent)
     assert.equal(m.supported, true)
+    assert.equal(m.store.get().loaded, false)
     await m.load()
+    assert.equal(m.store.get().loaded, true)
     assert.deepEqual(m.settings, DEFAULT_SETTINGS)
     await m.save({ remoteImages: 'known' })
     await m.allowSender('News@Shop.example')
@@ -131,6 +133,7 @@ describe('RemoteImagesModel against the server', () => {
     assert.deepEqual(other.settings, {
       remoteImages: 'known',
       remoteImageSenders: ['news@shop.example', 'b@x.example'],
+      language: '',
     })
     await m.removeSender('news@shop.example')
     await other.applyChange({ '@type': 'StateChange', changed: { [client.ownAccountId]: { Email: 'x' } } })
@@ -138,6 +141,20 @@ describe('RemoteImagesModel against the server', () => {
     await other.applyChange({ '@type': 'StateChange', changed: { [client.ownAccountId]: { WebmailSettings: 'new' } } })
     assert.deepEqual(other.settings.remoteImageSenders, ['b@x.example'])
     await assert.rejects(m.save({ remoteImages: 'sometimes' as never }), { name: 'JmapError' })
+  })
+
+  it('shares the language with every device, which follows a change by the push state', async () => {
+    const m = new RemoteImagesModel(client, () => sent)
+    const other = new RemoteImagesModel(await gw.client(), () => sent)
+    await Promise.all([m.load(), other.load()])
+    assert.equal(other.settings.language, '')
+    await m.save({ language: 'fr-CA' })
+    assert.equal(m.settings.language, 'fr-CA')
+    await other.applyChange({ '@type': 'StateChange', changed: { [client.ownAccountId]: { WebmailSettings: 'next' } } })
+    assert.equal(other.settings.language, 'fr-CA')
+    await assert.rejects(m.save({ language: 'de' as never }), { name: 'JmapError' })
+    assert.equal(m.settings.language, 'fr-CA')
+    await m.save({ language: '' })
   })
 
   it('knows contacts and people written to, exactly and once per session', async () => {
@@ -157,6 +174,59 @@ describe('RemoteImagesModel against the server', () => {
       /image proxy is not running/,
     )
   })
+})
+
+test('a setting the client does not know yet survives a load and a save', async () => {
+  const fetch = async (url: string | URL | Request, init?: RequestInit) => {
+    if (String(url).endsWith('/session'))
+      return Response.json({
+        capabilities: {
+          'urn:ietf:params:jmap:core': { maxCallsInRequest: 16 },
+          'https://harakamail.com/jmap/webmail': {},
+        },
+        accounts: {},
+        primaryAccounts: { 'urn:ietf:params:jmap:mail': 'A' },
+        apiUrl: '/api',
+        downloadUrl: '/d',
+        uploadUrl: '/u',
+        eventSourceUrl: '/e',
+      })
+    const [[name, , id]] = JSON.parse(String(init?.body)).methodCalls as [[string, unknown, string]]
+    return Response.json({
+      methodResponses:
+        name === 'WebmailSettings/get'
+          ? [
+              [
+                name,
+                {
+                  state: 's1',
+                  list: [
+                    {
+                      id: 'singleton',
+                      remoteImages: 'always',
+                      remoteImageSenders: [],
+                      language: 'fr-CA',
+                      digest: 'weekly',
+                    },
+                  ],
+                },
+                id,
+              ],
+            ]
+          : [[name, { newState: 's2', updated: { singleton: null } }, id]],
+    })
+  }
+  const client = new JmapClient({ sessionUrl: 'http://mail.example/session', fetch })
+  await client.connect()
+  const m = new RemoteImagesModel(client, () => null)
+  await m.load()
+  await m.save({ remoteImages: 'ask' })
+  assert.deepEqual(m.settings, {
+    remoteImages: 'ask',
+    remoteImageSenders: [],
+    language: 'fr-CA',
+    digest: 'weekly',
+  } as WebmailSettings)
 })
 
 test('signed URLs come back by original; unsigned ones are left out', async () => {

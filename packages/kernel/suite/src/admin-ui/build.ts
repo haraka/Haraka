@@ -79,14 +79,23 @@ export async function buildUi(opts: BuildOptions): Promise<BuildResult> {
   return built
 }
 
-/** The esbuild work, into `staging`, which `buildUi` swaps into place or removes. */
-async function buildInto(staging: string, esbuild: typeof import('esbuild'), minify: boolean): Promise<BuildResult> {
-  const result = await esbuild.build({
-    entryPoints: { app: path.join(UI, 'main.tsx') },
-    outdir: path.join(staging, 'assets'),
+/**
+ * The esbuild options of the app. `splitting` lets a language's catalog load as a chunk of its own on demand
+ * (`assets/<name>-<hash>.js`), so only the language the person uses is fetched.
+ */
+export function appBuild(
+  entry: string,
+  outdir: string,
+  minify: boolean,
+): import('esbuild').BuildOptions & { readonly metafile: true } {
+  return {
+    entryPoints: { app: entry },
+    outdir,
     entryNames: '[name]-[hash]',
     assetNames: '[name]-[hash]',
+    chunkNames: '[name]-[hash]',
     bundle: true,
+    splitting: true,
     format: 'esm',
     target: 'es2022',
     jsx: 'automatic',
@@ -97,10 +106,24 @@ async function buildInto(staging: string, esbuild: typeof import('esbuild'), min
     metafile: true,
     logLevel: 'silent',
     define: { 'process.env.NODE_ENV': '"production"' },
-  })
+  }
+}
+
+/**
+ * The entry file among the outputs: `assets/app-<hash>.js`. A chunk made for a file named `app-…` is
+ * `assets/app-<name>-<hash>.js` and must not match; esbuild's hash is eight upper-case letters and digits.
+ */
+export function entryOf(outputs: readonly string[], extension: 'js' | 'css'): string {
+  const entry = extension === 'js' ? /^assets\/app-[A-Z0-9]{8}\.js$/ : /^assets\/app-[A-Z0-9]{8}\.css$/
+  return outputs.find((o) => entry.test(o)) as string
+}
+
+/** The esbuild work, into `staging`, which `buildUi` swaps into place or removes. */
+async function buildInto(staging: string, esbuild: typeof import('esbuild'), minify: boolean): Promise<BuildResult> {
+  const result = await esbuild.build(appBuild(path.join(UI, 'main.tsx'), path.join(staging, 'assets'), minify))
   const outputs = Object.keys(result.metafile.outputs).map((o) => path.relative(staging, o).split(path.sep).join('/'))
-  const script = outputs.find((o) => /^assets\/app-.*\.js$/.test(o)) as string
-  const style = outputs.find((o) => /^assets\/app-.*\.css$/.test(o)) as string
+  const script = entryOf(outputs, 'js')
+  const style = entryOf(outputs, 'css')
   const template = await readFile(path.join(UI, 'index.html'), 'utf8')
   await writeFile(
     path.join(staging, 'index.html'),

@@ -17,6 +17,7 @@ import { MaskedSettings } from './masked.tsx'
 import { BookingSettings } from './booking.tsx'
 import { ConnectedApps } from './connected-apps.tsx'
 import { Filters } from './filters.tsx'
+import { LanguageRow } from './language-row.tsx'
 import { useApp, useStore } from './hooks.ts'
 import { Notifications } from './notifications.tsx'
 import { SmimeSettings } from './smime.tsx'
@@ -239,6 +240,7 @@ function Appearance(): JSX.Element {
   return (
     <div class="card">
       <h2>Appearance</h2>
+      <LanguageRow />
       {(['system', 'light', 'dark'] as const).map((t) => (
         <label key={t} class="check">
           <input

@@ -14,6 +14,7 @@ import { ContactsModel } from '../../src/webmail/state/contacts.ts'
 import { FilesModel } from '../../src/webmail/state/files.ts'
 import { UploadQueue } from '../../src/webmail/state/uploads.ts'
 import { RemoteImagesModel } from '../../src/webmail/state/images.ts'
+import { useAccountLanguage } from './i18n.tsx'
 import { MaskedModel } from '../../src/webmail/state/masked.ts'
 import { BookingModel } from '../../src/webmail/state/booking.ts'
 import { ComposeController } from '../../src/webmail/state/compose.ts'
@@ -136,6 +137,7 @@ export function App({
   const files = useMemo(() => new FilesModel(model.client, { notify: (m, e, u) => model.notify(m, e, u) }), [model])
   const sharing = useMemo(() => new SharingModel(model.client), [model])
   const images = useMemo(() => new RemoteImagesModel(model.client, () => model.mailbox('sent')?.id ?? null), [model])
+  useAccountLanguage(images)
   const masked = useMemo(() => new MaskedModel(model.client, () => model.loadIdentities()), [model])
   const booking = useMemo(() => new BookingModel(model.client), [model])
   const smime = useMemo(
