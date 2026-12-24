@@ -1,7 +1,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import type { Catalog, Message } from '../../packages/kernel/haraka/src/i18n/index.ts'
-import { placeholders } from '../../packages/kernel/haraka/src/i18n/index.ts'
+import { loadCatalogs, loadedCatalog, namespaces, placeholders } from '../../packages/kernel/haraka/src/i18n/index.ts'
 
 // The completeness checks of the message catalogs: pure functions over plain objects, so the test can run them on
 // fixtures and on the registered namespaces alike. Each returns problems as `<namespace>: <key>: <what is wrong>`.
@@ -75,7 +76,8 @@ function hasTerm(text: string, term: string, loose: boolean): boolean {
   return false
 }
 
-function typography(text: string): string[] {
+/** The fr-CA typography mistakes of one plain text: spaces around punctuation, quotes, apostrophes, ellipses. */
+export function typography(text: string): string[] {
   const out: string[] = []
   const at = (i: number) => text[i]
   for (let i = 0; i < text.length; i++) {
@@ -124,6 +126,16 @@ function termsOf(en: string): string[] {
   })
 }
 
+/** Glossary violations of a French text: a forbidden word of a row whose English term the English texts use. */
+export function glossaryProblems(english: string[], french: string, glossary: readonly GlossaryRow[]): string[] {
+  const out: string[] = []
+  for (const { row, recommended } of governing(english, glossary))
+    for (const word of row.forbidden)
+      if (hasTerm(french, word, false) && !recommended.some((fr) => hasTerm(fr, word, false)))
+        out.push(`glossary: "${row.en}" is "${row.fr}", not "${word}"`)
+  return out
+}
+
 /** Glossary rows whose English term occurs in `english`, with the French terms the rows of that word recommend. */
 function governing(english: string[], glossary: readonly GlossaryRow[]): { row: GlossaryRow; recommended: string[] }[] {
   const matching = glossary.filter((row) => termsOf(row.en).some((term) => english.some((e) => hasTerm(e, term, true))))
@@ -161,10 +173,7 @@ export function checkNamespace({ name, en, fr, dynamicPrefixes = [] }: Namespace
       if (form === '') problem(key, 'empty text')
       for (const what of typography(form)) problem(key, what)
       for (const entry of bannedHits(form, ctx.banned)) problem(key, `${entry.id}: use ${entry.use}`)
-      for (const { row, recommended } of governing(formsOf(english), ctx.glossary))
-        for (const word of row.forbidden)
-          if (hasTerm(form, word, false) && !recommended.some((fr) => hasTerm(fr, word, false)))
-            problem(key, `glossary: "${row.en}" is "${row.fr}", not "${word}"`)
+      for (const what of glossaryProblems(formsOf(english), form, ctx.glossary)) problem(key, what)
     }
     if (!dynamicPrefixes.some((p) => key.startsWith(p)) && !ctx.used.has(key)) problem(key, 'unused key')
   }
@@ -224,6 +233,26 @@ export function parseGlossary(text: string): GlossaryRow[] {
       throw new Error(`glossary row ${i + 2} needs six columns`)
     return { en, fr, forbidden: forbidden === '' ? [] : forbidden.split(' | '), partOfSpeech, note, source }
   })
+}
+
+/** Imports every `*.i18n.ts` module under `root`, loads the fr-CA catalogs and returns the namespaces; `failed` names the ones that did not load. */
+export async function loadRegistered(root: string): Promise<{ namespaces: NamespaceCatalogs[]; failed: string[] }> {
+  const modules = fs.globSync(['packages/*/*/{src,ui}/**/*.i18n.ts', 'plugins/*/**/*.i18n.ts'], { cwd: root })
+  for (const file of modules) await import(pathToFileURL(path.join(root, file)).href)
+  const registered = namespaces()
+  const failed = await loadCatalogs(
+    'fr-CA',
+    registered.map((n) => n.name),
+  )
+  return {
+    namespaces: registered.map((n) => ({
+      name: n.name,
+      en: n.en,
+      fr: loadedCatalog(n.name, 'fr-CA'),
+      dynamicPrefixes: n.dynamicPrefixes,
+    })),
+    failed,
+  }
 }
 
 export const L10N_DIR = path.join(import.meta.dirname, '..', '..', 'docs', 'l10n', 'fr-CA')

@@ -1,10 +1,8 @@
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
 import path from 'node:path'
 import { describe, it } from 'node:test'
-import { pathToFileURL } from 'node:url'
 import { check } from 'recheck'
-import { type Catalog, loadedCatalog, loadCatalogs, namespaces } from '../../packages/kernel/haraka/src/i18n/index.ts'
+import type { Catalog } from '../../packages/kernel/haraka/src/i18n/index.ts'
 import {
   type BannedEntry,
   bannedHits,
@@ -16,6 +14,7 @@ import {
   type GlossaryRow,
   loadBanned,
   loadGlossary,
+  loadRegistered,
   loadReview,
   parseCsv,
   parseGlossary,
@@ -315,13 +314,7 @@ describe('the fr-CA reference files', () => {
 
 describe('the registered namespaces', () => {
   it('are complete in fr-CA, typographically right, free of banned wording and without unused keys', async () => {
-    const modules = fs.globSync(['packages/*/*/{src,ui}/**/*.i18n.ts', 'plugins/*/**/*.i18n.ts'], { cwd: ROOT })
-    for (const file of modules) await import(pathToFileURL(path.join(ROOT, file)).href)
-    const registered = namespaces()
-    const failed = await loadCatalogs(
-      'fr-CA',
-      registered.map((n) => n.name),
-    )
+    const { namespaces: registered, failed } = await loadRegistered(ROOT)
     assert.deepEqual(failed, [])
     const skip = (f: string) => /\.(?:i18n|fr-CA|test)\.tsx?$|\/(?:test|e2e)\//.test(f)
     const ctx: Context = {
@@ -329,15 +322,7 @@ describe('the registered namespaces', () => {
       glossary: loadGlossary(),
       used: usedStrings(ROOT, ['packages/*/*/{src,ui}/**/*.{ts,tsx}', 'plugins/*/**/*.{ts,tsx}'], skip),
     }
-    const problems = checkCatalogs(
-      registered.map((n) => ({
-        name: n.name,
-        en: n.en,
-        fr: loadedCatalog(n.name, 'fr-CA'),
-        dynamicPrefixes: n.dynamicPrefixes,
-      })),
-      ctx,
-    )
+    const problems = checkCatalogs(registered, ctx)
     assert.deepEqual(problems, [])
     assert.deepEqual(
       reviewProblems(
