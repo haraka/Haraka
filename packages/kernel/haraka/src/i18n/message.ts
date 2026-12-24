@@ -136,3 +136,24 @@ export function fillSlots<T>(
 ): (string | T)[] {
   return parts.map((part) => (typeof part === 'string' ? part : (elements[part.slot] ?? `{${part.slot}}`)))
 }
+
+const HTML_ESCAPES: { readonly [c: string]: string } = {
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  "'": '&#39;',
+}
+
+/** `text` safe inside HTML text and attribute values. */
+export const escapeHtml = (text: string): string => text.replace(/[&<>"']/g, (c) => HTML_ESCAPES[c] as string)
+
+/**
+ * A message as HTML for a server-rendered page: the text around the slots is escaped, each slot takes `html` that the
+ * caller has already made safe (an element around an escaped name).
+ */
+export const markup = (parts: readonly Part[], html: { readonly [slot: string]: string }): string =>
+  fillSlots(
+    parts.map((part) => (typeof part === 'string' ? escapeHtml(part) : part)),
+    html,
+  ).join('')

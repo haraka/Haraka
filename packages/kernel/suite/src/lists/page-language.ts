@@ -1,4 +1,4 @@
-import { type DisplayLocale, loadCatalogs, type Locale, PSEUDO_LOCALE } from 'haraka/i18n'
+import { type DisplayLocale, displayLocaleOf, loadCatalogs, type Locale } from 'haraka/i18n'
 import type { Cancellable } from 'haraka/core'
 import { type LanguageOf, languageOfRequest } from '../i18n-server.ts'
 import { listPages } from './pages.i18n.ts'
@@ -40,7 +40,7 @@ export async function pageLanguage(
   const asked = (
     o.languageOf?.() ?? { forRequest: (r: Request, x: typeof options) => languageOfRequest(r, 'en', x) }
   ).forRequest(request, options)
-  const locale = new URL(request.url).searchParams.get('lang') === PSEUDO_LOCALE ? PSEUDO_LOCALE : asked.locale
+  const locale = displayLocaleOf(request, asked.locale)
   await loadCatalogs(locale, [listPages.name])
   return { locale, headers: asked.headers }
 }

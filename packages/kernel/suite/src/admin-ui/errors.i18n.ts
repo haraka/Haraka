@@ -1,4 +1,5 @@
 import { defineNamespace, registerCatalog } from 'haraka/i18n'
+import { signInHint } from '../auth/web/sign-in-hint.i18n.ts'
 
 export const adminErrors = defineNamespace('admin-errors', {
   'error.unauthenticated': 'Your session has ended. Sign in again.',
@@ -44,7 +45,7 @@ export const adminErrors = defineNamespace('admin-errors', {
   'error.status': 'The server answered {status}.',
   'error.withDetail': '{message} ({detail})',
   'health.notReady': 'not ready',
-  'signin.hint': 'Check your password. After many failed attempts, sign-in is paused for a few minutes.',
+  'signin.hint': signInHint.en.hint,
 } as const)
 
 registerCatalog('admin-errors', 'fr-CA', () => import('./errors.fr-CA.ts'))

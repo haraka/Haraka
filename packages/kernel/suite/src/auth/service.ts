@@ -521,6 +521,7 @@ export async function createAuthService(ctx: AuthServiceContext, given: AuthServ
         log: ctx.log.child({ scope: 'admin', origin: 'oauth' }),
         ...(cfg.oauth.issuer ? { issuer: cfg.oauth.issuer } : {}),
         ...(ctx.ownHost && { ownHost: ctx.ownHost }),
+        language: () => languageOf,
         accessTtlSeconds: Math.ceil(cfg.oauth.access_ttl / 1000),
         refreshTtlSeconds: Math.ceil(cfg.oauth.refresh_ttl / 1000),
         dynamicRegistration: cfg.oauth.dynamic_registration,

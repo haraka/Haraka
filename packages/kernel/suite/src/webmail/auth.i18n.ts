@@ -1,4 +1,5 @@
 import { defineNamespace, registerCatalog } from 'haraka/i18n'
+import { signInHint } from '../auth/web/sign-in-hint.i18n.ts'
 
 export const signin = defineNamespace('webmail-signin', {
   'login.subtitle': 'Sign in to your mailbox',
@@ -8,7 +9,7 @@ export const signin = defineNamespace('webmail-signin', {
   'login.remember': 'Keep me signed in on this device',
   'login.submit': 'Sign in',
   'login.busy': 'Signing in…',
-  hint: 'Check your password. After many failed attempts, sign-in is paused for a few minutes.',
+  hint: signInHint.en.hint,
   'error.withHint': '{message}. {hint}',
   'error.code': 'Enter the code from your authenticator app',
   'error.credentials': 'Wrong username or password',

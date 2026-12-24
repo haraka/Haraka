@@ -75,3 +75,28 @@ describe('the one-click unsubscribe page language', () => {
     assert.match(html, /<button type="submit">\[[^\]]+\]<\/button>/)
   })
 })
+
+describe('the one-click unsubscribe page on a server whose default language is French', () => {
+  let dir: string
+  let b: Booted
+  before(async () => {
+    dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'haraka-v4-unsubscribe-default-'))
+    b = await boot(
+      dir,
+      { unsubscribe: { url: 'https://mail.sender.example/' } },
+      { i18n: { main: { language: 'fr-CA' } } },
+    )
+  })
+  after(async () => {
+    await b.server.close()
+    await fsp.rm(dir, { recursive: true, force: true })
+  })
+
+  it('answers a visitor whose browser names no language we have in the server default', async () => {
+    const url = b.list.unsubscribeUrl(null, 'a@x.example').replace('https://mail.sender.example', b.http)
+    assert.match(await (await fetch(url)).text(), /<h1>Se désabonner<\/h1>/)
+    assert.match(await (await fetch(url, { headers: { 'accept-language': 'de' } })).text(), /<h1>Se désabonner<\/h1>/)
+    assert.match(await (await fetch(url, { headers: { 'accept-language': 'en' } })).text(), /<h1>Unsubscribe<\/h1>/)
+    assert.match(await (await fetch(`${url}?lang=en`)).text(), /<h1>Unsubscribe<\/h1>/)
+  })
+})

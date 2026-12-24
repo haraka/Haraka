@@ -18,8 +18,10 @@ export * from './format.ts'
 export * from './locale.ts'
 export {
   type Catalog,
+  escapeHtml,
   fillSlots,
   type Message,
+  markup,
   type Part,
   type PlaceholdersOf,
   type PluralMessage,

@@ -10,8 +10,9 @@ import {
   clientSettings,
   parseAddress,
 } from './config.ts'
+import { languageOfRef, languageOfRequest, type LanguageOf } from '../i18n-server.ts'
 import { signedProfile } from './cms.ts'
-import { mobileconfig } from './mobileconfig.ts'
+import { loadProfileText, mobileconfig } from './mobileconfig.ts'
 import { mozillaConfig } from './mozilla.ts'
 import { mtaStsPolicy } from './mta-sts.ts'
 
@@ -32,6 +33,8 @@ export interface AutoconfigOptions {
   readonly certificate?: CertificateSource
   /** Default: silent. */
   readonly log?: Pick<Logger, 'warn'>
+  /** The language service, read at each request: it may start after this one. Default: `Accept-Language` and English. */
+  readonly language?: () => Pick<LanguageOf, 'forRequest'> | undefined
 }
 
 export function directoryDomains(dir: DirectoryBackend): DomainCheck {
@@ -142,9 +145,11 @@ export function autoconfigMounts(settings: () => ClientSettings, opts: Autoconfi
     const address = parseAddress(new URL(request.url).searchParams.get('email'))
     if (!address || !(await known(address.domain, signal))) return notFound()
     const email = `${address.local}@${address.domain}`
-    const profile = mobileconfig(settings(), email)
+    const { locale, headers: language } = opts.language?.()?.forRequest(request) ?? languageOfRequest(request, 'en')
+    await loadProfileText(locale)
+    const profile = mobileconfig(settings(), email, locale)
     if (profile === null) return notFound()
-    const headers = { 'content-disposition': `attachment; filename="${address.domain}.mobileconfig"` }
+    const headers = { 'content-disposition': `attachment; filename="${address.domain}.mobileconfig"`, ...language }
     const unsigned = () => text(profile, ASPEN_CONFIG, 200, headers)
     if (!opts.certificate) return unsigned()
     try {
@@ -201,6 +206,7 @@ export function autoconfigService(opts: AutoconfigOptions = {}): ServiceFactory 
         ...(domains ? { domains } : {}),
         ...(certificate ? { certificate } : {}),
         log: ctx.log.child({ origin: 'autoconfig' }),
+        language: () => ctx.services.find(languageOfRef),
       }),
     }
   }

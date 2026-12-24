@@ -132,6 +132,9 @@ export async function suppressionService(ctx: ServiceContext): Promise<HarakaSer
   const metrics = ctx.services.get(metricsServiceRef)
   const added = metrics.counter('suppression_added_total', 'Suppression list entries added', ['reason'])
   const hits = metrics.counter('suppression_hits_total', 'Recipients found on the suppression list', ['reason'])
+  // the suite's `i18n.ini [main] language`, read at start
+  const serverLanguage = (((await ctx.config.raw('i18n.ini', 'ini')) ?? {}) as { main?: { language?: string } }).main
+    ?.language
   const secret = await store.meta('unsubscribe_secret', () => randomBytes(32).toString('base64url'))
   let base = cfg.unsubscribe.url ?? `https://${ctx.me}`
   while (base.endsWith('/')) base = base.slice(0, -1)
@@ -195,7 +198,12 @@ export async function suppressionService(ctx: ServiceContext): Promise<HarakaSer
     provides: [{ ref: suppressionListRef, impl: list }],
     http: [
       { prefix: ADMIN_PREFIX, auth: 'operator', maxBodyBytes: 16 << 20, handle: suppressionAdminHandler(list) },
-      { prefix: UNSUBSCRIBE_PREFIX, auth: 'none', maxBodyBytes: 4096, handle: unsubscribeHandler(list, secret) },
+      {
+        prefix: UNSUBSCRIBE_PREFIX,
+        auth: 'none',
+        maxBodyBytes: 4096,
+        handle: unsubscribeHandler(list, secret, serverLanguage),
+      },
     ],
     start: async () => purge(),
     async drain() {

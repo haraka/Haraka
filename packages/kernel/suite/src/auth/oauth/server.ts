@@ -9,7 +9,7 @@ import {
 } from 'haraka/core'
 import { publicFetch } from 'haraka/core/public-net'
 import { parseAddress, sourceKey } from 'haraka/ban'
-import { type DisplayLocale, loadCatalogs, matchLocale, PSEUDO_LOCALE } from 'haraka/i18n'
+import { type DisplayLocale, displayLocaleOf, loadCatalogs, matchLocale } from 'haraka/i18n'
 import type { DirectoryBackend, Principal } from 'haraka/sasl'
 import { type LanguageOf, languageOfRequest } from '../../i18n-server.ts'
 import { safeEqual } from '../directory/sql.ts'
@@ -438,11 +438,12 @@ export class OAuthServer {
    */
   async #language(request: Request, principal: PrincipalId | undefined, signal?: Cancellable): Promise<DisplayLocale> {
     const explicit = new URL(request.url).searchParams.get('lang')
-    if (explicit?.toLowerCase() === PSEUDO_LOCALE.toLowerCase()) return PSEUDO_LOCALE
     const languageOf = this.#o.language?.()
-    if (principal !== undefined && languageOf && matchLocale(explicit) === undefined)
-      return languageOf.forPrincipal(principal, signal)
-    return (languageOf?.forRequest(request) ?? languageOfRequest(request, 'en')).locale
+    const own = principal !== undefined && languageOf && matchLocale(explicit) === undefined
+    const resolved = own
+      ? await languageOf.forPrincipal(principal, signal)
+      : (languageOf?.forRequest(request) ?? languageOfRequest(request, 'en')).locale
+    return displayLocaleOf(request, resolved)
   }
 
   async #page(

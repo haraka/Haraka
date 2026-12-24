@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -6,6 +7,16 @@ import { workspaceDirs } from './lib/workspaces.ts'
 
 // resolved from here: a package's prepack runs this build in the package directory
 const tsc = path.join(path.dirname(fileURLToPath(import.meta.resolve('typescript/package.json'))), 'bin', 'tsc')
+
+/**
+ * Imports an emitted entry in a process of its own and returns why it failed, or null. Packages share one module
+ * registry otherwise: the second package would meet the first one's `defineNamespace` calls twice.
+ */
+function loadEntry(file: string): string | null {
+  const script = `try { await import(${JSON.stringify(pathToFileURL(file).href)}) } catch (e) { process.stderr.write(String(e?.message ?? e)); process.exit(1) }`
+  const run = spawnSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8' })
+  return run.status === 0 ? null : run.stderr.trim()
+}
 
 /**
  * Emits .js + .d.ts into each workspace package's dist/ (published packages cannot ship .ts: Node will not strip types
@@ -26,11 +37,8 @@ export async function build(dirs = workspaceDirs(), run: Runner = runInherit): P
     const { scripts } = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'))
     if (scripts?.['build:ui'] && (await run('npm', ['run', 'build:ui', '--prefix', dir])) !== 0)
       failures.push(`${name}: build:ui failed`)
-    try {
-      await import(pathToFileURL(path.resolve(dir, 'dist', 'index.js')).href)
-    } catch (err) {
-      failures.push(`${name}: dist/index.js does not load: ${(err as Error).message}`)
-    }
+    const loaded = loadEntry(path.resolve(dir, 'dist', 'index.js'))
+    if (loaded !== null) failures.push(`${name}: dist/index.js does not load: ${loaded}`)
   }
   return failures
 }

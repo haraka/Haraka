@@ -3,10 +3,12 @@ import { afterEach, describe, it } from 'node:test'
 import {
   currentLocale,
   defineNamespace,
+  escapeHtml,
   fillSlots,
   isStrict,
   loadCatalogs,
   loadedCatalog,
+  markup,
   namespaces,
   placeholders,
   pluralForm,
@@ -124,6 +126,16 @@ describe('parts', () => {
     const parts = mail.in('en').parts('accept', { name: 'Ann' })
     assert.deepEqual(fillSlots(parts, { terms: 42 }), ['Read the ', 42, ' first, Ann.'])
     assert.deepEqual(fillSlots(parts, {}), ['Read the ', '{terms}', ' first, Ann.'])
+  })
+
+  it('writes a message as HTML: the text escaped, the slots as given', () => {
+    const parts = mail.in('en').parts('accept', { name: 'Ann <&>' })
+    assert.equal(
+      markup(parts, { terms: '<a href="/t">terms</a>' }),
+      'Read the <a href="/t">terms</a> first, Ann &lt;&amp;&gt;.',
+    )
+    assert.equal(markup(parts, {}), 'Read the {terms} first, Ann &lt;&amp;&gt;.')
+    assert.equal(escapeHtml(`"it's"`), '&quot;it&#39;s&quot;')
   })
 })
 

@@ -136,3 +136,12 @@ export interface PersonLanguage {
 /** The language of text a server writes for a person without a browser at hand: `account`, `domainDefault`, `serverDefault`, `en`. */
 export const languageForPerson = (from: PersonLanguage): Locale =>
   matchLocale(from.account) ?? matchLocale(from.domainDefault) ?? matchLocale(from.serverDefault) ?? DEFAULT_LOCALE
+
+/**
+ * The language a server-rendered page shows: `resolved` (what negotiation chose), or the pseudo-locale when the request
+ * asks `?lang=en-XA`, which negotiation never returns. A page in the pseudo-locale checks layouts only.
+ */
+export const displayLocaleOf = (request: Request, resolved: Locale): DisplayLocale =>
+  new URL(request.url).searchParams.get('lang')?.toLowerCase() === PSEUDO_LOCALE.toLowerCase()
+    ? PSEUDO_LOCALE
+    : resolved

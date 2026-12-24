@@ -1,4 +1,4 @@
-import { type DisplayLocale, fillSlots, formatList, type Part, PSEUDO_LOCALE } from 'haraka/i18n'
+import { type DisplayLocale, formatList, markup, PSEUDO_LOCALE } from 'haraka/i18n'
 import { signInHint } from '../web/sign-in-hint.i18n.ts'
 import { oauthPage } from './page.i18n.ts'
 
@@ -14,13 +14,6 @@ ul{padding:0;list-style:none}li{margin:.4rem 0}.warn{color:#8a4b00}.err{color:#b
 button{flex:1;padding:.65rem;border-radius:6px;border:0;font-size:1rem;cursor:pointer}.allow{background:#2457d6;color:#fff}.deny{background:#e4e6eb}
 select{display:block;width:100%;margin:.3rem 0;padding:.5rem;border:1px solid #bbb;border-radius:6px;font:inherit}
 small{color:#555}[hidden]{display:none}`
-
-/** A message with its slots filled by trusted markup; the text around them is escaped. */
-const markup = (parts: readonly Part[], slots: { readonly [slot: string]: string }) =>
-  fillSlots(
-    parts.map((p) => (typeof p === 'string' ? html(p) : p)),
-    slots,
-  ).join('')
 
 function shell(locale: DisplayLocale, title: string, nonce: string, body: string, script = ''): string {
   return `<!doctype html><html lang="${locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">

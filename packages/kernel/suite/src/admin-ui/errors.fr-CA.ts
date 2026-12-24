@@ -1,4 +1,5 @@
 import type { Translation } from 'haraka/i18n'
+import hint from '../auth/web/sign-in-hint.fr-CA.ts'
 import type { adminErrors } from './errors.i18n.ts'
 
 const fr: Translation<typeof adminErrors.en> = {
@@ -49,7 +50,6 @@ const fr: Translation<typeof adminErrors.en> = {
   'error.status': 'Le serveur a répondu {status}.',
   'error.withDetail': '{message} ({detail})',
   'health.notReady': 'pas prêt',
-  'signin.hint':
-    'Vérifiez votre mot de passe. Après de nombreux échecs, la connexion est suspendue pendant quelques minutes.',
+  'signin.hint': hint.hint,
 }
 export default fr

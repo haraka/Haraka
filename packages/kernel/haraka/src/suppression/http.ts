@@ -1,5 +1,5 @@
 import { HarakaError, type SuppressionList, type SuppressionReason, type TenantId } from '#core'
-import { type DisplayLocale, fillSlots, loadCatalogs, negotiate, type Part, PSEUDO_LOCALE } from '#i18n'
+import { type DisplayLocale, displayLocaleOf, escapeHtml, loadCatalogs, markup, negotiate, PSEUDO_LOCALE } from '#i18n'
 import { csvField, parseCsv } from './csv.ts'
 import { MAX_PAGE, REASONS } from './store.ts'
 import { readUnsubscribeToken } from './token.ts'
@@ -150,22 +150,16 @@ function exportCsv(list: SuppressionList, tenant: TenantId | null): Response {
   })
 }
 
-const escapeHtml = (s: string) =>
-  s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string)
-
-/** A message with its slots filled by trusted markup; the text around them is escaped. */
-const markup = (parts: readonly Part[], slots: { readonly [slot: string]: string }) =>
-  fillSlots(
-    parts.map((p) => (typeof p === 'string' ? escapeHtml(p) : p)),
-    slots,
-  ).join('')
-
-/** `?lang=`, then `Accept-Language`: the recipient is no user, so no setting or default applies. */
-function pageLocale(request: Request, url: URL): DisplayLocale {
-  const explicit = url.searchParams.get('lang')
-  if (explicit?.toLowerCase() === PSEUDO_LOCALE.toLowerCase()) return PSEUDO_LOCALE
-  return negotiate({ explicit, accept: request.headers.get('accept-language') })
-}
+/** `?lang=`, then `Accept-Language`, then the server's language: the recipient is no user, so no setting applies. */
+const pageLocale = (request: Request, serverDefault: string | undefined): DisplayLocale =>
+  displayLocaleOf(
+    request,
+    negotiate({
+      explicit: new URL(request.url).searchParams.get('lang'),
+      accept: request.headers.get('accept-language'),
+      serverDefault,
+    }),
+  )
 
 const page = (locale: DisplayLocale, status: number, title: string, body: string) =>
   new Response(
@@ -186,13 +180,14 @@ const page = (locale: DisplayLocale, status: number, title: string, body: string
 /**
  * RFC 8058 one-click unsubscribe. A POST to the URL (the mail client's, or the page's button) adds an `unsubscribe`
  * entry. A GET only shows the button: link scanners and prefetchers fetch URLs in mail, and must not unsubscribe.
+ * `serverDefault` is the language of a visitor whose browser names none we have.
  */
-export function unsubscribeHandler(list: SuppressionList, secret: string) {
+export function unsubscribeHandler(list: SuppressionList, secret: string, serverDefault?: string) {
   return async (request: Request): Promise<Response> => {
     const url = new URL(request.url)
     const token = url.pathname.slice(UNSUBSCRIBE_PREFIX.length + 1)
     const who = readUnsubscribeToken(secret, token)
-    const locale = pageLocale(request, url)
+    const locale = pageLocale(request, serverDefault)
     await loadCatalogs(locale, [unsubscribePage.name])
     const say = unsubscribePage.in(locale)
     if (who === null) {
