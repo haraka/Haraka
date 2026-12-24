@@ -26,7 +26,8 @@ export const appsText = defineNamespace('webmail-apps', {
   none: 'No apps are connected.',
   disconnect: 'Disconnect',
   access: 'Access',
-  confirm: 'Disconnect {client}? It will lose access to your account at once.',
+  'confirm.title': 'Disconnect {client}?',
+  'confirm.message': 'It will lose access to your account at once.',
   disconnected: '{client} disconnected',
 } as const)
 

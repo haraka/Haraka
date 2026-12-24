@@ -45,8 +45,9 @@ const fr: Translation<typeof sharingText.en> = {
   'share.found': 'Personnes et groupes',
   'share.group': 'Groupe\u00a0: {name}',
   'share.done': 'Terminer',
-  'share.confirmSelf':
-    'Vous modifiez votre propre accès à ce dossier. Il se peut que vous ne puissiez pas le rétablir. Continuer?',
+  'share.self.title': 'Vous modifiez votre propre accès à ce dossier.',
+  'share.self.message': 'Il se peut que vous ne puissiez pas le rétablir.',
+  'share.self.confirm': 'Continuer',
   'shared.manage': 'Gérer',
   'shared.manageLabel': 'Gérer {name}',
   'shared.done': 'Terminer',

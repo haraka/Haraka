@@ -44,8 +44,9 @@ export const sharingText = defineNamespace('webmail-sharing', {
   'share.found': 'People and groups',
   'share.group': 'Group: {name}',
   'share.done': 'Done',
-  'share.confirmSelf':
-    'You are changing your own access to this folder. You may not be able to change it back. Continue?',
+  'share.self.title': 'You are changing your own access to this folder.',
+  'share.self.message': 'You may not be able to change it back.',
+  'share.self.confirm': 'Continue',
   'shared.manage': 'Manage',
   'shared.manageLabel': 'Manage {name}',
   'shared.done': 'Done',

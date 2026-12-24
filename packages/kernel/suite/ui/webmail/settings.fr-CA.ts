@@ -17,7 +17,8 @@ const fr: Translation<typeof settingsText.en> = {
   'tab.shortcuts': 'Raccourcis clavier',
   settings: 'Paramètres',
   back: '← Retour aux courriels',
-  'signout.confirm': 'Se déconnecter partout? Vous devrez vous reconnecter sur chaque appareil.',
+  'signout.title': 'Se déconnecter partout?',
+  'signout.message': 'Vous devrez vous reconnecter sur chaque appareil.',
   'signout.help':
     'Déconnecte tous les navigateurs et appareils de ce compte, y compris celui-ci, déconnecte les applications connectées et révoque les mots de passe d’application. Votre mot de passe reste inchangé. Utilisez cette option si un appareil est perdu ou si vous pensez qu’une autre personne s’est connectée.',
   save: 'Enregistrer',

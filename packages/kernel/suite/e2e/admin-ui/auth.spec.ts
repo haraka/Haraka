@@ -16,8 +16,14 @@ test('sign in, reload keeps the session, sign out', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible()
   await page.reload()
   await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible()
-  // the CSRF token lives in memory only
-  expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0])
+  // the CSRF token lives in memory only: storage holds the language the device remembers and nothing else
+  expect(
+    await page.evaluate(() =>
+      [...Object.keys(localStorage), ...Object.keys(sessionStorage)].filter(
+        (k) => k !== 'haraka.language' && k !== 'haraka.defaultLanguage',
+      ),
+    ),
+  ).toEqual([])
   await page.getByRole('button', { name: 'Sign out', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible()
   await page.reload()

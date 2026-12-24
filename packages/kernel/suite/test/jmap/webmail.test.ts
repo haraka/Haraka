@@ -1,11 +1,68 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
+import { createLanguageOf } from '../../src/i18n-server.ts'
 import { createImageProxy } from '../../src/webmail/image-proxy.ts'
 import { WEBMAIL_CAPABILITY } from '../../src/jmap/webmail.ts'
 import { ALICE, type Harness, harness, type Json, only, USING } from './support.ts'
 
 const A = ALICE.accountId
 const using = [...USING, WEBMAIL_CAPABILITY]
+
+describe('the default language in the session', () => {
+  const session = async (h: Harness, token = 'alice-token') =>
+    ((await (await h.fetch('/jmap/session', { token })).json()) as Json).capabilities[WEBMAIL_CAPABILITY]
+  const languageOf = (serverDefault: string, domains: Record<string, string>) =>
+    createLanguageOf({
+      serverDefault: () => serverDefault,
+      principal: async () => null,
+      principalOfAccount: async () => null,
+      accounts: () => undefined,
+      domainDefault: async (domain) => domains[domain] ?? null,
+    })
+  const person = (p: { username: string; emails: readonly string[]; accountId: string; principalId?: string }) => ({
+    id: (p.principalId ?? p.username) as never,
+    account: p.accountId as never,
+    emails: p.emails,
+    name: p.username,
+  })
+
+  it('is the domain’s language for a person whose domain has one, else the server’s', async () => {
+    const of = languageOf('en', { 'example.com': 'fr-CA' })
+    const h = await harness({
+      server: { defaultLanguage: (principal, signal) => of.defaultForPerson(person(principal), signal) },
+    })
+    try {
+      assert.equal((await session(h)).defaultLanguage, 'fr-CA')
+      assert.equal((await session(h, 'bob-token')).defaultLanguage, 'fr-CA')
+    } finally {
+      await h.close()
+    }
+    const plain = languageOf('fr-CA', {})
+    const hs = await harness({
+      server: { defaultLanguage: (principal, signal) => plain.defaultForPerson(person(principal), signal) },
+    })
+    try {
+      assert.equal((await session(hs)).defaultLanguage, 'fr-CA', 'the server default')
+    } finally {
+      await hs.close()
+    }
+  })
+
+  it('is English where the server default is English and the domain has none, and absent without a resolver', async () => {
+    const of = languageOf('en', {})
+    const h = await harness({
+      server: { defaultLanguage: (principal, signal) => of.defaultForPerson(person(principal), signal) },
+    })
+    const bare = await harness()
+    try {
+      assert.equal((await session(h)).defaultLanguage, 'en')
+      assert.deepEqual(await session(bare), { authservIds: ['test.example'] })
+    } finally {
+      await h.close()
+      await bare.close()
+    }
+  })
+})
 
 describe('WebmailSettings and ImageProxy/sign', () => {
   let h: Harness

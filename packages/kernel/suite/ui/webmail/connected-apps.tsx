@@ -2,6 +2,7 @@ import type { JSX } from 'preact'
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import { type Grant, GrantsClient, grantDates, scopeWords } from '../../src/webmail/grants.ts'
 import { appsText } from '../../src/webmail/grants.i18n.ts'
+import { askConfirm } from './dialogs.tsx'
 import { useApp } from './hooks.ts'
 import { useT } from './i18n.tsx'
 
@@ -20,7 +21,13 @@ export function ConnectedApps(): JSX.Element {
   }
   useEffect(load, [client])
   const disconnect = async (g: Grant): Promise<void> => {
-    if (!window.confirm(t('confirm', { client: g.client }))) return
+    const sure = await askConfirm({
+      title: t('confirm.title', { client: g.client }),
+      message: t('confirm.message'),
+      confirm: t('disconnect'),
+      danger: true,
+    })
+    if (!sure) return
     try {
       await client.revoke(g.id)
       model.notify(t('disconnected', { client: g.client }))

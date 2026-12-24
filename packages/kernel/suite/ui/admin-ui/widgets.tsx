@@ -1,5 +1,7 @@
 import type { ComponentChildren, JSX } from 'preact'
-import { useState } from 'preact/hooks'
+import { useId, useState } from 'preact/hooks'
+import { adminCore } from './core.i18n.ts'
+import { useT } from './i18n.tsx'
 import { Icon } from './icons.tsx'
 
 export function ErrorText({ error }: { error: string | null | undefined }): JSX.Element | null {
@@ -11,16 +13,19 @@ export function ErrorText({ error }: { error: string | null | undefined }): JSX.
   )
 }
 
-export function Loading({ what }: { what: string }): JSX.Element {
+/** `what` is the English noun the call sites passed before they had messages; it goes when the last one passes `message`. */
+export function Loading(props: { message: string } | { what: string }): JSX.Element {
+  const t = useT(adminCore)
   return (
     <p class="loading muted" role="status">
-      Loading {what}…
+      {'message' in props ? props.message : t('loading.what', { what: props.what })}
     </p>
   )
 }
 
 /** Copies `text` and says so; `label` names what is copied for screen readers. */
 export function CopyButton({ text, label }: { text: string; label: string }): JSX.Element {
+  const t = useT(adminCore)
   const [done, setDone] = useState<'copied' | 'failed' | null>(null)
   const copy = (): void => {
     const show = (result: 'copied' | 'failed') => {
@@ -36,11 +41,11 @@ export function CopyButton({ text, label }: { text: string; label: string }): JS
     <button
       type="button"
       class={done === 'copied' ? 'ghost small copy-btn copied' : 'ghost small copy-btn'}
-      aria-label={`Copy ${label}`}
+      aria-label={t('copy.label', { name: label })}
       onClick={copy}
     >
       <Icon name={done === 'copied' ? 'check' : 'copy'} />
-      <span>{done === 'copied' ? 'Copied' : done === 'failed' ? 'Not copied' : 'Copy'}</span>
+      <span>{done === 'copied' ? t('copy.done') : done === 'failed' ? t('copy.failed') : t('copy.action')}</span>
     </button>
   )
 }
@@ -60,6 +65,7 @@ export function ConfirmButton({
   disabled?: boolean
   class?: string
 }): JSX.Element {
+  const t = useT(adminCore)
   const [asking, setAsking] = useState(false)
   if (!asking)
     return (
@@ -79,10 +85,10 @@ export function ConfirmButton({
             await onConfirm()
           }}
         >
-          Confirm
+          {t('action.confirm')}
         </button>
         <button type="button" class="small" onClick={() => setAsking(false)}>
-          Cancel
+          {t('action.cancel')}
         </button>
       </span>
     </span>
@@ -116,7 +122,7 @@ export function Page({
 }
 
 export function Card({ title, children }: { title: string; children: ComponentChildren }): JSX.Element {
-  const id = `card-${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`
+  const id = useId()
   return (
     <section class="card" aria-labelledby={id}>
       <h2 id={id}>{title}</h2>
@@ -149,8 +155,9 @@ export function Breadcrumb({
   current: string
   mono?: boolean
 }): JSX.Element {
+  const t = useT(adminCore)
   return (
-    <nav class="breadcrumb" aria-label="Breadcrumb">
+    <nav class="breadcrumb" aria-label={t('breadcrumb.label')}>
       <a class="back-link" href={href} aria-label={label}>
         {parent}
       </a>

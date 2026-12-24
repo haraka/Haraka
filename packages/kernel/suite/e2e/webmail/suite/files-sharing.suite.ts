@@ -202,13 +202,11 @@ test('removing your own access asks first', async ({ page, browser, browserName 
   await rowNamed(bob, 'plan.txt').click({ button: 'right' })
   await bob.getByRole('menuitem', { name: 'Share folder…' }).click()
   const dialog = bob.getByRole('dialog', { name: /^Share folder/ })
-  let asked = ''
-  bob.once('dialog', async (d) => {
-    asked = d.message()
-    await d.dismiss()
-  })
   await dialog.getByRole('button', { name: `Remove ${BOB.username}` }).click()
-  await expect.poll(() => asked).toContain('your own access')
+  const ask = bob.getByRole('dialog', { name: /your own access/ })
+  await expect(ask).toContainText('You may not be able to change it back.')
+  await ask.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await expect(ask).toHaveCount(0)
   expect(await w.bob.call('FileNode/get', { ids: [box.id], properties: ['name'] }, w.alice.accountId)).toMatchObject({
     list: [{ id: box.id }],
   })

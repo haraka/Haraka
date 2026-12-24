@@ -1,6 +1,7 @@
 import type { JSX } from 'preact'
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import type { Id, Mailbox } from '../../src/webmail/jmap/types.ts'
+import { folderLabel } from '../../src/webmail/folders.ts'
 import { formatRoute, type Route } from '../../src/webmail/routes.ts'
 import {
   jmapRightsOf,
@@ -19,7 +20,7 @@ import {
 } from '../../src/webmail/sharing.ts'
 import { errorText } from '../../src/webmail/state/mail.ts'
 import { type Delegation, ownerLabel, type SharedAccount } from '../../src/webmail/state/sharing.ts'
-import { Dialog } from './dialogs.tsx'
+import { askConfirm, Dialog } from './dialogs.tsx'
 import { useApp, useStore } from './hooks.ts'
 import { Icon, roleIcon } from './icons.tsx'
 import { contextMenu, copyText, linkTo, type MenuEntry, openInNewTab } from './menu.tsx'
@@ -88,8 +89,15 @@ export function ShareDialog({ target, onClose }: { target: ShareTarget; onClose:
     })
   const shared = new Set(entries?.map((e) => e.principalId))
   // taking away one's own access to a folder (or the right to share it) cannot be undone from here (draft-ietf-jmap-filenode §3.1.2)
-  const mayLoseAccess = (principalId: string): boolean =>
-    target.kind !== 'files' || principalId !== sharing.currentUserPrincipalId || window.confirm(t('share.confirmSelf'))
+  const mayLoseAccess = async (principalId: string): Promise<boolean> =>
+    target.kind !== 'files' ||
+    principalId !== sharing.currentUserPrincipalId ||
+    (await askConfirm({
+      title: t('share.self.title'),
+      message: t('share.self.message'),
+      confirm: t('share.self.confirm'),
+      danger: true,
+    }))
   return (
     <Dialog title={t(SHARE_TITLE[target.kind], { name: target.name })} onClose={onClose} wide>
       <section class="share-dialog">
@@ -107,9 +115,9 @@ export function ShareDialog({ target, onClose }: { target: ShareTarget; onClose:
                 <select
                   aria-label={t('share.accessFor', { name: e.label })}
                   disabled={busy}
-                  onChange={(ev) => {
+                  onChange={async (ev) => {
                     const rights = rightsOf(ev.currentTarget.value)
-                    if (rights && mayLoseAccess(e.principalId))
+                    if (rights && (await mayLoseAccess(e.principalId)))
                       void run(() => sharing.share(target.kind, target.accountId, target.id, e.principalId, rights))
                     else void reload()
                   }}
@@ -130,11 +138,10 @@ export function ShareDialog({ target, onClose }: { target: ShareTarget; onClose:
                   class="link"
                   aria-label={t('share.removeLabel', { name: e.label })}
                   disabled={busy}
-                  onClick={() =>
-                    mayLoseAccess(e.principalId)
-                      ? run(() => sharing.share(target.kind, target.accountId, target.id, e.principalId, null))
-                      : undefined
-                  }
+                  onClick={async () => {
+                    if (await mayLoseAccess(e.principalId))
+                      await run(() => sharing.share(target.kind, target.accountId, target.id, e.principalId, null))
+                  }}
                 >
                   {t('remove')}
                 </button>
@@ -232,6 +239,7 @@ function SharedGroups<T extends Item>({
   icon,
   current,
   actions = () => [],
+  nameOf = (item) => item.name,
 }: {
   kind: ShareKind
   title: string
@@ -241,6 +249,8 @@ function SharedGroups<T extends Item>({
   current: (a: SharedAccount, item: T) => boolean
   /** The item's own entries in its menu, before Hide. */
   actions?: (a: SharedAccount, item: T) => readonly MenuEntry[]
+  /** How an item is named on screen. */
+  nameOf?: (item: T) => string
 }): JSX.Element | null {
   const { sharing, navigate, own } = useApp()
   const t = useT(sharingText)
@@ -277,7 +287,7 @@ function SharedGroups<T extends Item>({
                   key={x.id}
                   class={`folder${current(a, x) ? ' current' : ''}`}
                   data-shared={x.name}
-                  onContextMenu={contextMenu(x.name, () => [
+                  onContextMenu={contextMenu(nameOf(x), () => [
                     { label: t('shared.open'), icon: icon(x), run: () => navigate(link(a, x)) },
                     { label: t('shared.openTab'), run: () => openInNewTab(link(a, x)) },
                     {
@@ -306,7 +316,7 @@ function SharedGroups<T extends Item>({
                             .catch((err) => own.notify(errorText(err), true))
                         }
                       />{' '}
-                      {t('shared.show', { name: x.name })}
+                      {t('shared.show', { name: nameOf(x) })}
                     </label>
                   ) : (
                     <button
@@ -316,7 +326,7 @@ function SharedGroups<T extends Item>({
                       onClick={() => navigate(link(a, x))}
                     >
                       <Icon name={icon(x)} />
-                      <span class="name">{x.name}</span>
+                      <span class="name">{nameOf(x)}</span>
                       {'unreadThreads' in x && (x.unreadThreads as number) > 0 ? (
                         <span class="count">{x.unreadThreads as number}</span>
                       ) : null}
@@ -344,6 +354,7 @@ export function SharedFolders({ route }: { route: Route }): JSX.Element | null {
     <SharedGroups
       kind="mailbox"
       title={t('shared.mail')}
+      nameOf={folderLabel}
       items={(a) => a.mailboxes}
       link={link}
       icon={(m) => roleIcon(m.role)}

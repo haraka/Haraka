@@ -204,7 +204,7 @@ describe('FilesModel when things go wrong', () => {
     tree.add(tree.trash.id, 'stuck', { data: 'x' })
     tree.restrict(tree.trash.id, { mayDelete: false })
     await m.emptyTrash()
-    assert.match(lastNote()?.message ?? '', /1 items could not be deleted/)
+    assert.match(lastNote()?.message ?? '', /1 item could not be deleted/)
   })
 
   test('the Undo of a toast undoes; moving a selected row out clears it from the selection', async () => {

@@ -24,6 +24,7 @@ export default defineConfig({
         'phone.suite.ts',
         'masked.suite.ts',
         'booking.suite.ts',
+        'calendar-fr.suite.ts',
         'event-video.suite.ts',
         'files-phone.suite.ts',
         'join-links.suite.ts',

@@ -28,7 +28,8 @@ const fr: Translation<typeof appsText.en> = {
   none: 'Aucune application n’est connectée.',
   disconnect: 'Déconnecter',
   access: 'Accès',
-  confirm: 'Déconnecter {client}? Cette application perdra immédiatement l’accès à votre compte.',
+  'confirm.title': 'Déconnecter {client}?',
+  'confirm.message': 'Cette application perdra immédiatement l’accès à votre compte.',
   disconnected: 'Application déconnectée\u00a0: {client}',
 }
 export default fr

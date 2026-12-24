@@ -13,7 +13,7 @@ import {
   toUtcDate,
   updateIdentity,
 } from '../../src/webmail/state/settings.ts'
-import { ShortcutTable } from './dialogs.tsx'
+import { askConfirm, ShortcutTable } from './dialogs.tsx'
 import { MaskedSettings } from './masked.tsx'
 import { BookingSettings } from './booking.tsx'
 import { ConnectedApps } from './connected-apps.tsx'
@@ -99,7 +99,13 @@ function SignOutEverywhere(): JSX.Element {
   const t = useT(settingsText)
   const [busy, setBusy] = useState(false)
   const run = async (): Promise<void> => {
-    if (!window.confirm(t('signout.confirm'))) return
+    const sure = await askConfirm({
+      title: t('signout.title'),
+      message: t('signout.message'),
+      confirm: t('tab.sessions'),
+      danger: true,
+    })
+    if (!sure) return
     setBusy(true)
     try {
       await auth.signOutEverywhere()

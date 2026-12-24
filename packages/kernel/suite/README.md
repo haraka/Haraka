@@ -935,7 +935,8 @@ process; the webmail is its main client.
   (`remoteImages` `ask`|`always`|`known`, `remoteImageSenders`, `language` `''` for automatic, `en` or `fr-CA`), get/set/changes and pushed like VacationResponse;
   `ImageProxy/sign {urls}` answers each URL's path on the webmail's image proxy (`serverUnavailable` without
   `haraka-suite/webmail`; `rateLimited` with `retryAfter` past 600 URLs a minute per user). The session capability
-  lists `authservIds`: whose topmost Authentication-Results field the webmail trusts.
+  lists `authservIds`: whose topmost Authentication-Results field the webmail trusts; and `defaultLanguage`: the user's
+  domain language, else `i18n.ini [main] language`, which the webmail uses after the browser's own languages.
 - EmailSubmission (RFC 8601 §5, as SMTP submission): in the queued copy any Authentication-Results field claiming
   this server's authserv-id becomes Original-Authentication-Results, and this server's own goes on top,
   `<id>; auth=pass`.

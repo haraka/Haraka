@@ -56,9 +56,46 @@ test('?lang=en-XA shows the picker in the pseudo-language', async ({ page }) => 
 
 test('a device that remembers French follows the account when the account is automatic', async ({ page }) => {
   await seedDeviceLanguage(page, 'fr-CA')
-  await login(page)
+  await page.goto('/webmail/')
+  await expect(page.getByRole('button', { name: 'Se connecter' })).toBeVisible()
+  await page.locator('input[name=username]').fill('alice@example.com')
+  await page.locator('input[name=password]').fill('alice-password')
+  await page.locator('button[type=submit]').click()
+  await expect(page.locator('.app[data-status=ready]')).toBeAttached()
   await expect(html(page)).toHaveAttribute('lang', 'en')
   expect(await page.evaluate(() => localStorage.getItem('haraka.language'))).toBeNull()
+})
+
+test.describe('a server default of French, in a browser that speaks German', () => {
+  test.use({ locale: 'de-DE' })
+
+  test('shows French, remembers the default for the next start, and lets the person choose another language', async ({
+    page,
+    request,
+  }) => {
+    await reset(request, 60, { defaultLanguage: 'fr-CA' })
+    await login(page)
+    await expect(html(page)).toHaveAttribute('lang', 'fr-CA')
+    await page.goto(SETTINGS)
+    await expect(page.getByLabel('Langue')).toHaveValue('')
+    expect(await page.evaluate(() => localStorage.getItem('haraka.defaultLanguage'))).toBe('fr-CA')
+    await page.reload()
+    await expect(page.getByLabel('Langue')).toBeVisible()
+    await page.getByLabel('Langue').selectOption('en')
+    await expect(html(page)).toHaveAttribute('lang', 'en')
+  })
+})
+
+test.describe('a server default of French, in a browser that speaks English', () => {
+  test.use({ locale: 'en-GB' })
+
+  test('shows English: the browser’s language with a catalog comes before the default', async ({ page, request }) => {
+    await reset(request, 60, { defaultLanguage: 'fr-CA' })
+    await login(page)
+    await expect(html(page)).toHaveAttribute('lang', 'en')
+    await page.goto(SETTINGS)
+    await expect(page.getByLabel('Language')).toHaveValue('')
+  })
 })
 
 test.describe('a slow catalog', () => {

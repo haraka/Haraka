@@ -1,5 +1,6 @@
 import type { JSX } from 'preact'
 import { useState } from 'preact/hooks'
+import { folderLabel, folderPath, foldForSearch } from '../../src/webmail/folders.ts'
 import { isDescendant } from '../../src/webmail/state/mailboxes.ts'
 import { emptyDraft } from '../../src/webmail/compose.ts'
 import { formatSize } from '../../src/webmail/format.ts'
@@ -8,12 +9,15 @@ import { newEventFor } from './calendar.tsx'
 import { CalendarList, MiniMonth } from './calendar-sidebar.tsx'
 import { AddressBookList } from './contacts.tsx'
 import { FilesSidebar } from './files-sidebar.tsx'
+import { askConfirm, askText } from './dialogs.tsx'
 import { Icon, roleIcon } from './icons.tsx'
 import { useApp, useStore } from './hooks.ts'
+import { useT } from './i18n.tsx'
 import { folderMenu } from './mail-menus.tsx'
 import { contextMenu } from './menu.tsx'
 import { openShare, ShareButton, SharedAddressBooks, SharedCalendars, SharedFolders } from './sharing.tsx'
 import type { Route } from '../../src/webmail/routes.ts'
+import { shell } from './shell.i18n.ts'
 import type { Section } from './shell.tsx'
 
 export const DRAG_TYPE = 'application/x-webmail-emails'
@@ -28,9 +32,10 @@ export function Sidebar({
   section: Section
   onPick: () => void
 }): JSX.Element {
+  const t = useT(shell)
   if (section === 'calendar')
     return (
-      <nav class="sidebar" aria-label="Calendars">
+      <nav class="sidebar" aria-label={t('sidebar.calendars')}>
         {route.account === undefined ? <NewEventButton /> : null}
         <MiniMonth route={route} />
         {route.account === undefined ? <CalendarList /> : <OwnLink section={section} />}
@@ -39,7 +44,7 @@ export function Sidebar({
     )
   if (section === 'contacts')
     return (
-      <nav class="sidebar" aria-label="Address books">
+      <nav class="sidebar" aria-label={t('sidebar.addressBooks')}>
         {route.account === undefined ? <AddressBookList /> : <OwnLink section={section} />}
         <SharedAddressBooks route={route} />
       </nav>
@@ -51,11 +56,17 @@ export function Sidebar({
 /** The user's own calendars; in another account's, New event is in the Options menu when the owner allows it. */
 function NewEventButton(): JSX.Element | null {
   const ctx = useApp()
+  const t = useT(shell)
   const writable = useStore(ctx.calendar.store, (s) => s.calendars.some((c) => c.myRights?.mayWriteAll !== false))
   if (!writable) return null
   return (
-    <button type="button" class="primary compose-btn" title="New event (c)" onClick={() => newEventFor(ctx, {})}>
-      <Icon name="plus" /> New event
+    <button
+      type="button"
+      class="primary compose-btn"
+      title={t('newEvent.title', { key: 'c' })}
+      onClick={() => newEventFor(ctx, {})}
+    >
+      <Icon name="plus" /> {t('newEvent.label')}
     </button>
   )
 }
@@ -63,9 +74,10 @@ function NewEventButton(): JSX.Element | null {
 /** Back to the user's own calendars or contacts from another account's. */
 function OwnLink({ section }: { section: 'calendar' | 'contacts' }): JSX.Element {
   const { navigate } = useApp()
+  const t = useT(shell)
   return (
     <button type="button" class="link new-folder" onClick={() => navigate(`#/${section}`)}>
-      <Icon name={section} /> {section === 'calendar' ? 'My calendars' : 'My contacts'}
+      <Icon name={section} /> {section === 'calendar' ? t('own.calendars') : t('own.contacts')}
     </button>
   )
 }
@@ -73,6 +85,7 @@ function OwnLink({ section }: { section: 'calendar' | 'contacts' }): JSX.Element
 function MailSidebar({ route, onPick }: { route: Route; onPick: () => void }): JSX.Element {
   const ctx = useApp()
   const { model, compose, navigate } = ctx
+  const t = useT(shell)
   const tree = useStore(model.store, (s) => s.tree)
   const mailboxes = useStore(model.store, (s) => s.mailboxes)
   const shownHere = useStore(model.store, (s) => (s.view.search === '' ? s.view.mailboxId : null))
@@ -82,7 +95,8 @@ function MailSidebar({ route, onPick }: { route: Route; onPick: () => void }): J
   const [over, setOver] = useState<string | null>(null)
   const [editing, setEditing] = useState<string | null>(null)
   const [find, setFind] = useState('')
-  const shownTree = find.trim() ? tree.filter((t) => t.path.toLowerCase().includes(find.trim().toLowerCase())) : tree
+  const wanted = foldForSearch(find.trim())
+  const shownTree = wanted ? tree.filter((n) => foldForSearch(folderPath(n.mailbox, mailboxes)).includes(wanted)) : tree
   const drop =
     (id: string) =>
     (e: DragEvent): void => {
@@ -96,21 +110,25 @@ function MailSidebar({ route, onPick }: { route: Route; onPick: () => void }): J
     }
 
   const newFolder = async (parentId: string | null = null): Promise<void> => {
-    const name = window.prompt('New folder name')?.trim()
+    const name = await askText({
+      title: t('folder.create.title'),
+      label: t('folder.name'),
+      confirm: t('folder.create.confirm'),
+    })
     if (name) await model.createMailbox(name, parentId)
   }
 
   return (
-    <nav class="sidebar" aria-label="Folders">
+    <nav class="sidebar" aria-label={t('nav.folders')}>
       <button type="button" class="primary compose-btn" onClick={() => compose(emptyDraft(identities[0]))}>
-        <Icon name="compose" /> Compose
+        <Icon name="compose" /> {t('compose.label')}
       </button>
       {tree.length > 8 ? (
         <input
           type="search"
           class="folder-find"
-          aria-label="Find a folder"
-          placeholder="Find a folder"
+          aria-label={t('folder.find')}
+          placeholder={t('folder.find')}
           value={find}
           onInput={(e) => setFind(e.currentTarget.value)}
         />
@@ -151,7 +169,7 @@ function MailSidebar({ route, onPick }: { route: Route; onPick: () => void }): J
             {editing === m.id ? (
               <input
                 class="rename"
-                aria-label="Folder name"
+                aria-label={t('folder.name')}
                 value={m.name}
                 ref={(el) => el?.focus()}
                 onKeyDown={(e) => {
@@ -175,9 +193,9 @@ function MailSidebar({ route, onPick }: { route: Route; onPick: () => void }): J
                 onDblClick={() => m.role === null && setEditing(m.id)}
               >
                 <Icon name={roleIcon(m.role)} />
-                <span class="name">{m.name}</span>
+                <span class="name">{folderLabel(m)}</span>
                 {m.unreadThreads > 0 && m.role !== 'sent' && m.role !== 'drafts' ? (
-                  <span class="count" title={`${m.unreadThreads} unread`}>
+                  <span class="count" title={t('unread.count', { count: m.unreadThreads })}>
                     {m.unreadThreads}
                   </span>
                 ) : m.role === 'drafts' && m.totalEmails > 0 ? (
@@ -192,12 +210,17 @@ function MailSidebar({ route, onPick }: { route: Route; onPick: () => void }): J
               <button
                 type="button"
                 class="icon-btn folder-delete"
-                title={`Delete ${m.name}`}
-                onClick={() => {
-                  if (window.confirm(`Delete the folder "${m.name}"?`)) model.destroyMailbox(m.id)
+                title={t('folder.delete.button', { name: m.name })}
+                onClick={async () => {
+                  const sure = await askConfirm({
+                    title: t('folder.delete.title', { name: m.name }),
+                    confirm: t('folder.delete.confirm'),
+                    danger: true,
+                  })
+                  if (sure) model.destroyMailbox(m.id)
                 }}
               >
-                <Icon name="close" label={`Delete ${m.name}`} />
+                <Icon name="close" label={t('folder.delete.button', { name: m.name })} />
               </button>
             ) : null}
           </li>
@@ -213,18 +236,16 @@ function MailSidebar({ route, onPick }: { route: Route; onPick: () => void }): J
             onPick()
           }}
         >
-          <Icon name="sent" /> Scheduled
+          <Icon name="sent" /> {t('folder.scheduled')}
         </button>
       ) : null}
       <button type="button" class="link new-folder" onClick={() => newFolder()}>
-        <Icon name="plus" /> New folder
+        <Icon name="plus" /> {t('new.folder')}
       </button>
       {quota !== null ? (
-        <div class="quota" title={`${formatSize(quota.used)} of ${formatSize(quota.limit)}`}>
+        <div class="quota" title={t('quota.title', { used: formatSize(quota.used), limit: formatSize(quota.limit) })}>
           <meter min={0} max={quota.limit} value={quota.used} high={quota.limit * 0.9} />
-          <span class="muted">
-            {formatSize(quota.used)} of {formatSize(quota.limit)} used
-          </span>
+          <span class="muted">{t('quota.used', { used: formatSize(quota.used), limit: formatSize(quota.limit) })}</span>
         </div>
       ) : null}
     </nav>

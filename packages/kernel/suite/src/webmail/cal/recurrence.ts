@@ -1,24 +1,17 @@
+import { currentLocale, formatList } from 'haraka/i18n'
+import { calendarText as cal } from './calendar.i18n.ts'
+import { monthName, weekdayName } from './dates.ts'
 import { DAY_MS, localMs, toLocal, weekday } from './time.ts'
 import type { NDay, RecurrenceRule, Weekday } from './types.ts'
 
 /** RFC 8984 weekday codes by `Date#getUTCDay()`. */
 export const WEEKDAYS: readonly Weekday[] = ['su', 'mo', 'tu', 'we', 'th', 'fr', 'sa']
-const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
-const ORDINALS = ['', 'first', 'second', 'third', 'fourth', 'fifth']
-const MONTH_NAMES = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-]
+const ORDINAL_KEYS = ['ordinal.first', 'ordinal.second', 'ordinal.third', 'ordinal.fourth', 'ordinal.fifth'] as const
+
+const ordinal = (n: number): string => {
+  const key = ORDINAL_KEYS[n - 1]
+  return key === undefined ? cal.t('ordinal.other', { n }) : cal.t(key)
+}
 
 export type RepeatPreset =
   | 'none'
@@ -59,19 +52,20 @@ export function nthOfMonth(day: number): { readonly nth: number; readonly last: 
 
 /** The presets on offer for an event starting at `start` (local ms), with their labels. */
 export function presets(start: number): readonly (readonly [RepeatPreset, string])[] {
-  const wd = DAY_NAMES[weekday(start)] as string
+  const wd = weekdayName(weekday(start))
   const { nth, last } = nthOfMonth(start)
   const d = new Date(start)
+  const day = d.getUTCDate()
   return [
-    ['none', 'Does not repeat'],
-    ['daily', 'Daily'],
-    ['weekdays', 'Every weekday (Monday to Friday)'],
-    ['weekly', `Weekly on ${wd}`],
-    ['monthly', `Monthly on day ${d.getUTCDate()}`],
-    ...(nth <= 4 ? [['monthlyNth', `Monthly on the ${ORDINALS[nth]} ${wd}`] as const] : []),
-    ...(last ? [['monthlyLast', `Monthly on the last ${wd}`] as const] : []),
-    ['yearly', `Yearly on ${d.getUTCDate()} ${MONTH_NAMES[d.getUTCMonth()]}`],
-    ['custom', 'Custom…'],
+    ['none', cal.t('preset.none')],
+    ['daily', cal.t('rule.daily', { count: 1 })],
+    ['weekdays', cal.t('preset.weekdays')],
+    ['weekly', cal.t('preset.weekly', { weekday: wd })],
+    ['monthly', cal.t('preset.monthlyDay', { count: day })],
+    ...(nth <= 4 ? [['monthlyNth', cal.t('preset.monthlyNth', { ordinal: ordinal(nth), weekday: wd })] as const] : []),
+    ...(last ? [['monthlyLast', cal.t('preset.monthlyLast', { weekday: wd })] as const] : []),
+    ['yearly', cal.t('preset.yearly', { count: day, month: monthName(d.getUTCMonth()) })],
+    ['custom', cal.t('preset.custom')],
   ]
 }
 
@@ -179,29 +173,36 @@ export function ruleOf(r: Repeat, start: number): RecurrenceRule | null {
   return rule
 }
 
-const plural = (n: number, one: string): string => (n === 1 ? one : `${n} ${one}s`)
+const FREQUENCY_KEYS: ReadonlyMap<
+  string,
+  'rule.daily' | 'rule.weekly' | 'rule.monthly' | 'rule.yearly' | 'rule.hourly' | 'rule.minutely' | 'rule.secondly'
+> = new Map([
+  ['daily', 'rule.daily'],
+  ['weekly', 'rule.weekly'],
+  ['monthly', 'rule.monthly'],
+  ['yearly', 'rule.yearly'],
+  ['hourly', 'rule.hourly'],
+  ['minutely', 'rule.minutely'],
+  ['secondly', 'rule.secondly'],
+] as const)
 
-/** A one-line description of a rule, e.g. "Every 2 weeks on Monday, Wednesday, 10 times". */
+/** A one-line description of a rule, e.g. "Every 2 weeks on Monday and Wednesday, 6 times". */
 export function describeRule(rule: RecurrenceRule, start: number): string {
-  const n = rule.interval ?? 1
-  const unit = { daily: 'day', weekly: 'week', monthly: 'month', yearly: 'year' }[rule.frequency as Frequency]
-  let text =
-    unit === undefined
-      ? `Every ${plural(n, rule.frequency.replace(/ly$/, ''))}`
-      : n === 1
-        ? ({ day: 'Daily', week: 'Weekly', month: 'Monthly', year: 'Yearly' }[unit] as string)
-        : `Every ${n} ${unit}s`
+  const key = FREQUENCY_KEYS.get(rule.frequency)
+  let text = key === undefined ? rule.frequency : cal.t(key, { count: rule.interval ?? 1 })
   const days = rule.byDay ?? []
   if (days.length) {
     const names = days.map((d) => {
-      const name = DAY_NAMES[WEEKDAYS.indexOf(d.day)]
-      if (d.nthOfPeriod === undefined) return name
-      return `the ${d.nthOfPeriod === -1 ? 'last' : (ORDINALS[d.nthOfPeriod] ?? `${d.nthOfPeriod}th`)} ${name}`
+      const weekday = weekdayName(WEEKDAYS.indexOf(d.day))
+      if (d.nthOfPeriod === undefined) return cal.t('day.plain', { weekday })
+      if (d.nthOfPeriod === -1) return cal.t('day.last', { weekday })
+      return cal.t('day.nth', { ordinal: ordinal(d.nthOfPeriod), weekday })
     })
-    text += ` on ${names.join(', ')}`
-  } else if (rule.frequency === 'monthly') text += ` on day ${new Date(start).getUTCDate()}`
-  if (rule.count !== undefined) text += rule.count === 1 ? ', once' : `, ${rule.count} times`
-  if (rule.until !== undefined) text += `, until ${rule.until.slice(0, 10)}`
+    text = cal.t('rule.on', { rule: text, days: formatList(currentLocale(), names) })
+  } else if (rule.frequency === 'monthly')
+    text = cal.t('rule.onDay', { rule: text, count: new Date(start).getUTCDate() })
+  if (rule.count !== undefined) text = cal.t('rule.times', { rule: text, count: rule.count })
+  if (rule.until !== undefined) text = cal.t('rule.until', { rule: text, date: rule.until.slice(0, 10) })
   return text
 }
 

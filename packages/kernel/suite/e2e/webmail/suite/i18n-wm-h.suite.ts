@@ -1,4 +1,5 @@
 import { type Browser, expect, type Page, test } from '@playwright/test'
+import { answerConfirm } from '../dialog.ts'
 import { suiteLogin } from '../phone.ts'
 import { ALICE } from './global-setup.ts'
 
@@ -24,8 +25,11 @@ const ENGLISH =
 /** `?lang=` outranks the account and the device, and is never remembered. */
 const FR = '?lang=fr-CA'
 
-async function signIn(page: Page, browserName: string, hash: string): Promise<void> {
-  await suiteLogin(page, browserName, ALICE, hash)
+/** The sign-in page is translated too, and suiteLogin reads its English labels: sign in first, then open the screen. */
+async function signIn(page: Page, browserName: string, hash: string, who = ALICE): Promise<void> {
+  await suiteLogin(page, browserName, who, '')
+  await page.goto(`/webmail/${hash}`)
+  await expect(page.locator('.app[data-status=ready]')).toBeAttached()
 }
 
 const body = (page: Page) => page.locator('.settings')
@@ -95,11 +99,11 @@ test.describe('Settings in French', () => {
 
     await page.goto(`/webmail/${FR}#/settings/sessions`)
     await expect(page.getByRole('heading', { name: 'Se déconnecter partout' })).toBeVisible()
-    page.once('dialog', (d) => {
-      expect(d.message()).toBe('Se déconnecter partout? Vous devrez vous reconnecter sur chaque appareil.')
-      void d.dismiss()
-    })
     await page.locator('.settings-body').getByRole('button', { name: 'Se déconnecter partout' }).click()
+    const sure = page.getByRole('dialog', { name: 'Se déconnecter partout?' })
+    await expect(sure).toContainText('Vous devrez vous reconnecter sur chaque appareil.')
+    await sure.getByRole('button', { name: 'Annuler', exact: true }).click()
+    await expect(sure).toHaveCount(0)
 
     await page.goto(`/webmail/${FR}#/settings/notifications`)
     await expect(page.getByRole('heading', { name: 'Notifications' })).toBeVisible()
@@ -126,13 +130,10 @@ test.describe('Settings in French', () => {
     await expect(app).toContainText('Accès limité aux 90 derniers jours de courriels.')
     await expect(app).toContainText(`dernière utilisation${NB}: aujourd’hui`)
     expect(await app.textContent()).not.toMatch(ENGLISH)
-    page.once('dialog', (d) => {
-      expect(d.message()).toBe(
-        'Déconnecter Assistante FR? Cette application perdra immédiatement l’accès à votre compte.',
-      )
-      void d.accept()
-    })
     await app.getByRole('button', { name: 'Déconnecter' }).click()
+    const sure = page.getByRole('dialog', { name: 'Déconnecter Assistante FR?' })
+    await expect(sure).toContainText('Cette application perdra immédiatement l’accès à votre compte.')
+    await answerConfirm(page, 'Déconnecter')
     await expect(page.getByRole('status')).toContainText(`Application déconnectée${NB}: Assistante FR`)
     await expect(app).toHaveCount(0)
   })
@@ -182,7 +183,7 @@ test.describe('Settings in the pseudo-language', () => {
     browserName,
   }) => {
     await connectApp('Assistant XA', ['mail:read'])
-    await suiteLogin(page, browserName, ALICE, '?lang=en-XA#/settings/identities')
+    await signIn(page, browserName, '?lang=en-XA#/settings/identities')
     await page.goto('/webmail/?lang=en-XA#/settings/identities')
     await expect(page.locator('html')).toHaveAttribute('lang', 'en-XA')
     const data = [/@suite\.test$/, /^Assistant (XA|Desktop)$/, /^mail:read$/]
@@ -192,9 +193,11 @@ test.describe('Settings in the pseudo-language', () => {
       await page.waitForTimeout(400)
       expect(await notPseudo(page, '.settings', data), `${id}: text that bypasses the catalog`).toEqual([])
     }
-    page.once('dialog', (d) => void d.accept())
     await page.goto('/webmail/?lang=en-XA#/settings/apps')
     await page.getByRole('listitem', { name: 'Assistant XA' }).getByRole('button').click()
+    await expect(page.getByRole('dialog')).toBeVisible()
+    expect(await notPseudo(page, '[role=dialog]', [/Assistant XA/]), 'the confirm dialog').toEqual([])
+    await page.getByRole('dialog').getByRole('button').last().click()
     await expect(page.getByRole('listitem', { name: 'Assistant XA' })).toHaveCount(0)
   })
 })
@@ -265,7 +268,7 @@ test.describe('Sharing and delegation in French', () => {
     expect(await dialog.textContent()).not.toMatch(ENGLISH)
 
     const bob = await as(browser, info.project.use.baseURL)
-    await suiteLogin(bob, browserName, BOB, FR)
+    await signIn(bob, browserName, FR, BOB)
     await bob.getByRole('button', { name: /Notifications de partage\s+: [1-9]/ }).click()
     const notes = bob.getByRole('dialog', { name: 'Partagé avec vous' })
     const mine = notes.locator('li').filter({ hasText: folderName })
@@ -312,9 +315,7 @@ test.describe('Sharing and delegation in French', () => {
   test('the share dialog and the delegation tab are pseudo-localized', async ({ page, browserName }, info) => {
     test.skip(info.project.name !== 'chromium', 'the phone layouts have their own share spec')
     await ensureFolder()
-    await suiteLogin(page, browserName, ALICE, '')
-    await page.goto('/webmail/?lang=en-XA#/')
-    await expect(page.locator('.app[data-status=ready]')).toBeAttached()
+    await signIn(page, browserName, '?lang=en-XA#/')
     const folder = page.locator(`.folder[data-mailbox="${folderName}"]`)
     await folder.hover()
     await folder.getByRole('button', { name: /^\[Šĥáŕé/ }).click()

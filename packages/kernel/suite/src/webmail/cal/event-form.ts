@@ -1,4 +1,5 @@
 import { formatAddress, invalidAddresses, parseAddresses } from '../compose.ts'
+import { calendarText as cal } from './calendar.i18n.ts'
 import { type Repeat, repeatOf, ruleOf } from './recurrence.ts'
 import { DAY_MS, durationMs, formatDuration, localMs, parseDuration, toLocal } from './time.ts'
 import type { Alert, CalendarEvent, Participant } from './types.ts'
@@ -47,19 +48,21 @@ export function videoOn(f: EventForm, offer: VideoOffer): boolean {
   return offer.available && parseAddresses(f.participants).some((a) => !own.has(a.email.toLowerCase()))
 }
 
-/** The alert choices of the dialog, in minutes before the start. */
-export const ALERT_CHOICES: readonly (readonly [number, string])[] = [
-  [0, 'At the start'],
-  [5, '5 minutes before'],
-  [10, '10 minutes before'],
-  [15, '15 minutes before'],
-  [30, '30 minutes before'],
-  [60, '1 hour before'],
-  [120, '2 hours before'],
-  [1440, '1 day before'],
-  [2880, '2 days before'],
-  [10080, '1 week before'],
-]
+/** The alert choices of the dialog, in minutes before the start, worded in the app's language. */
+export function alertChoices(): readonly (readonly [number, string])[] {
+  return [
+    [0, cal.t('alert.start')],
+    [5, cal.t('alert.minutes', { count: 5 })],
+    [10, cal.t('alert.minutes', { count: 10 })],
+    [15, cal.t('alert.minutes', { count: 15 })],
+    [30, cal.t('alert.minutes', { count: 30 })],
+    [60, cal.t('alert.hours', { count: 1 })],
+    [120, cal.t('alert.hours', { count: 2 })],
+    [1440, cal.t('alert.days', { count: 1 })],
+    [2880, cal.t('alert.days', { count: 2 })],
+    [10080, cal.t('alert.weeks', { count: 1 })],
+  ]
+}
 
 /** An alert the dialog can show: an offset before the start (RFC 8984 §4.5.2 OffsetTrigger). */
 function alertMinutes(a: Alert): number | null {
@@ -79,9 +82,26 @@ export function endOf(e: Pick<CalendarEvent, 'start' | 'duration'>): number {
 const hhmm = (ms: number): string => toLocal(ms).slice(11, 16)
 const date = (ms: number): string => toLocal(ms).slice(0, 10)
 
-/** The description without the line the server adds for a video call: a copy of the event gets its own. */
-export const withoutVideoLine = (description: string): string =>
-  description.replace(/\n\nVideo call: \S+|Video call: \S+\n\n|^Video call: \S+$/m, '')
+/**
+ * The description without the line the server adds for a video call: a copy of the event gets its own. The line is
+ * found by the call's address (`virtualLocations.video.uri`), whatever label comes before it, so a description
+ * written in any language is handled. A line is the address alone, or a label ending in a colon and then the address.
+ */
+export function withoutVideoLine(description: string, url: string | undefined): string {
+  if (!url) return description
+  for (let at = description.indexOf(url); at >= 0; at = description.indexOf(url, at + 1)) {
+    const end = at + url.length
+    if (end < description.length && description[end] !== '\n') continue
+    const start = description.lastIndexOf('\n', at - 1) + 1
+    const label = description.slice(start, at).trimEnd()
+    if (label !== '' && !label.endsWith(':')) continue
+    if (start >= 2 && description.startsWith('\n\n', start - 2))
+      return description.slice(0, start - 2) + description.slice(end)
+    if (description.startsWith('\n\n', end)) return description.slice(0, start) + description.slice(end + 2)
+    return description.slice(0, start) + description.slice(end)
+  }
+  return description
+}
 
 /** A new event's form: `start` local ms in `zone`, an hour long (or the one day, all-day). */
 export function newForm(start: number, opts: { calendarId: string; zone: string; allDay?: boolean }): EventForm {
@@ -152,11 +172,11 @@ export function formErrors(f: EventForm): string[] {
   const errors: string[] = []
   const start = formStart(f)
   const end = formEnd(f)
-  if (Number.isNaN(start) || Number.isNaN(end)) errors.push('Enter a start and an end')
-  else if (end < start || (end === start && f.allDay)) errors.push('The event must end after it starts')
-  if (f.calendarId === '') errors.push('Choose a calendar')
+  if (Number.isNaN(start) || Number.isNaN(end)) errors.push(cal.t('form.errorRange'))
+  else if (end < start || (end === start && f.allDay)) errors.push(cal.t('form.errorOrder'))
+  if (f.calendarId === '') errors.push(cal.t('form.errorCalendar'))
   const bad = invalidAddresses(f.participants)
-  if (bad.length) errors.push(`Not an email address: ${bad.join(', ')}`)
+  if (bad.length) errors.push(cal.t('form.errorAddresses', { count: bad.length, list: bad.join(', ') }))
   return errors
 }
 

@@ -1,3 +1,4 @@
+import { currentLocale } from 'haraka/i18n'
 import {
   ALL_RIGHTS,
   type FilesSort,
@@ -8,6 +9,7 @@ import {
   sortComparators,
   validateName,
 } from '../files.ts'
+import { filesText } from '../files.i18n.ts'
 import { type JmapClient, JmapError } from '../jmap/client.ts'
 import {
   CAPABILITY,
@@ -91,7 +93,7 @@ export interface FilesState {
 export interface FilesOptions {
   /** Toasts of the user's own model (one slot, so the model never toasts inside loops). */
   readonly notify?: (message: string, error?: boolean, undo?: () => Promise<void>) => void
-  /** The first crumb of the top level: "My files", or the owner's name in a shared account. */
+  /** The first crumb of the top level: the owner's name in a shared account; "My files" in the language on screen by default. */
   readonly rootName?: string
 }
 
@@ -157,6 +159,13 @@ export interface CommitEntry {
 
 export type CommitResult = { readonly ok: true; readonly id: Id } | { readonly ok: false; readonly error: SetError }
 
+/** The toast of a relocation, one whole sentence per case: agreement and word order differ between languages. */
+interface Sentences {
+  one(name: string): string
+  many(count: number): string
+  partial(p: { done: number; total: number; failed: number; reason: string }): string
+}
+
 /**
  * The Files view model over JMAP FileNode (draft-ietf-jmap-filenode): one folder at a time, paged for a virtual
  * list, selection, and every mutation applied at once with an undo. Own changes do not wait for push: each ends with
@@ -167,7 +176,8 @@ export class FilesModel {
   readonly client: JmapClient
   readonly nodes = new Map<Id, FileNode>()
   readonly #notify: NonNullable<FilesOptions['notify']>
-  readonly #rootName: string
+  readonly #rootName: string | undefined
+  #shownIn = currentLocale()
   #key = 0
   #nodeState: string | null = null
   readonly #pages = new Set<number>()
@@ -178,7 +188,7 @@ export class FilesModel {
   constructor(client: JmapClient, opts: FilesOptions = {}) {
     this.client = client
     this.#notify = opts.notify ?? (() => {})
-    this.#rootName = opts.rootName ?? 'My files'
+    this.#rootName = opts.rootName
     this.store = new Store<FilesState>({
       status: 'idle',
       error: null,
@@ -204,6 +214,15 @@ export class FilesModel {
 
   get state(): FilesState {
     return this.store.get()
+  }
+
+  /** The top-level and Trash crumbs hold text of the language they were made in. */
+  get languageChanged(): boolean {
+    return this.#shownIn !== currentLocale()
+  }
+
+  get rootName(): string {
+    return this.#rootName ?? filesText.t('place.mine')
   }
 
   get available(): boolean {
@@ -268,6 +287,7 @@ export class FilesModel {
   /** Shows `place`; `details` opens that node in the details pane. A folder the user cannot see is `gone`. */
   async show(place: Place, details: Id | null = null): Promise<void> {
     const key = ++this.#key
+    this.#shownIn = currentLocale()
     this.#pages.clear()
     this.#pages.add(0)
     this.store.set((s) => ({
@@ -304,12 +324,12 @@ export class FilesModel {
 
   /** The path and the folder's rights; false (and `gone`) when the folder is not visible to the user. */
   async #loadPath(place: Place, key: number): Promise<boolean> {
-    const root: Crumb = { id: null, name: this.#rootName, readable: true }
+    const root: Crumb = { id: null, name: this.rootName, readable: true }
     if (place.kind === 'trash' || (place.kind === 'folder' && place.id !== null)) {
       const id = place.kind === 'trash' ? this.state.trashId : place.id
       if (id === null) {
         if (place.kind === 'trash') {
-          this.store.set({ path: [{ id: null, name: 'Trash', readable: true }], folder: null })
+          this.store.set({ path: [{ id: null, name: filesText.t('place.trash'), readable: true }], folder: null })
           return true
         }
         return true
@@ -334,7 +354,11 @@ export class FilesModel {
         n = n.parentId === null ? undefined : byId.get(n.parentId)
       )
         chain.unshift(n)
-      const crumbs = chain.map((n) => ({ id: n.id, name: n.name, readable: n.myRights?.mayRead !== false }))
+      const crumbs = chain.map((n) => ({
+        id: n.id,
+        name: n.role === 'trash' ? filesText.t('place.trash') : n.name,
+        readable: n.myRights?.mayRead !== false,
+      }))
       this.store.set({
         path: place.kind === 'trash' ? crumbs.slice(-1) : [root, ...crumbs],
         folder: node.myRights ?? null,
@@ -774,7 +798,7 @@ export class FilesModel {
           })
     await b.send()
     const folders = (await g.result).list
-    const root: Crumb = { id: null, name: this.#rootName, readable: true }
+    const root: Crumb = { id: null, name: this.rootName, readable: true }
     if (p === null) return { path: [root], folders, rights: null }
     const got = (await p.result).list
     const byId = new Map(got.map((n) => [n.id, n]))
@@ -829,7 +853,7 @@ export class FilesModel {
         this.#patchNodes(new Map([[id, { name: node.name }]]))
         return { ok: false, reason: fileErrorText(err, { name: name.name }) }
       }
-      this.#undoable('Renamed', async () => {
+      this.#undoable(async () => {
         await this.rename(id, node.name)
       })
       await this.#refresh()
@@ -848,7 +872,7 @@ export class FilesModel {
     this.store.set((s) => ({ version: s.version + 1 }))
   }
 
-  #undoable(_what: string, undo: () => Promise<void>): void {
+  #undoable(undo: () => Promise<void>): void {
     this.#lastUndo = undo
     this.store.set({ canUndo: true })
   }
@@ -865,16 +889,14 @@ export class FilesModel {
   /** Moves nodes into `parentId` (null: the top level). `targetName` is for the toast. */
   async move(ids: readonly Id[], parentId: Id | null, targetName: string): Promise<void> {
     await this.#relocate(ids, () => ({ parentId }), {
-      past: 'Moved',
-      suffix: ` to “${targetName}”`,
+      say: () => ({
+        one: (name) => filesText.t('toast.move.one', { name, target: targetName }),
+        many: (count) => filesText.t('toast.move.many', { count, target: targetName }),
+        partial: (p) => filesText.t('toast.move.partial', { ...p, target: targetName }),
+      }),
       onExists: null,
       conflicts: 'move',
     })
-  }
-
-  #first(ids: readonly Id[]): string {
-    const n = this.nodes.get(ids[0] as Id)
-    return n === undefined ? '1 item' : `“${n.name}”`
   }
 
   /** Delete = move into the Trash, renaming on a clash. False when there is no Trash to move into: the caller confirms and calls `destroy`. */
@@ -882,8 +904,11 @@ export class FilesModel {
     const trashId = this.state.trashId
     if (!this.canTrash || trashId === null) return false
     await this.#relocate(ids, () => ({ parentId: trashId }), {
-      past: 'Deleted',
-      suffix: '',
+      say: () => ({
+        one: (name) => filesText.t('toast.trash.one', { name }),
+        many: (count) => filesText.t('toast.trash.many', { count }),
+        partial: (p) => filesText.t('toast.trash.partial', p),
+      }),
       onExists: 'rename',
       conflicts: null,
     })
@@ -897,7 +922,7 @@ export class FilesModel {
   async #relocate(
     ids: readonly Id[],
     patchFor: (id: Id) => Patch,
-    o: { past: string; suffix: string | (() => string); onExists: 'rename' | null; conflicts: 'move' | null },
+    o: { say: () => Sentences; onExists: 'rename' | null; conflicts: 'move' | null },
   ): Promise<void> {
     const movable = ids.filter((id) => this.nodes.has(id))
     if (movable.length === 0) return
@@ -925,10 +950,13 @@ export class FilesModel {
     const done = movable.filter((id) => !refused.has(id))
     if (done.length) {
       const back = new Map(done.map((id) => [id, inversePatch(before.get(id) as FileNode, patches.get(id) as Patch)]))
-      this.#undoable('', async () => {
+      this.#undoable(async () => {
         await this.#relocate(done, (id) => back.get(id) as Patch, {
-          past: 'Moved back',
-          suffix: '',
+          say: () => ({
+            one: (name) => filesText.t('toast.back.one', { name }),
+            many: (count) => filesText.t('toast.back.many', { count }),
+            partial: (p) => filesText.t('toast.back.partial', p),
+          }),
           onExists: 'rename',
           conflicts: null,
         })
@@ -936,13 +964,17 @@ export class FilesModel {
     }
     await this.#refresh()
     const first = failed[0]
-    const suffix = typeof o.suffix === 'function' ? o.suffix() : o.suffix
-    const nameOf = (id: Id): unknown => patches.get(id)?.name ?? before.get(id)?.name
-    const what = done.length === 1 ? `“${nameOf(done[0] as Id)}”` : `${done.length} items`
-    const summary =
-      first === undefined
-        ? `${o.past} ${what}${suffix}`
-        : `${o.past} ${done.length} of ${movable.length}${suffix}. ${failed.length} not ${o.past.toLowerCase()}: ${fileErrorText(first[1], { name: before.get(first[0])?.name })}`
+    const say = o.say()
+    const nameOf = (id: Id): string => String(patches.get(id)?.name ?? before.get(id)?.name)
+    let summary: string
+    if (first !== undefined)
+      summary = say.partial({
+        done: done.length,
+        total: movable.length,
+        failed: failed.length,
+        reason: fileErrorText(first[1], { name: before.get(first[0])?.name }),
+      })
+    else summary = done.length === 1 ? say.one(nameOf(done[0] as Id)) : say.many(done.length)
     if (done.length || first !== undefined)
       this.notify(summary, done.length === 0, done.length ? () => this.undo() : undefined)
     if (clashes.length)
@@ -1013,6 +1045,7 @@ export class FilesModel {
   ): Promise<void> {
     const sources = ids.filter((id) => this.nodes.has(id))
     if (sources.length === 0) return
+    const firstName = String(this.nodes.get(sources[0] as Id)?.name)
     const create = Object.fromEntries(sources.map((id, i) => [`c${i}`, { id, parentId }]))
     const accountId = this.client.accountId
     const copy = (args: Patch) =>
@@ -1033,19 +1066,21 @@ export class FilesModel {
     const done = sources.length - refused.length
     await this.#refresh()
     const name = (cid: string) => this.nodes.get(sources[Number(cid.slice(1))] as Id)?.name
-    const what = opts.duplicate
-      ? 'Copied'
-      : `Copied ${sources.length === 1 ? this.#first(sources) : `${done} items`} to “${targetName}”`
     const first = failed[0]
-    if (done > 0 || first !== undefined)
-      this.notify(
-        first === undefined
-          ? opts.duplicate
-            ? `${what} ${this.#first(sources)}`
-            : what
-          : `Copied ${done} of ${sources.length}. ${failed.length} not copied: ${fileErrorText(first[1], { name: name(first[0]) })}`,
-        done === 0,
-      )
+    if (done > 0 || first !== undefined) {
+      let summary: string
+      if (first !== undefined)
+        summary = filesText.t('toast.copy.partial', {
+          done,
+          total: sources.length,
+          failed: failed.length,
+          reason: fileErrorText(first[1], { name: name(first[0]) }),
+        })
+      else if (opts.duplicate) summary = filesText.t('toast.copy.duplicate', { name: firstName })
+      else if (sources.length === 1) summary = filesText.t('toast.copy.one', { name: firstName, target: targetName })
+      else summary = filesText.t('toast.copy.many', { count: done, target: targetName })
+      this.notify(summary, done === 0)
+    }
     if (clashes.length)
       await this.#settle(
         clashes.map(([cid, e]) => {
@@ -1103,12 +1138,18 @@ export class FilesModel {
       for (const id of res.destroyed ?? []) this.nodes.delete(id)
       if (failed.length) await this.#reloadQuietly()
       const first = failed[0]
-      this.notify(
-        first === undefined
-          ? `Deleted ${targets.length === 1 ? `“${names.get(targets[0] as Id)}”` : `${targets.length} items`} for good`
-          : `Deleted ${targets.length - failed.length} of ${targets.length}. ${failed.length} not deleted: ${fileErrorText(first[1], { name: names.get(first[0]) })}`,
-        first !== undefined && failed.length === targets.length,
-      )
+      let summary: string
+      if (first !== undefined)
+        summary = filesText.t('toast.destroy.partial', {
+          done: targets.length - failed.length,
+          total: targets.length,
+          failed: failed.length,
+          reason: fileErrorText(first[1], { name: names.get(first[0]) }),
+        })
+      else if (targets.length === 1)
+        summary = filesText.t('toast.destroy.one', { name: String(names.get(targets[0] as Id)) })
+      else summary = filesText.t('toast.destroy.many', { count: targets.length })
+      this.notify(summary, first !== undefined && failed.length === targets.length)
     } catch (err) {
       this.#revert(new Map(), prev)
       this.notify(errorText(err), true)
@@ -1151,8 +1192,23 @@ export class FilesModel {
         return { parentId: parent, ...(o === null ? {} : { name: o.name }) }
       },
       {
-        past: 'Restored',
-        suffix: () => (topLevel > 0 ? ` to ${this.#rootName}` : ''),
+        say: () => {
+          const root = topLevel > 0 ? this.rootName : null
+          return {
+            one: (name) =>
+              root === null
+                ? filesText.t('toast.restore.one', { name })
+                : filesText.t('toast.restore.one.root', { name, root }),
+            many: (count) =>
+              root === null
+                ? filesText.t('toast.restore.many', { count })
+                : filesText.t('toast.restore.many.root', { count, root }),
+            partial: (p) =>
+              root === null
+                ? filesText.t('toast.restore.partial', p)
+                : filesText.t('toast.restore.partial.root', { ...p, root }),
+          }
+        },
         onExists: 'rename',
         conflicts: null,
       },
@@ -1181,9 +1237,13 @@ export class FilesModel {
         deleted += res.destroyed?.length ?? 0
         for (const e of Object.values(res.notDestroyed ?? {})) refused.push(e.type)
         if (q.ids.length < max) break
-        this.notify(`Deleting… ${deleted} of ${total}`)
+        this.notify(filesText.t('toast.empty.progress', { done: deleted, total }))
       }
-      this.notify(refused.length ? `Trash emptied. ${refused.length} items could not be deleted.` : 'Trash emptied')
+      this.notify(
+        refused.length
+          ? filesText.t('toast.empty.partial', { count: refused.length })
+          : filesText.t('toast.empty.done'),
+      )
     } catch (err) {
       this.notify(errorText(err), true)
     }

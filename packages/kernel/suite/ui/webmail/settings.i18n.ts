@@ -16,7 +16,8 @@ export const settingsText = defineNamespace('webmail-settings', {
   'tab.shortcuts': 'Keyboard shortcuts',
   settings: 'Settings',
   back: '← Back to mail',
-  'signout.confirm': 'Sign out everywhere? You will need to sign in again on every device.',
+  'signout.title': 'Sign out everywhere?',
+  'signout.message': 'You will need to sign in again on every device.',
   'signout.help':
     'Signs out every browser and device on this account, this one too, disconnects connected apps and revokes app passwords. Your password stays. Use it when a device is lost or you think someone else signed in.',
   save: 'Save',

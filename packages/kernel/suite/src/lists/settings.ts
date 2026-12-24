@@ -1,5 +1,6 @@
 import type { PrincipalId } from 'haraka/core'
 import { HarakaError } from 'haraka/core'
+import { LOCALES, type Locale, matchLocale } from 'haraka/i18n'
 
 /** Who may post without moderation: the members (and owners), anyone, or nobody (every post is held). */
 export type PostPolicy = 'members' | 'anyone' | 'moderated'
@@ -29,6 +30,8 @@ export interface ListSettings {
    */
   readonly archiveAccess: ArchiveAccess
   readonly description: string
+  /** The language of the list's notices and of the `via` and `(moderated)` text it writes: `''` for the domain's, else the server's. */
+  readonly language: '' | Locale
 }
 
 export const MAX_POST_SIZE = 50 * 1024 * 1024
@@ -45,6 +48,7 @@ export const listSettingsDefaults = (list: PrincipalId): ListSettings => ({
   archive: false,
   archiveAccess: 'off',
   description: '',
+  language: '',
 })
 
 export const invalid = (message: string) => new HarakaError('LIST_INVALID', message)
@@ -74,6 +78,13 @@ const oneOf = <T extends string>(v: unknown, name: string, values: readonly T[])
   return v as T
 }
 
+const language = (v: unknown): '' | Locale => {
+  if (v === '') return ''
+  const locale = typeof v === 'string' ? matchLocale(v) : undefined
+  if (!locale) throw invalid(`language: ${LOCALES.join(' or ')}, or empty for the domain's language`)
+  return locale
+}
+
 const flag = (v: unknown, name: string): boolean => {
   if (typeof v !== 'boolean') throw invalid(`${name}: true or false`)
   return v
@@ -101,5 +112,6 @@ export function listSettings(input: Record<string, unknown>, base: ListSettings)
       ? oneOf(input.archiveAccess, 'archiveAccess', ['public', 'members', 'off'])
       : base.archiveAccess,
     description: has('description') ? headerText(input.description, 'description', 200) : base.description,
+    language: has('language') ? language(input.language) : base.language,
   }
 }

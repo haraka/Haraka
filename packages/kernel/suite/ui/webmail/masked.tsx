@@ -4,24 +4,27 @@ import { listDate } from '../../src/webmail/format.ts'
 import { errorText } from '../../src/webmail/state/mail.ts'
 import { type MaskedEmail, type MaskedState, maskedLabel } from '../../src/webmail/state/masked.ts'
 import { useApp, useStore } from './hooks.ts'
+import { useT } from './i18n.tsx'
+import { masked as ns } from './masked.i18n.ts'
 import { copyText } from './menu.tsx'
 
-const STATE_WORDS: Readonly<Record<MaskedState, string>> = {
-  pending: 'Pending',
-  enabled: 'Enabled',
-  disabled: 'Disabled: mail goes to Trash',
-  deleted: 'Deleted: mail is refused',
-}
+const STATE_WORDS = {
+  pending: 'state.pending',
+  enabled: 'state.enabled',
+  disabled: 'state.disabled',
+  deleted: 'state.deleted',
+} as const satisfies Readonly<Record<MaskedState, string>>
 
 /** Settings → Masked addresses: make one, copy it, switch it off or on, delete it. */
 export function MaskedSettings(): JSX.Element {
   const { masked, model } = useApp()
+  const t = useT(ns)
   const list = useStore(masked.store, (s) => s.list)
   const [busy, setBusy] = useState(false)
   useEffect(() => {
     masked.load().catch((err) => model.notify(errorText(err), true))
   }, [masked, model])
-  if (!masked.supported) return <p>This server does not offer masked addresses.</p>
+  if (!masked.supported) return <p>{t('unsupported')}</p>
   const run = async (p: Promise<unknown>): Promise<void> => {
     setBusy(true)
     try {
@@ -47,25 +50,25 @@ export function MaskedSettings(): JSX.Element {
   }
   return (
     <div>
-      <h2>Masked addresses</h2>
-      <form class="card masked-new" onSubmit={create} aria-label="New masked address">
+      <h2>{t('title')}</h2>
+      <form class="card masked-new" onSubmit={create} aria-label={t('new.label')}>
         <div class="row2">
           <label>
-            Label
-            <input name="description" maxLength={255} placeholder="What it is for" />
+            {t('new.description')}
+            <input name="description" maxLength={255} placeholder={t('new.description.hint')} />
           </label>
           <label>
-            Site
+            {t('new.site')}
             <input name="forDomain" maxLength={255} placeholder="https://example.com" />
           </label>
         </div>
         <div class="form-foot">
           <button type="submit" class="primary" disabled={busy}>
-            Create
+            {t('new.create')}
           </button>
         </div>
       </form>
-      {list.length === 0 ? <p class="muted">No masked addresses yet.</p> : null}
+      {list.length === 0 ? <p class="muted">{t('empty')}</p> : null}
       <ul class="masked-list">
         {list.map((m) => (
           <MaskedRow key={m.id} m={m} busy={busy} run={run} />
@@ -85,6 +88,7 @@ function MaskedRow({
   run: (p: Promise<unknown>) => Promise<void>
 }): JSX.Element {
   const { masked, model } = useApp()
+  const t = useT(ns)
   const label = maskedLabel(m)
   const set = (state: MaskedState) => void run(masked.setState(m.id, state))
   return (
@@ -96,27 +100,28 @@ function MaskedRow({
           class="link small"
           onClick={() => void copyText(m.email, (text, error) => model.notify(text, error), 'Address')}
         >
-          Copy
+          {t('row.copy')}
         </button>
       </div>
       <div class="masked-meta">
         {label === m.email ? null : <strong>{label}</strong>}
         <span class="chip" data-state={m.state}>
-          {STATE_WORDS[m.state]}
+          {t(STATE_WORDS[m.state])}
         </span>
         <span class="muted small">
-          Created {listDate(m.createdAt)} ·{' '}
-          {m.lastMessageAt ? `last message ${listDate(m.lastMessageAt)}` : 'no mail yet'}
+          {m.lastMessageAt
+            ? t('row.createdLast', { created: listDate(m.createdAt), last: listDate(m.lastMessageAt) })
+            : t('row.createdNone', { created: listDate(m.createdAt) })}
         </span>
       </div>
       <div class="masked-actions">
         {m.state === 'enabled' || m.state === 'pending' ? (
           <button type="button" disabled={busy} onClick={() => set('disabled')}>
-            Disable
+            {t('row.disable')}
           </button>
         ) : (
           <button type="button" disabled={busy} onClick={() => set('enabled')}>
-            Enable
+            {t('row.enable')}
           </button>
         )}
         {m.state === 'deleted' ? null : (
@@ -125,10 +130,10 @@ function MaskedRow({
             class="danger"
             disabled={busy}
             onClick={() => {
-              if (window.confirm(`Delete ${m.email}? Mail to it will be refused.`)) set('deleted')
+              if (window.confirm(t('row.deleteConfirm', { address: m.email }))) set('deleted')
             }}
           >
-            Delete
+            {t('row.delete')}
           </button>
         )}
       </div>

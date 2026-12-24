@@ -1,4 +1,5 @@
 import type { Principal } from './directory.ts'
+import { adminNav } from './nav.i18n.ts'
 import { formatRoute, type View } from './routes.ts'
 import type { TodoCounts } from './todo.ts'
 
@@ -21,32 +22,49 @@ export interface Section {
   readonly label: string
 }
 
-const OPERATOR: readonly Section[] = [
-  { view: 'dashboard', label: 'Dashboard' },
-  { view: 'domains', label: 'Domains' },
-  { view: 'accounts', label: 'Accounts' },
-  { view: 'groups', label: 'Groups & lists' },
-  { view: 'aliases', label: 'Aliases' },
-  { view: 'tenants', label: 'Tenants' },
-  { view: 'queue', label: 'Queue' },
-  { view: 'bulk', label: 'Bulk queue' },
-  { view: 'egress', label: 'Egress IPs' },
-  { view: 'shaping', label: 'Shaping' },
-  { view: 'bans', label: 'Bans' },
-  { view: 'certificates', label: 'Certificates' },
-  { view: 'retention', label: 'Retention' },
-  { view: 'suppression', label: 'Suppression' },
+const OPERATOR_VIEWS: readonly View[] = [
+  'dashboard',
+  'domains',
+  'accounts',
+  'groups',
+  'aliases',
+  'tenants',
+  'queue',
+  'bulk',
+  'egress',
+  'shaping',
+  'bans',
+  'certificates',
+  'retention',
+  'suppression',
 ]
+
+const LABELS = {
+  dashboard: 'section.dashboard',
+  domains: 'section.domains',
+  accounts: 'section.accounts',
+  groups: 'section.groups',
+  aliases: 'section.aliases',
+  tenants: 'section.tenants',
+  queue: 'section.queue',
+  bulk: 'section.bulk',
+  egress: 'section.egress',
+  shaping: 'section.shaping',
+  bans: 'section.bans',
+  certificates: 'section.certificates',
+  retention: 'section.retention',
+  suppression: 'section.suppression',
+  me: 'section.me',
+} as const satisfies Readonly<Record<View, keyof typeof adminNav.en>>
+
+const section = (view: View): Section => ({ view, label: adminNav.t(LABELS[view]) })
 
 const TENANT: ReadonlySet<View> = new Set(['domains', 'accounts', 'groups', 'aliases'])
 
-const SELF: Section = { view: 'me', label: 'My account' }
-
 /** The navigation for these roles; plain users get self-service only. */
 export function sections(a: Access): Section[] {
-  if (a.operator) return [...OPERATOR, SELF]
-  if (a.tenantAdmin) return [...OPERATOR.filter((s) => TENANT.has(s.view)), SELF]
-  return [SELF]
+  const views = a.operator ? OPERATOR_VIEWS : a.tenantAdmin ? OPERATOR_VIEWS.filter((v) => TENANT.has(v)) : []
+  return [...views, 'me' as const].map(section)
 }
 
 export const allowed = (view: View, a: Access): boolean => sections(a).some((s) => s.view === view)
@@ -69,17 +87,14 @@ const PENDING: Readonly<Partial<Record<View, readonly PendingArea[]>>> = {
 }
 
 /** What the held-post count says, on the navigation's badge and on a list's row. */
-export const heldPostsLabel = (n: number): string => `${n} held post${n === 1 ? '' : 's'} to decide`
+export const heldPostsLabel = (count: number): string => adminNav.t('badge.held', { count })
 
 const PENDING_LABEL: Readonly<Record<PendingArea, (n: number) => string>> = {
   lists: heldPostsLabel,
-  dns: (n) => `${n} ${n === 1 ? 'domain' : 'domains'} with DNS problems`,
-  certificates: (n) => `${n} failed certificate order${n === 1 ? '' : 's'}`,
-  blocklists: (n) =>
-    n === 1
-      ? '1 listing of a sending address on a DNS blocklist'
-      : `${n} listings of sending addresses on DNS blocklists`,
-  password: () => 'Change the generated admin password',
+  dns: (count) => adminNav.t('badge.dns', { count }),
+  certificates: (count) => adminNav.t('badge.certificates', { count }),
+  blocklists: (count) => adminNav.t('badge.blocklists', { count }),
+  password: () => adminNav.t('badge.password'),
 }
 
 /** What waits in a section: its count, and what it counts for screen readers and the tooltip; null for none. */
@@ -114,7 +129,7 @@ export interface AttentionRow {
  */
 export function attention(todo: TodoCounts): AttentionRow[] {
   const lists = todo.heldLists.map((l) => ({
-    label: `${l.address}: ${l.held} held for moderation`,
+    label: adminNav.t('attention.held', { address: l.address, count: l.held }),
     href: formatRoute({ view: 'groups', id: l.list, sub: 'held' }),
   }))
   const others = (Object.keys(PLACE) as (keyof typeof PLACE)[])
@@ -126,15 +141,14 @@ export function attention(todo: TodoCounts): AttentionRow[] {
       ? []
       : [
           {
-            label:
-              video.length === 1
-                ? '1 booking page asks for video calls but no video provider is loaded'
-                : `${video.length} booking pages ask for video calls but no video provider is loaded`,
+            label: adminNav.t('attention.video', { count: video.length }),
             href: null,
             detail: video.map((p) => `${p.slug} (${p.owner})`).join(', '),
           },
         ]
   const failing =
-    (todo.storage ?? 0) > 0 ? [{ label: 'Storage cleanup is failing', href: null, detail: 'See Storage below.' }] : []
+    (todo.storage ?? 0) > 0
+      ? [{ label: adminNav.t('attention.storage'), href: null, detail: adminNav.t('attention.storage.detail') }]
+      : []
   return [...lists, ...others, ...failing, ...asking]
 }

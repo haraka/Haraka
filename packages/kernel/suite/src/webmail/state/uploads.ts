@@ -1,10 +1,12 @@
 import { fileErrorText, safeText, truncate, validateName } from '../files.ts'
+import { currentLocale, formatPercent } from 'haraka/i18n'
 import { formatSize } from '../format.ts'
 import { type JmapClient, JmapError } from '../jmap/client.ts'
 import type { FileNodeCapability, Id, SetError, UploadResponse } from '../jmap/types.ts'
 import type { CommitEntry, CommitResult } from './files.ts'
 import { errorText } from './mail.ts'
 import { Store } from './store.ts'
+import { uploadText } from './uploads.i18n.ts'
 
 export type UploadState = 'queued' | 'uploading' | 'committing' | 'done' | 'conflict' | 'error' | 'refused' | 'canceled'
 
@@ -132,7 +134,11 @@ export class UploadQueue {
         mode: null,
       }
       if (!checked.ok)
-        items.push({ ...base, state: 'refused', error: `“${truncate(safeText(file.name), 60)}”: ${checked.reason}` })
+        items.push({
+          ...base,
+          state: 'refused',
+          error: uploadText.t('error.refused', { name: truncate(safeText(file.name), 60), reason: checked.reason }),
+        })
       else if (file.size > max) items.push({ ...base, state: 'refused', error: tooBig(file.name, file.size, max) })
       else items.push(base)
       ids.push(id)
@@ -199,7 +205,7 @@ export class UploadQueue {
     const attempts = item.attempts + 1
     if (err instanceof JmapError && err.type === LIMIT_PROBLEM && err.limit === 'maxConcurrentUpload') {
       if (attempts > MAX_BUSY_RETRIES) {
-        this.#patch(id, { state: 'error', attempts, error: 'The server is busy. Try again.' })
+        this.#patch(id, { state: 'error', attempts, error: uploadText.t('error.busy') })
         return
       }
       this.#patch(id, { state: 'queued', attempts, progress: 0 })
@@ -310,7 +316,7 @@ export class UploadQueue {
     if (first === undefined) return
     const targets = all ? this.items.filter((i) => i.state === 'conflict') : [first]
     for (const i of targets) {
-      if (choice === 'skip') this.#patch(i.id, { state: 'canceled', error: 'Skipped' })
+      if (choice === 'skip') this.#patch(i.id, { state: 'canceled', error: uploadText.t('error.skipped') })
       else {
         this.#patch(i.id, { mode: choice })
         this.#commitSoon(i.id)
@@ -376,6 +382,29 @@ export class UploadQueue {
   }
 }
 
+/** One line for the whole list: what needs an answer, how far along it is, what failed, or what arrived. */
+export function uploadSummary(items: readonly UploadItem[]): string {
+  const running = items.some((i) => i.state === 'uploading' || i.state === 'committing' || i.state === 'queued')
+  const done = items.filter((i) => i.state === 'done').length
+  const failed = items.filter((i) => i.state === 'error' || i.state === 'refused').length
+  const waiting = items.filter((i) => i.state === 'conflict').length
+  if (waiting > 0) return uploadText.t('summary.waiting', { count: waiting })
+  if (running) {
+    const share = items.reduce((n, i) => n + (i.state === 'done' ? 1 : i.progress), 0) / items.length
+    return uploadText.t('summary.progress', {
+      current: Math.min(done + 1, items.length),
+      total: items.length,
+      percent: formatPercent(currentLocale(), share),
+    })
+  }
+  if (failed > 0) return uploadText.t('summary.failed', { count: failed })
+  return uploadText.t('summary.done', { count: done })
+}
+
 function tooBig(name: string, size: number, max: number): string {
-  return `“${truncate(safeText(name), 60)}” is ${formatSize(size)}. This server accepts files up to ${formatSize(max)} in the browser. Larger files can be added with WebDAV.`
+  return uploadText.t('error.tooBig', {
+    name: truncate(safeText(name), 60),
+    size: formatSize(size),
+    max: formatSize(max),
+  })
 }

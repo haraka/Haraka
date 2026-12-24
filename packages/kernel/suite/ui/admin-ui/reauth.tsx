@@ -2,7 +2,9 @@ import type { JSX } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { ApiError } from '../../src/admin-ui/api.ts'
 import { describeError } from '../../src/admin-ui/format.ts'
+import { adminCore } from './core.i18n.ts'
 import { formValues, useApp } from './hooks.ts'
+import { useT } from './i18n.tsx'
 import { ErrorText } from './widgets.tsx'
 
 interface Pending {
@@ -28,7 +30,7 @@ export function useRecentSignIn(): {
       return new Promise<T>((resolve, reject) =>
         setPending({
           retry: () => work().then(resolve, reject),
-          cancel: () => reject(new Error('Cancelled: confirm your password to make this change.')),
+          cancel: () => reject(new Error(adminCore.t('reauth.cancelled'))),
         }),
       )
     }
@@ -38,6 +40,7 @@ export function useRecentSignIn(): {
 }
 
 function ConfirmPassword({ pending, done }: { pending: Pending; done: () => void }): JSX.Element {
+  const t = useT(adminCore)
   const { session } = useApp()
   const dialog = useRef<HTMLDialogElement>(null)
   const [needCode, setNeedCode] = useState(false)
@@ -77,26 +80,26 @@ function ConfirmPassword({ pending, done }: { pending: Pending; done: () => void
         cancel()
       }}
     >
-      <h2 id="reauth-title">Confirm your password</h2>
-      <p class="muted">This change needs a sign-in from the last 5 minutes.</p>
+      <h2 id="reauth-title">{t('reauth.title')}</h2>
+      <p class="muted">{t('reauth.body')}</p>
       <form class="form" onSubmit={(e) => void submit(e)}>
         <label>
-          Password
+          {t('field.password')}
           <input name="password" type="password" autocomplete="current-password" required autofocus />
         </label>
         {needCode ? (
           <label>
-            Code from your authenticator app
+            {t('reauth.code')}
             <input name="totp" inputMode="numeric" autocomplete="one-time-code" maxLength={7} required autofocus />
           </label>
         ) : null}
         <ErrorText error={error} />
         <div class="buttons">
           <button type="submit" class="primary" disabled={busy}>
-            Confirm
+            {t('action.confirm')}
           </button>
           <button type="button" onClick={cancel}>
-            Cancel
+            {t('action.cancel')}
           </button>
         </div>
       </form>

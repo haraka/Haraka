@@ -1,62 +1,118 @@
+import { currentLocale, formatDateWith, type PlaceholdersOf } from 'haraka/i18n'
 import { ApiError } from './api.ts'
+import { adminErrors } from './errors.i18n.ts'
+import { adminFormat } from './format.i18n.ts'
 import { OPERATOR_REQUIRED } from './server-api.ts'
 
 const pad = (n: number) => String(n).padStart(2, '0')
 
-/** `2026-11-29 14:05 UTC`: one zone for every operator looking at the same queue. */
+/** `2026-11-29 14:05 UTC`, in fr-CA `2026-11-29 14 h 05 UTC`: one zone for every operator looking at the same queue. */
 export function formatTime(t: number | string | null | undefined): string {
   if (t === null || t === undefined || t === '') return '—'
   const d = new Date(t)
   if (Number.isNaN(d.getTime())) return String(t)
-  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())} UTC`
+  const date = `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`
+  const time = formatDateWith(currentLocale(), d, {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    timeZone: 'UTC',
+  })
+  return adminFormat.t('time.utc', { date, time })
 }
 
 /** `in 4 min`, `3 h ago`, `just now`. */
 export function relativeTime(t: number, now: number): string {
   const diff = t - now
   const abs = Math.abs(diff)
-  if (abs < 45_000) return 'just now'
-  const [n, unit] =
-    abs < 3_600_000
-      ? [Math.round(abs / 60_000), 'min']
-      : abs < 86_400_000
-        ? [Math.round(abs / 3_600_000), 'h']
-        : [Math.round(abs / 86_400_000), 'd']
-  return diff > 0 ? `in ${n} ${unit}` : `${n} ${unit} ago`
+  if (abs < 45_000) return adminFormat.t('time.now')
+  if (abs < 3_600_000) {
+    const count = Math.round(abs / 60_000)
+    return diff > 0 ? adminFormat.t('time.in.minutes', { count }) : adminFormat.t('time.ago.minutes', { count })
+  }
+  if (abs < 86_400_000) {
+    const count = Math.round(abs / 3_600_000)
+    return diff > 0 ? adminFormat.t('time.in.hours', { count }) : adminFormat.t('time.ago.hours', { count })
+  }
+  const count = Math.round(abs / 86_400_000)
+  return diff > 0 ? adminFormat.t('time.in.days', { count }) : adminFormat.t('time.ago.days', { count })
 }
 
-const MESSAGES: Readonly<Record<string, string>> = {
-  unauthenticated: 'Your session has ended. Sign in again.',
-  'invalid-credentials': 'Wrong username, password or code.',
-  'too-many-attempts': 'Too many attempts. Wait a few minutes and try again.',
-  'totp-required': 'Enter the six-digit code from your authenticator app.',
-  csrf: 'The request was refused as a possible cross-site request. Reload the page and try again.',
-  forbidden: 'You do not have permission to do that.',
-  'not-found': 'Not found. It may have been deleted, or it belongs to another tenant.',
-  conflict: 'That already exists.',
-  'in-use': 'It is still in use. Remove what depends on it first.',
-  'weak-password': 'The password is too short.',
-  'read-only-directory': 'The directory is read-only (LDAP); change this in the directory itself.',
-  'temporarily-unavailable': 'The service is temporarily unavailable. Try again shortly.',
-  'totp-enrolled': 'Two-step sign-in is already on. Turn it off first.',
-  'totp-not-pending': 'The enrolment expired. Start again.',
-  'totp-not-enrolled': 'Two-step sign-in is not on.',
-  'webauthn-unsupported': 'This directory cannot store passkeys.',
-  'webauthn-invalid': 'The passkey could not be verified.',
-  'webauthn-not-pending': 'The passkey request expired. Start again.',
-  'acme-disabled': 'ACME is not enabled on this server: set [acme] enabled=true in onboard.ini.',
-  'dkim-active': 'This is the active key. Activate another key first.',
-  'key-active': 'This is the active key. Activate another key first.',
-  'key-retiring': 'Mail signed with this retired key may still be verified. Keep the key and its DNS record a while.',
-  'dkim-not-published': 'The DKIM record is not visible in DNS yet. Publish it, wait for the TTL, and try again.',
-  [OPERATOR_REQUIRED]:
-    'The server refused this operator route: the queue, explain and metrics routes need an operator sign-in, the http.ini admin token, or a loopback client when no token is set.',
+type Sentences = typeof adminErrors.en
+
+/** The keys of the sentences that need no values. */
+type ErrorKey = { [K in keyof Sentences]: [PlaceholdersOf<Sentences[K]>] extends [never] ? K : never }[keyof Sentences]
+
+const MESSAGES: Readonly<Record<string, ErrorKey>> = {
+  unauthenticated: 'error.unauthenticated',
+  'invalid-credentials': 'error.invalid-credentials',
+  'too-many-attempts': 'error.too-many-attempts',
+  'totp-required': 'error.totp-required',
+  csrf: 'error.csrf',
+  forbidden: 'error.forbidden',
+  'not-found': 'error.not-found',
+  conflict: 'error.conflict',
+  'in-use': 'error.in-use',
+  'weak-password': 'error.weak-password',
+  'read-only-directory': 'error.read-only-directory',
+  'temporarily-unavailable': 'error.temporarily-unavailable',
+  'totp-enrolled': 'error.totp-enrolled',
+  'totp-not-pending': 'error.totp-not-pending',
+  'totp-not-enrolled': 'error.totp-not-enrolled',
+  'webauthn-unsupported': 'error.webauthn-unsupported',
+  'webauthn-invalid': 'error.webauthn-invalid',
+  'webauthn-not-pending': 'error.webauthn-not-pending',
+  'acme-disabled': 'error.acme-disabled',
+  'dkim-active': 'error.dkim-active',
+  'key-active': 'error.key-active',
+  'key-retiring': 'error.key-retiring',
+  'dkim-not-published': 'error.dkim-not-published',
+  'app-password-not-allowed': 'error.app-password-not-allowed',
+  'body-too-large': 'error.body-too-large',
+  'dns-lookup-failed': 'error.dns-lookup-failed',
+  'dnsbl-disabled': 'error.dnsbl-disabled',
+  'invalid-domain': 'error.invalid-domain',
+  'invalid-json': 'error.invalid-json',
+  'invalid-request': 'error.invalid-request',
+  'method-not-allowed': 'error.method-not-allowed',
+  'no-web-auth': 'error.no-web-auth',
+  'rate-limited': 'error.rate-limited',
+  'reauth-required': 'error.reauth-required',
+  'totp-unsupported': 'error.totp-unsupported',
+  'unsupported-media-type': 'error.unsupported-media-type',
+  [OPERATOR_REQUIRED]: 'error.operator-required',
 }
 
-/** A sentence for the user, with the server's detail when it adds something. */
+/**
+ * Problem types whose server detail names what the sentence leaves out (which name clashes, how long to wait, how many
+ * characters): the English detail follows the sentence in parentheses. For any other mapped type the sentence says it all.
+ */
+const DETAIL_FOLLOWS: ReadonlySet<string> = new Set([
+  'invalid-request',
+  'conflict',
+  'in-use',
+  'forbidden',
+  'not-found',
+  'weak-password',
+  'rate-limited',
+  'key-retiring',
+  'read-only-directory',
+])
+
+/**
+ * A sentence for the user. The server's English detail follows in parentheses for a problem type without a sentence and
+ * for the types in {@link DETAIL_FOLLOWS}.
+ */
 export function describeError(err: unknown): string {
   if (!(err instanceof ApiError)) return err instanceof Error ? err.message : String(err)
-  const base = MESSAGES[err.type]
-  if (base === undefined) return err.detail ? `${err.detail} (${err.status})` : `The server answered ${err.status}.`
-  return err.detail && err.type !== OPERATOR_REQUIRED && err.type !== 'csrf' ? `${base} (${err.detail})` : base
+  const key = MESSAGES[err.type]
+  const status = String(err.status)
+  if (key === undefined)
+    return err.detail
+      ? adminErrors.t('error.unmapped', { detail: err.detail, status })
+      : adminErrors.t('error.status', { status })
+  const message = adminErrors.t(key)
+  return err.detail && DETAIL_FOLLOWS.has(err.type)
+    ? adminErrors.t('error.withDetail', { message, detail: err.detail })
+    : message
 }
