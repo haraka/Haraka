@@ -319,7 +319,9 @@ async function route53Domain(
   const sets = conflict ? [{ name: `${domain}.`, type: 'MX', ttl: 300, values: ['5 mx.elsewhere.test.'] }] : []
   const zone = { id: `Z${Date.now().toString(36).toUpperCase()}`, name: domain, sets }
   expect((await fetch(`${url()}/__test/route53`, { method: 'POST', body: JSON.stringify(zone) })).ok).toBe(true)
+  // the server keeps one set of Route 53 credentials for every domain at that host: other specs may have saved them
   if (stored) await onboard.saveCredentials(domain, { provider: 'route53', mode: 'keys', ...ROUTE53_KEY })
+  else await onboard.removeCredentials(domain).catch(() => undefined)
   return { domain, dkim: key.record.name }
 }
 
