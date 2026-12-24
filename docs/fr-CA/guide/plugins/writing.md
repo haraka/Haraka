@@ -10,8 +10,9 @@ sections:
   "extension-points": "f2cd3907c880"
   "backing-up-what-a-plugin-stores": "cb7f959c4409"
   "the-same-plugin-v3-style": "40da379c6177"
-status: machine
+status: reviewed
 translatedBy: agent
+reviewedBy: agent-rd4
 ---
 
 # Écrire un module d’extension {#writing-a-plugin}
@@ -278,21 +279,21 @@ Un module d’extension qui déclare `extends: ['haraka']` peut enrichir ce que 
 `env.extensionPoint(point)` renvoie l’API d’un point que le serveur publie; le `setup` du module d’extension s’exécute avant
 le démarrage des services du serveur.
 
-| Point (`import` depuis `haraka`)   | Ajoute                                                                |
-| ---------------------------------- | --------------------------------------------------------------------- |
-| `adminRoutesExtensionPoint`        | des routes dans l’API d’administration                                |
-| `backupContributorsExtensionPoint` | la sauvegarde d’un magasin de données que le module d’extension tient |
-| `certStoresExtensionPoint`         | une source de certificats TLS                                         |
+| Point (`import` depuis `haraka`)   | Ajoute                                                                   |
+| ---------------------------------- | ------------------------------------------------------------------------ |
+| `adminRoutesExtensionPoint`        | des routes dans l’API d’administration                                   |
+| `backupContributorsExtensionPoint` | la sauvegarde d’un magasin de données que le module d’extension conserve |
+| `certStoresExtensionPoint`         | une source de certificats TLS                                            |
 
-haraka-suite en publie d’autres (pilotes de magasins de données, mécanismes SASL, services d’annuaire, magasins de files
-d’attente, transports sortants).
+haraka-suite en publie d’autres (pilotes de magasins de données, mécanismes SASL, implémentations d’annuaire, magasins
+de files d’attente, transports sortants).
 
 ## Sauvegarder ce qu’un module d’extension stocke {#backing-up-what-a-plugin-stores}
 
 `haraka backup` connaît les magasins de données livrés avec Haraka. Un module d’extension qui conserve ses propres données,
 dans un serveur de base de données ou dans des fichiers, ajoute un contributeur, et la sauvegarde les couvre alors : la
-destination, les jeux de sauvegarde datés, la conservation, l’horaire, l’alerte d’échec et la pause du ramasse-miettes des
-blobs restent du ressort de la commande.
+destination, les jeux de sauvegarde datés, la conservation, la planification, l’alerte d’échec et la pause du
+ramasse-miettes des blobs restent du ressort de la commande.
 
 <!-- prettier-ignore -->
 ```ts
@@ -328,7 +329,7 @@ export default definePlugin({
 
 - `phase` ordonne l’exécution : les contributeurs `database` d’abord, puis `blob`, puis `file`; au sein d’une phase, selon
   l’ordre d’enregistrement (`fallback: true` s’exécute en dernier, pour un contributeur qui prend ce que les autres ont
-  laissé). Le ramasse-miettes est suspendu depuis avant le premier contributeur `database` jusqu’à la fin du dernier
+  laissé). Le ramasse-miettes est suspendu dès avant le premier contributeur `database` et jusqu’à la fin du dernier
   contributeur `blob`; un magasin de blobs copié dans sa phase contient donc tous les blobs que nomment les copies de la
   base de données. Un magasin qui n’est ni une base de données ni un magasin de blobs utilise `file`.
 - `covers` énumère les pilotes qu’il sauvegarde sous la forme `<kind>:<name>` : `store.driver`, `store.blob`, `directory`,
@@ -400,7 +401,7 @@ trouve `subject_filter` dans `plugins/` par son nom, comme en production.
   lui-même les listes, et un booléen doit être déclaré (`{ booleans: ['+main.enabled'] }`).
 - `rcpt.address` est une chaîne, comme dans Haraka 3.x. Un module d’extension dont le code appelle l’ancienne
   méthode `address()` reçoit des adresses de cette forme comme arguments de crochet.
-- La suite de tests d’un module d’extension v3 s’exécute sur `@haraka/test-fixtures`, le remplaçant direct de v4
+- La suite de tests d’un module d’extension v3 s’exécute sur `@haraka/test-fixtures`, le remplaçant direct fourni par v4
   ([README des tests](../../../../packages/kernel/testing/README.md), en anglais).
 
 Ce qui change pour les modules d’extension v3 sur v4, comme un plantage qui devient un `451` :

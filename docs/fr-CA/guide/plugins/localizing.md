@@ -7,8 +7,9 @@ sections:
   "use-it": "b002fec7fbef"
   "pick-the-language-of-the-text": "cd3f924bbe4a"
   "what-the-checks-enforce": "cbb9a73e0d82"
-status: machine
+status: reviewed
 translatedBy: agent
+reviewedBy: agent-rd4
 ---
 
 # Localiser un module d’extension {#localizing-a-plugin}
@@ -25,16 +26,16 @@ sert, un avis qu’il renvoie. Ne localisez pas :
 - Le libellé des réponses SMTP et IMAP (`reject(550, '5.7.1', 'text')`), les lignes de journal, les entrées de `ctx.results`
   et les erreurs levées.
 - Les clés de configuration, les commentaires de configuration et les noms de fichiers.
-- Les messages de la messagerie Web ou de l’interface d’administration. Ces applications n’affichent que leurs propres
-  catalogues, et un module d’extension ne peut pas leur ajouter de libellés.
+- Le texte de la messagerie Web ou de l’interface d’administration. Ces applications n’affichent que leurs propres
+  catalogues, et un module d’extension ne peut pas leur ajouter de texte.
 
 Le service worker de la messagerie Web a sa propre petite table (`webmail-sw`), avec les deux langues dans `sw.js`. Un module
 d’extension ne peut pas y ajouter de clés. Le serveur rédige une notification poussée avant de l’envoyer.
 
 ## Écrire le catalogue {#write-the-catalog}
 
-Nommez l’espace de noms `plugin.<plugin-name>`, en mots minuscules reliés par `-`. Placez l’anglais dans `<name>.i18n.ts` et
-le français dans `<name>.fr-CA.ts`, à côté. Le test du catalogue trouve les espaces de noms grâce au suffixe `.i18n.ts`.
+Nommez l’espace de noms `plugin.<plugin-name>`, avec des mots en minuscules reliés par `-`. Placez l’anglais dans
+`<name>.i18n.ts` et le français dans `<name>.fr-CA.ts`, juste à côté. Le test du catalogue trouve les espaces de noms grâce au suffixe `.i18n.ts`.
 
 ```ts
 // spf_report.i18n.ts
@@ -72,12 +73,12 @@ const fr: Translation<typeof text.en> = {
 export default fr;
 ```
 
-- Une clé absente du fichier français, une clé en trop, ou un message simple là où l’anglais a un message pluriel est une
-  erreur de type.
+- Une clé absente du fichier français, une clé en trop ou un message simple là où l’anglais a un message au pluriel
+  provoque une erreur de type.
 - `{name}` est un espace réservé. `t` exige une valeur pour chacun. Les autres accolades sont du texte.
 - Un pluriel s’écrit `{ one, other }`. La valeur `count` choisit la forme. En français, `one` couvre 0 et 1.
 - Rédigez le français comme le [guide de style](../../../l10n/fr-CA/style-guide.md) (en anglais) le demande : une espace
-  insécable avant `:`, `?` et `!` et à l’intérieur de `« »`, et `’` pour l’apostrophe. Prenez les termes dans le
+  insécable avant `:` et à l’intérieur de `« »`, aucune espace avant `?` et `!`, et `’` pour l’apostrophe. Prenez les termes dans le
   [glossaire](../../../l10n/fr-CA/glossary.csv).
 - Ne copiez jamais de traductions de logiciels de courriel sous licence GPL, AGPL ou LGPL.
 
@@ -103,7 +104,7 @@ say.t("summary.failures", { count: 2 }); // 2 messages ont échoué à la vérif
 - `loadCatalogs` renvoie les noms qui n’ont pas pu être chargés. Ils s’affichent en anglais. Un module d’extension sans
   catalogue français écrit en anglais en mode français.
 - Pour placer un élément dans une phrase, laissez son espace réservé vide et utilisez `say.parts('footer.help')`. Pour du
-  HTML, passez les parties à `markup(parts, { guide: '<a href="…">guide</a>' })`, chaque valeur étant sécurisée avec
+  HTML, passez les parties à `markup(parts, { guide: '<a href="…">guide</a>' })`, chaque valeur étant d’abord échappée avec
   `escapeHtml`. Les messages ne contiennent jamais de HTML.
 - Formatez les dates, les nombres, les tailles et les listes avec les fonctions utilitaires de `haraka/i18n` (`formatDate`,
   `formatBytes`, `formatList`, …) et passez le résultat comme valeur.
@@ -114,7 +115,7 @@ say.t("summary.failures", { count: 2 }); // 2 messages ont échoué à la vérif
   `i18n.ini [main] language` (`i18nConfigShape`, exporté par `haraka-suite/config`). Envoyez `Content-Language` et
   `Vary: Accept-Language`.
 - **Un courriel pour une personne** : `languageForPerson({ account, domainDefault, serverDefault })` donne la langue de son
-  paramètre, la langue par défaut de son domaine, la langue par défaut du serveur, puis l’anglais. La suite Haraka calcule
+  paramètre, sinon la langue par défaut de son domaine, sinon celle du serveur, sinon l’anglais. La suite Haraka calcule
   cela pour ses propres courriels avec le service `languageOf` (`languageOfRef`, dans `src/i18n-server.ts` de
   `haraka-suite`). Aucun point d’entrée de paquet n’exporte encore ce service : un module d’extension extérieur à ce dépôt
   ne peut donc pas demander le paramètre d’une personne. `domainLanguage(directory, domain)` de `haraka-suite/auth` lit la
@@ -139,13 +140,14 @@ assert.equal(
 
 Un module d’extension du dossier `plugins/<name>/` de ce dépôt doit aussi respecter :
 
-- `test/i18n/catalog.test.ts` trouve ses fichiers `*.i18n.ts`. Il vérifie que chaque clé existe en `fr-CA` et rien d’autre,
-  les mêmes noms d’espaces réservés, des pluriels complets, la typographie française, le vocabulaire proscrit et les termes
-  du glossaire, et que chaque clé apparaît comme chaîne littérale dans le code du produit. Une clé construite à
+- `test/i18n/catalog.test.ts` trouve ses fichiers `*.i18n.ts`. Il vérifie que chaque clé existe en `fr-CA` et qu’il n’y en
+  a pas d’autre, que les noms d’espaces réservés sont les mêmes, que les pluriels sont complets, que la typographie
+  française, le vocabulaire proscrit et les termes du glossaire sont respectés, et que chaque clé apparaît comme chaîne
+  littérale dans le code du produit. Une clé construite à
   l’exécution exige `defineNamespace(name, catalog, { dynamicPrefixes: ['status.'] })`.
 - Chaque espace de noms peut figurer dans `docs/l10n/fr-CA/review.json` avec son statut de révision, `agent` ou
   `community`.
-- `tools/i18n/check.ts` ne repère les textes destinés aux personnes qui contournent `t()` que dans les fichiers de ses
+- `tools/i18n/check.ts` ne repère les chaînes littérales visibles qui contournent `t()` que dans les fichiers de ses
   `COVERED_GLOBS` et `COVERED_FILES`. Ajoutez-y les fichiers de votre module d’extension.
-- L’espace de noms apparaît dans la [page des paramètres régionaux](../../../reference/generated/locales.md) (en anglais)
-  générée.
+- La [page des paramètres régionaux](../../../reference/generated/locales.md) (en anglais), générée, liste l’espace de
+  noms.

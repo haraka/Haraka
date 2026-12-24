@@ -9,8 +9,9 @@ sections:
   "settings-for-administrators": "c6077b854d87"
   "mail-haraka-writes": "4efc085428ff"
   "the-french-and-how-to-help": "d6f117995367"
-status: machine
+status: reviewed
 translatedBy: agent
+reviewedBy: agent-rd4
 ---
 
 # Langues {#languages}
@@ -60,21 +61,21 @@ pas.
 | Dossiers                                          | Les dossiers par défaut (Boîte de réception, Brouillons, Envoyés, Corbeille, Pourriels, Archives) s’affichent dans votre langue quand le serveur a encore leurs noms par défaut. Un dossier que vous avez renommé ou créé garde son nom |
 | Noms que la messagerie Web propose                | Un nouveau dossier, une nouvelle règle de filtre : écrits dans votre langue à leur création, puis figés                                                                                                                                 |
 | Texte que la messagerie Web écrit dans un message | La ligne qui précède une réponse (`On <date>, <sender> wrote:` en anglais) et le bandeau d’un transfert, dans la langue affichée à l’écran quand vous rédigez                                                                           |
-| Notifications                                     | Les rappels du calendrier et les avis « Nouveau message » du navigateur                                                                                                                                                                 |
+| Notifications                                     | Les rappels du calendrier et les avis « Nouveau courriel » du navigateur                                                                                                                                                                |
 | Raccourcis clavier                                | Les descriptions et les noms des touches Entrée, Échap, Maj et Suppr. Les touches de lettres sont les mêmes dans toutes les langues                                                                                                     |
 
 ## Ce qui reste en anglais {#what-stays-english}
 
 - Les réponses et le texte des protocoles SMTP, IMAP, POP3, ManageSieve et JMAP, y compris la `description` d’une erreur
   JMAP (la messagerie Web et l’interface d’administration affichent leur propre phrase pour le `type` de l’erreur).
-- Les journaux, les métriques, la sortie de la CLI et le texte des outils MCP.
+- Les journaux, les métriques, la sortie de la ligne de commande et le texte des outils MCP.
 - Le texte des messages de non-livraison (DSN), TLS-RPT, les réponses des boucles de rétroaction, ainsi que les alertes
   DNSBL et de sauvegarde envoyées aux personnes exploitantes.
 - Les accusés de lecture (MDN) : Haraka ne connaît pas la langue de la personne expéditrice.
 - Les opérateurs de recherche : `from:`, `to:`, `subject:`, `in:`, `has:`, `before:` et les autres. La zone de recherche
   le précise.
 - `Re:` et `Fwd:` dans les objets, et les noms d’en-têtes dans un message transféré.
-- La référence générée, les README des paquets et les pages destinées aux développeurs.
+- La référence générée, les README des paquets et les pages destinées aux personnes développeuses.
 
 ## Pages pour les personnes non connectées {#pages-for-people-who-are-not-signed-in}
 
@@ -116,12 +117,12 @@ aucune; elle l’emporte sur la langue par défaut du serveur.
   langue par défaut du serveur.
 
 **Liste de diffusion.** Interface d’administration → **Groupes et listes** → la liste → **Paramètres de la liste de
-diffusion** → *Langue des avis* : _Langue par défaut du domaine_, _English_ ou _Français (Canada)_. Elle détermine les avis
-envoyés aux personnes abonnées ainsi que les pages Web et les archives de la liste.
+diffusion** → *Langue des avis* : _Langue par défaut du domaine_, _English_ ou _Français (Canada)_. Elle s’applique aux avis
+envoyés aux personnes abonnées ainsi qu’aux pages Web et aux archives de la liste.
 
 **Page de réservation.** Messagerie Web → **Paramètres → Pages de réservation** → la page → *Langue de la page* :
-_Langue de la personne visiteuse_ (la valeur par défaut), _English_ ou _Français (Canada)_. Elle détermine la page, sa
-confirmation et l’invitation.
+_Langue de la personne visiteuse_ (la valeur par défaut), _English_ ou _Français (Canada)_. Elle s’applique à la page, à sa
+confirmation et à l’invitation.
 
 ## Courriels que Haraka rédige {#mail-haraka-writes}
 
@@ -129,17 +130,17 @@ L’« ordre » d’une personne est le suivant : son propre paramètre, la l
 du serveur, l’anglais. Haraka l’utilise pour une personne sans navigateur sous la main, par exemple quelqu’un qui utilise
 seulement IMAP.
 
-| Courriel                                                                                                                    | Langue                                                                                                                              |
-| --------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| Le message qui vous informe du changement de votre mot de passe                                                             | Votre ordre                                                                                                                         |
-| Invitations et mises à jour de votre calendrier (l’objet et le texte que Haraka ajoute)                                     | L’ordre de la personne organisatrice. L’événement d’une réservation utilise la langue dans laquelle la personne visiteuse a réservé |
-| Message d’information sur une réservation envoyé à la personne propriétaire (_Me prévenir par courriel des réservations_)   | L’ordre de la personne propriétaire                                                                                                 |
-| Texte de l’événement, `event.ics`, invitation et erreurs pour la personne visiteuse                                         | La langue de la personne visiteuse, fixée au moment de la réservation                                                               |
-| Messages d’une liste de diffusion aux personnes abonnées (confirmations, aide, messages retenus, texte ajouté aux messages) | La langue de la liste, sinon celle de son domaine, sinon celle du serveur                                                           |
-| Objet par défaut d’une réponse automatique Sieve et d’une notification de nouveau message                                   | L’ordre de la personne propriétaire de la boîte aux lettres. Le texte de réponse que vous écrivez reste tel que vous l’avez écrit   |
-| Notification poussée d’un rappel du calendrier                                                                              | L’ordre de la personne propriétaire, lu au déclenchement du rappel                                                                  |
-| Notification « Nouveau message » du navigateur                                                                              | La langue que la messagerie Web utilise sur cet appareil                                                                            |
-| Accusés de lecture                                                                                                          | Anglais                                                                                                                             |
+| Courriel                                                                                                                | Langue                                                                                                                              |
+| ----------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| L’avis de changement de votre mot de passe                                                                              | Votre ordre                                                                                                                         |
+| Invitations et mises à jour de votre calendrier (l’objet et le texte que Haraka ajoute)                                 | L’ordre de la personne organisatrice. L’événement d’une réservation utilise la langue dans laquelle la personne visiteuse a réservé |
+| Avis de réservation envoyé à la personne propriétaire (_Me prévenir par courriel des réservations_)                     | L’ordre de la personne propriétaire                                                                                                 |
+| Texte de l’événement, `event.ics`, invitation et erreurs pour la personne visiteuse                                     | La langue de la personne visiteuse, fixée au moment de la réservation                                                               |
+| Avis d’une liste de diffusion aux personnes abonnées (confirmations, aide, messages retenus, texte ajouté aux messages) | La langue de la liste, sinon celle de son domaine, sinon celle du serveur                                                           |
+| Objet par défaut d’une réponse automatique Sieve et d’une notification de nouveau message                               | L’ordre de la personne propriétaire de la boîte aux lettres. Le texte de réponse que vous écrivez reste tel que vous l’avez écrit   |
+| Notification poussée d’un rappel du calendrier                                                                          | L’ordre de la personne propriétaire, lu au déclenchement du rappel                                                                  |
+| Avis « Nouveau courriel » du navigateur                                                                                 | La langue que la messagerie Web utilise sur cet appareil                                                                            |
+| Accusés de lecture                                                                                                      | Anglais                                                                                                                             |
 
 Un changement de langue ne réécrit pas les courriels déjà envoyés.
 
