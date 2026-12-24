@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { languageForPerson, matchLocale, negotiate, parseAcceptLanguage, resolveLocale } from '#i18n'
+import { displayLocaleOf, languageForPerson, matchLocale, negotiate, parseAcceptLanguage, resolveLocale } from '#i18n'
 
 describe('resolveLocale', () => {
   it('maps every French tag to fr-CA and everything else to en', () => {
@@ -120,5 +120,20 @@ describe('languageForPerson', () => {
     assert.equal(languageForPerson({ account: null, domainDefault: undefined, serverDefault: 'fr-CA' }), 'fr-CA')
     assert.equal(languageForPerson({ domainDefault: 'de', serverDefault: 'ja' }), 'en')
     assert.equal(languageForPerson({}), 'en')
+  })
+})
+
+describe('displayLocaleOf', () => {
+  const at = (query: string) => new Request(`https://mail.example/page${query}`)
+
+  it('keeps the negotiated language', () => {
+    assert.equal(displayLocaleOf(at(''), 'fr-CA'), 'fr-CA')
+    assert.equal(displayLocaleOf(at('?lang=fr'), 'fr-CA'), 'fr-CA')
+    assert.equal(displayLocaleOf(at('?lang=en-GB'), 'en'), 'en')
+  })
+
+  it('shows the pseudo-locale for ?lang=en-XA in any case', () => {
+    assert.equal(displayLocaleOf(at('?lang=en-XA'), 'en'), 'en-XA')
+    assert.equal(displayLocaleOf(at('?lang=EN-xa'), 'fr-CA'), 'en-XA')
   })
 })

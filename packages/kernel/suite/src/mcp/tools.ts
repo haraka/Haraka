@@ -1,21 +1,22 @@
 import type { Cancellable, Logger } from 'haraka/core'
 import type { Principal } from '#auth'
+import { type DisplayLocale, loadCatalogs } from 'haraka/i18n'
 import type { JsonSchema } from './schema.ts'
+import { scopeText } from './scopes.i18n.ts'
 
-/** OAuth scopes, one per tool group. `mail:send` is separate so a client can draft without sending. */
-export const SCOPES = {
-  'mail:read': 'Read and search your mail',
-  'mail:write': 'Write drafts, move, flag and delete mail',
-  'mail:send': 'Send mail as you',
-  'calendar:read': 'Read your calendars and free/busy',
-  'calendar:write': 'Create, change and delete events',
-  'contacts:read': 'Read your contacts',
-  'contacts:write': 'Create and change contacts',
-  'files:read': 'Read your files and folders',
-  'files:write': 'Add, change and delete files',
-  'filters:write': 'Read and change your mail filters (Sieve)',
-  admin: 'Operate the server: queue, accounts, health, DNS',
-} as const
+/**
+ * OAuth scopes, one per tool group, each with its consent-page description in a given language. `mail:send` is
+ * separate so a client can draft without sending.
+ */
+export const SCOPES = Object.fromEntries(
+  Object.keys(scopeText.en).map((scope) => [
+    scope,
+    async (locale: DisplayLocale) => {
+      await loadCatalogs(locale, [scopeText.name])
+      return scopeText.in(locale).t(scope as keyof typeof scopeText.en)
+    },
+  ]),
+) as Readonly<Record<keyof typeof scopeText.en, (locale: DisplayLocale) => Promise<string>>>
 
 export type Scope = keyof typeof SCOPES
 

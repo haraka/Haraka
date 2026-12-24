@@ -982,7 +982,7 @@ Keys from [`adminConfigShape`](../../../packages/kernel/suite/src/admin-ui/confi
 
 ### `i18n.ini`
 
-Read by `haraka-suite`.
+Read by `haraka`, `haraka-suite`.
 
 Keys from [`i18nConfigShape`](../../../packages/kernel/suite/src/i18n-server.ts).
 

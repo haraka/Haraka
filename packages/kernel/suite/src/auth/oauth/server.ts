@@ -9,12 +9,21 @@ import {
 } from 'haraka/core'
 import { publicFetch } from 'haraka/core/public-net'
 import { parseAddress, sourceKey } from 'haraka/ban'
+import { type DisplayLocale, displayLocaleOf, loadCatalogs, matchLocale } from 'haraka/i18n'
 import type { DirectoryBackend, Principal } from 'haraka/sasl'
+import { type LanguageOf, languageOfRequest } from '../../i18n-server.ts'
 import { safeEqual } from '../directory/sql.ts'
 import { type ClientInfo, HttpError, json, noContent, readBody, stringField, withinBudget } from '../web/http.ts'
 import type { WebAuth } from '../web/web-auth.ts'
 import { kvLocked } from '../kv-lock.ts'
+import { signInHint } from '../web/sign-in-hint.i18n.ts'
+import { oauthPage } from './page.i18n.ts'
 import { consentPage, errorPage, HISTORY_CHOICES, loginPage, pageHeaders } from './page.ts'
+
+/** What a scope asks for, as the consent page shows it: one text, or a text per language. */
+export type ScopeDescription = string | ((locale: DisplayLocale) => string | Promise<string>)
+
+type Say = ReturnType<typeof oauthPage.in>
 
 /** A protected resource (RFC 9728) that accepts this server's tokens: the MCP endpoint. */
 export interface OAuthResource {
@@ -22,7 +31,7 @@ export interface OAuthResource {
   readonly path: string
   readonly name: string
   /** Scope → description shown on the consent page. */
-  readonly scopes: Readonly<Record<string, string>>
+  readonly scopes: Readonly<Record<string, ScopeDescription>>
   /** Scopes the consent page leaves unticked (sending mail, operating the server). */
   readonly sensitive?: readonly string[]
   /** Scopes asked for when the client names none. */
@@ -42,6 +51,8 @@ export interface OAuthServerOptions {
   readonly issuer?: string
   /** The server's own host names: on one of them the sign-in and consent pages name the server after the host. */
   readonly ownHost?: OwnHost
+  /** The language resolver; without it the pages follow `?lang=` and `Accept-Language`, else English. */
+  readonly language?: () => LanguageOf
   readonly accessTtlSeconds: number
   readonly refreshTtlSeconds: number
   readonly dynamicRegistration: boolean
@@ -421,9 +432,47 @@ export class OAuthServer {
     return new Response(null, { status: 303, headers: { location: u.toString(), 'cache-control': 'no-store' } })
   }
 
-  #page(html: (nonce: string) => string, status = 200): Response {
+  /**
+   * `?lang=` first, so a page asked for in one language stays in it after the sign-in reload; then the signed-in
+   * person's own language when `principal` is known; else the request's.
+   */
+  async #language(request: Request, principal: PrincipalId | undefined, signal?: Cancellable): Promise<DisplayLocale> {
+    const explicit = new URL(request.url).searchParams.get('lang')
+    const languageOf = this.#o.language?.()
+    const own = principal !== undefined && languageOf && matchLocale(explicit) === undefined
+    const resolved = own
+      ? await languageOf.forPrincipal(principal, signal)
+      : (languageOf?.forRequest(request) ?? languageOfRequest(request, 'en')).locale
+    return displayLocaleOf(request, resolved)
+  }
+
+  async #page(
+    request: Request,
+    render: (nonce: string, locale: DisplayLocale) => string | Promise<string>,
+    status = 200,
+    principal?: PrincipalId,
+    signal?: Cancellable,
+  ): Promise<Response> {
+    const locale = await this.#language(request, principal, signal)
+    await loadCatalogs(locale, [oauthPage.name, signInHint.name])
     const nonce = randomBytes(16).toString('base64')
-    return new Response(html(nonce), { status, headers: pageHeaders(nonce) })
+    return new Response(await render(nonce, locale), { status, headers: pageHeaders(nonce, locale) })
+  }
+
+  #refuse(
+    request: Request,
+    status: number,
+    message: (say: Say) => string,
+    principal?: PrincipalId,
+    signal?: Cancellable,
+  ): Promise<Response> {
+    return this.#page(
+      request,
+      (nonce, locale) => errorPage(nonce, locale, message(oauthPage.in(locale))),
+      status,
+      principal,
+      signal,
+    )
   }
 
   /** The signed-in cookie session's principal, or null. */
@@ -445,30 +494,47 @@ export class OAuthServer {
     const redirectUri = q.get('redirect_uri') ?? ''
     const client = clientId ? await this.#client(clientId, info, signal) : null
     // OAuth 2.1 §4.1.2.1: without a known client and an exact redirect URI, never redirect
-    if (!client) return this.#page((n) => errorPage(n, 'Unknown client.'), 400)
+    if (!client) return this.#refuse(request, 400, (say) => say.t('error.unknownClient'), undefined, signal)
     if (!redirectMatches(client.redirect_uris, redirectUri))
-      return this.#page((n) => errorPage(n, 'The redirect URI is not registered for this client.'), 400)
+      return this.#refuse(request, 400, (say) => say.t('error.redirectNotRegistered'), undefined, signal)
     const state = q.get('state')
     // RFC 9700 §4.11.2: an error before the user acted is a page, never a redirect: anyone can register a client (DCR,
     // CIMD) with any redirect URI, which would make this an open redirector
-    const fail = (error: string, description: string) =>
-      this.#page((n) => errorPage(n, `${description} (${error})`), 400)
-    if (q.get('response_type') !== 'code') return fail('unsupported_response_type', 'response_type must be code')
+    const fail = (code: string, description: (say: Say) => string, principal?: PrincipalId) =>
+      this.#refuse(
+        request,
+        400,
+        (say) => say.t('error.withCode', { description: description(say), code }),
+        principal,
+        signal,
+      )
+    if (q.get('response_type') !== 'code')
+      return fail('unsupported_response_type', (say) => say.t('error.responseType'))
     const challenge = q.get('code_challenge')
     if (!challenge || q.get('code_challenge_method') !== 'S256' || !/^[A-Za-z0-9_-]{43}$/.test(challenge))
-      return fail('invalid_request', 'PKCE with code_challenge_method=S256 is required')
+      return fail('invalid_request', (say) => say.t('error.pkce'))
     const target = this.#resource(request, q.get('resource') ?? undefined)
-    if (!target) return fail('invalid_target', 'unknown resource')
+    if (!target) return fail('invalid_target', (say) => say.t('error.unknownResource'))
     const asked = (q.get('scope') ?? '').split(' ').filter(Boolean)
     const scopes = asked.length ? asked : [...target.resource.defaultScopes]
     if (scopes.some((s) => !Object.hasOwn(target.resource.scopes, s)))
-      return fail('invalid_scope', `unknown scope; supported: ${Object.keys(target.resource.scopes).join(' ')}`)
+      return fail('invalid_scope', (say) =>
+        say.t('error.unknownScope', { scopes: Object.keys(target.resource.scopes).join(' ') }),
+      )
     const session = await this.#session(request, info, signal)
     // what the pages call the resource
-    const site = await hostTitle(request, this.#o.ownHost, target.resource.name)
-    if (!session) return this.#page((n) => loginPage(n, client.client_name, site))
+    const site = (locale: DisplayLocale) =>
+      hostTitle(request, this.#o.ownHost, target.resource.name, oauthPage.in(locale).t('site.mail'))
+    if (!session)
+      return this.#page(
+        request,
+        async (n, locale) => loginPage(n, locale, client.client_name, await site(locale)),
+        200,
+        undefined,
+        signal,
+      )
     const allowed = scopes.filter((s) => target.resource.allowScope?.(session.principal, s) ?? true)
-    if (!allowed.length) return fail('invalid_scope', 'none of the requested scopes is available to this user')
+    if (!allowed.length) return fail('invalid_scope', (say) => say.t('error.noScope'), session.principal.id)
     const pendingId = randomBytes(24).toString('base64url')
     const pending: PendingRecord = {
       clientId,
@@ -481,23 +547,34 @@ export class OAuthServer {
     }
     await this.#o.kv.set(`oauth:pending:${pendingId}`, JSON.stringify(pending), PENDING_TTL, signal)
     const sensitive = new Set(target.resource.sensitive ?? [])
-    return this.#page((n) =>
-      consentPage(n, {
-        clientName: client.client_name,
-        clientUri: client.kind === 'cimd' ? client.client_id : (client.client_uri ?? null),
-        redirectHost: new URL(redirectUri).host || redirectUri,
-        user: session.principal.name,
-        resourceName: site,
-        scopes: allowed.map((s) => ({
-          name: s,
-          description: target.resource.scopes[s] as string,
-          sensitive: sensitive.has(s),
-        })),
-        dropped: scopes.filter((s) => !allowed.includes(s)),
-        history: target.resource.history === true,
-        pending: pendingId,
-        csrf: session.session.csrf,
-      }),
+    const describe = (scope: string, locale: DisplayLocale) => {
+      const description = target.resource.scopes[scope] as ScopeDescription
+      return typeof description === 'string' ? description : description(locale)
+    }
+    return this.#page(
+      request,
+      async (n, locale) =>
+        consentPage(n, locale, {
+          clientName: client.client_name,
+          clientUri: client.kind === 'cimd' ? client.client_id : (client.client_uri ?? null),
+          redirectHost: new URL(redirectUri).host || redirectUri,
+          user: session.principal.name,
+          resourceName: await site(locale),
+          scopes: await Promise.all(
+            allowed.map(async (s) => ({
+              name: s,
+              description: await describe(s, locale),
+              sensitive: sensitive.has(s),
+            })),
+          ),
+          dropped: scopes.filter((s) => !allowed.includes(s)),
+          history: target.resource.history === true,
+          pending: pendingId,
+          csrf: session.session.csrf,
+        }),
+      200,
+      session.principal.id,
+      signal,
     )
   }
 
@@ -508,22 +585,19 @@ export class OAuthServer {
   ): Promise<Response> {
     const origin = request.headers.get('origin')
     if (origin !== null && origin !== new URL(request.url).origin)
-      return this.#page((n) => errorPage(n, 'Cross-origin request refused.'), 403)
+      return this.#refuse(request, 403, (say) => say.t('error.crossOrigin'), undefined, signal)
     const text = await request.text()
     const form = new URLSearchParams(text)
     const session = await this.#session(request, info, signal)
     if (!session || !safeEqual(form.get('csrf') ?? '', session.session.csrf))
-      return this.#page((n) => errorPage(n, 'Your session expired; start again from the application.'), 403)
+      return this.#refuse(request, 403, (say) => say.t('error.sessionExpired'), undefined, signal)
     const pendingId = form.get('pending') ?? ''
     const raw = await this.#o.kv.get(`oauth:pending:${pendingId}`, signal)
-    if (!raw) return this.#page((n) => errorPage(n, 'This request expired; start again from the application.'), 400)
+    if (!raw) return this.#refuse(request, 400, (say) => say.t('error.requestExpired'), session.principal.id, signal)
     await this.#o.kv.delete(`oauth:pending:${pendingId}`, signal)
     const { principal: shownTo, ...pending } = JSON.parse(raw) as PendingRecord
     if (shownTo !== session.principal.id)
-      return this.#page(
-        (n) => errorPage(n, 'This request belongs to another sign-in; start again from the application.'),
-        403,
-      )
+      return this.#refuse(request, 403, (say) => say.t('error.otherSignIn'), session.principal.id, signal)
     if (form.get('decision') !== 'allow')
       return this.#redirect(request, pending.redirectUri, {
         error: 'access_denied',
@@ -540,7 +614,7 @@ export class OAuthServer {
     const asksHistory = this.#resources.get(new URL(pending.resource).pathname || '/')?.history === true
     const choice = HISTORY_CHOICES.find((c) => c.value === form.get('history'))
     if (asksHistory && !choice)
-      return this.#page((n) => errorPage(n, 'Choose how much mail the application may see.'), 400)
+      return this.#refuse(request, 400, (say) => say.t('error.chooseHistory'), session.principal.id, signal)
     const historyDays = asksHistory ? choice?.days : null
     const code = token('hkx')
     const record: CodeRecord = {

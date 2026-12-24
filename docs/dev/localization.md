@@ -225,6 +225,19 @@ new Response(html, { headers: { 'content-type': 'text/html', ...page.headers } }
 - `GET /api/v1/me` reports `language` and `effectiveLanguage`; `PUT /api/v1/me/language` saves into the account, or answers
   `409` for a sign-in without one ([auth API](../reference/auth-api.md)).
 
+## Server-rendered pages
+
+A page written on the server (sign-in and consent, the unsubscribe page, list pages) resolves its language per request
+and loads the catalog before it renders: `await loadCatalogs(locale, [ns.name])`. Three helpers of `haraka/i18n` serve it:
+
+- `displayLocaleOf(request, resolved)` returns `en-XA` for `?lang=en-XA`, else `resolved`. `negotiate()` never returns the pseudo-locale.
+- `markup(ns.in(locale).parts('key'), { slot: '<b>…</b>' })` writes a message as HTML: the text is escaped, each slot takes
+  markup you made safe with `escapeHtml`.
+- Send `Content-Language` and `Vary: Accept-Language`, and set `<html lang>` to the display locale.
+
+Core pages (`packages/kernel/haraka`) cannot import the suite: they call `negotiate()` directly and take the server
+default from `i18n.ini` themselves.
+
 ## The pseudo-locale
 
 `mail.in('en-XA')` renders English with accents, about 30% more length and brackets, placeholders untouched:

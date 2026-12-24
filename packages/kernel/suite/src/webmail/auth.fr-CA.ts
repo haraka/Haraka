@@ -1,4 +1,5 @@
 import type { Translation } from 'haraka/i18n'
+import hint from '../auth/web/sign-in-hint.fr-CA.ts'
 import type { signin } from './auth.i18n.ts'
 
 const fr: Translation<typeof signin.en> = {
@@ -9,7 +10,7 @@ const fr: Translation<typeof signin.en> = {
   'login.remember': 'Garder ma session ouverte sur cet appareil',
   'login.submit': 'Se connecter',
   'login.busy': 'Connexion en cours…',
-  hint: 'Vérifiez votre mot de passe. Après plusieurs tentatives échouées, la connexion est suspendue pendant quelques minutes.',
+  hint: hint.hint,
   'error.withHint': '{message}. {hint}',
   'error.code': 'Saisissez le code de votre application d’authentification',
   'error.credentials': 'Nom d’utilisateur ou mot de passe incorrect',

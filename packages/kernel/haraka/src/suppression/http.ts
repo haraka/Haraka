@@ -1,7 +1,9 @@
 import { HarakaError, type SuppressionList, type SuppressionReason, type TenantId } from '#core'
+import { type DisplayLocale, displayLocaleOf, escapeHtml, loadCatalogs, markup, negotiate, PSEUDO_LOCALE } from '#i18n'
 import { csvField, parseCsv } from './csv.ts'
 import { MAX_PAGE, REASONS } from './store.ts'
 import { readUnsubscribeToken } from './token.ts'
+import { unsubscribePage } from './unsubscribe.i18n.ts'
 
 /** The admin API prefix. */
 export const ADMIN_PREFIX = '/api/v1/suppression'
@@ -148,16 +150,26 @@ function exportCsv(list: SuppressionList, tenant: TenantId | null): Response {
   })
 }
 
-const escapeHtml = (s: string) =>
-  s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string)
+/** `?lang=`, then `Accept-Language`, then the server's language: the recipient is no user, so no setting applies. */
+const pageLocale = (request: Request, serverDefault: string | undefined): DisplayLocale =>
+  displayLocaleOf(
+    request,
+    negotiate({
+      explicit: new URL(request.url).searchParams.get('lang'),
+      accept: request.headers.get('accept-language'),
+      serverDefault,
+    }),
+  )
 
-const page = (status: number, title: string, body: string) =>
+const page = (locale: DisplayLocale, status: number, title: string, body: string) =>
   new Response(
-    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title></head><body style="font-family:system-ui,sans-serif;max-width:32rem;margin:3rem auto;padding:0 1rem"><h1>${title}</h1>${body}</body></html>`,
+    `<!doctype html><html lang="${locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title></head><body style="font-family:system-ui,sans-serif;max-width:32rem;margin:3rem auto;padding:0 1rem"><h1>${escapeHtml(title)}</h1>${body}</body></html>`,
     {
       status,
       headers: {
         'content-type': 'text/html; charset=utf-8',
+        'content-language': locale === PSEUDO_LOCALE ? 'en' : locale,
+        vary: 'Accept-Language',
         'cache-control': 'no-store',
         'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'",
         'referrer-policy': 'no-referrer',
@@ -168,24 +180,35 @@ const page = (status: number, title: string, body: string) =>
 /**
  * RFC 8058 one-click unsubscribe. A POST to the URL (the mail client's, or the page's button) adds an `unsubscribe`
  * entry. A GET only shows the button: link scanners and prefetchers fetch URLs in mail, and must not unsubscribe.
+ * `serverDefault` is the language of a visitor whose browser names none we have.
  */
-export function unsubscribeHandler(list: SuppressionList, secret: string) {
+export function unsubscribeHandler(list: SuppressionList, secret: string, serverDefault?: string) {
   return async (request: Request): Promise<Response> => {
     const url = new URL(request.url)
     const token = url.pathname.slice(UNSUBSCRIBE_PREFIX.length + 1)
     const who = readUnsubscribeToken(secret, token)
-    if (who === null) return page(404, 'Link not valid', '<p>This unsubscribe link is not valid.</p>')
-    const address = escapeHtml(who.address)
+    const locale = pageLocale(request, serverDefault)
+    await loadCatalogs(locale, [unsubscribePage.name])
+    const say = unsubscribePage.in(locale)
+    if (who === null) {
+      const invalid = say.t('invalid.body')
+      return page(locale, 404, say.t('invalid.title'), `<p>${escapeHtml(invalid)}</p>`)
+    }
+    const address = { address: `<strong>${escapeHtml(who.address)}</strong>` }
     if (request.method === 'POST') {
       await list.add({ tenant: who.tenant, target: who.address, reason: 'unsubscribe', source: 'unsubscribe' })
-      return page(200, 'Unsubscribed', `<p>No more mail will be sent to <strong>${address}</strong>.</p>`)
+      const done = markup(say.parts('done.body'), address)
+      return page(locale, 200, say.t('done.title'), `<p>${done}</p>`)
     }
     if (request.method !== 'GET' && request.method !== 'HEAD')
       return new Response(null, { status: 405, headers: { allow: 'GET, HEAD, POST' } })
+    const ask = markup(say.parts('ask.body'), address)
+    const button = escapeHtml(say.t('ask.button'))
     return page(
+      locale,
       200,
-      'Unsubscribe',
-      `<p>Stop sending mail to <strong>${address}</strong>?</p><form method="post"><button type="submit">Unsubscribe</button></form>`,
+      say.t('ask.title'),
+      `<p>${ask}</p><form method="post"><button type="submit">${button}</button></form>`,
     )
   }
 }
