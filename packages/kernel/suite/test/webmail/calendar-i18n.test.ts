@@ -139,7 +139,7 @@ describe('the calendar in fr-CA', () => {
     assert.equal(whenWords(o), 'lundi 7 décembre, de 9 h 00 à 9 h 30 (30 minutes)')
     assert.equal(
       whenWords(occurrence('2026-12-07T23:00', '2026-12-08T01:00')),
-      'du lundi 7 décembre, 23 h 00 au mardi 8 décembre, 1 h 00 (2 heures)',
+      'du lundi 7 décembre à 23 h 00 au mardi 8 décembre à 1 h 00 (2 heures)',
     )
     const day = occurrence('2026-12-07T00:00', '2026-12-08T00:00', { allDay: true })
     assert.equal(occurrenceLabel(day), 'Point, toute la journée')
@@ -155,11 +155,11 @@ describe('the calendar in fr-CA', () => {
     assert.equal(statusWords('x-custom'), 'x-custom')
     assert.equal(
       joinCall({ virtualLocations: { video: { uri: 'https://zoom.us/j/1' } } })?.label,
-      'Joindre Zoom meeting',
+      'Se joindre à Zoom meeting',
     )
     assert.equal(
       joinCall({ virtualLocations: { video: { uri: 'https://mail.test/j/1' } } })?.label,
-      'Joindre l’appel vidéo',
+      'Se joindre à l’appel vidéo',
     )
   })
 

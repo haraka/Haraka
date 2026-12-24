@@ -12,7 +12,7 @@ const fr: Translation<typeof booking.en> = {
   'video.notOpen': 'L’appel vidéo de cette réunion n’est pas encore ouvert.',
   'video.ended': 'L’appel vidéo de cette réunion est terminé.',
   'video.unavailable': 'Impossible de démarrer l’appel vidéo. Réessayez plus tard.',
-  'event.booked': 'Réservé par {visitor}',
+  'event.booked': 'Réservation faite par {visitor}',
   'event.note': 'Note\u00a0: {note}',
   'event.video': 'Appel vidéo\u00a0: {url}',
   'event.cancel': 'Annuler ou modifier la réservation\u00a0: {link}',

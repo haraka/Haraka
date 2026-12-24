@@ -16,7 +16,7 @@ const fr: Translation<typeof settingsText.en> = {
   'tab.smime': 'S/MIME',
   'tab.shortcuts': 'Raccourcis clavier',
   settings: 'Paramètres',
-  back: '← Retour aux courriels',
+  back: '← Retour à Courriel',
   'signout.title': 'Se déconnecter partout?',
   'signout.message': 'Vous devrez vous reconnecter sur chaque appareil.',
   'signout.help':
@@ -46,8 +46,8 @@ const fr: Translation<typeof settingsText.en> = {
   'images.always': 'Toujours',
   'images.known': 'Des personnes que je connais',
   'images.help':
-    'Les personnes que vous connaissez et les adresses ci-dessous ne comptent que pour les courriels qui ont réussi les vérifications de l’expéditeur.',
-  'images.senders': 'Toujours charger depuis ces adresses',
+    'Les personnes que vous connaissez et les adresses ci-dessous ne comptent que pour les messages dont l’adresse d’envoi a été vérifiée.',
+  'images.senders': 'Toujours charger les images de ces adresses',
   'images.none': 'Aucune',
   'images.remove': 'Retirer',
   'images.removeLabel': 'Retirer {address}',

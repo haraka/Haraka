@@ -87,7 +87,7 @@ test('fr-CA: a repeating event is made, read in every view and changed, with no 
   await expect(dialog.getByRole('group', { name: 'Répétition personnalisée' })).toBeVisible()
   await dialog.getByLabel('Intervalle').fill('2')
   await dialog.getByLabel('Unité').selectOption('weekly')
-  await dialog.getByRole('group', { name: 'Jours' }).getByLabel('lun.').check()
+  await dialog.getByRole('group', { name: 'Jours de la semaine' }).getByLabel('lun.').check()
   await expect(dialog.locator('.rule-text')).toHaveText('Toutes les 2 semaines le lundi')
   await dialog.getByLabel('Se répète').selectOption('weekly')
   await dialog.getByRole('button', { name: 'Ajouter un rappel' }).click()
