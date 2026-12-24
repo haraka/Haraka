@@ -315,7 +315,9 @@ test.describe('French: publishing DNS records', () => {
     await card.getByLabel('Clé d’accès secrète').fill(ROUTE53_KEY.secretAccessKey)
     await card.getByRole('button', { name: 'Enregistrer les informations d’identification' }).click()
     await expect(card).toContainText('Publication avec la clé d’accès Route 53 AKIA…ITE1.')
-    await expect(page.getByRole('status').filter({ hasText: 'Informations d’identification Amazon Route 53 enregistrées' })).toBeVisible()
+    await expect(
+      page.getByRole('status').filter({ hasText: 'Informations d’identification Amazon Route 53 enregistrées' }),
+    ).toBeVisible()
     await card.getByRole('button', { name: 'Voir l’aperçu' }).click()
     const changes = card.getByRole('table', { name: 'Modifications DNS' })
     for (const name of ['Modification', 'Enregistrement', 'Valeur', 'Raison'])
