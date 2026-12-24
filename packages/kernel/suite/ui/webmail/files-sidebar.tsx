@@ -1,6 +1,7 @@
 import type { JSX } from 'preact'
 import { useState } from 'preact/hooks'
 import { quotaLevel } from '../../src/webmail/files.ts'
+import { filesText } from '../../src/webmail/files.i18n.ts'
 import { formatSize } from '../../src/webmail/format.ts'
 import type { Route } from '../../src/webmail/routes.ts'
 import { errorText } from '../../src/webmail/state/mail.ts'
@@ -8,11 +9,13 @@ import { FILES_DRAG, openFilesDialog, pickFiles } from './files-ui.ts'
 import { useApp, useStore } from './hooks.ts'
 import { Icon } from './icons.tsx'
 import { dropdown } from './shell.tsx'
+import { useT } from './i18n.tsx'
 import { SharedFiles } from './sharing.tsx'
 
 /** The places of the Files app, the folders others share, and the storage meter. */
 export function FilesSidebar({ route, onPick }: { route: Route; onPick: () => void }): JSX.Element {
   const { files, navigate, account } = useApp()
+  const t = useT(filesText)
   const quota = useStore(files.store, (s) => s.quota)
   const folder = useStore(files.store, (s) => s.folder)
   const place = useStore(files.store, (s) => s.place)
@@ -38,7 +41,7 @@ export function FilesSidebar({ route, onPick }: { route: Route; onPick: () => vo
         ? files.trash(list).then((ok) => {
             if (!ok) openFilesDialog({ kind: 'destroy', ids: list, names: [], sharee: false })
           })
-        : files.move(list, null, 'My files')
+        : files.move(list, null, files.rootName)
     done.catch((err) => files.notify(errorText(err), true))
   }
   const hover = (id: string) => (e: DragEvent) => {
@@ -69,51 +72,54 @@ export function FilesSidebar({ route, onPick }: { route: Route; onPick: () => vo
     </li>
   )
   return (
-    <nav class="sidebar files-sidebar" aria-label="Files">
+    <nav class="sidebar files-sidebar" aria-label={t('app.name')}>
       <button
         type="button"
         class="primary compose-btn"
         aria-haspopup="menu"
         disabled={!own || !canAdd}
-        title={!own || !canAdd ? 'You can only view this folder' : undefined}
+        title={!own || !canAdd ? t('folder.viewOnly') : undefined}
         onClick={(e) =>
-          dropdown(e, 'New', [
-            { label: 'Upload files', icon: 'upload', hint: 'Shift+U', run: () => pickFiles() },
-            { label: 'New folder', icon: 'newfolder', hint: 'c', run: () => files.setRenaming('new-folder') },
+          dropdown(e, t('action.new'), [
+            { label: t('action.uploadFiles'), icon: 'upload', hint: 'Shift+U', run: () => pickFiles() },
+            { label: t('action.newFolder'), icon: 'newfolder', hint: 'c', run: () => files.setRenaming('new-folder') },
           ])
         }
       >
-        <Icon name="plus" /> New
+        <Icon name="plus" /> {t('action.new')}
       </button>
       <ul class="folders">
         {item(
           'mine',
-          own ? 'My files' : 'My files',
+          t('place.mine'),
           'files',
           own && inRoute?.place === 'folder',
           '#/files',
           own ? dropOn('root') : undefined,
         )}
-        {item('shared', 'Shared with me', 'contacts', own && inRoute?.place === 'shared', '#/files/shared')}
+        {item('shared', t('place.shared'), 'contacts', own && inRoute?.place === 'shared', '#/files/shared')}
         {own && trashId !== null
-          ? item('trash', 'Trash', 'trash', inRoute?.place === 'trash', '#/files/trash', dropOn('trash'))
+          ? item('trash', t('place.trash'), 'trash', inRoute?.place === 'trash', '#/files/trash', dropOn('trash'))
           : null}
       </ul>
       <SharedFiles route={route} />
       {quota !== null ? (
         <div
           class={`quota${quotaLevel(quota) === 'ok' ? '' : ' warn'}`}
-          title={`${formatSize(quota.used)} of ${formatSize(quota.limit)}`}
+          title={t('quota.title', { used: formatSize(quota.used), limit: formatSize(quota.limit) })}
         >
           <meter
             min={0}
             max={quota.limit}
             value={quota.used}
             high={quota.limit * 0.9}
-            aria-label={quota.shared ? 'Storage used by mail and files' : 'File storage used'}
+            aria-label={quota.shared ? t('quota.meter.shared') : t('quota.meter.files')}
           />
           <span class="muted">
-            {formatSize(quota.used)} of {formatSize(quota.limit)} used{quota.shared ? ' (mail and files)' : ''}
+            {t(quota.shared ? 'quota.used.shared' : 'quota.used', {
+              used: formatSize(quota.used),
+              limit: formatSize(quota.limit),
+            })}
           </span>
         </div>
       ) : null}

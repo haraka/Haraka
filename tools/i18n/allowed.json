@@ -557,10 +557,6 @@
     "pending": "WM-C"
   },
   {
-    "file": "packages/kernel/suite/src/webmail/files.ts",
-    "pending": "WM-G"
-  },
-  {
     "file": "packages/kernel/suite/src/webmail/grants.ts",
     "pending": "WM-H"
   },
@@ -666,12 +662,38 @@
   },
   {
     "file": "packages/kernel/suite/src/webmail/state/files.ts",
-    "pending": "WM-G"
+    "text": "if ('FileNode' in types) tasks.push(this.resync())",
+    "why": "JMAP or code type name"
   },
   {
     "file": "packages/kernel/suite/src/webmail/state/files.ts",
-    "text": "if ('FileNode' in types) tasks.push(this.resync())",
-    "why": "JMAP or code type name"
+    "text": "supportedNodeTypes: ['File', 'Directory'],",
+    "why": "JMAP FileNode type names"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/state/files.ts",
+    "text": "if ('Quota' in types) tasks.push(this.loadQuota())",
+    "why": "JMAP data type name"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/state/files.ts",
+    "text": "conditions: [{ nodeType: 'Directory' }, where, { operator: 'NOT', conditions: [{ role: 'trash' }] }],",
+    "why": "JMAP FileNode filter values"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/state/files.ts",
+    "text": "const res = await this.#set({ create: { d: { '@type': 'Directory', parentId, name: name.name } } })",
+    "why": "JMAP FileNode type name"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/state/files.ts",
+    "text": "const res = await this.#set({ create: { d: { '@type': 'Directory', parentId: this.folderId, name: name.name } } })",
+    "why": "JMAP FileNode type name"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/state/files.ts",
+    "text": "'@type': 'File',",
+    "why": "JMAP FileNode type name"
   },
   {
     "file": "packages/kernel/suite/src/webmail/state/mail.ts",
@@ -935,20 +957,24 @@
     "pending": "WM-E"
   },
   {
-    "file": "packages/kernel/suite/ui/webmail/files-dialogs.tsx",
-    "pending": "WM-G"
-  },
-  {
-    "file": "packages/kernel/suite/ui/webmail/files-menus.tsx",
-    "pending": "WM-G"
-  },
-  {
-    "file": "packages/kernel/suite/ui/webmail/files-sidebar.tsx",
-    "pending": "WM-G"
+    "file": "packages/kernel/suite/ui/webmail/files.tsx",
+    "text": "const PHONE = '(max-width: 700px)'",
+    "why": "CSS media query"
   },
   {
     "file": "packages/kernel/suite/ui/webmail/files.tsx",
-    "pending": "WM-G"
+    "text": "copyLink: (node) => void copyText(linkTo(route(node)), files.notify.bind(files), 'Link'),",
+    "why": "token naming the copied thing; the catalog holds the sentence"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/files.tsx",
+    "text": "<kbd>Shift+U</kbd> {t('action.upload')}",
+    "why": "keyboard key name"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/files.tsx",
+    "text": "run: () => copyText(linkTo(hash), own.notify.bind(own), 'Link'),",
+    "why": "token naming the copied thing; the catalog holds the sentence"
   },
   {
     "file": "packages/kernel/suite/ui/webmail/filters.tsx",
