@@ -4,7 +4,9 @@ import { displayName, hue, initials, listDate, snippetSegments } from '../../src
 import { formatRoute } from '../../src/webmail/routes.ts'
 import { errorText, PAGE, type Row, type Sort, type Tab } from '../../src/webmail/state/mail.ts'
 import { useApp, useStore } from './hooks.ts'
+import { useT } from './i18n.tsx'
 import { Icon } from './icons.tsx'
+import { mail } from './mail.i18n.ts'
 import { emlName, rowMenu } from './mail-menus.tsx'
 import { onLongPress } from './long-press.ts'
 import { contextMenu } from './menu.tsx'
@@ -21,6 +23,7 @@ const OVERSCAN = 8
  */
 export function MessageList(): JSX.Element {
   const ctx = useApp()
+  const t = useT(mail)
   const { model, navigate, editDraft } = ctx
   const { showSource, sourceDialog } = useSource()
   const total = useStore(model.store, (s) => s.list.total)
@@ -138,7 +141,7 @@ export function MessageList(): JSX.Element {
         tabIndex={-1}
         draggable
         data-menu-default={cursor === id ? '' : undefined}
-        onContextMenu={contextMenu('Conversation', () => {
+        onContextMenu={contextMenu(t('conversation'), () => {
           // a right-click on a row outside the selection acts on that row alone
           if (!selected.has(id)) model.select('click', id)
           return rowMenu(ctx, row, () => showSource(row.email.blobId, emlName(row.email.subject)))
@@ -160,7 +163,7 @@ export function MessageList(): JSX.Element {
           type="button"
           class="avatar"
           style={{ '--h': hue(from.email) }}
-          aria-label={isSel ? 'Deselect' : 'Select'}
+          aria-label={isSel ? t('row.deselect') : t('row.select')}
           onClick={(e) => {
             e.stopPropagation()
             model.select(e.shiftKey ? 'range' : 'toggle', id)
@@ -173,10 +176,10 @@ export function MessageList(): JSX.Element {
             <span class="from">{displayName(from)}</span>
             {row.count > 1 ? <span class="thread-count">{row.count}</span> : null}
             <span class="row-icons">
-              {row.email.keywords.$answered ? <Icon name="reply" label="Replied" /> : null}
-              {row.email.hasAttachment ? <Icon name="attach" label="Has attachment" /> : null}
+              {row.email.keywords.$answered ? <Icon name="reply" label={t('row.replied')} /> : null}
+              {row.email.hasAttachment ? <Icon name="attach" label={t('row.attachment')} /> : null}
               {row.flagged ? (
-                <span class="flag" title="Flagged">
+                <span class="flag" title={t('row.flagged')}>
                   ⚑
                 </span>
               ) : null}
@@ -185,7 +188,7 @@ export function MessageList(): JSX.Element {
           </div>
           <div class="row-bottom">
             <span class="subject">
-              {row.snippet?.subject ? <Marked snippet={row.snippet.subject} /> : row.email.subject || '(no subject)'}
+              {row.snippet?.subject ? <Marked snippet={row.snippet.subject} /> : row.email.subject || t('subject.none')}
             </span>
             <span class="preview">
               {' '}
@@ -199,8 +202,8 @@ export function MessageList(): JSX.Element {
               type="button"
               class="icon-btn row-act"
               tabIndex={-1}
-              title="Archive"
-              aria-label="Archive"
+              title={t('action.archive')}
+              aria-label={t('action.archive')}
               onClick={(e) => {
                 e.stopPropagation()
                 model.archive([id]).catch(() => {})
@@ -214,8 +217,8 @@ export function MessageList(): JSX.Element {
               type="button"
               class="icon-btn row-act"
               tabIndex={-1}
-              title="Delete"
-              aria-label="Delete"
+              title={t('action.delete')}
+              aria-label={t('action.delete')}
               onClick={(e) => {
                 e.stopPropagation()
                 model.remove([id]).catch(() => {})
@@ -229,8 +232,8 @@ export function MessageList(): JSX.Element {
               type="button"
               class="icon-btn row-act"
               tabIndex={-1}
-              title={row.unread ? 'Mark read' : 'Mark unread'}
-              aria-label={row.unread ? 'Mark read' : 'Mark unread'}
+              title={row.unread ? t('action.markRead') : t('action.markUnread')}
+              aria-label={row.unread ? t('action.markRead') : t('action.markUnread')}
               onClick={(e) => {
                 e.stopPropagation()
                 model.setKeyword([id], '$seen', row.unread).catch(() => {})
@@ -244,8 +247,8 @@ export function MessageList(): JSX.Element {
               type="button"
               class={`icon-btn row-act${row.flagged ? ' flagged' : ''}`}
               tabIndex={-1}
-              title={row.flagged ? 'Unflag' : 'Flag'}
-              aria-label={row.flagged ? 'Unflag' : 'Flag'}
+              title={row.flagged ? t('action.unflag') : t('action.flag')}
+              aria-label={row.flagged ? t('action.unflag') : t('action.flag')}
               onClick={(e) => {
                 e.stopPropagation()
                 model.setKeyword([id], '$flagged', !row.flagged).catch(() => {})
@@ -263,9 +266,14 @@ export function MessageList(): JSX.Element {
   const last = Math.min(total, Math.ceil((scroll.top + scroll.height) / ROW_HEIGHT))
   const tab = options.tab
   return (
-    <section class="list-pane" aria-label={options.threads ? 'Conversations' : 'Messages'}>
+    <section class="list-pane" aria-label={options.threads ? t('list.conversations') : t('list.messages')}>
       <ListHeader />
-      {errors.length ? <div class="search-errors">{errors.join('; ')}</div> : null}
+      {errors.length ? (
+        <>
+          <div class="search-errors">{errors.join('; ')}</div>
+          <div class="search-hint muted">{t('list.searchHint')}</div>
+        </>
+      ) : null}
       <div class="list" ref={ref} onScroll={onScroll} role="listbox" aria-multiselectable="true" tabIndex={-1}>
         <div class="spacer" style={{ height: `${total * ROW_HEIGHT}px` }}>
           {rows}
@@ -276,41 +284,37 @@ export function MessageList(): JSX.Element {
               <Icon name={view.search ? 'search' : tab === 'vip' ? 'star' : tab === 'flagged' ? 'flag' : 'inbox'} />
               <p class="empty-title">
                 {view.search
-                  ? 'No messages match your search'
+                  ? t('list.empty.search')
                   : tab === 'unread'
-                    ? 'No unread messages'
+                    ? t('list.empty.unread')
                     : tab === 'flagged'
-                      ? 'No flagged messages'
+                      ? t('list.empty.flagged')
                       : tab === 'vip'
-                        ? 'No messages from your VIPs. Mark a contact as a VIP from its menu.'
-                        : 'No messages'}
+                        ? t('list.empty.vip')
+                        : t('list.empty')}
               </p>
             </div>
             <p class="empty-hints">
               <span>
-                <kbd>c</kbd> Compose
+                <kbd>c</kbd> {t('list.hint.compose')}
               </span>
               <span class="empty-dot" aria-hidden="true">
                 ·
               </span>
               <span>
-                <kbd>/</kbd> Search
+                <kbd>/</kbd> {t('list.hint.search')}
               </span>
               <span class="empty-dot" aria-hidden="true">
                 ·
               </span>
               <span>
-                <kbd>?</kbd> Shortcuts
+                <kbd>?</kbd> {t('list.hint.shortcuts')}
               </span>
             </p>
           </div>
         ) : null}
       </div>
-      {total > 0 && last > 0 ? (
-        <div class="count-pill">
-          {first.toLocaleString()}–{last.toLocaleString()} of {total.toLocaleString()}
-        </div>
-      ) : null}
+      {total > 0 && last > 0 ? <div class="count-pill">{t('list.range', { first, last, total })}</div> : null}
       {sourceDialog}
     </section>
   )
@@ -320,23 +324,24 @@ function Marked({ snippet }: { snippet: string }): JSX.Element {
   return <>{snippetSegments(snippet).map((s, i) => (s.mark ? <mark key={i}>{s.text}</mark> : s.text))}</>
 }
 
-const TABS: readonly (readonly [Tab, string])[] = [
-  ['all', 'All'],
-  ['unread', 'Unread'],
-  ['flagged', 'Flagged'],
-  ['vip', 'VIPs'],
+const TABS: readonly (readonly [Tab, 'list.tab.all' | 'list.tab.unread' | 'list.tab.flagged' | 'list.tab.vip'])[] = [
+  ['all', 'list.tab.all'],
+  ['unread', 'list.tab.unread'],
+  ['flagged', 'list.tab.flagged'],
+  ['vip', 'list.tab.vip'],
 ]
 
-const SORT_LABELS: Readonly<Record<Sort, string>> = {
-  newest: 'Newest first',
-  oldest: 'Oldest first',
-  sender: 'Sender',
-  subject: 'Subject',
-  largest: 'Largest first',
-}
+const SORT_LABELS = {
+  newest: 'list.sort.newest',
+  oldest: 'list.sort.oldest',
+  sender: 'list.sort.sender',
+  subject: 'list.sort.subject',
+  largest: 'list.sort.largest',
+} as const satisfies Record<Sort, string>
 
 /** Above the list: select all, the tabs, the Actions menu (sort, grouping, undo) and the reading pane toggle. */
 function ListHeader(): JSX.Element {
+  const t = useT(mail)
   const { model, contacts, pane, setPane } = useApp()
   const options = useStore(model.store, (s) => s.options)
   const canUndo = useStore(model.store, (s) => s.canUndo)
@@ -349,27 +354,27 @@ function ListHeader(): JSX.Element {
     const vips = tab === 'vip' ? await contacts.vipAddresses() : options.vips
     await model.setOptions({ tab, vips })
   }
-  const tabs = TABS.filter(([t]) => t !== 'vip' || contacts.available)
+  const tabs = TABS.filter(([id]) => id !== 'vip' || contacts.available)
   return (
     <div class="list-head">
       <input
         type="checkbox"
         class="select-all"
-        aria-label="Select all"
+        aria-label={t('action.selectAll')}
         checked={loaded > 0 && selected >= loaded}
         onChange={(e) => (e.currentTarget.checked ? model.selectAll() : model.clearSelection())}
       />
-      <div class="tabs" role="tablist" aria-label="Show">
-        {tabs.map(([t, label]) => (
+      <div class="tabs" role="tablist" aria-label={t('list.tabs')}>
+        {tabs.map(([id, label]) => (
           <button
-            key={t}
+            key={id}
             type="button"
             role="tab"
-            aria-selected={options.tab === t}
-            class={`tab${options.tab === t ? ' current' : ''}`}
-            onClick={() => report(pick(t))}
+            aria-selected={options.tab === id}
+            class={`tab${options.tab === id ? ' current' : ''}`}
+            onClick={() => report(pick(id))}
           >
-            {label}
+            {t(label)}
           </button>
         ))}
       </div>
@@ -378,36 +383,36 @@ function ListHeader(): JSX.Element {
         class="tool push-right"
         aria-haspopup="menu"
         onClick={(e) =>
-          dropdown(e, 'Actions', [
+          dropdown(e, t('action.actions'), [
             {
-              label: 'Sort',
+              label: t('list.sort'),
               items: (Object.keys(SORT_LABELS) as Sort[]).map((sort) => ({
-                label: SORT_LABELS[sort],
+                label: t(SORT_LABELS[sort]),
                 checked: options.sort === sort,
                 run: () => report(model.setOptions({ sort })),
               })),
             },
             {
-              label: 'Group into conversations',
+              label: t('list.group'),
               checked: options.threads,
               run: () => report(model.setOptions({ threads: !options.threads })),
             },
             '-',
-            { label: 'Undo', icon: 'back', hint: 'z', disabled: !canUndo, run: () => report(model.undo()) },
-            { label: 'Select all', hint: '* a', run: () => model.selectAll() },
+            { label: t('action.undo'), icon: 'back', hint: 'z', disabled: !canUndo, run: () => report(model.undo()) },
+            { label: t('action.selectAll'), hint: '* a', run: () => model.selectAll() },
             '-',
-            { label: 'Reading pane', icon: 'pane', checked: pane, run: () => setPane(!pane) },
+            { label: t('list.readingPane'), icon: 'pane', checked: pane, run: () => setPane(!pane) },
           ])
         }
       >
         <Icon name="more" />
-        <span class="tool-label">Actions</span>
+        <span class="tool-label">{t('action.actions')}</span>
       </button>
       <button
         type="button"
         class="icon-btn"
-        aria-label={pane ? 'Hide the reading pane' : 'Show the reading pane'}
-        title={pane ? 'Hide the reading pane' : 'Show the reading pane'}
+        aria-label={pane ? t('list.hidePane') : t('list.showPane')}
+        title={pane ? t('list.hidePane') : t('list.showPane')}
         onClick={() => setPane(!pane)}
       >
         <Icon name="pane" />

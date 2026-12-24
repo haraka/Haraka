@@ -371,6 +371,16 @@
     "why": "header name"
   },
   {
+    "file": "packages/kernel/suite/src/lists/message.ts",
+    "text": "...(o.replyTo ? [['Reply-To', `<${o.replyTo}>`] as const] : []),",
+    "why": "protocol header value built from an address"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/message.ts",
+    "text": "['List-Id', `${phrase(o.title)} <${o.listId}>`],",
+    "why": "protocol header value (RFC 2919): the list's own title, not product text"
+  },
+  {
     "file": "packages/kernel/suite/src/lists/web.ts",
     "pending": "AP-5"
   },
@@ -596,10 +606,6 @@
     "pending": "WM-C"
   },
   {
-    "file": "packages/kernel/suite/src/webmail/search.ts",
-    "pending": "WM-B"
-  },
-  {
     "file": "packages/kernel/suite/src/webmail/sharing.ts",
     "pending": "WM-H"
   },
@@ -674,8 +680,59 @@
     "why": "JMAP or code type name"
   },
   {
+    "file": "packages/kernel/suite/src/webmail/state/folder-name.ts",
+    "text": "inbox: ['Inbox', () => mailModel.t('role.inbox')],",
+    "why": "The server's default folder name (store.ini [defaults] mailboxes): stored data, shown by role in the app language"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/state/folder-name.ts",
+    "text": "drafts: ['Drafts', () => mailModel.t('role.drafts')],",
+    "why": "The server's default folder name (store.ini [defaults] mailboxes): stored data, shown by role in the app language"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/state/folder-name.ts",
+    "text": "sent: ['Sent', () => mailModel.t('role.sent')],",
+    "why": "The server's default folder name (store.ini [defaults] mailboxes): stored data, shown by role in the app language"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/state/folder-name.ts",
+    "text": "trash: ['Trash', () => mailModel.t('role.trash')],",
+    "why": "The server's default folder name (store.ini [defaults] mailboxes): stored data, shown by role in the app language"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/state/folder-name.ts",
+    "text": "junk: ['Junk', () => mailModel.t('role.junk')],",
+    "why": "The server's default folder name (store.ini [defaults] mailboxes): stored data, shown by role in the app language"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/state/folder-name.ts",
+    "text": "archive: ['Archive', () => mailModel.t('role.archive')],",
+    "why": "The server's default folder name (store.ini [defaults] mailboxes): stored data, shown by role in the app language"
+  },
+  {
     "file": "packages/kernel/suite/src/webmail/state/mail.ts",
-    "pending": "WM-B"
+    "text": "const ROLE_NAMES = { drafts: 'Drafts', sent: 'Sent' } as const",
+    "why": "The server's default folder names (store.ini [defaults] mailboxes): stored data, shown by role in the app language"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/state/mail.ts",
+    "text": "if ('Email' in types || 'Thread' in types) tasks.push(this.resync())",
+    "why": "JMAP data type names"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/state/mail.ts",
+    "text": "else if ('Mailbox' in types) tasks.push(this.loadMailboxes())",
+    "why": "JMAP data type names"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/state/mail.ts",
+    "text": "if ('Identity' in types) tasks.push(this.loadIdentities())",
+    "why": "JMAP data type names"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/state/mail.ts",
+    "text": "if ('Quota' in types) tasks.push(this.loadQuota())",
+    "why": "JMAP data type names"
   },
   {
     "file": "packages/kernel/suite/src/webmail/state/pending-sends.ts",
@@ -959,14 +1016,6 @@
     "pending": "F2"
   },
   {
-    "file": "packages/kernel/suite/ui/webmail/invite.tsx",
-    "pending": "WM-B"
-  },
-  {
-    "file": "packages/kernel/suite/ui/webmail/list.tsx",
-    "pending": "WM-B"
-  },
-  {
     "file": "packages/kernel/suite/ui/webmail/login.tsx",
     "pending": "WM-A"
   },
@@ -976,7 +1025,33 @@
   },
   {
     "file": "packages/kernel/suite/ui/webmail/mail-menus.tsx",
-    "pending": "WM-B"
+    "text": "hint: 'Enter',",
+    "why": "Key name in a shortcut hint; keyboard keys are not translated"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/mail-menus.tsx",
+    "text": "formatRoute({ kind: 'mail', mailboxId: null, search: `from:${a.email} OR to:${a.email}`, thread: null }),",
+    "why": "Search operators stay English (D5)"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/mail-menus.tsx",
+    "text": "run: () => copyText(linkTo(link), model.notify.bind(model), 'Link'),",
+    "why": "Token naming the copied thing; it selects a sentence of the catalog in copyText"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/mail-menus.tsx",
+    "text": "{ label: mail.t('menu.copyAddress'), run: () => copyText(a.email, notify, 'Address') },",
+    "why": "Token naming the copied thing; it selects a sentence of the catalog in copyText"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/mail-menus.tsx",
+    "text": "run: () => copyText(full, notify, 'Name and address'),",
+    "why": "Token naming the copied thing; it selects a sentence of the catalog in copyText"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/mail-menus.tsx",
+    "text": "run: () => copyText(linkTo(hash), model.notify.bind(model), 'Link'),",
+    "why": "Token naming the copied thing; it selects a sentence of the catalog in copyText"
   },
   {
     "file": "packages/kernel/suite/ui/webmail/main.tsx",
@@ -1005,7 +1080,8 @@
   },
   {
     "file": "packages/kernel/suite/ui/webmail/reader.tsx",
-    "pending": "WM-B"
+    "text": "title={t('title.withKey', { action: t('reader.backTitle'), keys: 'Esc' })}",
+    "why": "Key name in a shortcut hint; keyboard keys are not translated"
   },
   {
     "file": "packages/kernel/suite/ui/webmail/rich-editor.tsx",
@@ -1056,10 +1132,6 @@
     "why": "brand or protocol name"
   },
   {
-    "file": "packages/kernel/suite/ui/webmail/source.tsx",
-    "pending": "WM-B"
-  },
-  {
     "file": "packages/kernel/suite/ui/webmail/sw.ts",
     "pending": "MC-5"
   },
@@ -1091,15 +1163,5 @@
   {
     "file": "packages/protocols/sieve/src/vacation.ts",
     "pending": "MC-4"
-  },
-  {
-    "file": "packages/kernel/suite/src/lists/message.ts",
-    "text": "...(o.replyTo ? [['Reply-To', `<${o.replyTo}>`] as const] : []),",
-    "why": "protocol header value built from an address"
-  },
-  {
-    "file": "packages/kernel/suite/src/lists/message.ts",
-    "text": "['List-Id', `${phrase(o.title)} <${o.listId}>`],",
-    "why": "protocol header value (RFC 2919): the list's own title, not product text"
   }
 ]
