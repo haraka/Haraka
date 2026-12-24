@@ -110,6 +110,7 @@ export function webmailService(opts: WebmailServiceOptions = {}): ServiceFactory
       },
       signIn: (path) => `${prefix}/?return=${encodeURIComponent(path)}`,
       domainOf: ctx.localDomainOf ?? (async () => null),
+      services: ctx.services,
       ...(ctx.ownHost && { ownHost: ctx.ownHost }),
     })
     /** Public booking pages: the visitor app from these assets, the engine from the JMAP service. */

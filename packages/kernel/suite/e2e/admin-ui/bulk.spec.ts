@@ -69,7 +69,7 @@ test('bulk queue: a campaign by group, suspended, resumed, moved and bounced wit
   await filter.getByLabel('Group by').selectOption('site')
   await filter.getByRole('button', { name: 'Show' }).click()
   const site = table.locator(`[data-group="domain:${domain}"]`)
-  await expect(site).toContainText('(1 domains)')
+  await expect(site).toContainText('(1 domain)')
   await site.getByRole('button', { name: 'Bounce' }).click()
   await expect(confirm).toContainText(`Bounce 2 items of MX site domain:${domain}?`)
   await confirm.getByLabel('Reason (in the bounce message)').fill('Campaign cancelled')

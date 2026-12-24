@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { createInProcessNotifier, createGroupwareService, createMemoryGroupwareDriver } from '#store'
 import { groupwareParser, indexWindow, recurrenceExpander } from '#groupware'
-import { pageOf, scanCalendars, visitorOf } from '../../src/booking/calendar.ts'
+import { BOOKING_PROPERTY, bookingLanguage, pageOf, scanCalendars, visitorOf } from '../../src/booking/calendar.ts'
 import { invalidPageProperties, isSlug, minuteOfDay, PAGE_DEFAULTS } from '../../src/booking/model.ts'
 import { toPage } from '../../src/booking/pages.ts'
 import { checkedMeeting, guestVideoUrl, httpUrl, videoOf, withGuestVideoLinks } from '../../src/booking/video.ts'
@@ -38,6 +38,14 @@ describe('booking page model', () => {
     assert.deepEqual(bad({ maxPerDay: 0 }), ['maxPerDay'])
     assert.deepEqual(bad({ calendarId: '' }), ['calendarId'])
     assert.deepEqual(bad({ notifyOwner: 'yes', enabled: 1 }), ['notifyOwner', 'enabled'])
+    for (const language of ['', 'en', 'fr-CA']) assert.deepEqual(bad({ language }), [], language)
+    for (const language of ['fr', 'fr-ca', 'en-GB', 'de', null, 5])
+      assert.deepEqual(bad({ language }), ['language'], String(language))
+    assert.deepEqual(toPage({ id: 'x', slug: 'ok-page', title: 'T' }).language, '')
+    assert.equal(bookingLanguage({ [BOOKING_PROPERTY]: { page: 'p', language: 'fr-CA' } } as never), 'fr-CA')
+    assert.equal(bookingLanguage({ [BOOKING_PROPERTY]: { page: 'p' } } as never), null)
+    assert.equal(bookingLanguage({ [BOOKING_PROPERTY]: { page: 'p', language: 'xx' } } as never), null)
+    assert.equal(bookingLanguage({} as never), null)
     for (const hours of [
       null,
       [],

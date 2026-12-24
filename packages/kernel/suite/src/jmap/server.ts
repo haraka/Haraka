@@ -3,6 +3,7 @@ import type { IncomingMessage } from 'node:http'
 import type { Duplex } from 'node:stream'
 import type { AccountId, Cancellable, KeyValueStore, Logger, OwnHost, SessionId, VideoProvider } from 'haraka/core'
 import { publicBase, publishDiagnostic } from 'haraka/core'
+import type { Locale } from 'haraka/i18n'
 import { createMemoryKv, type MemoryKv } from 'haraka/ban'
 import { addressList, type LookupAll } from 'haraka/core/public-net'
 import type { SubmissionFilter } from 'haraka/core/submission'
@@ -172,6 +173,8 @@ export interface JmapServerOptions {
    * `defaultLanguage`, per user. Without it the session names none.
    */
   readonly defaultLanguage?: (principal: JmapPrincipal, signal?: Cancellable) => Promise<string>
+  /** The language of a user's calendar alert notifications: their setting, else their default. Without it `en`. */
+  readonly alertLanguage?: (principal: JmapPrincipal, signal?: Cancellable) => Promise<Locale>
   /** Whose Authentication-Results a reader trusts; default this server as `hostname`. */
   readonly authserv?: TrustedAuthserv
   /** The directory's masked addresses; read on each call, as the directory may start later. */
@@ -421,6 +424,7 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
     maxAgeMs: opts.maxSubscriptionAgeMs ?? 7 * 86_400_000,
     allowHttp: opts.allowHttpPush ?? false,
     now,
+    ...(opts.alertLanguage ? { language: opts.alertLanguage } : {}),
     ...(opts.pushFetch ? { fetch: opts.pushFetch } : {}),
     ...(opts.pushAllow?.length ? { allow: addressList(opts.pushAllow) } : {}),
     ...(opts.pushLookup ? { lookup: opts.pushLookup } : {}),

@@ -483,3 +483,43 @@ describe('calendar alerts after a restart', () => {
     }
   })
 })
+
+describe('calendar alert language', () => {
+  const holiday = () => ({
+    d: {
+      title: 'Holiday',
+      start: `${toLocal(Date.now()).slice(0, 10)}T00:00:00`,
+      duration: 'P1D',
+      showWithoutTime: true,
+      alerts: { a: absolute(soon()) },
+    },
+  })
+
+  it('writes the push in the language of the user the alert is for', async () => {
+    const w = await world({ alertLanguage: async () => 'fr-CA' })
+    try {
+      await w.subscribe('/sub/phone')
+      await w.events(holiday())
+      const got = await waitFor(() => w.alerts('/sub/phone')[0], 'the alert push')
+      assert.equal(got.body, 'Aujourd’hui, toute la journée')
+    } finally {
+      await w.h.close()
+    }
+  })
+
+  it('still pushes, in English, when the language of the user cannot be read', async () => {
+    const w = await world({
+      alertLanguage: async () => {
+        throw new Error('directory down')
+      },
+    })
+    try {
+      await w.subscribe('/sub/phone')
+      await w.events(holiday())
+      const got = await waitFor(() => w.alerts('/sub/phone')[0], 'the alert push')
+      assert.equal(got.body, 'All day today')
+    } finally {
+      await w.h.close()
+    }
+  })
+})

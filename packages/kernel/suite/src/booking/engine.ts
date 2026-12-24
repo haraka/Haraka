@@ -13,6 +13,7 @@ import {
   type VideoProvider,
   type VideoRole,
 } from 'haraka/core'
+import { type Locale, loadCatalogs } from 'haraka/i18n'
 import type {
   Collection,
   GroupwareService,
@@ -27,7 +28,16 @@ import { kvLocked } from '../auth/kv-lock.ts'
 import type { NotificationInput } from '../jmap/calendars/notification.ts'
 import type { Invocation, JmapPrincipal, JmapResponse } from '../jmap/protocol.ts'
 import { type Busy, freeSlots, isOffered, type Slot } from './availability.ts'
-import { BOOKING_PROPERTY, pageOf, type ScannedInstance, scanCalendars, visitorOf } from './calendar.ts'
+import {
+  BOOKING_PROPERTY,
+  bookingLanguage,
+  pageOf,
+  type ScannedInstance,
+  scanCalendars,
+  visitorOf,
+} from './calendar.ts'
+import { booking as words } from './booking.i18n.ts'
+import { problems } from './errors.ts'
 import type { BookingPage } from './model.ts'
 import { isSlug } from './model.ts'
 import { ownerNotice } from './notice.ts'
@@ -40,20 +50,7 @@ import type { VideoPage, VideoPages } from './video-pages.ts'
 const MINUTE = 60_000
 const DAY = 86_400_000
 
-export type BookingErrorCode = 'not-found' | 'invalid' | 'taken' | 'rate-limited' | 'too-many' | 'failed'
-
-export class BookingError extends Error {
-  override readonly name = 'BookingError'
-  readonly code: BookingErrorCode
-  /** The input field at fault, for `invalid`. */
-  readonly field: string | undefined
-
-  constructor(code: BookingErrorCode, message: string, field?: string) {
-    super(message)
-    this.code = code
-    this.field = field
-  }
-}
+export { BookingError, type BookingErrorCode } from './errors.ts'
 
 /** A bound of 0 is off. `perIp` and `perPage` count booking, cancelling and rescheduling requests per `windowMs`. */
 export interface BookingLimits {
@@ -83,6 +80,8 @@ export interface BookingEngineOptions {
   readonly call: (principal: JmapPrincipal, request: unknown, signal?: Cancellable) => Promise<JmapResponse>
   /** `JmapServer.calendarNotification`: the owner learns who booked, moved or cancelled. */
   readonly notification?: (principal: JmapPrincipal, n: NotificationInput) => Promise<unknown>
+  /** The language of an account's owner (`languageOf.forAccount`): the owner's notices are written in it; absent: English. */
+  readonly ownerLanguage?: (account: AccountId, signal?: Cancellable) => Promise<Locale>
   /** Queues server mail (`queueSystemMail`), for pages that mail their owner a notice. */
   readonly mail?: (to: string, message: Uint8Array, signal?: Cancellable) => Promise<void>
   /** Signs the visitors' booking links. */
@@ -114,6 +113,8 @@ export interface PublicPage {
   readonly shownAs: string
   /** Bookings get a video call; false while the page asks for none, or no provider is loaded. */
   readonly video: boolean
+  /** The owner's choice of language for the page; empty: the visitor's own. */
+  readonly language: '' | Locale
 }
 
 export interface VisitorInput {
@@ -128,6 +129,8 @@ export interface Requester {
   readonly ip: string | null
   /** The origin booking links start with (`publicBase`). */
   readonly base: string
+  /** The visitor's language for this request: what the event text of a new booking is written in (default English). */
+  readonly language?: Locale
 }
 
 export interface PublicBooking {
@@ -141,6 +144,8 @@ export interface PublicBooking {
   readonly url: string
   /** Where the visitor joins the video call; null for a booking without one. */
   readonly videoUrl: string | null
+  /** The language the booking was made in, which its event text and `event.ics` are written in. */
+  readonly language: Locale
 }
 
 interface Found {
@@ -162,13 +167,12 @@ const CONTROL = (c: string) => c < ' ' || c === '\u007f'
 
 /** Text a visitor typed: trimmed, without control characters except newlines where `multiline`. */
 function cleanText(v: unknown, field: string, max: number, opts: { required: boolean; multiline: boolean }): string {
-  if (v !== undefined && typeof v !== 'string') throw new BookingError('invalid', `${field} must be text`, field)
+  if (v !== undefined && typeof v !== 'string') throw problems.notText(field)
   const s = (v ?? '').trim()
-  if (opts.required && s === '') throw new BookingError('invalid', `${field} is required`, field)
-  if (s.length > max) throw new BookingError('invalid', `${field} is longer than ${max}`, field)
+  if (opts.required && s === '') throw problems.required(field)
+  if (s.length > max) throw problems.tooLong(field, max)
   for (const c of s)
-    if (CONTROL(c) && !(opts.multiline && (c === '\n' || c === '\r' || c === '\t')))
-      throw new BookingError('invalid', `${field} has control characters`, field)
+    if (CONTROL(c) && !(opts.multiline && (c === '\n' || c === '\r' || c === '\t'))) throw problems.control(field)
   return s
 }
 
@@ -185,7 +189,7 @@ function cleanEmail(v: unknown): string {
     !domain.endsWith('.') &&
     ![...s].some((c) => c === ' ' || c === '<' || c === '>' || c === ',' || c === ';' || c === '"' || c === '\\') &&
     !local.includes('@')
-  if (!ok) throw new BookingError('invalid', 'email is not an email address', 'email')
+  if (!ok) throw problems.notEmail()
   return s
 }
 
@@ -198,9 +202,6 @@ export function localIn(zone: string, t: number): string {
 const shownName = (p: JmapPrincipal) => (p.name === p.username || p.name.includes('@') ? '' : p.name)
 
 const isUrl = (s: string) => s.startsWith('https://') || s.startsWith('http://')
-
-const when = (t: number, zone: string) =>
-  `${new Date(t).toLocaleString('en-GB', { timeZone: zone, dateStyle: 'full', timeStyle: 'short' })} (${zone})`
 
 /**
  * Public booking pages: a page's free slots, and booking, cancelling and moving through the links its visitors get.
@@ -233,7 +234,7 @@ export class BookingEngine {
 
   #kv(): KeyValueStore {
     const kv = this.#o.kv()
-    if (!kv) throw new BookingError('failed', 'booking pages need the key-value service')
+    if (!kv) throw problems.needsKv()
     return kv
   }
 
@@ -250,7 +251,7 @@ export class BookingEngine {
 
   async #required(at: PageAddress, signal?: Cancellable): Promise<Opened> {
     const opened = await this.#open(at, signal)
-    if (!opened) throw new BookingError('not-found', 'no such page')
+    if (!opened) throw problems.noPage()
     return opened
   }
 
@@ -264,6 +265,7 @@ export class BookingEngine {
       timeZone: page.timeZone,
       shownAs: page.shownAs || shownName(owner),
       video: page.video && this.#o.video?.() !== undefined,
+      language: page.language,
     }
   }
 
@@ -303,7 +305,7 @@ export class BookingEngine {
     )
       return
     this.#o.log.warn(`booking: request limit reached for page ${at.slug} of ${at.domain}`)
-    throw new BookingError('rate-limited', 'too many requests; try again later')
+    throw problems.tooManyRequests()
   }
 
   /** The owner's calendars, where bookings go, and which count as busy. */
@@ -408,6 +410,7 @@ export class BookingEngine {
       note: typeof mark?.note === 'string' ? mark.note : '',
       url: `${base}/book/${o.page.slug}/b/${b.token}`,
       videoUrl: guestVideoUrl(videoOf(event) ?? ''),
+      language: bookingLanguage(event) ?? 'en',
     }
   }
 
@@ -416,8 +419,9 @@ export class BookingEngine {
     const store = await this.#o.groupware.open(opened.account, signal)
     try {
       const found = await this.#byToken(opened, token, store, signal)
-      if (!found) throw new BookingError('not-found', 'no such booking')
+      if (!found) throw problems.noBooking()
       const booking = this.#describe(opened, { ...found, token }, found.event, base)
+      await loadCatalogs(booking.language, [words.name])
       return { page: this.#public(opened), booking, ics: this.#ics(opened, this.#uid(token.slice(0, 22)), booking) }
     } finally {
       await store.close()
@@ -431,7 +435,9 @@ export class BookingEngine {
   #ics(o: Opened, uid: string, b: PublicBooking): Uint8Array {
     const at = (t: number) => `${new Date(t).toISOString().slice(0, 19)}Z`
     const shown = this.#public(o).shownAs
+    const say = words.in(b.language).t
     const text = (name: string, value: string): JCalProperty => [name, {}, 'text', value]
+    const property = (name: string, value: string): JCalProperty => [name, { language: b.language }, 'text', value]
     const uri = (name: string, value: string): JCalProperty => [name, {}, 'uri', value]
     return serializeICalendar([
       'vcalendar',
@@ -444,8 +450,8 @@ export class BookingEngine {
             ['dtstamp', {}, 'date-time', at(this.#now())],
             ['dtstart', {}, 'date-time', at(b.start)],
             ['dtend', {}, 'date-time', at(b.end)],
-            text('summary', shown ? `${o.page.title} with ${shown}` : o.page.title),
-            text('description', [o.page.description, b.url].filter((s) => s !== '').join('\n\n')),
+            property('summary', shown ? say('ics.summary', { title: o.page.title, name: shown }) : o.page.title),
+            property('description', [o.page.description, b.url].filter((s) => s !== '').join('\n\n')),
             // the visitor's calendar gets the call's guest link; the host's is never in anything sent to them
             ...(b.videoUrl
               ? [text('location', b.videoUrl), uri('url', b.videoUrl)]
@@ -475,7 +481,7 @@ export class BookingEngine {
     const problem = name !== 'CalendarEvent/set' ? out : (r.notCreated ?? r.notUpdated ?? r.notDestroyed)
     if (problem) {
       this.#o.log.error(`booking: writing the event of page ${o.page.slug} failed: ${JSON.stringify(problem)}`)
-      throw new BookingError('failed', 'the booking could not be saved')
+      throw problems.notSaved()
     }
     return (Object.values(r.created ?? r.updated ?? {})[0] as Record<string, unknown> | null) ?? {}
   }
@@ -513,15 +519,17 @@ export class BookingEngine {
     v: { name: string; email: string; note: string },
     link: string,
     hostUrl: string | null,
+    language: Locale,
   ): Record<string, unknown> {
     const { page, owner } = o
     const ownerEmail = owner.emails[0] ?? owner.username
+    const { t } = words.in(language)
     const description = [
       page.description,
-      `Booked by ${v.name} <${v.email}>`,
-      v.note ? `Note: ${v.note}` : '',
-      ...(hostUrl ? [`Video call: ${hostUrl}`] : []),
-      `Cancel or reschedule: ${link}`,
+      t('event.booked', { visitor: `${v.name} <${v.email}>` }),
+      v.note ? t('event.note', { note: v.note }) : '',
+      ...(hostUrl ? [t('event.video', { url: hostUrl })] : []),
+      t('event.cancel', { link }),
     ]
       .filter((s) => s !== '')
       .join('\n\n')
@@ -565,7 +573,8 @@ export class BookingEngine {
           expectReply: false,
         },
       },
-      [BOOKING_PROPERTY]: { page: page.id, ...(v.note ? { note: v.note } : {}) },
+      locale: language,
+      [BOOKING_PROPERTY]: { page: page.id, ...(v.note ? { note: v.note } : {}), language },
     }
   }
 
@@ -584,17 +593,20 @@ export class BookingEngine {
     if (!o.page.notifyOwner || !this.#o.mail) return
     const to = o.owner.emails[0]
     if (!to) return
-    const verb = { created: 'New booking', updated: 'Booking moved', destroyed: 'Booking cancelled' }[kind]
     const me = this.#o.hostname
     const now = this.#now()
+    const locale = (await this.#o.ownerLanguage?.(o.account, signal)) ?? 'en'
+    await loadCatalogs(locale, [words.name])
     const message = ownerNotice({
       me,
       to,
       pageTitle: o.page.title,
-      verb,
+      kind,
       visitor: b,
-      when: when(b.start, o.page.timeZone),
+      start: b.start,
+      timeZone: o.page.timeZone,
       note: b.note,
+      locale,
       now,
       messageId: `<booking.${now}.${randomBytes(6).toString('hex')}@${me}>`,
     })
@@ -610,8 +622,7 @@ export class BookingEngine {
 
   #startOf(v: unknown): number {
     const t = typeof v === 'string' ? Date.parse(v) : Number.NaN
-    if (!Number.isFinite(t) || t % MINUTE !== 0)
-      throw new BookingError('invalid', 'start must be a UTC date-time', 'start')
+    if (!Number.isFinite(t) || t % MINUTE !== 0) throw problems.badStart()
     return t
   }
 
@@ -629,6 +640,8 @@ export class BookingEngine {
     const rand = randomBytes(16).toString('base64url')
     const token = `${rand}${this.#mac(page, rand)}`
     const link = `${who.base}/book/${page.slug}/b/${token}`
+    const language = who.language ?? 'en'
+    await loadCatalogs(language, [words.name])
     return this.#locked(
       opened,
       async () => {
@@ -644,8 +657,8 @@ export class BookingEngine {
             (b) => b.end > now && visitorOf(b.event, opened.owner.emails)?.email.toLowerCase() === email,
           )
           if (this.#limits.openPerEmail > 0 && open.length >= this.#limits.openPerEmail)
-            throw new BookingError('too-many', `at most ${this.#limits.openPerEmail} open bookings per address`)
-          if (!isOffered(page, now, found.busy, start)) throw new BookingError('taken', 'that time is no longer free')
+            throw problems.tooManyOpen(this.#limits.openPerEmail)
+          if (!isOffered(page, now, found.busy, start)) throw problems.slotTaken()
         } finally {
           await store.close()
         }
@@ -656,7 +669,7 @@ export class BookingEngine {
           signal,
         )
         const hostUrl = meeting && `${who.base}${meeting.hostPath}`
-        const event = this.#event(opened, target, start, this.#uid(rand), v, link, hostUrl)
+        const event = this.#event(opened, target, start, this.#uid(rand), v, link, hostUrl, language)
         const created = await this.#set(opened, { create: { b: event } }, signal)
         const booking: PublicBooking = {
           token,
@@ -665,6 +678,7 @@ export class BookingEngine {
           ...v,
           url: link,
           videoUrl: hostUrl && guestVideoUrl(hostUrl),
+          language,
         }
         await this.#tell(opened, 'created', String(created.id), event, booking, signal)
         return booking
@@ -683,7 +697,7 @@ export class BookingEngine {
     } finally {
       await store.close()
     }
-    if (!found) throw new BookingError('not-found', 'no such booking')
+    if (!found) throw problems.noBooking()
     await this.#set(opened, { destroy: [found.id] }, signal)
     await this.#tell(
       opened,
@@ -715,7 +729,7 @@ export class BookingEngine {
         let found: Found | null
         try {
           found = await this.#byToken(opened, token, store, signal)
-          if (!found) throw new BookingError('not-found', 'no such booking')
+          if (!found) throw problems.noBooking()
           const id = found.id
           const examined = await this.#examine(
             store,
@@ -726,7 +740,7 @@ export class BookingEngine {
           const others = examined.busy.filter(
             (b) => !(b.booking && examined.bookings.some((x) => x.object === id && x.start === b.start)),
           )
-          if (!isOffered(page, now, others, to)) throw new BookingError('taken', 'that time is not free')
+          if (!isOffered(page, now, others, to)) throw problems.slotNotFree()
         } finally {
           await store.close()
         }
@@ -766,7 +780,7 @@ export class BookingEngine {
     } finally {
       await store.close()
     }
-    if (!found) throw new BookingError('not-found', 'no such booking')
+    if (!found) throw problems.noBooking()
     const page = this.#public(opened)
     if (role === 'host') {
       const account = await who.account()
@@ -778,7 +792,7 @@ export class BookingEngine {
       if (now > found.end + JOIN_LATE_MS) return { kind: 'refused', reason: 'ended', page }
     }
     const provider = this.#o.video?.()
-    if (!provider) throw new BookingError('failed', 'no video provider is registered')
+    if (!provider) throw problems.noProvider()
     const booking: VideoBooking = {
       id: token.slice(0, 22),
       slug: page.slug,
@@ -790,10 +804,9 @@ export class BookingEngine {
     }
     const url = await provider.join(booking, role, signal).catch((err: unknown) => {
       if (signal?.aborted) throw err
-      throw new BookingError('failed', `the video provider ${provider.id} could not join: ${(err as Error).message}`)
+      throw problems.providerFailed(provider.id, (err as Error).message)
     })
-    if (!httpUrl(url))
-      throw new BookingError('failed', `the video provider ${provider.id} returned no http URL to join`)
+    if (!httpUrl(url)) throw problems.providerNoUrl(provider.id)
     return { kind: 'join', url, page }
   }
 }
@@ -810,4 +823,4 @@ export type JoinResult =
   | { readonly kind: 'refused'; readonly reason: VideoRefusal; readonly page: JoinPage }
 
 /** What a refused join link may tell: the meeting's title and who hosts it, both empty when they are not public. */
-export type JoinPage = Pick<PublicPage, 'title' | 'shownAs'>
+export type JoinPage = Pick<PublicPage, 'title' | 'shownAs' | 'language'>

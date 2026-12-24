@@ -1,3 +1,4 @@
+import { currentLocale, formatNumber } from 'haraka/i18n'
 import type { JSX } from 'preact'
 import { useState } from 'preact/hooks'
 import {
@@ -8,23 +9,34 @@ import {
   CATEGORIES,
   categoriesText,
   confirmText,
-  GROUP_LABEL,
+  doneText,
+  groupLabel,
   groupName,
   groupTotal,
   rowTarget,
   targetFromForm,
 } from '../../src/admin-ui/bulk.ts'
+import { adminBulk } from '../../src/admin-ui/bulk.i18n.ts'
 import { formatTime, relativeTime } from '../../src/admin-ui/format.ts'
+import { adminNav } from '../../src/admin-ui/nav.i18n.ts'
+import { adminOperations } from '../../src/admin-ui/operations.i18n.ts'
 import type { GroupBy, QueueTarget } from '../../src/admin-ui/server-api.ts'
+import { adminCore } from './core.i18n.ts'
 import { formValues, useAction, useApp, useLoad } from './hooks.ts'
+import { useT } from './i18n.tsx'
 import { Card, EmptyState, ErrorText, Loading, Page, Table } from './widgets.tsx'
+
+/** How many domains the server looks at when it groups by site. */
+const BUSIEST_DOMAINS = 10_000
+
+const count = (n: number): string => formatNumber(currentLocale(), n)
 
 const BY: readonly GroupBy[] = ['site', 'domain', 'tenant', 'campaign', 'pool']
 
 const SUSPEND_FOR = [
-  ['3600000', '1 hour'],
-  ['86400000', '1 day'],
-  ['', 'Until resumed'],
+  ['3600000', 'duration.1h'],
+  ['86400000', 'duration.1d'],
+  ['', 'for.untilResumed'],
 ] as const
 
 interface Pending {
@@ -35,6 +47,10 @@ interface Pending {
 
 export function BulkQueue(): JSX.Element {
   const { session, notify, now } = useApp()
+  const t = useT(adminBulk)
+  const ops = useT(adminOperations)
+  const core = useT(adminCore)
+  const nav = useT(adminNav)
   const [by, setBy] = useState<GroupBy>('campaign')
   const [filter, setFilter] = useState<QueueTarget>({})
   const [cursors, setCursors] = useState<string[]>([])
@@ -44,7 +60,7 @@ export function BulkQueue(): JSX.Element {
   const pools = Object.keys(shaping.data?.pools ?? {})
   const action = useAction()
   const [pending, setPending] = useState<Pending | null>(null)
-  const t = now()
+  const at = now()
   const apply = (e: Event) => {
     const f = formValues(e)
     setBy(f.by as GroupBy)
@@ -67,57 +83,53 @@ export function BulkQueue(): JSX.Element {
       else if (p.action === 'retry') n = await session.server.retryTarget(target)
       else if (p.action === 'rebind') n = await session.server.rebind(target, f.to || null)
       else n = await session.server.bounce(target, f.reason?.trim() ?? '')
-      notify(`${actionLabel(p.action)}: ${n} item${n === 1 ? '' : 's'} of ${groupName(by, p.key)}`)
+      notify(doneText(p.action, n, groupName(by, p.key)))
       summary.reload()
     })
   }
   const groups = summary.data?.groups ?? []
   return (
     <Page
-      title="Bulk queue"
+      title={nav('section.bulk')}
       actions={
         <button type="button" onClick={summary.reload}>
-          Refresh
+          {ops('refresh')}
         </button>
       }
     >
-      <p class="muted">
-        Queued mail by MX site, domain, tenant, campaign or egress pool, counted by the queue store, with why its
-        deferred recipients failed. Act on a whole group, or only its items failing with one category: each action says
-        how many items it changes and asks to confirm.
-      </p>
-      <search aria-label="Bulk queue filter">
+      <p class="muted">{t('intro')}</p>
+      <search aria-label={t('filter.label')}>
         <form class="toolbar" onSubmit={apply}>
           <label>
-            Group by
+            {t('filter.by')}
             <select name="by">
               {BY.map((b) => (
                 <option key={b} value={b} selected={b === by}>
-                  {GROUP_LABEL[b]}
+                  {groupLabel(b)}
                 </option>
               ))}
             </select>
           </label>
           <label>
-            Tenant
+            {t('filter.tenant')}
             <input name="tenant" autocomplete="off" defaultValue={filter.tenant ?? ''} />
           </label>
           <label>
-            Campaign
+            {t('filter.campaign')}
             <input name="campaign" autocomplete="off" defaultValue={filter.campaign ?? ''} />
           </label>
           <label>
-            Pool
+            {t('filter.pool')}
             <input name="pool" autocomplete="off" defaultValue={filter.pool ?? ''} />
           </label>
           <label>
-            Domain
+            {t('filter.domain')}
             <input name="domain" autocomplete="off" defaultValue={filter.domain ?? ''} />
           </label>
           <label>
-            Failing with
+            {t('filter.category')}
             <select name="category">
-              <option value="">Any</option>
+              <option value="">{ops('any')}</option>
               {CATEGORIES.map((c) => (
                 <option key={c} value={c} selected={c === filter.category}>
                   {c}
@@ -125,40 +137,38 @@ export function BulkQueue(): JSX.Element {
               ))}
             </select>
           </label>
-          <button type="submit">Show</button>
+          <button type="submit">{t('filter.apply')}</button>
         </form>
       </search>
       <ErrorText error={summary.error ?? action.error} />
-      {summary.data?.truncated ? (
-        <p class="muted">Sites of the busiest 10,000 domains only: narrow the filter to see the rest.</p>
-      ) : null}
+      {summary.data?.truncated ? <p class="muted">{t('truncated', { count: BUSIEST_DOMAINS })}</p> : null}
       {summary.data === undefined ? (
         summary.error ? null : (
-          <Loading what="the queue" />
+          <Loading message={ops('loading.queue')} />
         )
       ) : groups.length === 0 ? (
-        <EmptyState icon="queue" title="No queued mail matches." />
+        <EmptyState icon="queue" title={t('empty')} />
       ) : (
-        <Table label="Queue groups">
+        <Table label={t('table.label')}>
           <thead>
             <tr>
-              <th scope="col">{GROUP_LABEL[by]}</th>
+              <th scope="col">{groupLabel(by)}</th>
               <th scope="col" class="num">
-                Ready
+                {ops('status.ready')}
               </th>
               <th scope="col" class="num">
-                Deferred
+                {ops('status.deferred')}
               </th>
               <th scope="col" class="num">
-                Being delivered
+                {ops('status.leased')}
               </th>
               <th scope="col" class="num">
-                Quarantined
+                {ops('status.quarantined')}
               </th>
-              <th scope="col">Oldest</th>
-              <th scope="col">Next attempt</th>
-              <th scope="col">Failing with</th>
-              <th scope="col">Actions</th>
+              <th scope="col">{ops('oldest')}</th>
+              <th scope="col">{ops('nextAttempt')}</th>
+              <th scope="col">{t('filter.category')}</th>
+              <th scope="col">{ops('actions')}</th>
             </tr>
           </thead>
           <tbody>
@@ -166,16 +176,18 @@ export function BulkQueue(): JSX.Element {
               <tr key={g.key ?? ''} data-group={g.key ?? ''}>
                 <th scope="row" class="mono break">
                   {groupName(by, g.key)}
-                  {g.domains !== undefined ? <span class="muted"> ({g.domains} domains)</span> : null}
+                  {g.domains !== undefined ? (
+                    <span class="muted"> {t('row.domains', { count: g.domains })}</span>
+                  ) : null}
                 </th>
-                <td class="num">{g.ready}</td>
-                <td class="num">{g.deferred}</td>
-                <td class="num">{g.leased}</td>
-                <td class="num">{g.quarantined}</td>
+                <td class="num">{count(g.ready)}</td>
+                <td class="num">{count(g.deferred)}</td>
+                <td class="num">{count(g.leased)}</td>
+                <td class="num">{count(g.quarantined)}</td>
                 <td class="tnum" title={formatTime(g.oldest)}>
-                  {relativeTime(g.oldest, t)}
+                  {relativeTime(g.oldest, at)}
                 </td>
-                <td class="tnum">{g.nextAttempt === null ? '—' : relativeTime(g.nextAttempt, t)}</td>
+                <td class="tnum">{g.nextAttempt === null ? '—' : relativeTime(g.nextAttempt, at)}</td>
                 <td class="break">{categoriesText(g.categories)}</td>
                 <td>
                   <div class="actions">
@@ -199,9 +211,9 @@ export function BulkQueue(): JSX.Element {
           </tbody>
           <tfoot>
             <tr>
-              <th scope="row">Total</th>
+              <th scope="row">{t('total')}</th>
               <td class="num" colSpan={4}>
-                {groups.reduce((n, g) => n + groupTotal(g), 0)} on this page
+                {t('total.page', { count: groups.reduce((n, g) => n + groupTotal(g), 0) })}
               </td>
               <td colSpan={4} />
             </tr>
@@ -209,18 +221,18 @@ export function BulkQueue(): JSX.Element {
         </Table>
       )}
       {pending ? (
-        <Card title="Confirm">
+        <Card title={core('action.confirm')}>
           <form class="form" onSubmit={confirm}>
             <p class="confirm-prompt">
               {confirmText(pending.action, by, pending.key, pending.n, undefined, filter.category)}
             </p>
             {pending.action === 'suspend' ? (
               <label>
-                For
+                {t('for')}
                 <select name="until">
                   {SUSPEND_FOR.map(([ms, label]) => (
                     <option key={label} value={ms}>
-                      {label}
+                      {label === 'for.untilResumed' ? t(label) : ops(label)}
                     </option>
                   ))}
                 </select>
@@ -228,29 +240,29 @@ export function BulkQueue(): JSX.Element {
             ) : null}
             {pending.action === 'rebind' ? (
               <label>
-                To pool
+                {t('toPool')}
                 <select name="to">
                   {pools.map((p) => (
                     <option key={p} value={p}>
                       {p}
                     </option>
                   ))}
-                  <option value="">Default pool selection</option>
+                  <option value="">{t('pool.default')}</option>
                 </select>
               </label>
             ) : null}
             {pending.action === 'bounce' ? (
               <label>
-                Reason (in the bounce message)
+                {t('bounceReason')}
                 <input name="reason" required maxLength={512} autocomplete="off" />
               </label>
             ) : null}
             <div class="buttons">
               <button type="submit" class={pending.action === 'bounce' ? 'danger-solid' : ''} disabled={action.busy}>
-                Confirm
+                {core('action.confirm')}
               </button>
               <button type="button" onClick={() => setPending(null)}>
-                Cancel
+                {core('action.cancel')}
               </button>
             </div>
           </form>
@@ -259,12 +271,12 @@ export function BulkQueue(): JSX.Element {
       <div class="buttons">
         {cursors.length ? (
           <button type="button" onClick={() => setCursors(cursors.slice(0, -1))}>
-            Previous page
+            {ops('page.previous')}
           </button>
         ) : null}
         {summary.data?.cursor ? (
           <button type="button" onClick={() => setCursors([...cursors, summary.data?.cursor as string])}>
-            Next page
+            {ops('page.next')}
           </button>
         ) : null}
       </div>

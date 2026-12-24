@@ -1,0 +1,48 @@
+import type { Translation } from 'haraka/i18n'
+import type { adminSuppression } from './suppression.i18n.ts'
+
+const fr: Translation<typeof adminSuppression.en> = {
+  loading: 'Chargement de la liste d’exclusion…',
+  off: 'La liste d’exclusion est désactivée. Ajoutez le service suppression à config/services, puis redémarrez le serveur.',
+  intro:
+    'Aucun courriel n’est envoyé à ces adresses et domaines\u00a0: le courriel relayé vers eux est refusé à la commande RCPT. Les non-livraisons définitives, les plaintes de boucle de rétroaction et les désabonnements en un clic alimentent la liste.',
+  'reason.bounce': 'Non-livraison définitive',
+  'reason.complaint': 'Plainte',
+  'reason.unsubscribe': 'Désabonnement',
+  'reason.manual': 'Ajoutée manuellement',
+  'reason.any': 'Tous',
+  export: 'Exporter en CSV',
+  'filter.label': 'Filtre de la liste d’exclusion',
+  'filter.tenant': 'Locataire',
+  'filter.tenant.placeholder': '(ce serveur)',
+  'filter.search': 'L’adresse ou le domaine contient',
+  'filter.show': 'Afficher',
+  'field.reason': 'Motif',
+  'field.target': 'Adresse ou domaine',
+  empty: 'Aucune exclusion.',
+  table: 'Adresses exclues',
+  'col.source': 'Source',
+  'col.added': 'Ajoutée',
+  'col.expires': 'Expiration',
+  'col.actions': 'Actions',
+  'expires.never': 'Jamais',
+  remove: 'Retirer',
+  'remove.confirm': 'Envoyer de nouveau du courriel à {target}?',
+  removed: 'Exclusion retirée\u00a0: {target}',
+  more: 'Afficher plus',
+  'add.title': 'Exclure une adresse',
+  'add.target.placeholder': 'nom@example.com ou example.com',
+  'add.expires': 'Expiration (facultatif)',
+  'add.submit': 'Exclure',
+  'add.problem': 'Saisissez une adresse (nom@example.com) ou un domaine (example.com).',
+  added: 'Exclusion ajoutée\u00a0: {target}',
+  'import.title': 'Importer un fichier CSV',
+  'import.help':
+    'Une entrée par ligne\u00a0: adresse ou domaine, puis, facultativement, le motif, la source et la date d’expiration.',
+  'import.file': 'Fichier CSV',
+  'import.submit': 'Importer',
+  'import.line': 'Ligne {line}\u00a0: {error}',
+  'import.added': { one: '{count} entrée ajoutée', other: '{count} entrées ajoutées' },
+  'import.skipped': { one: '{count} ligne ignorée', other: '{count} lignes ignorées' },
+}
+export default fr

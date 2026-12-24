@@ -11,6 +11,8 @@ import {
 import { formatRoute } from '../../src/admin-ui/routes.ts'
 import { emailAddress, formatBytes } from '../../src/admin-ui/validate.ts'
 import { formValues, useAction, useApp, useLoad } from './hooks.ts'
+import { Trans, useT } from './i18n.tsx'
+import { adminMailingList } from './mailing-list.i18n.ts'
 import { Badge, Breadcrumb, Card, ConfirmButton, EmptyState, ErrorText, Loading, Page, Table } from './widgets.tsx'
 
 /**
@@ -18,12 +20,13 @@ import { Badge, Breadcrumb, Card, ConfirmButton, EmptyState, ErrorText, Loading,
  * service the API answers 404 for every list, and the card says the service is missing.
  */
 export function MailingList({ id, showHeld }: { id: string; showHeld: boolean }): JSX.Element | null {
+  const t = useT(adminMailingList)
   const { session, notify, reloadStatus } = useApp()
-  const loaded = useLoad(async (): Promise<List | null | 'no service'> => {
+  const loaded = useLoad(async (): Promise<List | null | 'no-service'> => {
     try {
       return await session.lists.list(id)
     } catch (err) {
-      if (err instanceof ApiError && err.status === 404) return (await session.lists.running()) ? null : 'no service'
+      if (err instanceof ApiError && err.status === 404) return (await session.lists.running()) ? null : 'no-service'
       throw err
     }
   }, [id])
@@ -45,35 +48,32 @@ export function MailingList({ id, showHeld }: { id: string; showHeld: boolean })
       reloadStatus()
     })
   if (loaded.data === undefined)
-    return loaded.error ? <ErrorText error={loaded.error} /> : <Loading what="mailing list" />
-  if (loaded.data === 'no service')
+    return loaded.error ? <ErrorText error={loaded.error} /> : <Loading message={t('loading.list')} />
+  if (loaded.data === 'no-service')
     return (
-      <Card title="Mailing list">
+      <Card title={t('card.list')}>
         <p class="muted">
-          Mailing lists need the <code>lists</code> service in config/services.
+          <Trans ns={adminMailingList} k="noService" slots={{ service: <code>lists</code> }} />
         </p>
       </Card>
     )
   if (loaded.data === null)
     return (
-      <Card title="Mailing list">
-        <p class="muted">
-          Posts to this list go to its members as they are. As a mailing list it adds List headers and one-click
-          unsubscribe, takes subscriptions and holds posts for moderation.
-        </p>
+      <Card title={t('card.list')}>
+        <p class="muted">{t('plain.intro')}</p>
         <ErrorText error={action.error} />
-        <button type="button" class="primary" onClick={() => run('Mailing list on', () => session.lists.put(id, {}))}>
-          Make it a mailing list
+        <button type="button" class="primary" onClick={() => run(t('plain.on'), () => session.lists.put(id, {}))}>
+          {t('plain.make')}
         </button>
       </Card>
     )
   const { settings, members, subscribers, held, homepage } = loaded.data
-  const save = (e: Event) => void run('Saved', () => session.lists.put(id, settingsFromForm(formValues(e))))
+  const save = (e: Event) => void run(t('saved'), () => session.lists.put(id, settingsFromForm(formValues(e))))
   const add = (e: Event) => {
     const form = e.currentTarget as HTMLFormElement
     const address = emailAddress(formValues(e).address ?? '')
     if (address === null) return
-    void run(`Subscribed ${address}`, async () => {
+    void run(t('subscribers.subscribed', { address }), async () => {
       await session.lists.setSubscriber(id, address, 'active')
       form.reset()
     })
@@ -81,34 +81,33 @@ export function MailingList({ id, showHeld }: { id: string; showHeld: boolean })
   return (
     <>
       <div class="held-queue" ref={queue}>
-        <Card title="Held for moderation">
+        <Card title={t('held.title')}>
           {held.length === 0 ? (
-            <EmptyState icon="groups" inline title="No held posts." />
+            <EmptyState icon="groups" inline title={t('held.empty')} />
           ) : (
             <HeldQueue
               list={id}
               held={held}
               decide={(h, verb) =>
-                run(verb === 'approve' ? 'Approved' : 'Rejected', () => session.lists.decide(id, h.id, verb))
+                run(t(verb === 'approve' ? 'held.approved' : 'held.rejected'), () =>
+                  session.lists.decide(id, h.id, verb),
+                )
               }
             />
           )}
         </Card>
       </div>
-      <Card title="Subscribers">
-        <p class="muted">
-          Members above get posts too ({members.length}). A member who unsubscribes, or whose mail bounces, is listed
-          here.
-        </p>
+      <Card title={t('subscribers.title')}>
+        <p class="muted">{t('subscribers.intro', { count: members.length })}</p>
         <ErrorText error={action.error} />
         {subscribers.length === 0 ? null : (
-          <Table label="Subscribers">
+          <Table label={t('subscribers.title')}>
             <thead>
               <tr>
-                <th scope="col">Address</th>
-                <th scope="col">Status</th>
-                <th scope="col">Bounces</th>
-                <th scope="col">Actions</th>
+                <th scope="col">{t('field.address')}</th>
+                <th scope="col">{t('subscribers.col.status')}</th>
+                <th scope="col">{t('subscribers.col.bounces')}</th>
+                <th scope="col">{t('col.actions')}</th>
               </tr>
             </thead>
             <tbody>
@@ -118,7 +117,7 @@ export function MailingList({ id, showHeld }: { id: string; showHeld: boolean })
                     {s.address}
                   </th>
                   <td>
-                    <Badge kind={s.status === 'active' ? 'ok' : 'muted'}>{s.status}</Badge>
+                    <Badge kind={s.status === 'active' ? 'ok' : 'muted'}>{t(SUBSCRIBER_STATUS[s.status])}</Badge>
                   </td>
                   <td>{s.bounces}</td>
                   <td>
@@ -128,19 +127,25 @@ export function MailingList({ id, showHeld }: { id: string; showHeld: boolean })
                           type="button"
                           class="small"
                           onClick={() =>
-                            run(`Subscribed ${s.address}`, () => session.lists.setSubscriber(id, s.address, 'active'))
+                            run(t('subscribers.subscribed', { address: s.address }), () =>
+                              session.lists.setSubscriber(id, s.address, 'active'),
+                            )
                           }
                         >
-                          Subscribe
+                          {t('subscribers.subscribe')}
                         </button>
                       )}
                       <button
                         type="button"
                         class="small"
-                        aria-label={`Remove ${s.address}`}
-                        onClick={() => run(`Removed ${s.address}`, () => session.lists.removeSubscriber(id, s.address))}
+                        aria-label={t('subscribers.removeLabel', { address: s.address })}
+                        onClick={() =>
+                          run(t('subscribers.removed', { address: s.address }), () =>
+                            session.lists.removeSubscriber(id, s.address),
+                          )
+                        }
                       >
-                        Remove
+                        {t('subscribers.remove')}
                       </button>
                     </div>
                   </td>
@@ -151,38 +156,51 @@ export function MailingList({ id, showHeld }: { id: string; showHeld: boolean })
         )}
         <form class="inline" onSubmit={add}>
           <label>
-            Address
+            {t('field.address')}
             <input name="address" type="email" required autocomplete="off" />
           </label>
           <button type="submit" disabled={action.busy}>
-            Subscribe
+            {t('subscribers.subscribe')}
           </button>
         </form>
       </Card>
-      <Card title="Mailing list settings">
+      <Card title={t('settings.title')}>
         {homepage === null ? null : (
           <p>
-            Public homepage:{' '}
-            <a href={homepage} target="_blank" rel="noopener noreferrer">
-              {homepage}
-            </a>
+            <Trans
+              ns={adminMailingList}
+              k="settings.homepage"
+              slots={{
+                link: (
+                  <a href={homepage} target="_blank" rel="noopener noreferrer">
+                    {homepage}
+                  </a>
+                ),
+              }}
+            />
           </p>
         )}
         <SettingsForm key={JSON.stringify(settings)} settings={settings} onSubmit={save} busy={action.busy} />
       </Card>
-      <Card title="Stop being a mailing list">
+      <Card title={t('stop.title')}>
         <ConfirmButton
-          label="Back to a plain list"
-          confirm="Drop the subscribers and held posts, and deliver posts to the members as they are?"
-          onConfirm={() => run('Mailing list off', () => session.lists.remove(id))}
+          label={t('stop.button')}
+          confirm={t('stop.confirm')}
+          onConfirm={() => run(t('plain.off'), () => session.lists.remove(id))}
         />
       </Card>
     </>
   )
 }
 
+const SUBSCRIBER_STATUS = {
+  active: 'subscribers.status.active',
+  unsubscribed: 'subscribers.status.unsubscribed',
+  disabled: 'subscribers.status.disabled',
+} as const
+
 const sender = (h: Held): string => (h.senderName ? `${h.senderName} <${h.sender}>` : h.sender)
-const subjectOf = (h: Held): string => h.subject.trim() || '(no subject)'
+const subjectOf = (h: Held): string => h.subject.trim() || adminMailingList.t('held.noSubject')
 
 /** The held posts: a table where it fits, a card each on a phone (styles.css shows one of the two). */
 function HeldQueue({
@@ -194,11 +212,12 @@ function HeldQueue({
   held: readonly Held[]
   decide: (h: Held, verb: 'approve' | 'reject') => void
 }): JSX.Element {
+  const t = useT(adminMailingList)
   const open = (h: Held) => formatRoute({ view: 'groups', id: list, sub: 'held', item: h.id })
   return (
     <>
       <div class="held-table">
-        <Table label="Held posts">
+        <Table label={t('held.table')}>
           <colgroup>
             <col class="held-col-from" />
             <col />
@@ -208,11 +227,11 @@ function HeldQueue({
           </colgroup>
           <thead>
             <tr>
-              <th scope="col">From</th>
-              <th scope="col">Subject</th>
-              <th scope="col">Received</th>
-              <th scope="col">Size</th>
-              <th scope="col">Actions</th>
+              <th scope="col">{t('field.from')}</th>
+              <th scope="col">{t('field.subject')}</th>
+              <th scope="col">{t('held.col.received')}</th>
+              <th scope="col">{t('field.size')}</th>
+              <th scope="col">{t('col.actions')}</th>
             </tr>
           </thead>
           <tbody>
@@ -230,10 +249,10 @@ function HeldQueue({
                 <td>
                   <div class="actions">
                     <button type="button" class="small" onClick={() => decide(h, 'approve')}>
-                      Approve
+                      {t('held.approve')}
                     </button>
                     <button type="button" class="small" onClick={() => decide(h, 'reject')}>
-                      Reject
+                      {t('held.reject')}
                     </button>
                   </div>
                 </td>
@@ -242,7 +261,7 @@ function HeldQueue({
           </tbody>
         </Table>
       </div>
-      <ul class="held-cards" aria-label="Held posts">
+      <ul class="held-cards" aria-label={t('held.table')}>
         {held.map((h) => (
           <li key={h.id} class="held-card">
             <p class="held-card-from">
@@ -259,10 +278,10 @@ function HeldQueue({
             </p>
             <div class="held-card-actions">
               <button type="button" onClick={() => decide(h, 'approve')}>
-                Approve
+                {t('held.approve')}
               </button>
               <button type="button" onClick={() => decide(h, 'reject')}>
-                Reject
+                {t('held.reject')}
               </button>
             </div>
           </li>
@@ -274,59 +293,60 @@ function HeldQueue({
 
 /** A held post opened to read (`#/groups/<list>/held/<post>`), with the list's decisions. */
 export function HeldPost({ list, held }: { list: string; held: string }): JSX.Element {
+  const t = useT(adminMailingList)
   const { session, navigate, notify } = useApp()
   const loaded = useLoad(() => session.lists.held(list, held), [list, held])
   const action = useAction()
   const decide = (verb: 'approve' | 'reject') =>
     action.run(async () => {
       await session.lists.decide(list, held, verb)
-      notify(verb === 'approve' ? 'Approved' : 'Rejected')
+      notify(t(verb === 'approve' ? 'held.approved' : 'held.rejected'))
       navigate(formatRoute({ view: 'groups', id: list }))
     })
   const post = loaded.data
   return (
-    <Page title="Held post">
+    <Page title={t('post.title')}>
       <div class="subbar">
         <Breadcrumb
-          parent="Held posts"
+          parent={t('post.breadcrumb')}
           href={formatRoute({ view: 'groups', id: list })}
-          label="← Back to the held posts"
-          current={post ? post.subject.trim() || '(no subject)' : held}
+          label={t('post.back')}
+          current={post ? post.subject.trim() || t('held.noSubject') : held}
         />
       </div>
       <ErrorText error={loaded.error ?? action.error} />
       {post === undefined ? (
         loaded.error ? null : (
-          <Loading what="the held post" />
+          <Loading message={t('loading.held')} />
         )
       ) : (
-        <Card title="Message">
+        <Card title={t('post.message')}>
           <dl class="fields">
-            <dt>From</dt>
+            <dt>{t('field.from')}</dt>
             <dd>{post.from}</dd>
-            <dt>To</dt>
+            <dt>{t('post.to')}</dt>
             <dd>{post.to}</dd>
-            <dt>Subject</dt>
-            <dd>{post.subject.trim() || '(no subject)'}</dd>
-            <dt>Date</dt>
+            <dt>{t('field.subject')}</dt>
+            <dd>{post.subject.trim() || t('held.noSubject')}</dd>
+            <dt>{t('post.date')}</dt>
             <dd>{post.date}</dd>
-            <dt>Size</dt>
+            <dt>{t('field.size')}</dt>
             <dd class="tnum">{formatBytes(post.size)}</dd>
           </dl>
           {post.text === null ? (
-            <p class="muted">Message unavailable</p>
+            <p class="muted">{t('post.unavailable')}</p>
           ) : post.text ? (
             <pre class="message-body">{post.text}</pre>
           ) : null}
-          {post.truncated ? <p class="muted">Message truncated.</p> : null}
+          {post.truncated ? <p class="muted">{t('post.truncated')}</p> : null}
           {post.attachments.length === 0 ? null : (
-            <Table label="Attachments">
+            <Table label={t('post.attachments')}>
               <thead>
                 <tr>
-                  <th scope="col">Name</th>
-                  <th scope="col">Type</th>
+                  <th scope="col">{t('post.attachment.name')}</th>
+                  <th scope="col">{t('post.attachment.type')}</th>
                   <th scope="col" class="num">
-                    Size
+                    {t('field.size')}
                   </th>
                 </tr>
               </thead>
@@ -343,10 +363,10 @@ export function HeldPost({ list, held }: { list: string; held: string }): JSX.El
           )}
           <div class="buttons">
             <button type="button" disabled={action.busy} onClick={() => decide('approve')}>
-              Approve
+              {t('held.approve')}
             </button>
             <button type="button" disabled={action.busy} onClick={() => decide('reject')}>
-              Reject
+              {t('held.reject')}
             </button>
           </div>
         </Card>
@@ -364,83 +384,98 @@ function SettingsForm({
   onSubmit: (e: Event) => void
   busy: boolean
 }): JSX.Element {
+  const t = useT(adminMailingList)
   return (
     <form class="form" onSubmit={onSubmit}>
       <label>
-        Who may post
+        {t('settings.post')}
         <select name="post">
           <option value="members" selected={s.post === 'members'}>
-            Members (others are held)
+            {t('settings.post.members')}
           </option>
           <option value="anyone" selected={s.post === 'anyone'}>
-            Anyone
+            {t('settings.post.anyone')}
           </option>
           <option value="moderated" selected={s.post === 'moderated'}>
-            Moderated (every post is held)
+            {t('settings.post.moderated')}
           </option>
         </select>
       </label>
       <label>
-        Replies go to
+        {t('settings.replyTo')}
         <select name="replyTo">
           <option value="list" selected={s.replyTo === 'list'}>
-            The list
+            {t('settings.replyTo.list')}
           </option>
           <option value="sender" selected={s.replyTo === 'sender'}>
-            The author
+            {t('settings.replyTo.sender')}
           </option>
         </select>
       </label>
       <label>
-        Subscription
+        {t('settings.subscription')}
         <select name="subscription">
           <option value="open" selected={s.subscription === 'open'}>
-            Open (confirmed by mail)
+            {t('settings.subscription.open')}
           </option>
           <option value="closed" selected={s.subscription === 'closed'}>
-            Closed (owners add members)
+            {t('settings.subscription.closed')}
           </option>
         </select>
       </label>
       <label>
-        Subject prefix
+        {t('settings.subjectPrefix')}
         <input name="subjectPrefix" defaultValue={s.subjectPrefix} maxLength={64} autocomplete="off" />
       </label>
       <label>
-        Description
+        {t('settings.description')}
         <input name="description" defaultValue={s.description} maxLength={200} autocomplete="off" />
       </label>
       <label>
-        Largest post (MB)
+        {t('settings.maxSize')}
         <input name="maxSizeMb" type="number" min="0.001" step="any" defaultValue={String(s.maxSize / 1024 / 1024)} />
       </label>
       <label>
-        Owners
+        {t('settings.owners')}
         <textarea name="owners" rows={2} defaultValue={s.owners.join('\n')} />
       </label>
       <label>
-        Moderators
+        {t('settings.moderators')}
         <textarea name="moderators" rows={2} defaultValue={s.moderators.join('\n')} />
       </label>
       <label class="check">
-        <input name="archive" type="checkbox" defaultChecked={s.archive} /> Archive posts
+        <input name="archive" type="checkbox" defaultChecked={s.archive} /> {t('settings.archive')}
       </label>
       <label>
-        Web archive
+        {t('settings.archiveAccess')}
         <select name="archiveAccess">
           <option value="off" selected={s.archiveAccess === 'off'}>
-            Off
+            {t('settings.archiveAccess.off')}
           </option>
           <option value="members" selected={s.archiveAccess === 'members'}>
-            Members only (signed in)
+            {t('settings.archiveAccess.members')}
           </option>
           <option value="public" selected={s.archiveAccess === 'public'}>
-            Public, with a homepage
+            {t('settings.archiveAccess.public')}
+          </option>
+        </select>
+      </label>
+      <label>
+        {t('settings.language')}
+        <select name="language">
+          <option value="" selected={s.language === ''}>
+            {t('settings.language.default')}
+          </option>
+          <option value="en" selected={s.language === 'en'}>
+            {t('settings.language.en')}
+          </option>
+          <option value="fr-CA" selected={s.language === 'fr-CA'}>
+            {t('settings.language.fr-CA')}
           </option>
         </select>
       </label>
       <button class="primary" type="submit" disabled={busy}>
-        Save
+        {t('settings.save')}
       </button>
     </form>
   )

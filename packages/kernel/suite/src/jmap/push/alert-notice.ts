@@ -1,3 +1,4 @@
+import { formatDateWith, formatNumber, type Locale } from 'haraka/i18n'
 import type { CalendarAlert } from '#groupware'
 import { formatRoute } from '../../webmail/routes.ts'
 import { isObject } from '../args.ts'
@@ -5,6 +6,7 @@ import type { Due } from '../calendars/alerts.ts'
 import { myAddresses } from '../calendars/events.ts'
 import { localMs, zonedToUtc } from '../calendars/time.ts'
 import type { JmapPrincipal } from '../protocol.ts'
+import { alertText } from './alert-notice.i18n.ts'
 
 /** What the service worker shows for a CalendarAlert push: plain text, as Web Push payloads are end-to-end encrypted. */
 export interface AlertNotice {
@@ -21,16 +23,21 @@ const HOUR = 60 * MINUTE
 const DAY = 24 * HOUR
 const MAX_TITLE = 100
 
-const count = (n: number, unit: string) => `${n} ${unit}${n === 1 ? '' : 's'}`
+const unit = (locale: Locale, n: number, name: 'minute' | 'hour' | 'day') =>
+  formatNumber(locale, n, { style: 'unit', unit: name, unitDisplay: 'long' })
 
 /** Up to two units: "10 minutes", "1 hour 30 minutes", "2 days". */
-function span(minutes: number): string {
-  if (minutes < 60) return count(minutes, 'minute')
+function span(minutes: number, locale: Locale): string {
+  const { t } = alertText.in(locale)
+  const pair = (major: string, minor: string) => t('span.pair', { major, minor })
+  if (minutes < 60) return unit(locale, minutes, 'minute')
   const hours = Math.floor(minutes / 60)
   if (hours < 24)
-    return minutes % 60 ? `${count(hours, 'hour')} ${count(minutes % 60, 'minute')}` : count(hours, 'hour')
+    return minutes % 60
+      ? pair(unit(locale, hours, 'hour'), unit(locale, minutes % 60, 'minute'))
+      : unit(locale, hours, 'hour')
   const days = Math.floor(hours / 24)
-  return hours % 24 ? `${count(days, 'day')} ${count(hours % 24, 'hour')}` : count(days, 'day')
+  return hours % 24 ? pair(unit(locale, days, 'day'), unit(locale, hours % 24, 'hour')) : unit(locale, days, 'day')
 }
 
 /** One line of text: control characters and bidi overrides, which could reverse how a title reads, become spaces. */
@@ -54,9 +61,10 @@ const declined = (participants: unknown, mine: ReadonlySet<string>) =>
 /**
  * The notification for one fired alert, or null when the user does not want it: a cancelled event, or one the user
  * declined. The body is worked out from the trigger time. The server has no setting for the user's time zone, so a
- * timed event's start is given in the event's own zone.
+ * timed event's start is given in the event's own zone. The text is in `locale`, whose catalog must be loaded.
  */
-export function alertNotice(alert: CalendarAlert, due: Due, user: JmapPrincipal): AlertNotice | null {
+export function alertNotice(alert: CalendarAlert, due: Due, user: JmapPrincipal, locale: Locale): AlertNotice | null {
+  const { t } = alertText.in(locale)
   const e = due.event
   if (e.status === 'cancelled' || declined(e.participants, new Set(myAddresses(user)))) return null
   // an exception instance carries its own start; a series' occurrence is named by its recurrence id
@@ -70,22 +78,22 @@ export function alertNotice(alert: CalendarAlert, due: Due, user: JmapPrincipal)
   let body: string
   if (allDay) {
     const days = Math.ceil(ahead / DAY)
-    body = days <= 0 ? 'All day today' : days === 1 ? 'All day tomorrow' : `All day in ${days} days`
+    body = days <= 0 ? t('allday.today') : days === 1 ? t('allday.tomorrow') : t('allday.in', { count: days })
   } else {
     const minutes = Math.round(ahead / MINUTE)
     const when =
-      minutes === 0 ? 'Starts now' : minutes > 0 ? `Starts in ${span(minutes)}` : `Started ${span(-minutes)} ago`
-    const clock = new Intl.DateTimeFormat('en-US', {
-      hour: 'numeric',
-      minute: '2-digit',
-      timeZone: zone ?? 'UTC',
-    }).format(start)
-    body = `${when} (${clock}${zone ? ` ${zone}` : ''})`
+      minutes === 0
+        ? t('when.now')
+        : minutes > 0
+          ? t('when.ahead', { span: span(minutes, locale) })
+          : t('when.behind', { span: span(-minutes, locale) })
+    const clock = formatDateWith(locale, start, { hour: 'numeric', minute: '2-digit', timeZone: zone ?? 'UTC' })
+    body = t('body', { when, time: zone ? `${clock} ${zone}` : clock })
   }
   const title = plain(typeof e.title === 'string' ? e.title : '')
   return {
     '@type': 'CalendarAlert',
-    title: [...(title || '(No title)')].slice(0, MAX_TITLE).join(''),
+    title: [...(title || t('title.none'))].slice(0, MAX_TITLE).join(''),
     body,
     tag: `alert-${alert.calendarEventId}-${alert.alertId}`,
     url: formatRoute({

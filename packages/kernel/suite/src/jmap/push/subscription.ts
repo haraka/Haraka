@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import type { BlockList } from 'node:net'
 import type { AccountId, Logger } from 'haraka/core'
+import { loadCatalogs, type Locale } from 'haraka/i18n'
 import type { CalendarAlert } from '#groupware'
 import type { LookupAll } from 'haraka/core/public-net'
 import { type Args, isObject, optStrList } from '../args.ts'
@@ -12,6 +13,7 @@ import { visible } from '../objects.ts'
 import { CAP } from '../protocol.ts'
 import { applyPatch, checkState, pick, SetResult } from '../standard.ts'
 import { alertNotice } from './alert-notice.ts'
+import { alertText } from './alert-notice.i18n.ts'
 import { fromBase64url } from './base64url.ts'
 import { checkP256Point } from './ece.ts'
 import type { JmapPrincipal } from '../protocol.ts'
@@ -48,6 +50,8 @@ export interface WebPushOptions {
     /** True for the first caller of a key: an alert reaches the subscriptions once however many nodes or restarts. */
     readonly claim: (key: string) => Promise<boolean>
   }
+  /** The language of the user's calendar alerts (their setting, their domain's, the server's); without it `en`. */
+  readonly language?: (user: JmapPrincipal) => Promise<Locale>
   /** Maximum live subscriptions per account (default 20). */
   readonly maxSubscriptions?: number
   /** Seam for the push service HTTP call; default: public addresses and `allow` only. */
@@ -198,7 +202,10 @@ export class WebPush {
 
   /** One notification per alert to each endpoint that asked for alerts, unless the user does not want this one. */
   async #pushAlert(account: JmapAccount, user: JmapPrincipal, alert: CalendarAlert, due: Due): Promise<void> {
-    const notice = alertNotice(alert, due, user)
+    // a failed lookup of the language must not cost the alert
+    const locale = (await this.#opts.language?.(user).catch(() => undefined)) ?? 'en'
+    await loadCatalogs(locale, [alertText.name])
+    const notice = alertNotice(alert, due, user, locale)
     if (!notice) return
     const key = `calendar-alert:${user.username}:${alert.accountId}:${alert.calendarEventId}:${alert.alertId}:${alert.recurrenceId ?? ''}:${due.at}`
     if (!(await (this.#opts.alerts as NonNullable<WebPushOptions['alerts']>).claim(key))) return

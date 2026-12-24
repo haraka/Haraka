@@ -3,6 +3,7 @@ import path from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { credentialEventsRef, directoryPrincipals, directoryServiceRef, type Principal } from '#auth'
 import {
+  type AccountId,
   type Cancellable,
   clockServiceRef,
   createServiceRef,
@@ -48,7 +49,7 @@ import { ownerDomain, SlugRegistry } from '../booking/registry.ts'
 import { VideoPages } from '../booking/video-pages.ts'
 import { persistentImageKey } from '../webmail/image-proxy.ts'
 import { queueSystemMail } from '../system-mail.ts'
-import { accountLanguagesRef, languageOfRef } from '../i18n-server.ts'
+import { accountLanguagesRef, languageOfRef, type PersonRef } from '../i18n-server.ts'
 import { accountLanguages } from './language.ts'
 
 /** RFC 8292 `sub`: jmap.ini's, else this server's postmaster (Apple's push service refuses a localhost contact). */
@@ -61,6 +62,13 @@ const davPrincipal = (p: JmapPrincipal) => ({
   name: p.username,
   displayName: p.name,
   emails: p.emails,
+})
+
+const personOf = (p: JmapPrincipal): PersonRef => ({
+  id: (p.principalId ?? p.username) as PrincipalId,
+  account: p.accountId,
+  emails: p.emails,
+  name: p.username,
 })
 
 const stampOf = (t: number) => new Date(t).toISOString().replace(/\.\d{3}Z$/, 'Z')
@@ -166,6 +174,9 @@ export function jmapServiceFactory(options: JmapServiceOptions = {}): ServiceFac
     const video = () => ctx.services.find(videoProviderRef)
     const linkKey = ctx.root ? persistentImageKey(path.join(ctx.root, 'data', 'booking.key')) : randomBytes(32)
     const groupwareService = ctx.services.find(groupwareServiceRef)
+    /** The language of an account's owner; the resolver may be composed after JMAP, so it is looked up per call. */
+    const ownerLanguage = async (account: AccountId, signal?: Cancellable) =>
+      (await ctx.services.find(languageOfRef)?.forAccount(account, signal)) ?? 'en'
     const meetings =
       cfg.booking.enabled && groupwareService && cfg.calendars.enabled
         ? new EventMeetings({
@@ -175,6 +186,7 @@ export function jmapServiceFactory(options: JmapServiceOptions = {}): ServiceFac
             allowed: async (p, signal) => (await domainOf(p, signal))?.videoCalls !== false,
             owner: async (account, signal) =>
               ctx.services.find(directoryServiceRef)?.principalByAccount?.(account, signal),
+            language: ownerLanguage,
             now,
             log,
           })
@@ -249,15 +261,9 @@ export function jmapServiceFactory(options: JmapServiceOptions = {}): ServiceFac
       imageProxy: () => ctx.services.find(imageProxyRef),
       // the resolver may be composed after JMAP; without it the session names no default
       defaultLanguage: async (p, signal) =>
-        (await ctx.services.find(languageOfRef)?.defaultForPerson(
-          {
-            id: (p.principalId ?? p.username) as PrincipalId,
-            account: p.accountId,
-            emails: p.emails,
-            name: p.username,
-          },
-          signal,
-        )) ?? '',
+        (await ctx.services.find(languageOfRef)?.defaultForPerson(personOf(p), signal)) ?? '',
+      alertLanguage: async (p, signal) =>
+        (await ctx.services.find(languageOfRef)?.forPerson(personOf(p), signal)) ?? 'en',
       masked: () => ctx.services.find(directoryServiceRef)?.masked,
       authserv: await trustedAuthserv(ctx),
       ...(cfg.main.public_url ? { publicUrl: cfg.main.public_url } : {}),
@@ -340,6 +346,7 @@ export function jmapServiceFactory(options: JmapServiceOptions = {}): ServiceFac
             },
             call: (principal, request, signal) => server.call(principal, request, signal),
             notification: (principal, n) => server.calendarNotification(principal, n),
+            ownerLanguage,
             mail: async (to, message, signal) => {
               const k = keys()
               await queueSystemMail(

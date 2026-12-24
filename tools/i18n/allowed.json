@@ -19,10 +19,6 @@
     "why": "content type"
   },
   {
-    "file": "packages/kernel/suite/src/admin-ui/bulk.ts",
-    "pending": "AP-3"
-  },
-  {
     "file": "packages/kernel/suite/src/admin-ui/onboard.ts",
     "text": "autoconfig: 'Autoconfig',",
     "why": "brand or protocol name"
@@ -33,28 +29,33 @@
     "why": "brand or protocol name"
   },
   {
-    "file": "packages/kernel/suite/src/admin-ui/outbound.ts",
-    "pending": "AP-3"
-  },
-  {
-    "file": "packages/kernel/suite/src/admin-ui/queue.ts",
-    "pending": "AP-3"
+    "file": "packages/kernel/suite/src/admin-ui/retention.ts",
+    "text": "{ value: 'Trash', key: 'role.trash' },",
+    "why": "special-use mailbox name the retention API takes as a value; the label comes from the catalog"
   },
   {
     "file": "packages/kernel/suite/src/admin-ui/retention.ts",
-    "pending": "AP-4"
+    "text": "{ value: 'Junk', key: 'role.junk' },",
+    "why": "special-use mailbox name the retention API takes as a value; the label comes from the catalog"
+  },
+  {
+    "file": "packages/kernel/suite/src/admin-ui/retention.ts",
+    "text": "{ value: 'Sent', key: 'role.sent' },",
+    "why": "special-use mailbox name the retention API takes as a value; the label comes from the catalog"
+  },
+  {
+    "file": "packages/kernel/suite/src/admin-ui/retention.ts",
+    "text": "{ value: 'Drafts', key: 'role.drafts' },",
+    "why": "special-use mailbox name the retention API takes as a value; the label comes from the catalog"
+  },
+  {
+    "file": "packages/kernel/suite/src/admin-ui/retention.ts",
+    "text": "{ value: 'Archive', key: 'role.archive' },",
+    "why": "special-use mailbox name the retention API takes as a value; the label comes from the catalog"
   },
   {
     "file": "packages/kernel/suite/src/admin-ui/sharing.ts",
     "pending": "AP-1"
-  },
-  {
-    "file": "packages/kernel/suite/src/admin-ui/storage.ts",
-    "pending": "AP-3"
-  },
-  {
-    "file": "packages/kernel/suite/src/admin-ui/suppression.ts",
-    "pending": "AP-4"
   },
   {
     "file": "packages/kernel/suite/src/auth/notice.ts",
@@ -164,10 +165,6 @@
   },
   {
     "file": "packages/kernel/suite/src/booking/engine.ts",
-    "pending": "MC-3"
-  },
-  {
-    "file": "packages/kernel/suite/src/booking/engine.ts",
     "text": "'@type': 'Participant',",
     "why": "JMAP or code type name"
   },
@@ -180,15 +177,6 @@
     "file": "packages/kernel/suite/src/booking/engine.ts",
     "text": "...(page.location && isUrl(page.location) ? { v: { '@type': 'VirtualLocation', uri: page.location } } : {}),",
     "why": "JMAP or code type name"
-  },
-  {
-    "file": "packages/kernel/suite/src/booking/engine.ts",
-    "text": "override readonly name = 'BookingError'",
-    "why": "JMAP or code type name"
-  },
-  {
-    "file": "packages/kernel/suite/src/booking/http.ts",
-    "pending": "MC-3"
   },
   {
     "file": "packages/kernel/suite/src/booking/http.ts",
@@ -212,17 +200,8 @@
   },
   {
     "file": "packages/kernel/suite/src/booking/http.ts",
-    "text": "? respond(200, html as Uint8Array<ArrayBuffer>, { 'content-type': 'text/html; charset=utf-8' })",
-    "why": "content type"
-  },
-  {
-    "file": "packages/kernel/suite/src/booking/http.ts",
     "text": "respond(status, JSON.stringify(body), { 'content-type': 'application/json; charset=utf-8', ...extra })",
     "why": "content type"
-  },
-  {
-    "file": "packages/kernel/suite/src/booking/meetings.ts",
-    "pending": "MC-3"
   },
   {
     "file": "packages/kernel/suite/src/dav/scheduling/scheduler.ts",
@@ -235,20 +214,12 @@
   },
   {
     "file": "packages/kernel/suite/src/jmap/calendars/video.ts",
-    "pending": "MC-3"
-  },
-  {
-    "file": "packages/kernel/suite/src/jmap/calendars/video.ts",
     "text": "e.virtualLocations = { ...virtualLocations, video: { '@type': 'VirtualLocation', uri: url } }",
     "why": "JMAP or code type name"
   },
   {
     "file": "packages/kernel/suite/src/jmap/mail/mdn.ts",
     "pending": "MC-4"
-  },
-  {
-    "file": "packages/kernel/suite/src/jmap/push/alert-notice.ts",
-    "pending": "MC-5"
   },
   {
     "file": "packages/kernel/suite/src/jmap/push/alert-notice.ts",
@@ -730,10 +701,6 @@
   },
   {
     "file": "packages/kernel/suite/src/webmail/book.ts",
-    "pending": "AP-7"
-  },
-  {
-    "file": "packages/kernel/suite/src/webmail/book.ts",
     "text": "override readonly name = 'BookingApiError'",
     "why": "JMAP or code type name"
   },
@@ -855,10 +822,6 @@
     "file": "packages/kernel/suite/src/webmail/keys.ts",
     "text": "const KEY_NAMES: Readonly<Record<string, string>> = { ctrl: 'Ctrl', f2: 'F2' }",
     "why": "key names that read the same in every language (Ctrl, F2)"
-  },
-  {
-    "file": "packages/kernel/suite/src/webmail/push.ts",
-    "pending": "MC-5"
   },
   {
     "file": "packages/kernel/suite/src/webmail/push.ts",
@@ -1111,20 +1074,8 @@
     "pending": "AP-1"
   },
   {
-    "file": "packages/kernel/suite/ui/admin-ui/bans.tsx",
-    "pending": "AP-3"
-  },
-  {
-    "file": "packages/kernel/suite/ui/admin-ui/bulk.tsx",
-    "pending": "AP-3"
-  },
-  {
     "file": "packages/kernel/suite/ui/admin-ui/connected.tsx",
     "pending": "AP-1"
-  },
-  {
-    "file": "packages/kernel/suite/ui/admin-ui/dashboard.tsx",
-    "pending": "AP-3"
   },
   {
     "file": "packages/kernel/suite/ui/admin-ui/dashboard.tsx",
@@ -1137,15 +1088,6 @@
     "why": "brand or protocol name"
   },
   {
-    "file": "packages/kernel/suite/ui/admin-ui/egress.tsx",
-    "pending": "AP-3"
-  },
-  {
-    "file": "packages/kernel/suite/ui/admin-ui/egress.tsx",
-    "text": "<th scope=\"col\">Warm-up</th>",
-    "why": "header name"
-  },
-  {
     "file": "packages/kernel/suite/ui/admin-ui/groups.tsx",
     "pending": "AP-1"
   },
@@ -1156,7 +1098,8 @@
   },
   {
     "file": "packages/kernel/suite/ui/admin-ui/mailing-list.tsx",
-    "pending": "AP-4"
+    "text": "<Trans ns={adminMailingList} k=\"noService\" slots={{ service: <code>lists</code> }} />",
+    "why": "`lists` is the name of the config/services entry"
   },
   {
     "file": "packages/kernel/suite/ui/admin-ui/me.tsx",
@@ -1168,14 +1111,6 @@
     "why": "brand or protocol name"
   },
   {
-    "file": "packages/kernel/suite/ui/admin-ui/queue.tsx",
-    "pending": "AP-3"
-  },
-  {
-    "file": "packages/kernel/suite/ui/admin-ui/retention.tsx",
-    "pending": "AP-4"
-  },
-  {
     "file": "packages/kernel/suite/ui/admin-ui/retention.tsx",
     "text": "<input name=\"mailboxValue\" required autocomplete=\"off\" placeholder=\"Lists/haraka\" />",
     "why": "brand or protocol name"
@@ -1185,16 +1120,8 @@
     "pending": "AP-1"
   },
   {
-    "file": "packages/kernel/suite/ui/admin-ui/suppression.tsx",
-    "pending": "AP-4"
-  },
-  {
     "file": "packages/kernel/suite/ui/admin-ui/tenants.tsx",
     "pending": "AP-1"
-  },
-  {
-    "file": "packages/kernel/suite/ui/webmail/book.tsx",
-    "pending": "AP-7"
   },
   {
     "file": "packages/kernel/suite/ui/webmail/booking.tsx",
@@ -1379,10 +1306,6 @@
     "file": "packages/kernel/suite/ui/webmail/smime.tsx",
     "text": "<h2>S/MIME</h2>",
     "why": "brand or protocol name"
-  },
-  {
-    "file": "packages/kernel/suite/ui/webmail/sw.ts",
-    "pending": "MC-5"
   },
   {
     "file": "packages/kernel/suite/ui/webmail/swipe-nav.ts",
@@ -1751,6 +1674,196 @@
     "file": "packages/kernel/suite/src/lists/web.ts",
     "text": "if (err instanceof URIError) return problem(400, 'a malformed escape in the path')",
     "why": "operator API detail: stays English for API clients"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/push.ts",
+    "text": "throw new JmapError(err?.type ?? 'serverFail', err?.description ?? 'The server refused the push subscription')",
+    "why": "JMAP error description: stays English and the UI maps the error type to its own sentence"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/push.ts",
+    "text": ".filter(([, types]) => 'EmailDelivery' in types || 'Email' in types)",
+    "why": "JMAP data type names"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/sw.ts",
+    "text": "if (config.auth !== 'cookie') throw new Error('no session in the worker')",
+    "why": "Internal error the worker catches and never shows; the generic notice replaces it"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/sw.ts",
+    "text": "if (user === null) throw new Error('signed out')",
+    "why": "Internal error the worker catches and never shows; the generic notice replaces it"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/engine.ts",
+    "text": "'Bookings made without a video call because the provider was missing or could not serve one',",
+    "why": "metric help text: operator-facing, stays English"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/engine.ts",
+    "text": "this.#o.log.warn(`booking: request limit reached for page ${at.slug} of ${at.domain}`)",
+    "why": "log line: stays English"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/engine.ts",
+    "text": "const principal = { ...o.owner, client: 'Booking page' }",
+    "why": "name of the JMAP client the booking acts as: a machine label, not shown"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/engine.ts",
+    "text": "this.#o.log.error(`booking: writing the event of page ${o.page.slug} failed: ${JSON.stringify(problem)}`)",
+    "why": "log line: stays English"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/engine.ts",
+    "text": "this.#o.log.warn(`booking: page ${o.page.slug} asks for video calls but no video provider is registered`)",
+    "why": "log line: stays English"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/engine.ts",
+    "text": "`booking: the video provider ${provider.id} gave page ${o.page.slug} no meeting: ${(err as Error).message}`,",
+    "why": "log line: stays English"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/engine.ts",
+    "text": "? { locations: { l: { '@type': 'Location', name: page.location } } }",
+    "why": "JSCalendar type tag"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/engine.ts",
+    "text": ".catch((err) => this.#o.log.warn(`booking: notifying ${o.account} failed`, err as Error))",
+    "why": "log line: stays English"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/engine.ts",
+    "text": ".catch((err) => this.#o.log.warn(`booking: the notice to ${to} failed`, err as Error))",
+    "why": "log line: stays English"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/http.ts",
+    "text": "\"script-src 'self'\",",
+    "why": "security header value"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/http.ts",
+    "text": "\"style-src 'self'\",",
+    "why": "security header value"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/http.ts",
+    "text": "\"img-src 'self' data:\",",
+    "why": "security header value"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/http.ts",
+    "text": "\"font-src 'self' data:\",",
+    "why": "security header value"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/http.ts",
+    "text": "\"connect-src 'self'\",",
+    "why": "security header value"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/http.ts",
+    "text": "\"base-uri 'none'\",",
+    "why": "security header value"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/http.ts",
+    "text": "\"form-action 'none'\",",
+    "why": "security header value"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/http.ts",
+    "text": "\"frame-ancestors 'none'\",",
+    "why": "security header value"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/http.ts",
+    "text": "\"object-src 'none'\",",
+    "why": "security header value"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/http.ts",
+    "text": "`<!doctype html><html lang=\"${lang.locale}\"><meta charset=\"utf-8\"><title>${esc(title)}</title>${body}</html>`,",
+    "why": "markup and header of the page the server writes; its text comes from the catalog"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/http.ts",
+    "text": "{ 'content-type': 'text/html; charset=utf-8', ...lang.headers, ...extra },",
+    "why": "markup and header of the page the server writes; its text comes from the catalog"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/http.ts",
+    "text": ".replace('<html lang=\"en\">', () => `<html lang=\"${locale}\" data-lang=\"${locale}\">`)",
+    "why": "markup and header of the page the server writes; its text comes from the catalog"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/http.ts",
+    "text": ".replace('<div class=\"boot\">Loading…</div>', () => `<div class=\"boot\">${loading}</div>`)",
+    "why": "markup and header of the page the server writes; its text comes from the catalog"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/http.ts",
+    "text": ": respond(503, 'the booking page is not built', { 'content-type': 'text/plain', 'retry-after': '5' })",
+    "why": "operator-facing 503 body, plain text: stays English"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/http.ts",
+    "text": "'content-disposition': `attachment; filename=\"${slug}.ics\"`,",
+    "why": "header value with the file name"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/meetings.ts",
+    "text": "this.#o.log.warn('events: no video call without a public_url, or for a UID this long')",
+    "why": "log line: stays English"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/meetings.ts",
+    "text": "this.#o.log.warn(`events: the video provider ${provider.id} gave an event no meeting: ${(err as Error).message}`)",
+    "why": "log line: stays English"
+  },
+  {
+    "file": "packages/kernel/suite/src/jmap/calendars/video.ts",
+    "text": "if (r.asked === true) throw invalidProperties([VIDEO_PROPERTY], 'recurring events have no video call')",
+    "why": "JMAP error description: stays English; the UI maps the error type"
+  },
+  {
+    "file": "packages/kernel/suite/src/jmap/calendars/video.ts",
+    "text": "if (!r.organizer) throw invalidProperties([VIDEO_PROPERTY], 'only the organizer can add a video call')",
+    "why": "JMAP error description: stays English; the UI maps the error type"
+  },
+  {
+    "file": "packages/kernel/suite/src/jmap/calendars/video.ts",
+    "text": "throw invalidProperties([VIDEO_PROPERTY], 'video calls are not available')",
+    "why": "JMAP error description: stays English; the UI maps the error type"
+  },
+  {
+    "file": "packages/kernel/suite/ui/admin-ui/egress.tsx",
+    "text": "<input name=\"site\" required autocomplete=\"off\" list=\"shaping-sites\" placeholder=\"google\" />",
+    "why": "example of a shaping site id, a technical token"
+  },
+  {
+    "file": "packages/kernel/suite/ui/admin-ui/queue.tsx",
+    "text": "<option value=\"remote\">remote</option>",
+    "why": "queue class id, shown as the server names it in the table"
+  },
+  {
+    "file": "packages/kernel/suite/ui/admin-ui/queue.tsx",
+    "text": "<option value=\"local\">local</option>",
+    "why": "queue class id, shown as the server names it in the table"
+  },
+  {
+    "file": "packages/kernel/suite/ui/admin-ui/queue.tsx",
+    "text": "<option value=\"dsn\">dsn</option>",
+    "why": "queue class id, shown as the server names it in the table"
+  },
+  {
+    "file": "packages/kernel/suite/ui/admin-ui/queue.tsx",
+    "text": "<option value=\"report\">report</option>",
+    "why": "queue class id, shown as the server names it in the table"
   },
   {
     "file": "packages/kernel/suite/ui/admin-ui/blocklists.tsx",

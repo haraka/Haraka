@@ -1,4 +1,5 @@
 /** The visitor's side of a public booking page (`/book/<slug>`): its address, its API and slots by day. */
+import { bookingVisitor as texts } from './book.i18n.ts'
 
 export interface PublicPage {
   readonly slug: string
@@ -11,6 +12,8 @@ export interface PublicPage {
   readonly shownAs: string
   /** The page's bookings get a video call; false while no provider is loaded. */
   readonly video: boolean
+  /** The owner's choice of language for the page; empty: the visitor's own. */
+  readonly language: '' | 'en' | 'fr-CA'
 }
 
 export interface SlotTime {
@@ -93,26 +96,61 @@ export function visitorZone(): string {
   }
 }
 
+/** What the server's error answer carries besides its English `message`. */
+export interface BookingFault {
+  readonly field?: string
+  readonly reason?: string
+  readonly params?: Readonly<Record<string, string | number>>
+}
+
+const FIELDS = { name: 'field.name', email: 'field.email', note: 'field.note' } as const
+
+/** The visitor's sentence for an error answer, in the language on screen. */
+export function faultText(code: string, fault: BookingFault = {}): string {
+  const field = fault.field
+  const label = field !== undefined && field in FIELDS ? texts.t(FIELDS[field as keyof typeof FIELDS]) : (field ?? '')
+  switch (code) {
+    case 'not-found':
+      return texts.t('error.not-found')
+    case 'taken':
+      return texts.t('error.taken')
+    case 'rate-limited':
+      return texts.t('error.rate-limited')
+    case 'too-many':
+      return texts.t('error.too-many', { count: Number(fault.params?.max ?? 0) })
+    case 'invalid':
+      switch (fault.reason) {
+        case 'text':
+          return texts.t('error.invalid.text', { field: label })
+        case 'required':
+          return texts.t('error.invalid.required', { field: label })
+        case 'too-long':
+          return texts.t('error.invalid.too-long', { field: label, max: String(fault.params?.max ?? '') })
+        case 'control':
+          return texts.t('error.invalid.control', { field: label })
+        case 'email':
+          return texts.t('error.invalid.email')
+        default:
+          return texts.t('error.invalid')
+      }
+    default:
+      return texts.t('error.failed')
+  }
+}
+
 export class BookingApiError extends Error {
   override readonly name = 'BookingApiError'
   readonly status: number
   readonly code: string
   readonly field: string | undefined
 
-  constructor(status: number, code: string, message: string, field?: string) {
-    super(message)
+  /** `message` is the visitor's sentence in the language on screen when the error arrived. */
+  constructor(status: number, code: string, fault: BookingFault = {}) {
+    super(faultText(code, fault))
     this.status = status
     this.code = code
-    this.field = field
+    this.field = fault.field
   }
-}
-
-const MESSAGES: Readonly<Record<string, string>> = {
-  'not-found': 'This booking no longer exists.',
-  taken: 'Someone just took that time. Pick another one.',
-  'rate-limited': 'Too many requests. Try again later.',
-  'too-many': 'You already hold the most bookings this page allows.',
-  failed: 'The booking could not be saved. Try again later.',
 }
 
 /** The page's JSON API, relative to `base` (`/book/<slug>`). */
@@ -132,10 +170,7 @@ export class BookingApi {
     })
     const out = (await res.json().catch(() => ({}))) as Record<string, unknown>
     if (!res.ok) {
-      const code = String(out.error ?? 'failed')
-      const message =
-        code === 'invalid' ? String(out.message ?? 'Check the form.') : (MESSAGES[code] ?? MESSAGES.failed)
-      throw new BookingApiError(res.status, code, message as string, out.field as string | undefined)
+      throw new BookingApiError(res.status, String(out.error ?? 'failed'), out as BookingFault)
     }
     return out as T
   }

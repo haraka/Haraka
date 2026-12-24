@@ -1,6 +1,7 @@
 // Every webmail namespace, so a language loads them all before it shows. A test fails when a `*.i18n.ts` is missing here.
 import '../../src/webmail/cal/calendar.i18n.ts'
 import './core.i18n.ts'
+import '../../src/webmail/book.i18n.ts'
 import '../../src/webmail/booking-owner.i18n.ts'
 import '../../src/webmail/contacts.i18n.ts'
 import '../../src/webmail/compose.i18n.ts'
@@ -17,3 +18,4 @@ import '../../src/webmail/keys.i18n.ts'
 import '../../src/webmail/state/uploads.i18n.ts'
 import '../../src/webmail/state/mail-model.i18n.ts'
 import './mail.i18n.ts'
+import '../../src/webmail/sw.i18n.ts'
