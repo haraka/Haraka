@@ -15,8 +15,8 @@ const fr: Translation<typeof appsText.en> = {
   'scope.admin': 'Administrer le serveur',
   'grant.unknown': 'inconnue',
   'grant.limit': {
-    one: 'Accès limité au dernier jour de courriels.',
-    other: 'Accès limité aux {count} derniers jours de courriels.',
+    one: 'Accès limité aux courriels du dernier jour.',
+    other: 'Accès limité aux courriels des {count} derniers jours.',
   },
   'grant.dates': 'Connexion\u00a0: {connected} · dernière utilisation\u00a0: {used}',
   'error.status': 'Le serveur a répondu {status}',

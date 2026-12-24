@@ -67,7 +67,7 @@ describe('sharing in French', () => {
     assert.deepEqual(
       levels.map((l) => l.label),
       [
-        'Peut consulter les disponibilités seulement',
+        'Peut seulement consulter les disponibilités',
         'Peut consulter',
         'Peut consulter et répondre aux invitations',
         'Peut modifier',
@@ -110,7 +110,7 @@ describe('sharing in French', () => {
     )
     assert.equal(
       notificationText(note({ changedBy: { name: '', email: null } })),
-      `Quelqu’un a partagé le dossier ${q('Projets')} avec vous (Peut consulter)`,
+      `Une personne a partagé le dossier ${q('Projets')} avec vous (Peut consulter)`,
     )
   })
 
@@ -199,9 +199,9 @@ describe('connected apps in French', () => {
     const limit = (days: number, lang: 'en' | 'fr-CA') => appsText.in(lang).t('grant.limit', { count: days })
     assert.equal(limit(1, 'en'), 'Limited to the last 1 day of mail.')
     assert.equal(limit(2, 'en'), 'Limited to the last 2 days of mail.')
-    assert.equal(limit(1, 'fr-CA'), 'Accès limité au dernier jour de courriels.')
-    assert.equal(limit(2, 'fr-CA'), 'Accès limité aux 2 derniers jours de courriels.')
-    assert.equal(limit(90, 'fr-CA'), 'Accès limité aux 90 derniers jours de courriels.')
+    assert.equal(limit(1, 'fr-CA'), 'Accès limité aux courriels du dernier jour.')
+    assert.equal(limit(2, 'fr-CA'), 'Accès limité aux courriels des 2 derniers jours.')
+    assert.equal(limit(90, 'fr-CA'), 'Accès limité aux courriels des 90 derniers jours.')
   })
 
   it('words a server status in the language on screen', () => {

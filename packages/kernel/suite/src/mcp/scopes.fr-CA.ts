@@ -12,6 +12,6 @@ const fr: Translation<typeof scopeText.en> = {
   'files:read': 'Lire vos fichiers et vos dossiers',
   'files:write': 'Ajouter, modifier et supprimer des fichiers',
   'filters:write': 'Lire et modifier vos filtres de courriels (Sieve)',
-  admin: 'Exploiter le serveur\u00a0: file d’attente, comptes, état de santé, DNS',
+  admin: 'Gérer le serveur\u00a0: file d’attente, comptes, état de santé, DNS',
 }
 export default fr

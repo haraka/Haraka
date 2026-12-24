@@ -47,7 +47,7 @@ describe('FilesModel text in French', () => {
     await m.move([locked.id, idOf('b.txt')], dir, 'Dir')
     assert.equal(
       last(),
-      `Éléments déplacés vers «${NB}Dir${NB}»${NB}: 1 sur 2. Non déplacés${NB}: 1. Vous n’avez pas le droit de faire cela avec «${NB}Locked${NB}».`,
+      `Éléments déplacés vers «${NB}Dir${NB}»${NB}: 1 sur 2. Non déplacés${NB}: 1. Cette action n’est pas autorisée pour «${NB}Locked${NB}».`,
     )
     tree.add(null, 'c.txt', { data: 'c' })
     await m.resync()
@@ -65,7 +65,7 @@ describe('FilesModel text in French', () => {
     assert.equal(await m.trash([a]), true)
     assert.equal(last(), `Élément «${NB}a.txt${NB}» mis à la corbeille`)
     await m.undo()
-    assert.equal(last(), `Élément «${NB}a.txt${NB}» remis à sa place`)
+    assert.equal(last(), `Élément «${NB}a.txt${NB}» remis en place`)
     await m.trash([a, b])
     assert.equal(last(), '2 éléments mis à la corbeille')
     await m.show({ kind: 'trash' })
