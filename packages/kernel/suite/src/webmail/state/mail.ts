@@ -1342,7 +1342,7 @@ const sentenceFor = (type: string): (typeof ERROR_SENTENCES)[keyof typeof ERROR_
  * shows its English text, in parentheses after a French sentence in French.
  */
 export function errorText(err: unknown): string {
-  if (err instanceof Written) return err.message
+  if (err instanceof Written || (err instanceof Error && 'written' in err && err.written === true)) return err.message
   const sentence = err instanceof JmapError ? sentenceFor(err.type) : undefined
   if (sentence !== undefined) return mailModel.t(sentence)
   return mailModel.t('error.unmapped', { detail: err instanceof Error ? err.message : String(err) })
