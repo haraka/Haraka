@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { setLocale } from 'haraka/i18n'
 import { collectContacts, complete, currentToken, mergeCards, suggest } from '../../src/webmail/contacts.ts'
 import type { Email } from '../../src/webmail/jmap/types.ts'
 
@@ -91,4 +92,22 @@ test('mergeCards adds address-book entries and the card name wins', () => {
     { name: 'Bo Ng', email: 'bo@ex.org', score: 2 },
     { name: null, email: 'nameless@ex.org', score: 2 },
   ])
+})
+
+test('suggest breaks a tie by the address order of the app language', (t) => {
+  t.after(() => setLocale('en'))
+  const c = [
+    { name: null, email: 'coté@ex.org', score: 1 },
+    { name: null, email: 'côte@ex.org', score: 1 },
+  ]
+  setLocale('en')
+  assert.deepEqual(
+    suggest(c, 'c').map((x) => x.email),
+    ['coté@ex.org', 'côte@ex.org'],
+  )
+  setLocale('fr-CA')
+  assert.deepEqual(
+    suggest(c, 'c').map((x) => x.email),
+    ['côte@ex.org', 'coté@ex.org'],
+  )
 })

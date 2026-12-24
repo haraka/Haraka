@@ -35,6 +35,7 @@ test.describe('a browser in French', () => {
     const button = page.getByRole('button', { name: 'Se désabonner' })
     const box = await button.boundingBox()
     console.log(`WIDTH ${info.project.name} unsubscribe button: ${Math.round(box?.width ?? 0)}px`)
+    expect(box?.height, 'a tap target').toBeGreaterThanOrEqual(44)
     await button.click()
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Désabonnement effectué')
     await expect(

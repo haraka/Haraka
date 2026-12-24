@@ -208,7 +208,7 @@ export function unsubscribeHandler(list: SuppressionList, secret: string, server
       locale,
       200,
       say.t('ask.title'),
-      `<p>${ask}</p><form method="post"><button type="submit">${button}</button></form>`,
+      `<p>${ask}</p><form method="post"><button type="submit" style="min-height:44px;padding:0 1.25rem;font:inherit">${button}</button></form>`,
     )
   }
 }

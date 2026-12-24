@@ -4,6 +4,7 @@ import * as pkijs from 'pkijs'
 import { type CertInfo, certificateDer, certInfo, forEmail, subjectKeyId, validAt, verifyChain } from './certs.ts'
 import { RSA_ENCRYPTION, rsaDecrypt, rsaEncrypt, rsaPrivateKey, rsaPublicKey } from './rsa.ts'
 import { smime } from './smime.i18n.ts'
+import { WrittenError } from '../written.ts'
 
 /** CMS content types and algorithms (RFC 5652, RFC 3565, RFC 8551 §2). */
 const CT = {
@@ -54,7 +55,7 @@ export async function importPrivateKey(pkcs8: Uint8Array): Promise<PrivateKey> {
     const signing = await crypto.subtle.importKey('pkcs8', buf(pkcs8), params, false, ['sign'])
     return { pkcs8, info, signing }
   } catch {
-    throw new Error(smime.t('error.keyType'))
+    throw new WrittenError(smime.t('error.keyType'))
   }
 }
 
@@ -263,10 +264,7 @@ export interface Recipient {
   readonly key: PrivateKey
 }
 
-export class DecryptError extends Error {
-  /** The message is catalog text in the user's language already: `errorText` shows it as it is. */
-  readonly written = true
-}
+export class DecryptError extends WrittenError {}
 
 /** The CMS content type of a DER blob: which of the S/MIME layers it is. */
 export function cmsType(der: Uint8Array): 'signed' | 'enveloped' | 'authEnveloped' | 'other' {

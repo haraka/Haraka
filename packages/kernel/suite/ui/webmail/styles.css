@@ -396,7 +396,8 @@ time,
   position: relative;
   flex-direction: column;
   gap: 3px;
-  width: 54px;
+  width: max-content;
+  min-width: 54px;
   height: 48px;
   padding: 0;
   border-color: transparent;
@@ -3374,6 +3375,11 @@ button.pending-action:focus-visible {
   align-items: center;
 }
 
+.alert-row > button.link {
+  flex: none;
+  white-space: nowrap;
+}
+
 .rule-text {
   margin: 0;
   font-size: 12px;
@@ -4017,6 +4023,11 @@ a.button.join-call {
     --gutter: 42px;
   }
 
+  /* "journée" needs 44px */
+  :root:lang(fr) .cal-grid {
+    --gutter: 46px;
+  }
+
   .segmented button,
   .cal-nav .icon-btn,
   .mini-head .icon-btn {
@@ -4163,6 +4174,19 @@ a.button.join-call {
 
   .compose {
     padding: 8px 12px 12px;
+  }
+
+  /* the menu is wider than the space left of its button; it opens against the footer instead */
+  :root:lang(fr) .compose-foot {
+    position: relative;
+  }
+
+  :root:lang(fr) .send-later {
+    position: static;
+  }
+
+  :root:lang(fr) .send-later-menu {
+    max-width: 100%;
   }
 
   .compose-head .icon-btn {
@@ -5121,4 +5145,13 @@ a.button.join-call {
   .upload-item {
     min-height: 44px;
   }
+}
+
+/* French labels are longer: the row wraps instead of squeezing a label */
+:root:lang(fr) .compose-foot {
+  flex-wrap: wrap;
+}
+
+:root:lang(fr) .compose-foot > button {
+  white-space: nowrap;
 }

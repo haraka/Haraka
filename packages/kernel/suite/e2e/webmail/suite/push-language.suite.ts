@@ -1,11 +1,16 @@
 import { expect, test } from '@playwright/test'
 import { ALICE } from './global-setup.ts'
+import { destroyMessages } from './localized.ts'
 
 test.skip(({ browserName }) => browserName !== 'chromium', 'Chromium DevTools delivers the push')
 
 const NB = '\u00a0'
 
-test('the service worker writes its notices in the language the page stored', async ({ playwright, baseURL }) => {
+test('the service worker writes its notices in the language the page stored', async ({
+  playwright,
+  baseURL,
+  request,
+}) => {
   // The headless shell refuses notification permission; the full Chromium in headless mode grants it.
   const browser = await playwright.chromium.launch({ channel: 'chromium' })
   try {
@@ -79,5 +84,6 @@ test('the service worker writes its notices in the language the page stored', as
     await expect(page.locator('html')).toHaveAttribute('lang', 'en')
   } finally {
     await browser.close()
+    await destroyMessages(request, 'Déjeuner vendredi')
   }
 })

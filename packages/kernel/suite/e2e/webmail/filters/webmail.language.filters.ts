@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
-import { expectFitsWidth, expectNoEnglish, expectPseudo, screenText } from '../screen-text.ts'
+import { expectFitsWidth, expectNoEnglish, expectPseudo, screenText } from '../../support/screen-text.ts'
 
 /** The filter editor in French and in the pseudo-language. It runs after the English flow and rewrites its script. */
 

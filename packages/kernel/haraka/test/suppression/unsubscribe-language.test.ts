@@ -26,7 +26,8 @@ describe('the one-click unsubscribe page language', () => {
     const html = await res.text()
     assert.match(html, /<html lang="en">/)
     assert.match(html, /<h1>Unsubscribe<\/h1><p>Stop sending mail to <strong>fan@x\.example<\/strong>\?<\/p>/)
-    assert.match(html, /<button type="submit">Unsubscribe<\/button>/)
+    assert.match(html, /<button type="submit"[^>]*>Unsubscribe<\/button>/)
+    assert.match(html, /<button type="submit" style="[^"]*min-height:44px/, 'a tap target')
     assert.equal(res.headers.get('content-language'), 'en')
     assert.equal(res.headers.get('vary'), 'Accept-Language')
   })
@@ -38,7 +39,7 @@ describe('the one-click unsubscribe page language', () => {
       assert.match(html, /<html lang="fr-CA">/, header)
       assert.match(html, /<h1>Se désabonner<\/h1>/, header)
       assert.match(html, /<p>Ne plus envoyer de courriels à <strong>fan@x\.example<\/strong>\?<\/p>/, header)
-      assert.match(html, /<button type="submit">Se désabonner<\/button>/, header)
+      assert.match(html, /<button type="submit"[^>]*>Se désabonner<\/button>/, header)
       assert.equal(res.headers.get('content-language'), 'fr-CA')
     }
     assert.match(await (await get({ 'accept-language': 'de' })).text(), /<h1>Unsubscribe<\/h1>/)
@@ -72,7 +73,7 @@ describe('the one-click unsubscribe page language', () => {
     assert.match(html, /<html lang="en-XA">/)
     assert.match(html, /<h1>\[[^\]]+\]<\/h1>/)
     assert.match(html, /<strong>fan@x\.example<\/strong>/)
-    assert.match(html, /<button type="submit">\[[^\]]+\]<\/button>/)
+    assert.match(html, /<button type="submit"[^>]*>\[[^\]]+\]<\/button>/)
   })
 })
 

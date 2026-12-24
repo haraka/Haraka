@@ -1,0 +1,5 @@
+`$s` where {
+  $s <: JsStringLiteralExpression(),
+  $s <: r"^(?:'en-(?:US|GB)'|\"en-(?:US|GB)\")$",
+  register_diagnostic(span=$s, message="locale-literal")
+}

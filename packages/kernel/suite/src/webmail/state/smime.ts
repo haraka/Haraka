@@ -7,6 +7,7 @@ import type * as Lib from '../smime/index.ts'
 import { fromBase64 } from '../smime/mime.ts'
 import { smime } from '../smime/smime.i18n.ts'
 import { Store } from './store.ts'
+import { WrittenError } from '../written.ts'
 
 /** The user's own certificate and its key, sealed under their passphrase (`vault.ts`). */
 export interface StoredIdentity {
@@ -163,7 +164,7 @@ export class SmimeModel {
         opened++
       } catch {}
     }
-    if (opened === 0) throw new Error(smime.t('error.wrongPassphrase'))
+    if (opened === 0) throw new WrittenError(smime.t('error.wrongPassphrase'))
     this.#forget()
     await this.load()
   }
@@ -404,7 +405,7 @@ export class SmimeModel {
     let signer: Lib.Signer | undefined
     if (o.sign) {
       const id = own.find((x) => x.info.canSign)
-      if (id === undefined) throw new Error(smime.t('options.noCertificate', { address: o.from }))
+      if (id === undefined) throw new WrittenError(smime.t('options.noCertificate', { address: o.from }))
       const key = this.#keys.get(id.fp)
       if (key === undefined) throw new LockedError()
       signer = { cert: id.cert, chain: id.chain, key }
@@ -413,7 +414,9 @@ export class SmimeModel {
     if (o.encrypt) {
       const { certs, missing } = await this.recipients(o.recipients)
       if (missing.length > 0)
-        throw new Error(smime.t('error.noEncryptionCertificate', { addresses: formatList(currentLocale(), missing) }))
+        throw new WrittenError(
+          smime.t('error.noEncryptionCertificate', { addresses: formatList(currentLocale(), missing) }),
+        )
       encryptTo = [...certs, ...own.filter((x) => x.info.canEncrypt).map((x) => x.cert)]
     }
     return seal(raw, { ...(signer ? { sign: signer } : {}), ...(encryptTo ? { encryptTo } : {}) })

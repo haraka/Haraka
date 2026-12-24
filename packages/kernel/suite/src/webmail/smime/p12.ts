@@ -1,6 +1,7 @@
 import * as pkijs from 'pkijs'
 import { importPrivateKey, keyMatches, type PrivateKey } from './cms.ts'
 import { smime } from './smime.i18n.ts'
+import { WrittenError } from '../written.ts'
 
 const BAG = {
   key: '1.2.840.113549.1.12.10.1.1',
@@ -20,10 +21,7 @@ interface ShroudedKeyBag {
   readonly parsedValue?: pkijs.PrivateKeyInfo
 }
 
-export class P12Error extends Error {
-  /** The message is catalog text in the user's language already: `errorText` shows it as it is. */
-  readonly written = true
-}
+export class P12Error extends WrittenError {}
 
 /**
  * Reads a PKCS#12 file (RFC 7292): checks its MAC with `password`, decrypts its bags, and pairs the key with its

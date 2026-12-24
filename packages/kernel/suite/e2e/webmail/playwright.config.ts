@@ -31,6 +31,7 @@ export default defineConfig({
         'thread-scroll.spec.ts',
         'open-read.spec.ts',
         'mail-indicator.spec.ts',
+        'mail-fr-phone.spec.ts',
       ],
     })),
   ],

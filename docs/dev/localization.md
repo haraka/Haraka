@@ -151,6 +151,11 @@ function Terms() {
 
 Models and plain modules call `mail.t(...)`: it follows `setLocale()`, which the holder sets before it tells subscribers.
 
+**Boot text.** `index.html` ships English `Loading…` and a placeholder `<title>`; the config replaces the title. When the language is
+ready, `main.tsx` writes `boot.loading` of `webmail-boot` into the placeholder. A failed start waits for the language and shows
+`boot.failed`, in English when the catalog cannot load. No second table of the two languages is needed: the namespace ships in the
+entry chunk.
+
 **The barrel.** Import every webmail `*.i18n.ts` (`ui/webmail` and `src/webmail`) in `ui/webmail/catalogs.ts`;
 `test/webmail/catalogs.test.ts` fails for one that is missing. A namespace outside the barrel renders English until
 `useT` has loaded its catalog.
@@ -252,6 +257,23 @@ default from `i18n.ini` themselves.
    typography rules are French rules.
 4. Register `<name>.<tag>.ts` catalogs for every namespace; the completeness test then fails until each is whole.
 
+## Layout and the sweeps
+
+French text is about a third longer than English. Four sweeps load every screen at 360, 390, 412 and 1400 px in fr-CA and fail on a
+sideways scroll or on a `button`, `[role=tab]`, `a.rail-app`, chip, table header or calendar gutter label whose text overflows its
+box: `e2e/webmail/suite/a-sweep.suite.ts` (webmail), `e2e/webmail/suite/a-public-sweep.suite.ts` (booking page, OAuth pages,
+unsubscribe page), `e2e/admin-ui/a-sweep.spec.ts` and `e2e/lists/sweep.spec.ts`. The `a-` names sort first, so the sweeps meet the
+seeded data before other specs add their own. The webmail and admin sweeps also load each screen with
+`?lang=en-XA` and fail on any visible text, `aria-label`, `title` or `placeholder` that the catalog did not wrap. A new screen goes into
+`WEBMAIL_SCREENS` (`suite/sweep.ts`) or `adminScreens()`. Text that is data goes into `DATA` (selectors) or `TOKENS` (exact texts) with the
+sweep's other data; dates and times are exempt, since `Intl` has no data for the pseudo-locale.
+
+Fix a screen that does not fit in CSS. A rule that would move an English element sits under `:root:lang(fr)`. A
+string that cannot fit goes back to the translator as a shorter synonym; never cut text.
+
+The shared helpers are in `e2e/support/`: `fit.ts` (`measureFit`, `sweepWidths`, `WIDTHS`) and `screen-text.ts` (`screenText`,
+`visibleTexts`, `hasWord`, `expectNoEnglish`, `bareTexts`, `expectPseudo`, `expectFitsWidth`).
+
 ## The checks
 
 **`tools/i18n/check.ts`** runs in `npm test` (`test/tools/i18n.test.ts`). Biome (a GritQL plugin, `tools/i18n/rules/`) reports
@@ -265,6 +287,19 @@ A hit passes in one of two ways in `tools/i18n/allowed.json`:
 - `{ "file", "text", "why" }`: the trimmed source line, for text that is not for a person (brand, protocol token).
 - `{ "file", "pending": "<package id>" }`: every hit of the file is allowed until that package of the plan converts it. The
   converting package deletes the entry. An entry that no longer allows anything fails the check.
+
+The guard also reports what makes text depend on the host's locale, in the same covered files:
+
+- `new Intl.DateTimeFormat(`, `NumberFormat(` or `Collator(` at module scope (`module-intl`): build the formatter where the text is
+  made, with `dateFormatter()` or `collator()`.
+- `toLocaleString`, `toLocaleDateString`, `toLocaleTimeString` and `localeCompare` without a locale argument, or with `undefined` or `[]`
+  in its place (`locale-call`).
+- the literals `'en-US'` and `'en-GB'` (`locale-literal`).
+
+A hit that is not text for a person (an ISO timestamp, an id) goes into `allowed.json` with a `why`.
+
+A pending entry may name only a package whose branch is not merged: `UNMERGED` in `test/tools/i18n.test.ts` lists them. Empty the
+list when the last package lands; from then on no pending entry may remain.
 
 `english-only.json` lists files (or globs) that stay English, with a reason. Run the guard alone with
 `node tools/i18n/check.ts`.

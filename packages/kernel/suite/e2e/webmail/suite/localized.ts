@@ -1,14 +1,7 @@
 import { type APIRequestContext, expect, type Page, type TestInfo } from '@playwright/test'
+import { measureFit } from '../../support/fit.ts'
+import { hasWord } from '../../support/screen-text.ts'
 import { ALICE } from './global-setup.ts'
-
-const isLetter = (c: string | undefined): boolean => c !== undefined && /\p{L}/u.test(c)
-
-/** Whether `text` has `word` between non-letters; an index loop, so no pattern can backtrack. */
-export function hasWord(text: string, word: string): boolean {
-  for (let at = text.indexOf(word); at >= 0; at = text.indexOf(word, at + 1))
-    if (!isLetter(text[at - 1]) && !isLetter(text[at + word.length])) return true
-  return false
-}
 
 /** Everything a person reads inside `roots`: the visible text, and the text of labels, titles and placeholders. */
 export async function readable(page: Page, roots: string): Promise<string> {
@@ -69,22 +62,10 @@ export async function notPseudo(page: Page, roots: string, data: string, named =
  * a French screen's room is on record.
  */
 export async function fitsWidth(page: Page, info: TestInfo, screen: string, roots: string): Promise<void> {
-  const { scrollWidth, width, cut } = await page.evaluate(
-    (within) => ({
-      scrollWidth: document.documentElement.scrollWidth,
-      width: innerWidth,
-      cut: [...document.querySelectorAll<HTMLElement>('button, a.button, .chip, summary')]
-        .filter((e) => e.closest(within) && e.checkVisibility() && e.scrollWidth > e.clientWidth + 1)
-        .map(
-          (e) =>
-            `${(e.textContent || e.getAttribute('aria-label') || e.className).slice(0, 40)} ${e.scrollWidth}>${e.clientWidth}`,
-        ),
-    }),
-    roots,
-  )
-  info.annotations.push({ type: 'width', description: `${screen}: page ${scrollWidth} of ${width}` })
-  expect(scrollWidth, `${screen}: the page scrolls sideways`).toBeLessThanOrEqual(width)
-  expect(cut, `${screen}: text is cut off`).toEqual([])
+  const fit = await measureFit(page, 'button, a.button, .chip, summary', roots)
+  info.annotations.push({ type: 'width', description: `${screen}: page ${fit.page} of ${fit.window}` })
+  expect(fit.page, `${screen}: the page scrolls sideways`).toBeLessThanOrEqual(fit.window)
+  expect(fit.clipped, `${screen}: text is cut off`).toEqual([])
 }
 
 /** A signed-in webmail in `lang`, on `hash`. The sign-in page is English; `?lang=` is the explicit choice and is never remembered. */
@@ -150,4 +131,25 @@ export async function revealSidebar(page: Page, sidebar: string): Promise<void> 
   if (await onScreen()) return
   await page.getByRole('banner').getByRole('button').first().click()
   await expect.poll(onScreen).toBe(true)
+}
+
+/** Removes the messages of Alice's account with `subject`: a test that sends mail leaves nothing behind for the next spec. */
+export async function destroyMessages(request: APIRequestContext, subject: string): Promise<void> {
+  const headers = { authorization: `Basic ${Buffer.from(`${ALICE.username}:${ALICE.password}`).toString('base64')}` }
+  const session = (await (await request.get('/jmap/session', { headers })).json()) as {
+    apiUrl: string
+    primaryAccounts: Record<string, string>
+  }
+  const accountId = session.primaryAccounts['urn:ietf:params:jmap:mail']
+  const res = await request.post(session.apiUrl, {
+    headers,
+    data: {
+      using: ['urn:ietf:params:jmap:core', 'urn:ietf:params:jmap:mail'],
+      methodCalls: [
+        ['Email/query', { accountId, filter: { subject } }, 'q'],
+        ['Email/set', { accountId, '#destroy': { resultOf: 'q', name: 'Email/query', path: '/ids' } }, 's'],
+      ],
+    },
+  })
+  expect(res.ok()).toBe(true)
 }

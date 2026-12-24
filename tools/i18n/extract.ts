@@ -5,9 +5,11 @@ import path from 'node:path'
 
 // Finds the text a person reads that is written into source as a literal. TypeScript 7 has no JS compiler API, so the
 // parse comes from Biome: GritQL plugins (rules/*.grit) report the spans of JSX text, text-bearing JSX attributes,
-// string literals and template literals, and the classification of each span happens here, on the source text.
+// string literals and template literals, and the classification of each span happens here, on the source text. Three
+// more rules report what makes text depend on the host's locale: Intl formatters built at module load, locale-aware
+// calls without a locale, and a hard-coded English locale.
 
-export type Kind = 'jsx-text' | 'jsx-attr' | 'literal' | 'template'
+export type Kind = 'jsx-text' | 'jsx-attr' | 'literal' | 'template' | 'module-intl' | 'locale-call' | 'locale-literal'
 
 export interface Hit {
   readonly file: string
@@ -31,12 +33,15 @@ interface Span {
 }
 
 const RULES = path.join(import.meta.dirname, 'rules')
-const KINDS = ['jsx-text', 'jsx-attr', 'literal', 'template'] as const
+const KINDS = ['jsx-text', 'jsx-attr', 'literal', 'template', 'module-intl', 'locale-call', 'locale-literal'] as const
 const RULE_FILES: Readonly<Record<Kind, string>> = {
   'jsx-text': 'jsx-text.grit',
   'jsx-attr': 'jsx-attr.grit',
   literal: 'literal.grit',
   template: 'template.grit',
+  'module-intl': 'module-intl.grit',
+  'locale-call': 'locale-call.grit',
+  'locale-literal': 'locale-literal.grit',
 }
 
 const biomeBin = () => path.join(import.meta.dirname, '..', '..', 'node_modules', '.bin', 'biome')
@@ -265,6 +270,39 @@ function textOfTemplate(text: string): boolean {
   return words.includes(' ') || (isLetter(words.charCodeAt(0)) && words[0] === (words[0] as string).toUpperCase())
 }
 
+/** The text of each top-level argument of the call that ends `call`. */
+function argumentsOf(call: string): string[] {
+  const args: string[] = []
+  let depth = 0
+  let quote = ''
+  let start = call.indexOf('(') + 1
+  for (let i = start; i < call.length; i++) {
+    const c = call[i] as string
+    if (quote) {
+      if (c === '\\') i++
+      else if (c === quote) quote = ''
+    } else if (c === '"' || c === "'" || c === '`') quote = c
+    else if (c === '(' || c === '[' || c === '{') depth++
+    else if (depth > 0 && (c === ')' || c === ']' || c === '}')) depth--
+    else if (c === ',' && depth === 0) {
+      args.push(call.slice(start, i).trim())
+      start = i + 1
+    } else if (c === ')' && depth === 0) {
+      const last = call.slice(start, i).trim()
+      if (last) args.push(last)
+      return args
+    }
+  }
+  return args
+}
+
+/** Whether a `toLocale*String` or `localeCompare` call names the locale it formats or compares in. */
+function hasLocaleArgument(call: string): boolean {
+  const index = call.includes('.localeCompare(') ? 1 : 0
+  const locale = argumentsOf(call)[index]
+  return locale !== undefined && locale !== 'undefined' && locale !== '[]'
+}
+
 /** The hit a span is, if it reads as text for a person. */
 export function classify(source: string, file: string, span: Span, starts = lineStartsOf(source)): Hit | undefined {
   const from = offsetAt(source, starts, span.start)
@@ -276,7 +314,12 @@ export function classify(source: string, file: string, span: Span, starts = line
   }
   let text: string
   let anchor = from
-  if (span.kind === 'jsx-text') {
+  if (span.kind === 'module-intl' || span.kind === 'locale-literal') {
+    text = collapse(raw)
+  } else if (span.kind === 'locale-call') {
+    if (hasLocaleArgument(raw)) return undefined
+    text = collapse(raw)
+  } else if (span.kind === 'jsx-text') {
     text = collapse(raw)
     if (longestWord(withoutEntities(text)) < 2) return undefined
     anchor = from + (raw.length - raw.trimStart().length)

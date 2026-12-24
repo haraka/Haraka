@@ -23,7 +23,10 @@ test('sign in through /auth and list the seeded inbox', async ({ page }) => {
   await expect(page.getByRole('alert')).toHaveText(`Wrong username or password. ${SIGN_IN_HINT}`)
   await login(page)
   await expect(rows(page).first().locator('.subject')).toHaveText('Suite message 29')
-  await expect(page.locator('[data-role=inbox] .count')).toHaveText('5')
+  // other specs read some of the seeded mail first: the count must match the unread rows on screen
+  const unread = await page.locator('.row.unread').count()
+  expect(unread).toBeGreaterThan(0)
+  await expect(page.locator('[data-role=inbox] .count')).toHaveText(String(unread))
 })
 
 test('read a message: marked read, hostile HTML neutralised', async ({ page }) => {

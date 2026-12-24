@@ -7,6 +7,7 @@ import { bytesOf } from '../../src/webmail/smime/mime.ts'
 import { readP12 } from '../../src/webmail/smime/p12.ts'
 import { smime } from '../../src/webmail/smime/smime.i18n.ts'
 import { WrongPassphrase } from '../../src/webmail/smime/vault.ts'
+import { errorText } from '../../src/webmail/state/mail.ts'
 import { memoryStorage, SmimeModel } from '../../src/webmail/state/smime.ts'
 import { DAY, makeCa, makeUser, p12, type TestCa, type TestUser } from './support/pki.ts'
 
@@ -20,7 +21,7 @@ const content = bytesOf('Content-Type: text/plain\r\n\r\nBonjour\r\n')
 before(async () => {
   root = await makeCa()
   alice = await makeUser(root, 'alice@example.test')
-  await loadCatalogs('fr-CA', ['webmail-smime'])
+  await loadCatalogs('fr-CA', ['webmail-smime', 'webmail-mail-model'])
   setLocale('fr-CA')
 })
 after(() => setLocale('en'))
@@ -135,4 +136,10 @@ test('the signer comes after the verdict, with a no-break space before the colon
     fr.t('banner.verdict', { verdict: fr.t('status.untrusted'), signer: 'Alice <a@x.test>' }),
     `Signé avec un certificat non approuvé${NB}: Alice <a@x.test>`,
   )
+})
+
+describe('what the person is shown for an S/MIME error', () => {
+  test('a message already in their language is shown as it is, not as an unmapped error', () => {
+    assert.equal(errorText(new WrongPassphrase()), 'Phrase de passe incorrecte')
+  })
 })

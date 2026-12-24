@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, test } from '@playwright/test'
 import { sendMail } from '../../test/admin-ui/support/smtp.ts'
+import { hasWord } from '../support/screen-text.ts'
 import { newUser, OPERATOR, operatorApi, unique, watchErrors } from './support.ts'
 
 const NB = '\u00a0'
@@ -69,14 +70,6 @@ const ENGLISH = {
     'no subject',
     'Loading',
   ],
-}
-
-const isLetter = (c: string | undefined): boolean => c !== undefined && c.toLowerCase() !== c.toUpperCase()
-
-function hasWord(text: string, word: string): boolean {
-  for (let at = text.indexOf(word); at >= 0; at = text.indexOf(word, at + 1))
-    if (!isLetter(text[at - 1]) && !isLetter(text[at + word.length])) return true
-  return false
 }
 
 async function expectNoEnglish(scope: Locator, words: readonly string[]): Promise<void> {
@@ -402,7 +395,9 @@ test.describe('the pseudo-language', () => {
     await page.locator('main.login button[type=submit]').click()
     await expect(page.locator('#page-title')).toHaveText(PSEUDO)
     await expect(page.getByRole('region').first()).toBeVisible()
-    expect(await plainTexts(page.locator('main#main section.page'))).toEqual([])
+    // the source column is a token the server wrote, and other specs add entries of their own
+    const plain = await plainTexts(page.locator('main#main section.page'))
+    expect(plain.filter((text) => text !== 'bounce')).toEqual([])
   })
 
   test('every visible text of a mailing list page is a catalog message', async ({ page }) => {
@@ -413,16 +408,8 @@ test.describe('the pseudo-language', () => {
     await page.locator('main.login button[type=submit]').click()
     await expect(page.locator('.held-queue table')).toBeVisible()
     const texts = await plainTexts(page.locator('main#main .held-queue, main#main section.card'))
-    // the subjects come from the posts; the members and the delete card are the groups page's (package AP-1)
-    const OTHERS = [
-      'À lire',
-      'Members',
-      'No members yet.',
-      'Add member by address',
-      'Add member',
-      'Delete',
-      'Delete list',
-    ]
+    // a subject comes from a post
+    const OTHERS = ['À lire']
     expect(texts.filter((t) => !OTHERS.includes(t))).toEqual([])
   })
 })
@@ -472,13 +459,7 @@ for (const phone of [
       ] as const) {
         await page.goto(`/admin/?lang=fr-CA#/${view}`)
         await expect(ready).toBeVisible()
-        const raw = await measure(page)
-        // the archive path is one unbreakable word of the server's setup: its overflow is a CSS fix for package T, not French
-        await page.evaluate(() => {
-          for (const el of document.querySelectorAll<HTMLElement>('p.muted > .mono')) el.style.display = 'none'
-        })
         const m = await measure(page)
-        if (raw.page !== m.page) widths.push(`${label} with the archive path ${raw.page}/${raw.window}`)
         widths.push(`${label} ${m.page}/${m.window} (widest button ${m.widest})`)
         expect(m.clipped, label).toEqual([])
         expect(m.page, `${label}: ${m.overflowing.join(' | ')}`).toBeLessThanOrEqual(m.window)

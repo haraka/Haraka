@@ -1,0 +1,10 @@
+`$n` where {
+  $n <: `$o.$m($args)`,
+  $m <: or {
+    `toLocaleString`,
+    `toLocaleDateString`,
+    `toLocaleTimeString`,
+    `localeCompare`
+  },
+  register_diagnostic(span=$n, message="locale-call")
+}

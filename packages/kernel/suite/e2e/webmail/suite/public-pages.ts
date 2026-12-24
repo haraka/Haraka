@@ -1,4 +1,7 @@
+import { createHash, randomBytes } from 'node:crypto'
 import type { Page } from '@playwright/test'
+
+export const OAUTH_CALLBACK = 'http://127.0.0.1:33418/callback'
 
 /**
  * The texts in `roots` that the pseudo-language did not wrap in brackets. A text is what an element holds around its own
@@ -33,4 +36,24 @@ export async function unwrapped(page: Page, roots: string, data: string): Promis
     },
     { roots, data },
   )
+}
+
+/** An authorization request of a freshly registered client, in `lang`. */
+export async function authorizeUrl(request: Page['request'], lang: string): Promise<string> {
+  const registered = await request.post('/oauth/register', {
+    data: { client_name: 'Assistant de test', redirect_uris: [OAUTH_CALLBACK], application_type: 'native' },
+  })
+  const { client_id } = (await registered.json()) as { client_id: string }
+  const base = process.env.WEBMAIL_SUITE_URL as string
+  const params = new URLSearchParams({
+    response_type: 'code',
+    client_id,
+    redirect_uri: OAUTH_CALLBACK,
+    code_challenge: createHash('sha256').update(randomBytes(32).toString('base64url')).digest('base64url'),
+    code_challenge_method: 'S256',
+    resource: `${base}/mcp`,
+    scope: 'mail:read mail:send admin',
+    lang,
+  })
+  return `/oauth/authorize?${params}`
 }

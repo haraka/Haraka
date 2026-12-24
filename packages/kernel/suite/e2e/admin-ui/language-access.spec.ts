@@ -1,4 +1,6 @@
 import { expect, type Locator, type Page, test } from '@playwright/test'
+import { measureFit as measure } from '../support/fit.ts'
+import { bareTexts, expectNoEnglishIn, visibleTexts as visibleTextsIn } from '../support/screen-text.ts'
 import { newUser, OPERATOR, operatorApi, signIn, unique, url, watchErrors } from './support.ts'
 
 const NB = '\u00a0'
@@ -68,62 +70,22 @@ const ENGLISH = [
   'More',
 ]
 
-const isLetter = (c: string | undefined): boolean => c !== undefined && c.toLowerCase() !== c.toUpperCase()
-
-function hasWord(text: string, word: string): boolean {
-  for (let at = text.indexOf(word); at >= 0; at = text.indexOf(word, at + 1))
-    if (!isLetter(text[at - 1]) && !isLetter(text[at + word.length])) return true
-  return false
-}
-
 /** The visible text of `scope` and its text attributes, without what a person typed or the server stored. */
-async function visibleTexts(scope: Locator): Promise<string[]> {
-  return scope.evaluateAll((roots) => {
-    const keep = (el: Element | null): boolean => {
-      if (!el || el.closest('script, style, .brand-name, .who-name, .avatar, dl.stats, aside.dns-banner')) return false
-      const style = getComputedStyle(el)
-      return style.visibility !== 'hidden' && style.display !== 'none' && el.getClientRects().length > 0
-    }
-    const out: string[] = []
-    for (const root of roots) {
-      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
-      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-        const text = (n.textContent ?? '').trim()
-        if (text && keep(n.parentElement)) out.push(text)
-      }
-      for (const el of [root, ...root.querySelectorAll('[aria-label], [title], [placeholder]')]) {
-        if (el.closest('.who')) continue
-        for (const attr of ['aria-label', 'title', 'placeholder']) {
-          const value = el.getAttribute(attr)
-          if (value && keep(el)) out.push(value)
-        }
-      }
-    }
-    return out
-  })
-}
+const SKIP = '.brand-name, .who, .avatar'
+const visibleTexts = (scope: Locator) => visibleTextsIn(scope, SKIP)
 
-/** The storage rows (`dl.stats`, src/admin-ui/storage.ts) and the DNS banner belong to packages AP-3 and AP-2. */
 const MAIN = (page: Page) => page.locator('main#main')
 
 /** No English word of the old screens is left in the text and attributes of `scope`. */
-async function expectNoEnglish(scope: Locator): Promise<void> {
-  const text = (await visibleTexts(scope)).join('\n')
-  for (const word of ENGLISH) expect(hasWord(text, word), `"${word}" is left on a French screen`).toBe(false)
-}
+const expectNoEnglish = (scope: Locator) => expectNoEnglishIn(scope, ENGLISH, SKIP)
 
-/** A message with a slot (a badge, a link) is cut into text nodes; the brackets stay on the first and the last. */
-const PSEUDO = /^\[.+\]$|^\[[^\]]+$|^[^[]+\]$/
-
-/** Every visible text is a pseudo-localized message, or data: an address, an id, a count, a dash. */
+/** Every visible text is a pseudo-localized message, or data: an address, an id, a host name. */
 async function expectPseudo(scope: Locator, data: readonly string[] = []): Promise<void> {
   const texts = await visibleTexts(scope)
   expect(texts.length).toBeGreaterThan(8)
-  const stray = texts.filter(
-    (t) =>
-      !PSEUDO.test(t) && !/@|^https?:\/\//.test(t) && !/^[-—\d\s.,()/←]*$/.test(t) && !data.some((d) => t.includes(d)),
-  )
-  expect(stray).toEqual([])
+  const own = (t: string) =>
+    /@|^https?:\/\//.test(t) || /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(t) || data.some((d) => t.includes(d))
+  expect(bareTexts(texts.filter((t) => !own(t)))).toEqual([])
 }
 
 async function signInFrench(page: Page, username: string, password: string): Promise<void> {
@@ -635,15 +597,6 @@ for (const phone of [
 ]) {
   test.describe(`French on ${phone.name} (${phone.viewport.width} px)`, () => {
     test.use({ viewport: phone.viewport, hasTouch: true, isMobile: true })
-
-    const measure = (page: Page) =>
-      page.evaluate(() => {
-        const clipped = [...document.querySelectorAll<HTMLElement>('button, a.button')]
-          .filter((el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden')
-          .filter((el) => el.scrollWidth > el.clientWidth + 1)
-          .map((el) => `${el.textContent?.trim()} (${el.scrollWidth} > ${el.clientWidth})`)
-        return { page: document.documentElement.scrollWidth, window: document.documentElement.clientWidth, clipped }
-      })
 
     test('the account screens fit: no sideways scroll, no clipped button', async ({ page }) => {
       const { directory } = await operatorApi()
