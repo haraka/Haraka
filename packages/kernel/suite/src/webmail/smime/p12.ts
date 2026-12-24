@@ -20,7 +20,10 @@ interface ShroudedKeyBag {
   readonly parsedValue?: pkijs.PrivateKeyInfo
 }
 
-export class P12Error extends Error {}
+export class P12Error extends Error {
+  /** The message is catalog text in the user's language already: `errorText` shows it as it is. */
+  readonly written = true
+}
 
 /**
  * Reads a PKCS#12 file (RFC 7292): checks its MAC with `password`, decrypts its bags, and pairs the key with its

@@ -45,6 +45,21 @@ export interface Doc {
 
 const isSpace = (c: string | undefined) => c === ' ' || c === '\t'
 
+/** Collapses runs of plain white space to one space and trims; a no-break space is text and stays. */
+export function collapse(text: string): string {
+  let out = ''
+  let gap = false
+  for (const c of text) {
+    if (c === ' ' || c === '\t' || c === '\n' || c === '\r') gap = out !== ''
+    else {
+      if (gap) out += ' '
+      gap = false
+      out += c
+    }
+  }
+  return out
+}
+
 /** Collapses runs of white space (no-break spaces included) to one space and trims. */
 export function squash(text: string): string {
   let out = ''
@@ -164,7 +179,7 @@ export function parse(source: string): Doc {
   const seen = new Map<string, number>()
   let open: { kind: Text['kind']; line: number; parts: string[] } | undefined
   const flush = () => {
-    if (open) blocks.push({ kind: open.kind, line: open.line, text: squash(open.parts.join(' ')) })
+    if (open) blocks.push({ kind: open.kind, line: open.line, text: collapse(open.parts.join(' ')) })
     open = undefined
   }
   const unique = (id: string): string => {
@@ -259,11 +274,11 @@ export const SECTIONLESS = '_preamble'
 const textOfBlock = (b: Block): string => {
   switch (b.kind) {
     case 'heading':
-      return `${'#'.repeat(b.level)} ${squash(b.text)} {#${b.id}}`
+      return `${'#'.repeat(b.level)} ${collapse(b.text)} {#${b.id}}`
     case 'code':
       return `\`\`\`${b.lang}\n${b.code}\n\`\`\``
     case 'row':
-      return `| ${b.cells.map(squash).join(' | ')}`
+      return `| ${b.cells.map(collapse).join(' | ')}`
     default:
       return `${b.kind}: ${b.text}`
   }

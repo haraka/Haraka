@@ -207,9 +207,9 @@ test('French: send later, the Scheduled list and its cancel', async ({ page }) =
   await French(page)
   const compose = await fill(page, 'Pour demain')
   await compose.getByRole('button', { name: 'Programmer l’envoi', exact: true }).click()
-  await expect(page.getByRole('menuitem', { name: 'Choisir une heure' })).toHaveCount(0)
-  await expect(compose.getByText('Choisir une heure')).toBeVisible()
-  await expect(compose.getByLabel('Heure d’envoi')).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: 'Choisir une date et une heure' })).toHaveCount(0)
+  await expect(compose.getByText('Choisir une date et une heure')).toBeVisible()
+  await expect(compose.getByLabel('Date et heure d’envoi')).toBeVisible()
   await expect(compose.getByRole('menuitem', { name: 'Programmer', exact: true })).toBeDisabled()
   await noEnglish(compose)
   // WebKit's ICU writes `8:00` and ` à ` where Chromium writes `8 h 00`

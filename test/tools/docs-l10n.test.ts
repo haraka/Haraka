@@ -184,6 +184,7 @@ describe('the Markdown reader', () => {
     const base = hashes(parse(EN))
     const wrapped = hashes(parse(EN.replace('Keep copies. See', 'Keep copies.\nSee').replace('  ', ' ')))
     assert.equal(wrapped.sourceHash, base.sourceHash)
+    assert.notEqual(hashes(parse(EN.replace('Run it.', `Run${NB}it.`))).sourceHash, base.sourceHash)
     const edited = hashes(parse(EN.replace('Run it.', 'Run it twice.')))
     assert.notEqual(edited.sourceHash, base.sourceHash)
     const changed = [...edited.sections].filter(([id, h]) => base.sections.get(id) !== h).map(([id]) => id)
@@ -554,8 +555,19 @@ describe('typography and wording of the prose', () => {
       problemsOf(FR.replace('Lancez-le.', `Lancez-le${NB}: «${NB}vite${NB}»${NB}!`)).filter((p) =>
         p.includes('no space'),
       ),
-      ['a:7: typography: no space before ! (Lancez-le : « vite » !)'],
+      [`a:7: typography: no space before ! (Lancez-le${NB}: «${NB}vite${NB}»${NB}!)`],
     )
+  })
+
+  it('accepts the no-break spaces of correct French and rejects the plain space before a colon', () => {
+    const good = `Voici un mot${NB}: «${NB}x${NB}» et 12${NB}%.`
+    assert.deepEqual(problemsOf(FR.replace('Lancez-le.', good)), [])
+    assert.deepEqual(problemsOf(FR.replace('Lancez-le.', 'Voici un mot : « x » et 12 %.')), [
+      'a:7: typography: a no-break space goes before :, not a plain one (Voici un mot : « x » et 12 %.)',
+      'a:7: typography: a no-break space goes after « (Voici un mot : « x » et 12 %.)',
+      'a:7: typography: a no-break space goes before » (Voici un mot : « x » et 12 %.)',
+      'a:7: typography: a no-break space goes before % (Voici un mot : « x » et 12 %.)',
+    ])
   })
 
   it('reads headings, list items, quotes and table cells as prose', () => {

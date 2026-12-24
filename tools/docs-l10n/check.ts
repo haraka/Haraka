@@ -24,6 +24,7 @@ import {
   type Block,
   type Doc,
   codeBlocks,
+  collapse,
   hashes,
   headings,
   parse,
@@ -294,7 +295,7 @@ function checkTwin(site: Site, page: string, english: Doc, twin: Doc): TwinResul
   const prose = twin.blocks.filter(isProse)
   for (const block of prose)
     for (const r of renders(block, 'token')) {
-      const text = squash(r.text)
+      const text = collapse(r.text)
       const lead = text.length > 40 ? `${text.slice(0, 40)}…` : text
       for (const what of typography(text)) at(block.line, 'typography', `${what} (${lead})`)
       for (const hit of bannedHits(text, banned)) at(block.line, 'wording', `${hit.id}: use ${hit.use} (${lead})`)

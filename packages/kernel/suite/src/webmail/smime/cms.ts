@@ -263,7 +263,10 @@ export interface Recipient {
   readonly key: PrivateKey
 }
 
-export class DecryptError extends Error {}
+export class DecryptError extends Error {
+  /** The message is catalog text in the user's language already: `errorText` shows it as it is. */
+  readonly written = true
+}
 
 /** The CMS content type of a DER blob: which of the S/MIME layers it is. */
 export function cmsType(der: Uint8Array): 'signed' | 'enveloped' | 'authEnveloped' | 'other' {
