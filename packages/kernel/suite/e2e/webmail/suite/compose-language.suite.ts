@@ -10,6 +10,8 @@ import { ALICE } from './global-setup.ts'
 test.describe.configure({ mode: 'serial' })
 test.use({ serviceWorkers: 'block' })
 
+test.afterEach(async ({ page }) => page.unrouteAll({ behavior: 'ignoreErrors' }))
+
 const NB = '\u00a0'
 
 async function login(page: Page, search: string): Promise<void> {
@@ -215,32 +217,32 @@ test('French: send later, the Scheduled list and its cancel', async ({ page }) =
 
 test('French: a reply and a forward are written in the sender’s language', async ({ page }) => {
   await French(page)
-  await page.locator('.row:not(.placeholder)', { hasText: 'Suite message 26' }).click()
-  await expect(page.locator('.plain-body')).toContainText('Body of suite message 26')
+  await page.locator('.row:not(.placeholder)', { hasText: 'Suite message 24' }).click()
+  await expect(page.locator('.plain-body')).toContainText('Body of suite message 24')
   await page.keyboard.press('r')
   const compose = pane(page)
-  await expect(compose.getByLabel('Objet')).toHaveValue('Re: Suite message 26')
+  await expect(compose.getByLabel('Objet')).toHaveValue('Re: Suite message 24')
   const body = compose.getByLabel('Message')
   await expect(body).toHaveValue(
-    new RegExp(`^\\n\\nLe [^,]+ \\d{4} à \\d+(?: h |:)\\d\\d, .+ a écrit${NB}:\\n> Body of suite message 26`),
+    new RegExp(`^\\n\\nLe [^,]+ \\d{4} à \\d+(?: h |:)\\d\\d, .+ a écrit${NB}:\\n> Body of suite message 24`),
   )
-  await compose.getByRole('button', { name: 'Fermer' }).click()
+  await compose.getByRole('button', { name: 'Abandonner' }).click()
   await expect(compose).toHaveCount(0)
   await page.keyboard.press('f')
-  await expect(compose.getByLabel('Objet')).toHaveValue('Fwd: Suite message 26')
+  await expect(compose.getByLabel('Objet')).toHaveValue('Fwd: Suite message 24')
   await expect(compose.getByLabel('Message')).toHaveValue(
-    /^\n\n---------- Message transféré ----------\nFrom: .+\nDate: .+ à \d+(?: h |:)\d\d\nSubject: Suite message 26\nTo: /,
+    /^\n\n---------- Message transféré ----------\nFrom: .+\nDate: .+ à \d+(?: h |:)\d\d\nSubject: Suite message 24\nTo: /,
   )
   await compose.getByRole('button', { name: 'Abandonner' }).click()
 })
 
 test('English still writes On … wrote: and the English forward banner', async ({ page }) => {
   await login(page, '?lang=en')
-  await page.locator('.row:not(.placeholder)', { hasText: 'Suite message 26' }).click()
-  await expect(page.locator('.plain-body')).toContainText('Body of suite message 26')
+  await page.locator('.row:not(.placeholder)', { hasText: 'Suite message 24' }).click()
+  await expect(page.locator('.plain-body')).toContainText('Body of suite message 24')
   await page.keyboard.press('r')
-  await expect(pane(page).getByLabel('Message')).toHaveValue(/^\n\nOn .+, .+ wrote:\n> Body of suite message 26/)
-  await pane(page).getByRole('button', { name: 'Close' }).click()
+  await expect(pane(page).getByLabel('Message')).toHaveValue(/^\n\nOn .+, .+ wrote:\n> Body of suite message 24/)
+  await pane(page).getByRole('button', { name: 'Discard' }).click()
   await expect(pane(page)).toHaveCount(0)
   await page.keyboard.press('f')
   await expect(pane(page).getByLabel('Message')).toHaveValue(/^\n\n---------- Forwarded message ----------\n/)
