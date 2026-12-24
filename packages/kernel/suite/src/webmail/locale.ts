@@ -16,6 +16,9 @@ export const DEVICE_KEY = 'haraka.language'
 /** The default language of the person's domain, or the server's, as the last session named it: the next start paints it before the session is there. */
 export const DEFAULT_KEY = 'haraka.defaultLanguage'
 
+/** Set when the server could not keep the person's choice: this device holds it, and an empty setting at the next sign-in does not take it away. */
+export const DEVICE_OWNS_KEY = 'haraka.languageOnDevice'
+
 export interface LanguageSources {
   /** `location.search`. */
   readonly search?: string
@@ -108,6 +111,11 @@ export class AppLocale {
     return this.#env.storage.getItem(DEVICE_KEY) ?? ''
   }
 
+  /** `true` after {@link setDevice}: the device holds the choice until an account setting replaces it. */
+  get deviceOwns(): boolean {
+    return this.#env.storage.getItem(DEVICE_OWNS_KEY) !== null
+  }
+
   /** What the person chose, whatever `?lang=` shows now. */
   get #chosen(): Locale {
     return negotiate({
@@ -144,12 +152,16 @@ export class AppLocale {
       if (matchLocale(defaultLanguage)) this.#env.storage.setItem(DEFAULT_KEY, defaultLanguage)
       else this.#env.storage.removeItem(DEFAULT_KEY)
     }
-    if (setting !== null) this.#remember(setting)
+    if (setting !== null) {
+      this.#env.storage.removeItem(DEVICE_OWNS_KEY)
+      this.#remember(setting)
+    }
     return this.#apply()
   }
 
   /** The person's choice on a device whose sign-in has no account to keep it in (`''` automatic). */
   async setDevice(tag: string): Promise<DisplayLocale> {
+    this.#env.storage.setItem(DEVICE_OWNS_KEY, '1')
     this.#remember(tag)
     return this.#apply()
   }

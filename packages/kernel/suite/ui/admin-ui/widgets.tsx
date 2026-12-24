@@ -13,12 +13,10 @@ export function ErrorText({ error }: { error: string | null | undefined }): JSX.
   )
 }
 
-/** `what` is the English noun the call sites passed before they had messages; it goes when the last one passes `message`. */
-export function Loading(props: { message: string } | { what: string }): JSX.Element {
-  const t = useT(adminCore)
+export function Loading({ message }: { message: string }): JSX.Element {
   return (
     <p class="loading muted" role="status">
-      {'message' in props ? props.message : t('loading.what', { what: props.what })}
+      {message}
     </p>
   )
 }

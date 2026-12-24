@@ -3,7 +3,6 @@ import { defineNamespace, registerCatalog } from 'haraka/i18n'
 export const adminCore = defineNamespace('admin-core', {
   'boot.loading': 'Loading…',
   'boot.failed': 'The admin UI could not start: {message}',
-  'loading.what': 'Loading {what}…',
   'nav.overview': 'Overview',
   'nav.directory': 'Directory',
   'nav.operations': 'Operations',

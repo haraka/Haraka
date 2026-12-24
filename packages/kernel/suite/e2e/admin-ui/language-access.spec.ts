@@ -553,7 +553,8 @@ test.describe('French: one account, its credentials and sign-ins', () => {
       'Français (Canada)',
     ])
     await expect(french).toContainText('Le mode automatique suit la langue de votre navigateur.')
-    await expect(french).not.toContainText('conservé sur cet appareil seulement')
+    // the server here runs without the JMAP service, so the account cannot keep the choice: the device holds it
+    await expect(french).toContainText('conservé sur cet appareil seulement')
     await french.getByLabel('Langue').selectOption('en')
     await expect(page.locator('html')).toHaveAttribute('lang', 'en')
     await expect(page.locator('#page-title')).toHaveText('My account')

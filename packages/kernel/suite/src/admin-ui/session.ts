@@ -25,6 +25,8 @@ export interface LanguageHolder {
   setDevice(tag: string): Promise<unknown>
   /** The language this device remembers; `''` when none. */
   readonly device: string
+  /** The device holds the choice because the server could not keep it. */
+  readonly deviceOwns: boolean
 }
 
 /** `language` and `effectiveLanguage` of `GET /api/v1/me`. */
@@ -120,10 +122,10 @@ export class AdminSession {
   /** The principal and its language; the language is on screen before the signed-in app renders. */
   async #load(): Promise<void> {
     const me = (await this.me.me()) as Principal & { language?: string; effectiveLanguage?: string }
+    // an account whose server cannot keep the choice reports an empty setting: the device's choice stands
+    const mailbox = me.account !== null && !(me.language === '' && this.#locale?.deviceOwns === true)
     const language: SessionLanguage | null =
-      me.language === undefined
-        ? null
-        : { setting: me.language, effective: me.effectiveLanguage ?? '', mailbox: me.account !== null }
+      me.language === undefined ? null : { setting: me.language, effective: me.effectiveLanguage ?? '', mailbox }
     this.#pending = null
     await this.#locale?.setPerson(language?.mailbox ? language.setting : null, language?.effective)
     this.store.set({
@@ -151,6 +153,8 @@ export class AdminSession {
     } catch (err) {
       if (!(err instanceof ApiError && err.status === 409)) throw err
       await this.#locale?.setDevice(choice)
+      const { language } = this.state
+      if (language) this.store.set({ language: { ...language, setting: choice, mailbox: false } })
     }
   }
 

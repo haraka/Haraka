@@ -4,7 +4,6 @@ import type { adminCore } from './core.i18n.ts'
 const fr: Translation<typeof adminCore.en> = {
   'boot.loading': 'Chargement…',
   'boot.failed': 'L’interface d’administration n’a pas pu démarrer\u00a0: {message}',
-  'loading.what': 'Chargement\u00a0: {what}…',
   'nav.overview': 'Aperçu',
   'nav.directory': 'Annuaire',
   'nav.operations': 'Exploitation',

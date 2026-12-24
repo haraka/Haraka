@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict'
 import { afterEach, describe, it } from 'node:test'
 import { setLocale } from 'haraka/i18n'
-import { AppLocale, chooseLocale, DEFAULT_KEY, DEVICE_KEY, type LocaleEnv } from '../../src/webmail/locale.ts'
+import {
+  AppLocale,
+  chooseLocale,
+  DEFAULT_KEY,
+  DEVICE_KEY,
+  DEVICE_OWNS_KEY,
+  type LocaleEnv,
+} from '../../src/webmail/locale.ts'
 
 afterEach(() => setLocale('en'))
 
@@ -55,6 +62,18 @@ describe('AppLocale for a person who signs in and out', () => {
     await locale.setPerson('', 'en')
     assert.equal(items.has(DEVICE_KEY), false)
     assert.equal(locale.locale, 'en')
+  })
+
+  it('says the device owns the choice from setDevice until an account setting replaces it', async () => {
+    const { locale, items } = holder(['en'])
+    assert.equal(locale.deviceOwns, false)
+    await locale.setDevice('fr-CA')
+    assert.equal(locale.deviceOwns, true)
+    assert.equal(items.get(DEVICE_OWNS_KEY), '1')
+    await locale.setPerson(null)
+    assert.equal(locale.deviceOwns, true)
+    await locale.setPerson('en')
+    assert.equal(locale.deviceOwns, false)
   })
 
   it('keeps a device choice, reads it back and clears it', async () => {
