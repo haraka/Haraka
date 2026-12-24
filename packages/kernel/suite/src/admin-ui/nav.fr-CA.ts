@@ -9,7 +9,7 @@ const fr: Translation<typeof adminNav.en> = {
   'section.aliases': 'Alias',
   'section.tenants': 'Locataires',
   'section.queue': 'File d’attente',
-  'section.bulk': 'File d’envoi en masse',
+  'section.bulk': 'Envoi en masse',
   'section.egress': 'IP de sortie',
   'section.shaping': 'Régulation',
   'section.bans': 'Bannissements',

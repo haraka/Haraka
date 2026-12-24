@@ -160,7 +160,7 @@ describe('navigation', () => {
         'Alias',
         'Locataires',
         'File d’attente',
-        'File d’envoi en masse',
+        'Envoi en masse',
         'IP de sortie',
         'Régulation',
         'Bannissements',

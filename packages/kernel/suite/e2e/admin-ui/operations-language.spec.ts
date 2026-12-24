@@ -189,7 +189,7 @@ test.describe('operations in French', () => {
     await expect(kpis.getByText('Santé', { exact: true })).toBeVisible()
     await expect(kpis.getByText('Messages reçus')).toBeVisible()
     await expect(kpis.getByText('Connexions ouvertes')).toBeVisible()
-    await expect(kpis.getByText('Éléments en file d’attente')).toBeVisible()
+    await expect(kpis.getByText('En file d’attente', { exact: true })).toBeVisible()
     await expect(kpis.getByText(/^\d+ sessions? SMTP$/)).toBeVisible()
     await expect(kpis.getByText(/^\d+\/\d+ vérifications? réussies?$/)).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Trafic' })).toBeVisible()
@@ -209,7 +209,7 @@ test.describe('operations in French', () => {
     await open(page, 'queue')
     await expect(page.locator('#page-title')).toHaveText('File d’attente')
     const filter = page.getByRole('search', { name: 'Filtre de la file d’attente' })
-    await filter.getByLabel('Adresse d’expédition').fill(sender)
+    await filter.getByLabel('Adresse de l’expéditeur').fill(sender)
     await filter.getByLabel('État').selectOption('deferred')
     const table = page.getByRole('table', { name: 'Éléments de la file d’attente' })
     await expect(async () => {
@@ -225,7 +225,7 @@ test.describe('operations in French', () => {
       page.getByRole('status').filter({ hasText: 'Nouvelle tentative maintenant pour 1 élément' }),
     ).toBeVisible()
 
-    await filter.getByLabel('Adresse d’expédition').fill(`nobody-${unique('x')}@admin.test`)
+    await filter.getByLabel('Adresse de l’expéditeur').fill(`nobody-${unique('x')}@admin.test`)
     await filter.getByRole('button', { name: 'Filtrer' }).click()
     await expect(page.getByText('Aucun élément de la file d’attente ne correspond.')).toBeVisible()
     await page.getByRole('button', { name: 'Réessayer les résultats' }).click()
@@ -234,7 +234,7 @@ test.describe('operations in French', () => {
     ).toBeVisible()
     await expect(page.getByRole('status').filter({ hasText: '0 éléments' })).toHaveCount(0)
 
-    await filter.getByLabel('Adresse d’expédition').fill(sender)
+    await filter.getByLabel('Adresse de l’expéditeur').fill(sender)
     await filter.getByLabel('État').selectOption('')
     await filter.getByRole('button', { name: 'Filtrer' }).click()
     await table.getByRole('link', { name: sender }).click()
@@ -258,8 +258,8 @@ test.describe('operations in French', () => {
     const campaign = await campaignOf()
     await signInFrench(page)
     await open(page, 'bulk')
-    await expect(page.locator('#page-title')).toHaveText('File d’envoi en masse')
-    const filter = page.getByRole('search', { name: 'Filtre de la file d’envoi en masse' })
+    await expect(page.locator('#page-title')).toHaveText('Envoi en masse')
+    const filter = page.getByRole('search', { name: 'Filtre de l’envoi en masse' })
     await filter.getByLabel('Campagne', { exact: true }).fill(campaign)
     const table = page.getByRole('table', { name: 'Groupes de la file d’attente' })
     const row = table.locator(`[data-group="${campaign}"]`)
@@ -284,7 +284,7 @@ test.describe('operations in French', () => {
     await filter.getByRole('button', { name: 'Afficher' }).click()
     await row.getByRole('button', { name: 'Réessayer maintenant' }).click()
     await expect(confirm).toContainText(
-      `Réessayer maintenant jusqu’à 2 éléments de la campagne ${campaign} en échec pour la catégorie dns?`,
+      `Réessayer jusqu’à 2 éléments de la campagne ${campaign} en échec pour la catégorie dns maintenant?`,
     )
     await confirm.getByRole('button', { name: 'Annuler' }).click()
     await filter.getByLabel('En échec pour').selectOption('')
@@ -319,8 +319,8 @@ test.describe('operations in French', () => {
     const ip2 = sources.locator('[data-source=ip2]')
     await expect(ip1).toContainText('Envoi en cours')
     await expect(ip2).toContainText(new RegExp(`Jour \\d+ sur 3650${NB}: 10${NB}000/h, 100${NB}000/j`))
-    await expect(ip2).toContainText(new RegExp(`Reste [\\d${NB}]+ sur 100${NB}000 aujourd’hui; \\d+ envoyés?`))
-    await expect(page.getByRole('table', { name: 'Groupes' })).toContainText('ip1 ×1, ip2 ×3')
+    await expect(ip2).toContainText(new RegExp(`Il en reste [\\d${NB}]+ sur 100${NB}000 aujourd’hui; \\d+ envoyés?`))
+    await expect(page.getByRole('table', { name: 'Groupes d’adresses' })).toContainText('ip1 ×1, ip2 ×3')
     await expectNoEnglish(page)
 
     const form = page.getByRole('region', { name: 'Mettre une source en quarantaine' })
@@ -336,7 +336,7 @@ test.describe('operations in French', () => {
     ).toBeVisible()
     await expect(ip1).toContainText('En quarantaine')
     await expect(ip1).toContainText('Inscrite sur SBL (jusqu’au ')
-    await expect(page.getByRole('table', { name: 'Groupes' })).toContainText('ip1 ×1 (en quarantaine)')
+    await expect(page.getByRole('table', { name: 'Groupes d’adresses' })).toContainText('ip1 ×1 (en quarantaine)')
     await ip1.getByRole('button', { name: 'Rétablir' }).click()
     await expect(ip1).toContainText(`Envoyer de nouveau depuis la source «${NB}ip1${NB}»?`)
     await ip1.getByRole('button', { name: 'Confirmer' }).click()
@@ -363,7 +363,7 @@ test.describe('operations in French', () => {
     await form.getByLabel('Motif').fill('Gmail 421 4.7.28')
     await expect(form.getByRole('option', { name: 'Limiter le trajet' })).toBeAttached()
     await expectNoEnglish(page)
-    await form.getByRole('button', { name: 'Ajouter la dérogation' }).click()
+    await form.getByRole('button', { name: 'Ajouter', exact: true }).click()
     await expect(
       page.getByRole('status').filter({ hasText: `Limiter le trajet${NB}: ip2 → google jusqu’au ` }),
     ).toBeVisible()
@@ -465,7 +465,7 @@ for (const phone of [
       for (const [view, ready] of [
         ['dashboard', 'Tableau de bord'],
         ['queue', 'File d’attente'],
-        ['bulk', 'File d’envoi en masse'],
+        ['bulk', 'Envoi en masse'],
         ['egress', 'IP de sortie'],
         ['shaping', 'Régulation'],
         ['bans', 'Bannissements'],
