@@ -193,15 +193,22 @@ export function listsPublicHandler(o: ListsHttpOptions) {
       }
       case '/lists/confirm': {
         const token = param('t')
-        const { locale } = visitor
+        const valid = /^[0-9a-f]{32}$/i.test(token)
+        // the token names the list, as the mail it came in did
+        const pending = !post && valid ? await o.engine.peek(token, signal) : null
+        const listed = pending ? await o.directory.principal(pending.list, signal).catch(() => null) : null
+        const language = pending
+          ? await pageLanguage(o, request, { address: listed?.emails[0] ?? '', language: pending.language }, signal)
+          : visitor
+        const { locale } = language
         const t = textIn(locale)
         const say = sayIn(locale)
-        if (!post) return page(visitor, t('confirm.title'), form(withLanguage(url, locale), t('confirm.button')))
-        const found = /^[0-9a-f]{32}$/i.test(token) ? await o.engine.confirm(token, signal) : null
+        if (!post) return page(language, t('confirm.title'), form(withLanguage(url, locale), t('confirm.button')))
+        const found = valid ? await o.engine.confirm(token, signal) : null
         const done = found?.action === 'subscribe' ? 'confirm.done.subscribe' : 'confirm.done.unsubscribe'
         return found
-          ? page(visitor, t('confirm.done.title'), paragraph(say(done, { address: found.address })))
-          : page(visitor, t('confirm.title'), paragraph(say('confirm.invalid')), 400)
+          ? page(language, t('confirm.done.title'), paragraph(say(done, { address: found.address })))
+          : page(language, t('confirm.title'), paragraph(say('confirm.invalid')), 400)
       }
       case '/lists/subscribe': {
         const list = param('l')

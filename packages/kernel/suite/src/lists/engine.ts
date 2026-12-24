@@ -105,6 +105,8 @@ export interface ListEngine extends MailingLists, ListBounces {
     token: string,
     signal?: Cancellable,
   ): Promise<{ readonly list: PrincipalId; readonly address: string; readonly action: ConfirmAction } | null>
+  /** The list and language of a pending confirmation, without spending the token; null for an unknown or expired one. */
+  peek(token: string, signal?: Cancellable): Promise<{ readonly list: PrincipalId; readonly language: string } | null>
   /** RFC 8058 one-click: unsubscribes `address` when `mac` is the one its copies carried. */
   unsubscribe(list: PrincipalId, address: string, mac: string, signal?: Cancellable): Promise<boolean>
   /** One of `addresses` gets the list's posts, or owns or moderates it: who reads a members-only archive. */
@@ -724,6 +726,12 @@ export function createListEngine(o: ListEngineOptions): ListEngine {
       const found = await o.store.confirm(token, confirmTtl, signal)
       if (found) await apply(found, signal)
       return found
+    },
+
+    async peek(token, signal) {
+      const found = await o.store.pendingConfirmation(token, confirmTtl, signal)
+      if (!found) return null
+      return { list: found.list, language: (await o.store.settings(found.list, signal))?.language ?? '' }
     },
 
     async unsubscribe(list, address, mac, signal) {

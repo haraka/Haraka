@@ -395,12 +395,26 @@ describe('the list pages in French', () => {
     assert.match(done.text, /bob@remote\.test gets no more mail from this list\./)
   })
 
-  it('takes the visitor language for a confirmation, as the list is unknown before the token is spent', async () => {
+  it('opens a confirmation in the language of its list, without spending the token', async () => {
+    const s = await pages({ language: 'fr-CA' })
+    const token = (await s.store.confirmation(LIST.id, 'new@else.test', 'subscribe', 0)) as string
+    const form = await s.get(`/lists/confirm?t=${token}`, { 'accept-language': 'en' })
+    assert.equal(lang(form.text), 'fr-CA')
+    assert.match(form.text, /<h1>Confirmer<\/h1>/)
+    assert.match(actionOf(form.text), /lang=fr-CA$/)
+    const done = await s.post(actionOf(form.text), {}, { 'accept-language': 'en' })
+    assert.match(done.text, /abonnement confirmé/)
+  })
+
+  it('takes the visitor language for a token that names no list', async () => {
     const s = await pages({ language: 'en' })
     const form = await s.get('/lists/confirm?t=0123', FR)
     assert.equal(lang(form.text), 'fr-CA')
     assert.match(actionOf(form.text), /lang=fr-CA$/)
-    assert.match((await s.get('/lists/confirm?t=0123', { 'accept-language': 'en' })).text, /<h1>Confirm<\/h1>/)
+    assert.match(
+      (await s.get(`/lists/confirm?t=${'0'.repeat(32)}`, { 'accept-language': 'en' })).text,
+      /<h1>Confirm<\/h1>/,
+    )
   })
 
   it('shows the homepage in the list language, its form posting back in that language', async () => {
@@ -497,5 +511,21 @@ describe('the list pages in French', () => {
       for (const w of words)
         assert.ok(w.includes('[') || w.includes(']') || w === 'Team' || /^\S+@\S+$/.test(w.trim()), `${path}: ${w}`)
     }
+  })
+})
+
+describe('peeking at a confirmation', () => {
+  it('names the list and its language and spends nothing; an unknown or expired token names nothing', async () => {
+    const s = await setup({ language: 'fr-CA' })
+    closers.push(s.close)
+    const token = (await s.store.confirmation(LIST.id, 'new@else.test', 'subscribe', 0)) as string
+    assert.deepEqual(await s.engine.peek(token), { list: LIST.id, language: 'fr-CA' })
+    assert.deepEqual(await s.engine.peek(token.toUpperCase()), { list: LIST.id, language: 'fr-CA' })
+    assert.deepEqual(await s.engine.confirm(token), { list: LIST.id, address: 'new@else.test', action: 'subscribe' })
+    assert.equal(await s.engine.peek(token), null)
+    assert.equal(await s.engine.peek('0'.repeat(32)), null)
+    const second = (await s.store.confirmation(LIST.id, 'later@else.test', 'subscribe', 0)) as string
+    s.tick(8 * 86_400_000)
+    assert.equal(await s.engine.peek(second), null)
   })
 })
