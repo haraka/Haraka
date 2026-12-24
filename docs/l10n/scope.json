@@ -41,10 +41,6 @@
         "reason": "iOS settings path."
       },
       {
-        "text": "Settings → Apps → Mail → Mail Accounts",
-        "reason": "iOS settings path."
-      },
-      {
         "text": "Connectors → Add custom connector",
         "reason": "An AI assistant's settings path."
       },
