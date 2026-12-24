@@ -1,5 +1,6 @@
 import * as pkijs from 'pkijs'
-import { type PrivateKey, importPrivateKey, keyMatches } from './cms.ts'
+import { importPrivateKey, keyMatches, type PrivateKey } from './cms.ts'
+import { smime } from './smime.i18n.ts'
 
 const BAG = {
   key: '1.2.840.113549.1.12.10.1.1',
@@ -32,14 +33,14 @@ export async function readP12(bytes: Uint8Array, password: string): Promise<KeyP
   try {
     pfx = pkijs.PFX.fromBER(bytes.slice().buffer as ArrayBuffer)
   } catch {
-    throw new P12Error('This is not a PKCS#12 (.p12 or .pfx) file')
+    throw new P12Error(smime.t('p12.notPkcs12'))
   }
   try {
     await pfx.parseInternalValues({ password: pwd, checkIntegrity: true })
   } catch (err) {
     throw /integrity/i.test(String((err as Error).message))
-      ? new P12Error('Wrong password for this file')
-      : new P12Error(`The file cannot be read: ${(err as Error).message}`)
+      ? new P12Error(smime.t('p12.password'))
+      : new P12Error(smime.t('p12.unreadable', { detail: (err as Error).message }))
   }
   const safe = pfx.parsedValue?.authenticatedSafe as pkijs.AuthenticatedSafe
   const keys: pkijs.PrivateKeyInfo[] = []
@@ -61,14 +62,12 @@ export async function readP12(bytes: Uint8Array, password: string): Promise<KeyP
       }
     }
   } catch (err) {
-    throw new P12Error(
-      `The file’s encryption is not supported (${(err as Error).message}). Export it again with AES, for example "openssl pkcs12 -export" from OpenSSL 3 without -legacy`,
-    )
+    throw new P12Error(smime.t('p12.encryption', { detail: (err as Error).message }))
   }
   for (const info of keys) {
     const key = await importPrivateKey(new Uint8Array(info.toSchema().toBER(false)))
     const cert = certs.find((c) => keyMatches(key, c))
     if (cert !== undefined) return { cert, chain: certs.filter((c) => c !== cert), key }
   }
-  throw new P12Error(keys.length === 0 ? 'The file has no private key' : 'The file has no certificate for its key')
+  throw new P12Error(smime.t(keys.length === 0 ? 'p12.noKey' : 'p12.noCertificate'))
 }

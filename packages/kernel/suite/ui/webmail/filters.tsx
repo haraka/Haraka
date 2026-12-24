@@ -1,3 +1,4 @@
+import { collator } from 'haraka/i18n'
 import type { JSX } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import type { Id } from '../../src/webmail/jmap/types.ts'
@@ -16,7 +17,9 @@ import {
 } from '../../src/webmail/state/filters.ts'
 import { errorText } from '../../src/webmail/state/mail.ts'
 import { useApp, useStore } from './hooks.ts'
+import { filters } from './filters.i18n.ts'
 import { Icon } from './icons.tsx'
+import { Trans, useLocale, useT } from './i18n.tsx'
 
 /** What the editor holds: rules for a script the builder wrote (or a new one), else the raw text. */
 interface Editing {
@@ -28,6 +31,7 @@ interface Editing {
 
 export function Filters(): JSX.Element {
   const { model, navigate } = useApp()
+  const t = useT(filters)
   const supported = supportsFilters(model.client)
   const [scripts, setScripts] = useState<SieveScript[] | null>(null)
   const [editing, setEditing] = useState<Editing | null>(null)
@@ -55,23 +59,23 @@ export function Filters(): JSX.Element {
   if (!supported)
     return (
       <div class="card">
-        <h2>Filters</h2>
-        <p>Filters need JMAP Sieve (RFC 9661), which this server does not offer.</p>
+        <h2>{t('title')}</h2>
+        <p>{t('unsupported')}</p>
       </div>
     )
-  if (scripts === null || editing === null) return <p>{status || 'Loading…'}</p>
+  if (scripts === null || editing === null) return <p>{status || t('loading')}</p>
 
-  const act = async (what: string, fn: () => Promise<void>): Promise<void> => {
-    setStatus(`${what}…`)
+  const act = async (working: string, done: string, fn: () => Promise<void>): Promise<void> => {
+    setStatus(working)
     try {
       await fn()
-      setStatus(`${what}: done`)
+      setStatus(done)
     } catch (err) {
       setStatus(errorText(err))
     }
   }
   const save = (source: string, activate: boolean) =>
-    act('Saving', async () => {
+    act(t('status.saving'), t('status.saving.done'), async () => {
       const id = await saveScript(model.client, {
         ...(editing.id === undefined ? {} : { id: editing.id }),
         name: editing.name,
@@ -84,60 +88,69 @@ export function Filters(): JSX.Element {
   return (
     <div class="filters">
       <div class="card">
-        <h2>Filters</h2>
+        <h2>{t('title')}</h2>
         <p class="muted">
-          Rules run on every message delivered to you. For automatic replies, use the{' '}
-          <button type="button" class="link" onClick={() => navigate('#/settings/vacation')}>
-            Vacation response
-          </button>
-          .
+          <Trans
+            ns={filters}
+            k="intro"
+            slots={{
+              vacation: (
+                <button type="button" class="link" onClick={() => navigate('#/settings/vacation')}>
+                  {t('intro.vacation')}
+                </button>
+              ),
+            }}
+          />
         </p>
-        <table class="scripts" aria-label="Filter scripts">
+        <table class="scripts" aria-label={t('scripts.label')}>
           <tbody>
             {scripts.map((s) => (
               <tr key={s.id} class={s.id === editing.id ? 'current' : ''}>
                 <td>{s.name ?? s.id}</td>
-                <td>{s.isActive ? <strong>Active</strong> : null}</td>
+                <td>{s.isActive ? <strong>{t('scripts.active')}</strong> : null}</td>
                 <td>
-                  <button type="button" onClick={() => act('Opening', () => open(s))}>
-                    Edit
+                  <button
+                    type="button"
+                    onClick={() => act(t('status.opening'), t('status.opening.done'), () => open(s))}
+                  >
+                    {t('scripts.edit')}
                   </button>{' '}
                   {s.isActive ? (
                     <button
                       type="button"
                       onClick={() =>
-                        act('Turning off', async () => {
+                        act(t('status.turningOff'), t('status.turningOff.done'), async () => {
                           await activateScript(model.client, null)
                           await reload(s.id)
                         })
                       }
                     >
-                      Turn off
+                      {t('scripts.turnOff')}
                     </button>
                   ) : (
                     <button
                       type="button"
                       onClick={() =>
-                        act('Turning on', async () => {
+                        act(t('status.turningOn'), t('status.turningOn.done'), async () => {
                           await activateScript(model.client, s.id)
                           await reload(s.id)
                         })
                       }
                     >
-                      Turn on
+                      {t('scripts.turnOn')}
                     </button>
                   )}{' '}
                   <button
                     type="button"
                     disabled={s.isActive}
                     onClick={() =>
-                      act('Deleting', async () => {
+                      act(t('status.deleting'), t('status.deleting.done'), async () => {
                         await deleteScript(model.client, s.id)
                         await reload()
                       })
                     }
                   >
-                    Delete
+                    {t('scripts.delete')}
                   </button>
                 </td>
               </tr>
@@ -170,22 +183,23 @@ function RawEditor({
   onSave: (source: string, activate: boolean) => Promise<void>
 }): JSX.Element {
   const { model } = useApp()
+  const t = useT(filters)
   const [source, setSource] = useState(editing.source)
   const [check, setCheck] = useState('')
   return (
     <form
       class="card"
-      aria-label="Sieve script"
+      aria-label={t('raw.label')}
       onSubmit={(e) => {
         e.preventDefault()
         void onSave(source, true)
       }}
     >
-      <h3>Sieve script “{editing.name}”</h3>
-      <p class="muted">This script was not made by the rule editor, so it is shown as Sieve (RFC 5228).</p>
+      <h3>{t('raw.title', { name: editing.name })}</h3>
+      <p class="muted">{t('raw.note')}</p>
       <textarea
         name="sieve"
-        aria-label="Sieve source"
+        aria-label={t('raw.source')}
         rows={16}
         spellcheck={false}
         value={source}
@@ -193,18 +207,18 @@ function RawEditor({
       />
       <div class="form-foot">
         <button type="submit" class="primary">
-          Save and turn on
+          {t('raw.saveAndTurnOn')}
         </button>
         <button
           type="button"
           onClick={() => {
             validateScript(model.client, source).then(
-              (err) => setCheck(err ?? 'The script is valid'),
+              (err) => setCheck(err ?? t('raw.valid')),
               (err) => setCheck(errorText(err)),
             )
           }}
         >
-          Check
+          {t('raw.check')}
         </button>
         <span class="muted" aria-live="polite">
           {check}
@@ -223,6 +237,7 @@ function RuleEditor({
   onSave: (rules: Rule[]) => Promise<void>
   onRaw: () => void
 }): JSX.Element {
+  const t = useT(filters)
   const [rules, setRules] = useState<Rule[]>(initial)
   const set = (i: number, r: Rule) => setRules(rules.map((x, j) => (j === i ? r : x)))
   const move = (i: number, by: number) => {
@@ -234,18 +249,18 @@ function RuleEditor({
   return (
     <form
       class="card"
-      aria-label="Filter rules"
+      aria-label={t('rules.label')}
       onSubmit={(e) => {
         e.preventDefault()
         void onSave(rules)
       }}
     >
-      <h3>Rules</h3>
+      <h3>{t('rules.title')}</h3>
       {rules.length === 0 ? (
         <div class="empty empty-compact">
           <Icon name="inbox" />
-          <p class="empty-title">No rules yet.</p>
-          <p class="empty-sub">Add a rule to sort, flag, or file incoming mail automatically.</p>
+          <p class="empty-title">{t('rules.empty.title')}</p>
+          <p class="empty-sub">{t('rules.empty.hint')}</p>
         </div>
       ) : null}
       {rules.map((r, i) => (
@@ -260,28 +275,31 @@ function RuleEditor({
         />
       ))}
       <div class="form-foot">
-        <button type="button" onClick={() => setRules([...rules, emptyRule(`Rule ${rules.length + 1}`)])}>
-          Add rule
+        <button
+          type="button"
+          onClick={() => setRules([...rules, emptyRule(t('rule.default', { n: rules.length + 1 }))])}
+        >
+          {t('rules.add')}
         </button>
         <button type="submit" class="primary">
-          Save filters
+          {t('rules.save')}
         </button>
         <button type="button" class="link" onClick={onRaw}>
-          Edit as Sieve
+          {t('rules.editRaw')}
         </button>
       </div>
     </form>
   )
 }
 
-const CONDITIONS: readonly [string, string][] = [
-  ['from', 'From'],
-  ['to', 'To or Cc'],
-  ['subject', 'Subject'],
-  ['custom', 'Other header'],
-  ['attachment', 'Has an attachment'],
-  ['size', 'Size'],
-]
+const CONDITIONS = [
+  ['from', 'condition.from'],
+  ['to', 'condition.to'],
+  ['subject', 'condition.subject'],
+  ['custom', 'condition.custom'],
+  ['attachment', 'condition.attachment'],
+  ['size', 'condition.size'],
+] as const
 
 function conditionOf(kind: string, old: Condition): Condition {
   if (kind === 'attachment') return { kind: 'attachment' }
@@ -302,13 +320,13 @@ function conditionOf(kind: string, old: Condition): Condition {
   }
 }
 
-const ACTIONS: readonly [Action['kind'], string][] = [
-  ['move', 'Move to folder'],
-  ['read', 'Mark as read'],
-  ['flag', 'Flag'],
-  ['redirect', 'Forward to'],
-  ['discard', 'Delete for ever'],
-]
+const ACTIONS = [
+  ['move', 'action.move'],
+  ['read', 'action.read'],
+  ['flag', 'action.flag'],
+  ['redirect', 'action.redirect'],
+  ['discard', 'action.discard'],
+] as const
 
 function actionOf(kind: Action['kind']): Action {
   if (kind === 'move') return { kind, mailbox: 'INBOX' }
@@ -332,17 +350,19 @@ function RuleCard({
   onRemove: () => void
 }): JSX.Element {
   const { model } = useApp()
+  const t = useT(filters)
+  const locale = useLocale()
   const mailboxes = useStore(model.store, (s) => s.mailboxes)
-  const folders = [...new Set(mailboxes.map((m) => mailboxPath(mailboxes, m.id)))].sort()
+  const folders = [...new Set(mailboxes.map((m) => mailboxPath(mailboxes, m.id)))].sort(collator(locale).compare)
   const value = (e: Event) => (e.currentTarget as HTMLInputElement).value
   const setCondition = (i: number, c: Condition) =>
     onChange({ ...rule, conditions: rule.conditions.map((x, j) => (j === i ? c : x)) })
   const setAction = (i: number, a: Action) =>
     onChange({ ...rule, actions: rule.actions.map((x, j) => (j === i ? a : x)) })
   return (
-    <fieldset class="rule" aria-label={`Rule ${index + 1}`}>
+    <fieldset class="rule" aria-label={t('rule.label', { n: index + 1 })}>
       <legend>
-        <input aria-label="Rule name" value={rule.name} onInput={(e) => onChange({ ...rule, name: value(e) })} />
+        <input aria-label={t('rule.name')} value={rule.name} onInput={(e) => onChange({ ...rule, name: value(e) })} />
       </legend>
       <label class="check">
         <input
@@ -350,25 +370,29 @@ function RuleCard({
           checked={rule.enabled}
           onChange={(e) => onChange({ ...rule, enabled: (e.currentTarget as HTMLInputElement).checked })}
         />{' '}
-        On
+        {t('rule.on')}
       </label>
       <label>
-        When{' '}
-        <select aria-label="Match" value={rule.match} onChange={(e) => onChange({ ...rule, match: value(e) as 'all' })}>
-          <option value="all">all of these are true</option>
-          <option value="any">any of these is true</option>
+        {t('rule.when')}{' '}
+        <select
+          aria-label={t('rule.match')}
+          value={rule.match}
+          onChange={(e) => onChange({ ...rule, match: value(e) as 'all' })}
+        >
+          <option value="all">{t('rule.match.all')}</option>
+          <option value="any">{t('rule.match.any')}</option>
         </select>
       </label>
       {rule.conditions.map((c, i) => (
         <div class="condition" key={i}>
           <select
-            aria-label="Condition"
+            aria-label={t('condition.label')}
             value={c.kind === 'header' ? c.field : c.kind}
             onChange={(e) => setCondition(i, conditionOf(value(e), c))}
           >
-            {CONDITIONS.map(([v, l]) => (
+            {CONDITIONS.map(([v, key]) => (
               <option key={v} value={v}>
-                {l}
+                {t(key)}
               </option>
             ))}
           </select>
@@ -376,8 +400,8 @@ function RuleCard({
             <>
               {c.field === 'custom' ? (
                 <input
-                  aria-label="Header name"
-                  placeholder="Header name"
+                  aria-label={t('condition.headerName')}
+                  placeholder={t('condition.headerName')}
                   required
                   pattern="[&#92;x21-&#92;x39&#92;x3b-&#92;x7e]+"
                   value={c.name}
@@ -385,39 +409,43 @@ function RuleCard({
                 />
               ) : null}
               <select
-                aria-label="Comparison"
+                aria-label={t('condition.comparison')}
                 value={c.op}
                 onChange={(e) => setCondition(i, { ...c, op: value(e) as 'is' })}
               >
-                <option value="contains">contains</option>
-                <option value="is">is</option>
+                <option value="contains">{t('condition.contains')}</option>
+                <option value="is">{t('condition.is')}</option>
               </select>
-              <input aria-label="Value" value={c.value} onInput={(e) => setCondition(i, { ...c, value: value(e) })} />
+              <input
+                aria-label={t('condition.value')}
+                value={c.value}
+                onInput={(e) => setCondition(i, { ...c, value: value(e) })}
+              />
             </>
           ) : null}
           {c.kind === 'size' ? (
             <>
               <select
-                aria-label="Comparison"
+                aria-label={t('condition.comparison')}
                 value={c.op}
                 onChange={(e) => setCondition(i, { ...c, op: value(e) as 'over' })}
               >
-                <option value="over">is over</option>
-                <option value="under">is under</option>
+                <option value="over">{t('condition.over')}</option>
+                <option value="under">{t('condition.under')}</option>
               </select>
               <input
-                aria-label="Size in KB"
+                aria-label={t('condition.sizeLabel')}
                 type="number"
                 min={0}
                 value={c.kb}
                 onInput={(e) => setCondition(i, { ...c, kb: Number(value(e)) || 0 })}
               />{' '}
-              KB
+              {t('condition.sizeUnit')}
             </>
           ) : null}
           <button
             type="button"
-            aria-label="Remove condition"
+            aria-label={t('condition.remove')}
             onClick={() => onChange({ ...rule, conditions: rule.conditions.filter((_, j) => j !== i) })}
           >
             ×
@@ -433,23 +461,27 @@ function RuleCard({
           })
         }
       >
-        Add condition
+        {t('condition.add')}
       </button>
       {rule.actions.map((a, i) => (
         <div class="action" key={i}>
           <select
-            aria-label="Action"
+            aria-label={t('action.label')}
             value={a.kind}
             onChange={(e) => setAction(i, actionOf(value(e) as Action['kind']))}
           >
-            {ACTIONS.map(([v, l]) => (
+            {ACTIONS.map(([v, key]) => (
               <option key={v} value={v}>
-                {l}
+                {t(key)}
               </option>
             ))}
           </select>
           {a.kind === 'move' ? (
-            <select aria-label="Folder" value={a.mailbox} onChange={(e) => setAction(i, { ...a, mailbox: value(e) })}>
+            <select
+              aria-label={t('action.folder')}
+              value={a.mailbox}
+              onChange={(e) => setAction(i, { ...a, mailbox: value(e) })}
+            >
               {(folders.includes(a.mailbox) ? folders : [a.mailbox, ...folders]).map((f) => (
                 <option key={f} value={f}>
                   {f}
@@ -460,7 +492,7 @@ function RuleCard({
           {a.kind === 'redirect' ? (
             <>
               <input
-                aria-label="Forward address"
+                aria-label={t('action.forwardAddress')}
                 type="email"
                 value={a.address}
                 onInput={(e) => setAction(i, { ...a, address: value(e) })}
@@ -471,13 +503,13 @@ function RuleCard({
                   checked={a.copy}
                   onChange={(e) => setAction(i, { ...a, copy: (e.currentTarget as HTMLInputElement).checked })}
                 />{' '}
-                Keep a copy
+                {t('action.keepCopy')}
               </label>
             </>
           ) : null}
           <button
             type="button"
-            aria-label="Remove action"
+            aria-label={t('action.remove')}
             onClick={() => onChange({ ...rule, actions: rule.actions.filter((_, j) => j !== i) })}
           >
             ×
@@ -485,7 +517,7 @@ function RuleCard({
         </div>
       ))}
       <button type="button" onClick={() => onChange({ ...rule, actions: [...rule.actions, { kind: 'flag' }] })}>
-        Add action
+        {t('action.add')}
       </button>
       <label class="check">
         <input
@@ -493,17 +525,17 @@ function RuleCard({
           checked={rule.stop}
           onChange={(e) => onChange({ ...rule, stop: (e.currentTarget as HTMLInputElement).checked })}
         />{' '}
-        Stop here when this rule matches
+        {t('rule.stop')}
       </label>
       <div class="rule-foot">
         <button type="button" disabled={index === 0} onClick={() => onMove(-1)}>
-          Move up
+          {t('rule.moveUp')}
         </button>
         <button type="button" disabled={last} onClick={() => onMove(1)}>
-          Move down
+          {t('rule.moveDown')}
         </button>
         <button type="button" onClick={onRemove}>
-          Remove rule
+          {t('rule.remove')}
         </button>
       </div>
     </fieldset>

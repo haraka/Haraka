@@ -1,7 +1,9 @@
 import * as asn1js from 'asn1js'
+import { currentLocale, formatList } from 'haraka/i18n'
 import * as pkijs from 'pkijs'
 import { type CertInfo, certificateDer, certInfo, forEmail, subjectKeyId, validAt, verifyChain } from './certs.ts'
 import { RSA_ENCRYPTION, rsaDecrypt, rsaEncrypt, rsaPrivateKey, rsaPublicKey } from './rsa.ts'
+import { smime } from './smime.i18n.ts'
 
 /** CMS content types and algorithms (RFC 5652, RFC 3565, RFC 8551 §2). */
 const CT = {
@@ -52,7 +54,7 @@ export async function importPrivateKey(pkcs8: Uint8Array): Promise<PrivateKey> {
     const signing = await crypto.subtle.importKey('pkcs8', buf(pkcs8), params, false, ['sign'])
     return { pkcs8, info, signing }
   } catch {
-    throw new Error('The key type is not supported (RSA, and elliptic curve keys on P-256, P-384 or P-521, are)')
+    throw new Error(smime.t('error.keyType'))
   }
 }
 
@@ -158,7 +160,7 @@ export async function verify(der: Uint8Array, detached: Uint8Array | null, opts:
     if (ci.contentType !== CT.signedData) throw new Error('not SignedData')
     signed = new pkijs.SignedData({ schema: ci.content })
   } catch {
-    return failed('The signature cannot be read', null, null)
+    return failed(smime.t('reason.unreadable'), null, null)
   }
   const eContent = signed.encapContentInfo.eContent
   const content = detached ?? (eContent === undefined ? null : new Uint8Array(eContent.getValue()))
@@ -166,7 +168,7 @@ export async function verify(der: Uint8Array, detached: Uint8Array | null, opts:
   const signedAt = signingTime(signed.signerInfos[0])
   let verified = false
   let signerCert: pkijs.Certificate | null = null
-  let reason = 'The message was changed after it was signed'
+  let reason = smime.t('reason.changed')
   try {
     const r = await signed.verify({ signer: 0, data: content === null ? undefined : buf(content), extendedMode: true })
     verified = r.signatureVerified === true
@@ -174,8 +176,8 @@ export async function verify(der: Uint8Array, detached: Uint8Array | null, opts:
   } catch (err) {
     const e = err as pkijs.SignedDataVerifyError
     signerCert = e.signerCertificate ?? null
-    if (e.code === 2 || e.code === 3) reason = 'The signer’s certificate is not in the message'
-    else if (e.code === 7) reason = 'The signature uses an unsupported algorithm'
+    if (e.code === 2 || e.code === 3) reason = smime.t('reason.noCertificate')
+    else if (e.code === 7) reason = smime.t('reason.algorithm')
   }
   if (signerCert === null) return failed(reason, content, signedAt)
   const signer = await certInfo(signerCert)
@@ -190,16 +192,20 @@ export async function verify(der: Uint8Array, detached: Uint8Array | null, opts:
   })
   if (!verified) return result('invalid', reason)
   if (!validAt(signerCert, opts.at))
-    return result('expired', `The signer’s certificate was not valid on ${opts.at.toISOString().slice(0, 10)}`)
-  if (!forEmail(signerCert))
-    return result('untrusted', 'The signer’s certificate is not for email (its extended key usage leaves it out)')
+    return result('expired', smime.t('reason.expired', { date: opts.at.toISOString().slice(0, 10) }))
+  if (!forEmail(signerCert)) return result('untrusted', smime.t('reason.notForEmail'))
   const from = opts.from.map((a) => a.toLowerCase())
   const signerDer = certificates[0] as Uint8Array
   const pinned = opts.pinned?.some((p) => from.includes(p.address) && sameBytes(p.cert, signerDer)) === true
   const chain = pinned ? null : await verifyChain(signerCert, certs, opts.anchors, opts.at)
-  if (chain?.trusted === false) return result('untrusted', `The signer’s certificate is not trusted: ${chain.reason}`)
+  if (chain?.trusted === false) return result('untrusted', smime.t('reason.untrusted', { detail: chain.reason }))
   if (!signer.emails.some((e) => from.includes(e)))
-    return result('mismatch', `The certificate is for ${signer.emails.join(', ') || 'no address'}, not the sender`)
+    return result(
+      'mismatch',
+      signer.emails.length > 0
+        ? smime.t('reason.mismatch', { addresses: formatList(currentLocale(), signer.emails) })
+        : smime.t('reason.mismatchNone'),
+    )
   return result('valid', null)
 }
 
@@ -280,7 +286,7 @@ export async function decrypt(der: Uint8Array, mine: readonly Recipient[]): Prom
   try {
     env = new pkijs.EnvelopedData({ schema: pkijs.ContentInfo.fromBER(buf(der)).content })
   } catch {
-    throw new DecryptError('The encrypted message cannot be read')
+    throw new DecryptError(smime.t('decrypt.unreadable'))
   }
   for (const [i, ri] of env.recipientInfos.entries()) {
     const ktri = ri.value as pkijs.KeyTransRecipientInfo
@@ -292,21 +298,19 @@ export async function decrypt(der: Uint8Array, mine: readonly Recipient[]): Prom
           await env.decrypt(i, { recipientCertificate: me.cert, recipientPrivateKey: buf(me.key.pkcs8) }),
         )
       } catch (err) {
-        throw new DecryptError(`The message cannot be decrypted: ${(err as Error).message}`)
+        throw new DecryptError(smime.t('decrypt.failed', { detail: (err as Error).message }))
       }
     }
     let cek: Uint8Array
     try {
       cek = rsaDecrypt(rsaPrivateKey(me.key.info), ktri.encryptedKey.valueBlock.valueHexView)
     } catch {
-      throw new DecryptError('The message cannot be decrypted with your key')
+      throw new DecryptError(smime.t('decrypt.key'))
     }
     return decryptContent(env, cek)
   }
   const ecdh = env.recipientInfos.some((ri) => ri.variant === 2)
-  throw new DecryptError(
-    `The message is not encrypted to any of your certificates${ecdh ? ' (elliptic-curve recipients are not supported)' : ''}`,
-  )
+  throw new DecryptError(smime.t(ecdh ? 'decrypt.notForYouEcdh' : 'decrypt.notForYou'))
 }
 
 /** Whether a recipient identifier names `cert`: by issuer and serial number, or by subjectKeyIdentifier (RFC 5652 §6.2). */
@@ -322,8 +326,7 @@ const equal = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every
 async function decryptContent(env: pkijs.EnvelopedData, cek: Uint8Array): Promise<Uint8Array> {
   const info = env.encryptedContentInfo
   const bits = AES_CBC[info.contentEncryptionAlgorithm.algorithmId]
-  if (bits === undefined || cek.length * 8 !== bits)
-    throw new DecryptError('The message uses a cipher this webmail cannot decrypt (only AES-CBC)')
+  if (bits === undefined || cek.length * 8 !== bits) throw new DecryptError(smime.t('decrypt.cipher'))
   const iv = (info.contentEncryptionAlgorithm.algorithmParams as asn1js.OctetString).valueBlock.valueHexView
   try {
     const key = await crypto.subtle.importKey('raw', buf(cek), 'AES-CBC', false, ['decrypt'])
@@ -331,6 +334,6 @@ async function decryptContent(env: pkijs.EnvelopedData, cek: Uint8Array): Promis
       await crypto.subtle.decrypt({ name: 'AES-CBC', iv: buf(iv) }, key, info.getEncryptedContent()),
     )
   } catch {
-    throw new DecryptError('The message cannot be decrypted with your key')
+    throw new DecryptError(smime.t('decrypt.key'))
   }
 }
