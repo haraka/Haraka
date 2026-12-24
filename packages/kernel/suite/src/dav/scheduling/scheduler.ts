@@ -10,6 +10,7 @@ import type {
   KeyValueStore,
   Logger,
   PrincipalId,
+  Services,
   TenantId,
   TraceId,
 } from 'haraka/core'
@@ -37,6 +38,7 @@ import { type DkimKeyStore, envelopeAddress, signMessage } from 'haraka/outbound
 import type { QueueStore } from 'haraka/queue'
 import type { DavConfig } from '../config.ts'
 import { BOOKING_PROPERTY } from '../../booking/calendar.ts'
+import { languageOfRef } from '../../i18n-server.ts'
 import { binaryPart, buildMail, textPart } from '../../mail-builder.ts'
 import { imipTexts } from './imip.i18n.ts'
 import { applyCancel, applyReply, applyRequest, calAddress, organizerOf, sequenceOf, uidOf } from './itip.ts'
@@ -92,6 +94,12 @@ export const MAX_EXTERNAL_PER_HOUR = 500
 const HOUR = 3_600_000
 
 export const newScheduleTag = (): ScheduleTag => `S${randomBytes(12).toString('base64url')}` as ScheduleTag
+
+/** The scheduler's `language` seam from the services: the owner's language, `en` where no language service runs. */
+export const languageFromServices =
+  (services: Pick<Services, 'find'>): NonNullable<SchedulerOptions['language']> =>
+  async (account, signal) =>
+    (await services.find(languageOfRef)?.forAccount(account, signal)) ?? 'en'
 
 const SUBJECT = {
   REQUEST: 'subject.request',

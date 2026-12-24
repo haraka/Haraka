@@ -42,7 +42,7 @@ import { createDavHandler, type DavAuthenticator } from './handler.ts'
 import { DAV_PREFIX, WELL_KNOWN_PATHS } from './paths.ts'
 import { FILES_PREFIX } from './files/paths.ts'
 import type { DavPrincipal } from './resource.ts'
-import { createScheduler, itipAppliedRef } from './scheduling/scheduler.ts'
+import { createScheduler, itipAppliedRef, languageFromServices } from './scheduling/scheduler.ts'
 
 /**
  * The DAV header (RFC 4918 §10.1): no locking (class 2), so Finder-style WebDAV mounts are read-only; calendar and
@@ -172,6 +172,7 @@ export const davService: DavServiceFactory =
       queue: () => ctx.services.find(queueStoreRef),
       dkimKeys: () => ctx.services.find(dkimKeyStoreRef),
       kv: () => ctx.services.find(kvServiceRef),
+      language: languageFromServices(ctx.services),
       parser,
       config: current,
       log: ctx.log.child({ origin: 'imip' }),

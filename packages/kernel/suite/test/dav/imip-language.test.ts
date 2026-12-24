@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
 import { before, describe, it } from 'node:test'
+import { type AccountId, ServiceRegistry } from 'haraka/core'
+import { languageOfRef, type LanguageOf } from '../../src/i18n-server.ts'
 import { loadCatalogs, type Locale } from 'haraka/i18n'
 import type { JCal } from '#groupware'
-import { bookingLanguage, imipMail } from '../../src/dav/scheduling/scheduler.ts'
+import { bookingLanguage, imipMail, languageFromServices } from '../../src/dav/scheduling/scheduler.ts'
 import { decodeEncodedWords, mimeTree, parse } from '../mail-builder/support.ts'
 
 const NB = '\u00a0'
@@ -113,5 +115,18 @@ describe('bookingLanguage', () => {
     assert.equal(bookingLanguage(ical('not json')), null)
     assert.equal(bookingLanguage(ical('{"language":"fr-CA"}', 'harakamail.com:other')), null)
     assert.equal(bookingLanguage(['vcalendar', [], []]), null)
+  })
+})
+
+describe('the scheduler’s language seam from the services', () => {
+  const account = 'acct-alice' as AccountId
+  it('asks the language service, and says English without one', async () => {
+    const services = new ServiceRegistry()
+    assert.equal(await languageFromServices(services)(account), 'en')
+    services.provide(languageOfRef, {
+      forAccount: async (a: AccountId) => (a === account ? 'fr-CA' : 'en'),
+    } as unknown as LanguageOf)
+    assert.equal(await languageFromServices(services)(account), 'fr-CA')
+    assert.equal(await languageFromServices(services)('acct-bob' as AccountId), 'en')
   })
 })
