@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import { after, before, describe, it } from 'node:test'
 import { createMemoryKv } from 'haraka/ban'
 import { createLogger } from 'haraka/core'
+import { loadCatalogs } from 'haraka/i18n'
 import { recurrenceExpander } from '#groupware'
 import { passwordNotice } from '../../src/auth/notice.ts'
 import { backupNotice } from '../../src/backup/alerts.ts'
@@ -13,6 +14,7 @@ import { imipMail } from '../../src/dav/scheduling/scheduler.ts'
 import { dnsblNotice } from '../../src/onboard/dnsbl-mail.ts'
 import { ALICE, type Harness, harness, type Json, message, only, USING } from '../jmap/support.ts'
 import { noticeMail } from '../../src/lists/message.ts'
+import { booking } from '../../src/booking/booking.i18n.ts'
 import { ownerNotice } from '../../src/booking/notice.ts'
 import { mail, setup } from '../lists/support.ts'
 import { decodeEncodedWords, decodeQuotedPrintable, isSevenBit, mimeTree, parse } from './support.ts'
@@ -352,25 +354,37 @@ describe('French text through each generator', () => {
   })
 
   it('booking owner notice: a long French Subject, name, note and language', async () => {
+    await loadCatalogs('fr-CA', [booking.name])
     const raw = ownerNotice({
       me: 'mail.example',
       to: 'alice@example.com',
       pageTitle: FRENCH_TITLE,
-      verb: 'Réservation annulée',
+      kind: 'destroyed',
       visitor: { name: 'Zoë Gagnon-Lévesque', email: 'z@remote.test' },
-      when: 'jeudi 24 décembre 2026 à 14 h 30 (America/Toronto)',
+      start: Date.UTC(2026, 11, 24, 19, 30),
+      timeZone: 'America/Toronto',
       note: 'Je serai là à l’heure.\nÀ bientôt !',
       now: NOW_FR,
       messageId: '<booking.1@mail.example>',
-      language: 'fr-CA',
+      locale: 'fr-CA',
     })
     assertWellFormedHeaders(raw)
-    assert.equal(shown(raw, 'Subject'), `Réservation annulée: ${FRENCH_TITLE} with Zoë Gagnon-Lévesque`)
+    assert.equal(shown(raw, 'Subject'), `Réservation annulée\u00a0: ${FRENCH_TITLE} avec Zoë Gagnon-Lévesque`)
     assert.equal(shown(raw, 'From').replace(/ <.*$/, ''), FRENCH_TITLE)
     assert.equal(parse(raw).header('Content-Language'), 'fr-CA')
     const tree = await mimeTree(raw)
-    assert.match((await tree.decoded(tree.root)).toString(), /^Réservation annulée on your booking page "Équipe/)
-    assert.match((await tree.decoded(tree.root)).toString(), /Note:\r\nJe serai là à l’heure\.\r\nÀ bientôt !\r\n$/)
+    assert.match(
+      (await tree.decoded(tree.root)).toString(),
+      /Quand\u00a0: jeudi 24 décembre 2026 à 14 h 30 \(America\/Toronto\)/,
+    )
+    assert.match(
+      (await tree.decoded(tree.root)).toString(),
+      /^Réservation annulée sur votre page de réservation «\u00a0Équipe/,
+    )
+    assert.match(
+      (await tree.decoded(tree.root)).toString(),
+      /Note\u00a0:\r\nJe serai là à l’heure\.\r\nÀ bientôt !\r\n$/,
+    )
   })
 
   it('booking owner notice: line breaks in the title or name stay inside their header', () => {
@@ -378,12 +392,14 @@ describe('French text through each generator', () => {
       me: 'mail.example',
       to: 'alice@example.com',
       pageTitle: 'Intro\r\nBcc: evil@example.test',
-      verb: 'New booking',
+      kind: 'created',
       visitor: { name: 'Vera\nX-Evil: 1', email: 'v@remote.test' },
-      when: 'x',
+      start: NOW_FR,
+      timeZone: 'Etc/UTC',
       note: '',
       now: NOW_FR,
       messageId: '<booking.1@mail.example>',
+      locale: 'en',
     })
     assert.deepEqual(
       parse(raw).fields.filter(([n]) => /^(bcc|x-evil)$/i.test(n)),

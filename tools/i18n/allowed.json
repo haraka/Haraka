@@ -201,10 +201,6 @@
   },
   {
     "file": "packages/kernel/suite/src/booking/engine.ts",
-    "pending": "MC-3"
-  },
-  {
-    "file": "packages/kernel/suite/src/booking/engine.ts",
     "text": "'@type': 'Participant',",
     "why": "JMAP or code type name"
   },
@@ -217,15 +213,6 @@
     "file": "packages/kernel/suite/src/booking/engine.ts",
     "text": "...(page.location && isUrl(page.location) ? { v: { '@type': 'VirtualLocation', uri: page.location } } : {}),",
     "why": "JMAP or code type name"
-  },
-  {
-    "file": "packages/kernel/suite/src/booking/engine.ts",
-    "text": "override readonly name = 'BookingError'",
-    "why": "JMAP or code type name"
-  },
-  {
-    "file": "packages/kernel/suite/src/booking/http.ts",
-    "pending": "MC-3"
   },
   {
     "file": "packages/kernel/suite/src/booking/http.ts",
@@ -249,17 +236,8 @@
   },
   {
     "file": "packages/kernel/suite/src/booking/http.ts",
-    "text": "? respond(200, html as Uint8Array<ArrayBuffer>, { 'content-type': 'text/html; charset=utf-8' })",
-    "why": "content type"
-  },
-  {
-    "file": "packages/kernel/suite/src/booking/http.ts",
     "text": "respond(status, JSON.stringify(body), { 'content-type': 'application/json; charset=utf-8', ...extra })",
     "why": "content type"
-  },
-  {
-    "file": "packages/kernel/suite/src/booking/meetings.ts",
-    "pending": "MC-3"
   },
   {
     "file": "packages/kernel/suite/src/dav/scheduling/scheduler.ts",
@@ -269,10 +247,6 @@
     "file": "packages/kernel/suite/src/dav/scheduling/scheduler.ts",
     "text": "const CALENDAR_TYPE = 'text/calendar; charset=utf-8'",
     "why": "content type"
-  },
-  {
-    "file": "packages/kernel/suite/src/jmap/calendars/video.ts",
-    "pending": "MC-3"
   },
   {
     "file": "packages/kernel/suite/src/jmap/calendars/video.ts",
@@ -763,10 +737,6 @@
   },
   {
     "file": "packages/kernel/suite/src/webmail/book.ts",
-    "pending": "AP-7"
-  },
-  {
-    "file": "packages/kernel/suite/src/webmail/book.ts",
     "text": "override readonly name = 'BookingApiError'",
     "why": "JMAP or code type name"
   },
@@ -1251,10 +1221,6 @@
   {
     "file": "packages/kernel/suite/ui/admin-ui/tenants.tsx",
     "pending": "AP-1"
-  },
-  {
-    "file": "packages/kernel/suite/ui/webmail/book.tsx",
-    "pending": "AP-7"
   },
   {
     "file": "packages/kernel/suite/ui/webmail/booking.tsx",
@@ -1827,5 +1793,150 @@
     "file": "packages/kernel/suite/ui/webmail/sw.ts",
     "text": "if (user === null) throw new Error('signed out')",
     "why": "Internal error the worker catches and never shows; the generic notice replaces it"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/engine.ts",
+    "text": "'Bookings made without a video call because the provider was missing or could not serve one',",
+    "why": "metric help text: operator-facing, stays English"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/engine.ts",
+    "text": "this.#o.log.warn(`booking: request limit reached for page ${at.slug} of ${at.domain}`)",
+    "why": "log line: stays English"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/engine.ts",
+    "text": "const principal = { ...o.owner, client: 'Booking page' }",
+    "why": "name of the JMAP client the booking acts as: a machine label, not shown"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/engine.ts",
+    "text": "this.#o.log.error(`booking: writing the event of page ${o.page.slug} failed: ${JSON.stringify(problem)}`)",
+    "why": "log line: stays English"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/engine.ts",
+    "text": "this.#o.log.warn(`booking: page ${o.page.slug} asks for video calls but no video provider is registered`)",
+    "why": "log line: stays English"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/engine.ts",
+    "text": "`booking: the video provider ${provider.id} gave page ${o.page.slug} no meeting: ${(err as Error).message}`,",
+    "why": "log line: stays English"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/engine.ts",
+    "text": "? { locations: { l: { '@type': 'Location', name: page.location } } }",
+    "why": "JSCalendar type tag"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/engine.ts",
+    "text": ".catch((err) => this.#o.log.warn(`booking: notifying ${o.account} failed`, err as Error))",
+    "why": "log line: stays English"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/engine.ts",
+    "text": ".catch((err) => this.#o.log.warn(`booking: the notice to ${to} failed`, err as Error))",
+    "why": "log line: stays English"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/http.ts",
+    "text": "\"script-src 'self'\",",
+    "why": "security header value"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/http.ts",
+    "text": "\"style-src 'self'\",",
+    "why": "security header value"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/http.ts",
+    "text": "\"img-src 'self' data:\",",
+    "why": "security header value"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/http.ts",
+    "text": "\"font-src 'self' data:\",",
+    "why": "security header value"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/http.ts",
+    "text": "\"connect-src 'self'\",",
+    "why": "security header value"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/http.ts",
+    "text": "\"base-uri 'none'\",",
+    "why": "security header value"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/http.ts",
+    "text": "\"form-action 'none'\",",
+    "why": "security header value"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/http.ts",
+    "text": "\"frame-ancestors 'none'\",",
+    "why": "security header value"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/http.ts",
+    "text": "\"object-src 'none'\",",
+    "why": "security header value"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/http.ts",
+    "text": "`<!doctype html><html lang=\"${lang.locale}\"><meta charset=\"utf-8\"><title>${esc(title)}</title>${body}</html>`,",
+    "why": "markup and header of the page the server writes; its text comes from the catalog"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/http.ts",
+    "text": "{ 'content-type': 'text/html; charset=utf-8', ...lang.headers, ...extra },",
+    "why": "markup and header of the page the server writes; its text comes from the catalog"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/http.ts",
+    "text": ".replace('<html lang=\"en\">', () => `<html lang=\"${locale}\" data-lang=\"${locale}\">`)",
+    "why": "markup and header of the page the server writes; its text comes from the catalog"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/http.ts",
+    "text": ".replace('<div class=\"boot\">Loading…</div>', () => `<div class=\"boot\">${loading}</div>`)",
+    "why": "markup and header of the page the server writes; its text comes from the catalog"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/http.ts",
+    "text": ": respond(503, 'the booking page is not built', { 'content-type': 'text/plain', 'retry-after': '5' })",
+    "why": "operator-facing 503 body, plain text: stays English"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/http.ts",
+    "text": "'content-disposition': `attachment; filename=\"${slug}.ics\"`,",
+    "why": "header value with the file name"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/meetings.ts",
+    "text": "this.#o.log.warn('events: no video call without a public_url, or for a UID this long')",
+    "why": "log line: stays English"
+  },
+  {
+    "file": "packages/kernel/suite/src/booking/meetings.ts",
+    "text": "this.#o.log.warn(`events: the video provider ${provider.id} gave an event no meeting: ${(err as Error).message}`)",
+    "why": "log line: stays English"
+  },
+  {
+    "file": "packages/kernel/suite/src/jmap/calendars/video.ts",
+    "text": "if (r.asked === true) throw invalidProperties([VIDEO_PROPERTY], 'recurring events have no video call')",
+    "why": "JMAP error description: stays English; the UI maps the error type"
+  },
+  {
+    "file": "packages/kernel/suite/src/jmap/calendars/video.ts",
+    "text": "if (!r.organizer) throw invalidProperties([VIDEO_PROPERTY], 'only the organizer can add a video call')",
+    "why": "JMAP error description: stays English; the UI maps the error type"
+  },
+  {
+    "file": "packages/kernel/suite/src/jmap/calendars/video.ts",
+    "text": "throw invalidProperties([VIDEO_PROPERTY], 'video calls are not available')",
+    "why": "JMAP error description: stays English; the UI maps the error type"
   }
 ]

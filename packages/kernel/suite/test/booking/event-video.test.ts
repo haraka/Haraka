@@ -531,6 +531,38 @@ describe('an event with a video provider loaded', () => {
     s.clock.now = () => NOW
   })
 
+  it('writes the call’s line in the organizer’s language, and unticking removes it by the address', async () => {
+    const accountId = (await c.session(ALICE)).primaryAccounts[BOOKING]
+    const setLanguage = async (language: string) => {
+      const res = await fetch(`http://127.0.0.1:${s.port}/jmap/api`, {
+        method: 'POST',
+        headers: { authorization: basic(ALICE), 'content-type': 'application/json' },
+        body: JSON.stringify({
+          using: ['urn:ietf:params:jmap:core', 'https://harakamail.com/jmap/webmail'],
+          methodCalls: [['WebmailSettings/set', { accountId, update: { singleton: { language } } }, 'a']],
+        }),
+      })
+      assert.equal(res.status, 200)
+    }
+    await setLanguage('fr-CA')
+    try {
+      const made = await c.create({ ...c.veraAsGuest, title: 'Appel' })
+      const id = made.created.e.id as string
+      const french = await c.get(id)
+      assert.ok(
+        french.description.includes(`Appel vidéo\u00a0: ${french.virtualLocations.video.uri}`),
+        french.description,
+      )
+      assert.ok(!french.description.includes('Video call'))
+      await c.update(id, { [VIDEO]: false })
+      const after = await c.get(id)
+      assert.equal(after.description, undefined)
+      assert.equal(after.virtualLocations, undefined)
+    } finally {
+      await setLanguage('')
+    }
+  })
+
   it('kills both links when the event is deleted, and tells the invitee with the guest link', async () => {
     const made = await c.create({ ...c.veraAsGuest, title: 'Delete me' })
     const id = made.created.e.id as string

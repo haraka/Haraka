@@ -1,4 +1,5 @@
 import { isIanaZone } from '#groupware'
+import { type Locale, matchLocale } from 'haraka/i18n'
 
 /** JSCalendar weekday codes (RFC 8984 §4.3.3 `byDay`), Monday first. */
 export const WEEKDAYS = ['mo', 'tu', 'we', 'th', 'fr', 'sa', 'su'] as const
@@ -51,6 +52,8 @@ export interface BookingPage extends BookingRules {
   readonly enabled: boolean
   /** Bookings get a video call through the loaded provider (a plugin); without one they go on without video. */
   readonly video: boolean
+  /** The language of the page and of what its visitors receive; empty: the visitor's own (`languageOf.forRequest`). */
+  readonly language: '' | Locale
 }
 
 export type BookingPageInput = Omit<BookingPage, 'id'>
@@ -76,6 +79,7 @@ export const PAGE_DEFAULTS: BookingPageInput = {
   notifyOwner: false,
   enabled: true,
   video: false,
+  language: '',
 }
 
 export const LIMITS = {
@@ -165,6 +169,7 @@ const CHECKS: { readonly [K in keyof BookingPageInput]: (v: unknown) => boolean 
   notifyOwner: (v) => typeof v === 'boolean',
   enabled: (v) => typeof v === 'boolean',
   video: (v) => typeof v === 'boolean',
+  language: (v) => v === '' || (typeof v === 'string' && matchLocale(v) === v),
 }
 
 /** The properties of `page` that are unknown or invalid; empty when it is a whole valid page. */

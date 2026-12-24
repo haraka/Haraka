@@ -2,7 +2,7 @@ import { defineConfig, devices } from '@playwright/test'
 import { PHONES } from '../phone.ts'
 
 /** The French and pseudo-language smoke specs of the contacts and booking screens, on desktop and both phones. */
-const specs = ['contacts-fr.suite.ts', 'booking-fr.suite.ts']
+const specs = ['contacts-fr.suite.ts', 'booking-fr.suite.ts', 'booking-visitor-fr.suite.ts']
 
 export default defineConfig({
   testDir: '.',

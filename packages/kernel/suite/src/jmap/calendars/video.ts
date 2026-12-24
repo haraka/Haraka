@@ -1,8 +1,11 @@
 import type { AccountId, Cancellable } from 'haraka/core'
+import { type Locale, loadCatalogs } from 'haraka/i18n'
 import type { JSCalendarEvent } from '#groupware'
+import { booking } from '../../booking/booking.i18n.ts'
 import { BOOKING_PROPERTY } from '../../booking/calendar.ts'
 import type { MeetingEvent } from '../../booking/meetings.ts'
 import { eventMeetingOf, VIDEO_PROPERTY } from '../../booking/video.ts'
+import { withoutVideoLine } from '../../webmail/cal/event-form.ts'
 import { isObject } from '../args.ts'
 import { invalidProperties } from '../errors.ts'
 import type { JmapPrincipal } from '../protocol.ts'
@@ -14,6 +17,8 @@ export interface EventVideo {
   /** Calls are on for the user: a provider is loaded and the user's domain allows them. */
   available(principal: JmapPrincipal, signal?: Cancellable): Promise<boolean>
   mint(e: MeetingEvent, base: string, signal?: Cancellable): Promise<string | null>
+  /** The language the call's line in the description is written in: the account owner's. Absent: English. */
+  language?(account: AccountId, signal?: Cancellable): Promise<Locale>
 }
 
 export interface VideoRequest {
@@ -31,8 +36,6 @@ export interface VideoRequest {
   readonly hook: EventVideo | undefined
   readonly signal?: Cancellable
 }
-
-const line = (host: string) => `Video call: ${host}`
 
 /**
  * Applies a request for a video call to the event about to be stored (`e`, changed in place): a new event with an
@@ -78,7 +81,11 @@ export async function withVideo(e: EventJson, r: VideoRequest): Promise<Record<s
   if (url === null) return {}
   const virtualLocations = isObject(e.virtualLocations) ? e.virtualLocations : {}
   e.virtualLocations = { ...virtualLocations, video: { '@type': 'VirtualLocation', uri: url } }
-  e.description = [e.description, line(url)].filter((s) => typeof s === 'string' && s !== '').join('\n\n')
+  const locale = (await r.hook.language?.(r.account, r.signal)) ?? 'en'
+  await loadCatalogs(locale, [booking.name])
+  e.description = [e.description, booking.in(locale).t('event.video', { url })]
+    .filter((s) => typeof s === 'string' && s !== '')
+    .join('\n\n')
   return { virtualLocations: e.virtualLocations, description: e.description, [VIDEO_PROPERTY]: true }
 }
 
@@ -87,10 +94,7 @@ function drop(e: EventJson, host: string): Record<string, unknown> {
   if (Object.keys(rest).length > 0) e.virtualLocations = rest
   else delete e.virtualLocations
   if (typeof e.description === 'string') {
-    const text = [`\n\n${line(host)}`, `${line(host)}\n\n`, line(host)].reduce(
-      (t, l) => (t.includes(l) ? t.replace(l, '') : t),
-      e.description,
-    )
+    const text = withoutVideoLine(e.description, host)
     if (text === '') delete e.description
     else e.description = text
   }

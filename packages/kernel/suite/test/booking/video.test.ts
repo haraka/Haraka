@@ -373,6 +373,8 @@ describe('a booking page with a video provider', () => {
     const early = await get(`/book/alice-video/j/${token}`)
     assert.equal(early.status, 403)
     assert.match(await early.text(), /video call is not open yet/)
+    const notYet = await get(`/book/alice-video/j/${token}`, { 'accept-language': 'fr' })
+    assert.match(await notYet.text(), /pas encore ouvert/)
     s.clock.now = () => Date.UTC(2026, 2, 2, 8, 55)
     const open = await get(`/book/alice-video/j/${token}`)
     assert.equal(open.status, 302)
@@ -381,6 +383,12 @@ describe('a booking page with a video provider', () => {
     const late = await get(`/book/alice-video/j/${token}`)
     assert.equal(late.status, 403)
     assert.match(await late.text(), /video call has ended/)
+    const french = await get(`/book/alice-video/j/${token}`, { 'accept-language': 'fr-CA' })
+    assert.equal(french.status, 403)
+    assert.equal(french.headers.get('content-language'), 'fr-CA')
+    const page = await french.text()
+    assert.match(page, /<html lang="fr-CA">/)
+    assert.match(page, /<p>L’appel vidéo de cette réunion est terminé\.<\/p>/)
   })
 
   it('leads the owner to host, and nobody else', async () => {
@@ -396,6 +404,11 @@ describe('a booking page with a video provider', () => {
     const other = await get(`/book/alice-video/h/${token}`, bob)
     assert.equal(other.status, 403)
     assert.match(await other.text(), /Only Alice Example can host this meeting/)
+    const french = await fetch(`${s.url}/book/alice-video/h/${token}`, {
+      headers: { cookie: bob, 'accept-language': 'fr-CA' },
+      redirect: 'manual',
+    })
+    assert.match(await french.text(), /Cette réunion ne peut être animée que par Alice Example\./)
     const alice = await signIn(ALICE)
     const owner = await get(`/book/alice-video/h/${token}`, alice)
     assert.equal(owner.status, 302)

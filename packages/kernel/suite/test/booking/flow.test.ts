@@ -8,6 +8,7 @@ import { clockServiceRef, type Server } from 'haraka'
 import { directoryServiceRef } from 'haraka/sasl'
 import { queueStoreRef } from 'haraka/queue'
 import { createServer } from 'haraka-suite'
+import { BOOKING_PROPERTY } from '../../src/booking/calendar.ts'
 import { BookingApi } from '../../src/webmail/book.ts'
 import { reachHostNamesLocally } from '../support/host-names.ts'
 
@@ -16,7 +17,8 @@ const ALICE = { username: 'alice@cal.test', password: 'alice-cal-password' }
 const NOW = Date.UTC(2026, 2, 2, 6, 0)
 const BOOKING = ['urn:ietf:params:jmap:core', 'https://harakamail.com/jmap/booking']
 const CALENDARS = ['urn:ietf:params:jmap:core', 'urn:ietf:params:jmap:calendars']
-const PAGE_HTML = '<!doctype html><title>book</title><script type="module" src="%PREFIX%/assets/book.js"></script>'
+const PAGE_HTML =
+  '<!doctype html><html lang="en"><title>Book a time</title><script type="module" src="%PREFIX%/assets/book.js"></script><div id="app"><div class="boot">Loading…</div></div></html>'
 
 // biome-ignore lint/suspicious/noExplicitAny: tests walk JMAP JSON responses freely
 type Json = Record<string, any>
@@ -148,7 +150,11 @@ describe('booking pages on the real server', () => {
   it('serves the page to anyone, and the same 404 for an unknown, disabled or refused page', async () => {
     const page = await get('/book/alice-intro')
     assert.equal(page.status, 200)
-    assert.equal(await page.text(), PAGE_HTML.replace('%PREFIX%', '/webmail'))
+    // the shipped page names its language for the app, which reads it before the first paint
+    assert.equal(
+      await page.text(),
+      PAGE_HTML.replace('%PREFIX%', '/webmail').replace('<html lang="en">', '<html lang="en" data-lang="en">'),
+    )
     assert.match(page.headers.get('content-security-policy') ?? '', /default-src 'none'; script-src 'self'/)
     const unknown = await get('/book/nobody-here')
     assert.equal(unknown.status, 404)
@@ -175,6 +181,7 @@ describe('booking pages on the real server', () => {
       // the account has no display name, and its address is never shown
       shownAs: '',
       video: false,
+      language: '',
     })
     const page = (await one(BOOKING, 'BookingPage/get', {})).list.find((p: Json) => p.slug === 'alice-intro')
     await one(BOOKING, 'BookingPage/set', { update: { [page.id]: { shownAs: 'Alice Example' } } })
@@ -273,7 +280,7 @@ describe('booking pages on the real server', () => {
     const calendar = await ics.text()
     assert.match(calendar, /BEGIN:VEVENT\r\n/)
     assert.match(calendar, /DTSTART:20260302T083000Z\r\n/)
-    assert.match(calendar, /SUMMARY:Intro call with Alice Example\r\n/)
+    assert.match(calendar, /SUMMARY;LANGUAGE=en:Intro call with Alice Example\r\n/)
     assert.ok(!calendar.includes('alice@cal.test'), calendar)
     const forged = `${token.slice(0, 22)}${'A'.repeat(22)}`
     for (const p of [
@@ -378,6 +385,145 @@ describe('booking pages on the real server', () => {
     assert.equal(moved.start, free[1]?.start)
     await api.cancel(token)
     await assert.rejects(api.booking(token), { status: 404, message: 'This booking no longer exists.' })
+  })
+
+  describe('languages', () => {
+    const FR = { 'accept-language': 'fr-CA,fr;q=0.9,en;q=0.8' }
+    const EN = { 'accept-language': 'en-US,en;q=0.9' }
+    const pageIn = async (headers: Record<string, string>, query = '') => {
+      const res = await fetch(`${url}/book/alice-intro${query}`, { headers })
+      return { res, html: await res.text() }
+    }
+    const eventOf = async (name: string): Promise<Json> => {
+      const { ids } = await one(CALENDARS, 'CalendarEvent/query', { filter: { inCalendars: [calendarId] } })
+      const { list } = await one(CALENDARS, 'CalendarEvent/get', { ids })
+      return list.find((e: Json) => String(e.title).includes(name))
+    }
+    const setLanguage = async (language: unknown) =>
+      one(BOOKING, 'BookingPage/set', { update: { [pageId]: { language } } })
+
+    it('keeps a page’s language to "", English or French, and nothing else', async () => {
+      assert.equal((await one(BOOKING, 'BookingPage/get', { ids: [pageId] })).list[0].language, '')
+      for (const bad of ['fr', 'de', 'fr-CA ', 5, false]) {
+        const res = await setLanguage(bad)
+        assert.deepEqual(res.notUpdated?.[pageId]?.properties, ['language'], String(bad))
+      }
+      for (const good of ['en', 'fr-CA', '']) assert.ok((await setLanguage(good)).updated, good)
+    })
+
+    it('writes the visitor page in the language of the request, then of the page, and ?lang= first', async () => {
+      const fr = await pageIn(FR)
+      assert.match(fr.html, /<html lang="fr-CA" data-lang="fr-CA">/)
+      assert.match(fr.html, /<title>Réserver une plage horaire<\/title>/)
+      assert.match(fr.html, /<div class="boot">Chargement…<\/div>/)
+      assert.equal(fr.res.headers.get('content-language'), 'fr-CA')
+      assert.match(fr.res.headers.get('vary') ?? '', /accept-language/i)
+      assert.match((await pageIn(EN)).html, /<html lang="en" data-lang="en">/)
+      assert.match((await pageIn({})).html, /<title>Book a time<\/title>/)
+      assert.match((await pageIn(EN, '?lang=fr')).html, /data-lang="fr-CA"/)
+
+      await setLanguage('en')
+      assert.match((await pageIn(FR)).html, /data-lang="en"/)
+      assert.match((await pageIn(FR, '?lang=fr-CA')).html, /data-lang="fr-CA"/)
+      await setLanguage('fr-CA')
+      const owner = await pageIn(EN)
+      assert.match(owner.html, /data-lang="fr-CA"/)
+      assert.equal(owner.res.headers.get('content-language'), 'fr-CA')
+      await setLanguage('')
+    })
+
+    it('writes the not-found page and the video join pages in the visitor’s language', async () => {
+      const gone = await fetch(`${url}/book/nobody-here`, { headers: FR })
+      assert.equal(gone.status, 404)
+      const html = await gone.text()
+      assert.match(html, /<html lang="fr-CA">/)
+      assert.match(html, /<title>Introuvable<\/title><p>Cette page de réservation n’existe pas\.<\/p>/)
+      assert.equal(gone.headers.get('content-language'), 'fr-CA')
+      const plain = await (await fetch(`${url}/book/nobody-here`)).text()
+      assert.match(
+        plain,
+        /<html lang="en"><meta charset="utf-8"><title>Not found<\/title><p>This booking page does not exist\.<\/p>/,
+      )
+      // the JSON API keeps its codes
+      const json = await fetch(`${url}/book/nobody-here/slots`, { headers: FR })
+      assert.deepEqual(await json.json(), { error: 'not-found' })
+    })
+
+    it('freezes the event text, the .ics and the booking property in the visitor’s language', async () => {
+      const [start] = await slots()
+      const res = await fetch(`${url}/book/alice-intro/book`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...FR },
+        body: JSON.stringify(visitor('lea@remote.test', start as string, { name: 'Léa Visiteuse', note: 'À bientôt' })),
+      })
+      assert.equal(res.status, 201)
+      const booked = (await res.json()) as Json
+      const token = booked.url.split('/').at(-1)
+      const event = await eventOf('Léa Visiteuse')
+      const lines = String(event.description).split('\n\n')
+      assert.deepEqual(lines.slice(1, 3), ['Réservé par Léa Visiteuse <lea@remote.test>', 'Note\u00a0: À bientôt'])
+      assert.match(lines.at(-1) as string, /^Annuler ou modifier la réservation\u00a0: http/)
+      assert.equal(event[BOOKING_PROPERTY].language, 'fr-CA')
+      assert.equal(event.locale, 'fr-CA')
+
+      // the page and the later requests are English: the booking stays French
+      await setLanguage('en')
+      const ics = await (await fetch(`${url}/book/alice-intro/b/${token}/event.ics`, { headers: EN })).text()
+      assert.match(ics, /SUMMARY;LANGUAGE=fr-CA:Intro call avec Alice Example\r\n/)
+      const info = await fetch(`${url}/book/alice-intro/b/${token}/event.ics`, { headers: EN })
+      assert.equal(info.headers.get('content-language'), 'fr-CA')
+      await setLanguage('')
+      assert.equal((await eventOf('Léa Visiteuse')).description, event.description)
+
+      const mail = (await queued()).find((m) => m.to.includes('alice@cal.test') && m.body.includes('L=C3=A9a'))
+      assert.match(mail?.body ?? '', /^Content-Language: en\r$/m)
+      await post(`/book/alice-intro/b/${token}/cancel`, {})
+    })
+
+    it('writes the owner’s notice in the owner’s language, not the visitor’s', async () => {
+      await jmap(
+        ['urn:ietf:params:jmap:core', 'https://harakamail.com/jmap/webmail'],
+        [['WebmailSettings/set', { update: { singleton: { language: 'fr-CA' } } }]],
+      )
+      const before = (await queued()).length
+      const [start] = await slots()
+      const res = await fetch(`${url}/book/alice-intro/book`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...EN },
+        body: JSON.stringify(visitor('eve@remote.test', start as string, { name: 'Eve Visitor' })),
+      })
+      assert.equal(res.status, 201)
+      const notice = (await queued()).slice(before).find((m) => m.to.includes('alice@cal.test'))
+      assert.match(notice?.body ?? '', /^Content-Language: fr-CA\r$/m)
+      assert.match(notice?.body ?? '', /Nouvelle r=C3=A9servation/)
+      assert.match(String((await eventOf('Eve Visitor')).description), /Booked by Eve Visitor/)
+      await jmap(
+        ['urn:ietf:params:jmap:core', 'https://harakamail.com/jmap/webmail'],
+        [['WebmailSettings/set', { update: { singleton: { language: '' } } }]],
+      )
+    })
+
+    it('answers errors with a code, a reason and parameters beside the English message', async () => {
+      const [start] = await slots()
+      const bad = async (body: Json) => {
+        const res = await post('/book/alice-intro/book', body)
+        return { status: res.status, body: (await res.json()) as Json }
+      }
+      assert.deepEqual(await bad(visitor('a@remote.test', start as string, { name: '' })), {
+        status: 400,
+        body: { error: 'invalid', message: 'name is required', field: 'name', reason: 'required' },
+      })
+      assert.deepEqual((await bad(visitor('a@remote.test', start as string, { name: 'x'.repeat(201) }))).body, {
+        error: 'invalid',
+        message: 'name is longer than 200',
+        field: 'name',
+        reason: 'too-long',
+        params: { max: 200 },
+      })
+      assert.equal((await bad(visitor('nope', start as string))).body.reason, 'email')
+      assert.equal((await bad(visitor('a@remote.test', start as string, { note: 5 }))).body.reason, 'text')
+      assert.equal((await bad(visitor('a@remote.test', start as string, { note: 'a\u0001' }))).body.reason, 'control')
+    })
   })
 
   it('limits booking requests per client address', async () => {

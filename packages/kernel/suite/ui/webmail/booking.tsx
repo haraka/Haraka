@@ -1,5 +1,6 @@
 import type { JSX } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
+import { bookingVisitor } from '../../src/webmail/book.i18n.ts'
 import { bookingOwner } from '../../src/webmail/booking-owner.i18n.ts'
 import { dateFormatter } from '../../src/webmail/format.ts'
 import { errorText } from '../../src/webmail/state/mail.ts'
@@ -246,6 +247,7 @@ function PageEditor({
 }): JSX.Element {
   const { booking, calendar } = useApp()
   const t = useT(bookingOwner)
+  const tv = useT(bookingVisitor)
   const calendars = useStore(calendar.store, (s) => s.calendars).filter((c) => c.myRights?.mayWriteAll !== false)
   const [draft, setDraft] = useState<BookingPageInput>(() => {
     if (!page) return newPage(browserZone())
@@ -459,6 +461,20 @@ function PageEditor({
               </label>
             ))}
       </fieldset>
+      <label>
+        {tv('language.label')}
+        <select onChange={(e) => put({ language: e.currentTarget.value as BookingPageInput['language'] })}>
+          <option value="" selected={draft.language === ''}>
+            {tv('language.visitor')}
+          </option>
+          <option value="en" selected={draft.language === 'en'}>
+            {tv('language.english')}
+          </option>
+          <option value="fr-CA" selected={draft.language === 'fr-CA'}>
+            {tv('language.french')}
+          </option>
+        </select>
+      </label>
       <label class="check">
         <input
           type="checkbox"
