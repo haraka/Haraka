@@ -10,6 +10,7 @@ import { COMMANDS, helpText } from '../tools/docs-gen/cli.ts'
 import { CONFIG_FILES } from '../packages/kernel/haraka/src/config-files.ts'
 import { bound, configReads, fieldInfo, packageOf, rowsOf, sourceFiles, sourceOf } from '../tools/docs-gen/config.ts'
 import { hookDoc, hookMaps, interfaceOf, typeArgs, v3Codes } from '../tools/docs-gen/hooks.ts'
+import { localesPage, namespaceRows } from '../tools/docs-gen/locales.ts'
 import { main, OUT, PAGES } from '../tools/docs-gen/index.ts'
 import { cell, code, jsdoc, slug } from '../tools/docs-gen/markdown.ts'
 import { closure, directory, readmeLine, readmeSection } from '../tools/docs-gen/plugins.ts'
@@ -250,4 +251,63 @@ test('markdown helpers', () => {
   assert.equal(slug('`smtp.ini`'), 'smtpini')
   assert.equal(jsdoc('*\n * One (decisions-needed #2).\n '), 'One.')
   assert.equal(jsdoc('06 M16: A (RFC 1, 06 M16) (06 M16: b).'), 'A (RFC 1) (b).')
+})
+
+test('the locales page: languages, the negotiation order from the source, and a row per namespace', () => {
+  const localeSource = `/** The locales with a catalog. */
+export type Locale = 'en'
+/** English with accents. */
+export const PSEUDO_LOCALE = 'en-XA'
+export interface Negotiation {
+  /** \`?lang=\` on the URL. */
+  readonly explicit?: string | null
+  /** The signed-in person's setting. */
+  readonly account?: string | null
+}
+/** The language of a page, first match wins: a, b. A source without a catalog has no opinion. */
+export function negotiate() {}
+/** The language of text for a person: a, b. */
+export const languageForPerson = 1`
+  const rows = [
+    { name: 'a-one', file: 'packages/kernel/suite/ui/a.i18n.ts', keys: 1000, status: 'community' as const },
+    { name: 'plugin.b', file: 'plugins/b/b.i18n.ts', keys: 1, status: 'agent' as const },
+  ]
+  const page = localesPage({ rows, localeSource })
+  assert.match(page, /\| `fr-CA` \| Canadian French \| `<name>\.<tag>\.ts`, loaded on demand \| 1 of 2 namespaces \|/)
+  assert.match(page, /\| 1 \| `explicit` \| `\?lang=` on the URL\. \|\n\| 2 \| `account` \|[^\n]*\n\| 3 \| `en` \|/)
+  assert.match(page, /A source without a catalog has no opinion\./)
+  assert.doesNotMatch(page, /first match wins/)
+  assert.match(page, /2 namespaces and 1,001 keys in English/)
+  assert.match(
+    page,
+    /\| `a-one` \| 1000 \| community \| \[suite\/ui\/a\.i18n\.ts\]\(\.\.\/\.\.\/\.\.\/packages\/kernel\/suite\/ui\/a\.i18n\.ts\) \|/,
+  )
+  assert.match(page, /\| `plugin\.b` \| 1 \| agent \| \[plugins\/b\/b\.i18n\.ts\]/)
+  assert.throws(
+    () => localesPage({ rows, localeSource: localeSource.replace('/** The locales with a catalog. */\n', '') }),
+    /no comment above export type Locale/,
+  )
+})
+
+test('the namespace rows list every catalog module once, with its keys and review status', async () => {
+  const rows = await namespaceRows(root, { 'webmail-core': 'community', 'admin-me': 'machine' })
+  const core = rows.find((r) => r.name === 'webmail-core')
+  assert.equal(core?.status, 'community')
+  assert.equal(core?.file, 'packages/kernel/suite/ui/webmail/core.i18n.ts')
+  assert.ok((core?.keys ?? 0) > 0)
+  assert.equal(rows.find((r) => r.name === 'admin-me')?.status, 'agent')
+  assert.equal(new Set(rows.map((r) => r.name)).size, rows.length)
+  assert.equal(
+    rows.length,
+    fs.globSync(['packages/*/*/{src,ui}/**/*.i18n.ts'], { cwd: root }).length,
+    'a module per namespace',
+  )
+})
+
+test('a module that names a namespace nothing registered is an error', async () => {
+  const dir = tmpDir('docs-gen-locales')
+  const file = path.join(dir, 'packages/g/p/src/x.i18n.ts')
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.writeFileSync(file, 'export const x = "defineNamespace(\'ghost\', {})"\n')
+  await assert.rejects(namespaceRows(dir, {}), /x\.i18n\.ts names ghost, which is not registered/)
 })

@@ -28,7 +28,7 @@ Every key is in the [configuration reference](../reference/generated/config.md#f
 ## Mount the files
 
 Use the account's full email address as the user name, and an **app password** as the password. Create one in the
-webmail under Settings, with the scope `files`: it opens the file mounts and nothing else, so a drive saved on a
+admin UI under **My account**, with the scope `files`: it opens the file mounts and nothing else, so a drive saved on a
 computer cannot read mail. A password with scope `http` or no scope also works. Use one app password per computer. A
 TOTP account cannot use its normal password over WebDAV, so it needs one.
 
@@ -206,6 +206,6 @@ File bytes live in the blob store and the folder tree in the account databases, 
   sandbox` and `X-Content-Type-Options: nosniff`, on WebDAV and JMAP alike. The server serves your files from the same
   address as the webmail, so a browser must never display them as a page.
 - `/dav/files` takes only Basic (app passwords) and Bearer tokens. The webmail's cookie is refused there.
-- A drive mounted on a shared computer keeps the app password. Revoke it in Settings when you lose the computer.
+- A drive mounted on a shared computer keeps the app password. Revoke it under **My account** when you lose the computer.
 - A file's media type is whatever the client sent. The server does not scan files.
 - Under a legal hold, removed files stay on the server as hidden copies: [reference](../reference/files.md#legal-hold).

@@ -3,6 +3,7 @@ import path from 'node:path'
 import { cliPage } from './cli.ts'
 import { configPage } from './config.ts'
 import { hooksPage } from './hooks.ts'
+import { localesPageRendered } from './locales.ts'
 import { GENERATED } from './markdown.ts'
 import { pluginsJson, pluginsPage } from './plugins.ts'
 
@@ -14,6 +15,7 @@ ${GENERATED('tools/docs-gen/')}
 - [CLI](cli.md): the \`haraka\` commands and their options.
 - [Hooks](hooks.md): every hook, its arguments and returns, for native and v3 plugins.
 - [Plugins](plugins.md): the built-in plugins and the packages; [plugins.json](plugins.json) is the same as data.
+- [Locales](locales.md): the languages, how one is chosen, and every message namespace with its review status.
 `
 
 /**
@@ -25,6 +27,7 @@ export const PAGES: Readonly<Record<string, () => Promise<string>>> = {
   'cli.md': cliPage,
   'config.md': configPage,
   'hooks.md': hooksPage,
+  'locales.md': localesPageRendered,
   'plugins.md': pluginsPage,
   'plugins.json': pluginsJson,
 }

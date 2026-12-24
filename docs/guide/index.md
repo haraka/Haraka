@@ -18,11 +18,13 @@ The [guides](guides.md) cover each topic:
 - [Mail clients](README.md#mail-clients), [calendars and contacts](README.md#calendars-and-contacts),
   [files](files.md), [AI assistants](ai-assistants.md), [testing with real clients](real-clients.md)
 - [Admin UI and API](README.md#admin), [metrics](../METRICS.md)
+- [Languages](languages.md): English and Canadian French, defaults for a server, domain, list and booking page
 - [Backups](README.md#backups), [durability](README.md#durability-fsync), [cluster](README.md#cluster)
 - [Upgrading v4](upgrading.md), [upgrading from v3](../../packages/kernel/haraka/v3-to-v4.md)
 
 ## Plugins
 
 - [Writing a plugin](plugins/writing.md): native and v3-style, with tests.
+- [Localizing a plugin](plugins/localizing.md): a catalog in English and Canadian French for the text a plugin writes.
 - [The test kit](../../packages/kernel/testing/README.md)
 - [v3 plugin parity](../reference/v3-plugin-parity.md)

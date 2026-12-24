@@ -83,6 +83,8 @@ does not do.
 
 Every SMTP hook, its arguments and the decisions it takes: [the hook map](../../../packages/kernel/haraka/src/smtp/hooks.ts).
 
+Text a plugin writes for a person (a mail body, a page) goes through a message catalog: [Localizing a plugin](localizing.md).
+
 `config/subject_filter.ini`:
 
 ```ini
