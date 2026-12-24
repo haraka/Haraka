@@ -14,7 +14,7 @@ import { BOB, type GroupwareServer, startGroupware } from './support/groupware-s
 const NB = '\u00a0'
 
 before(async () => {
-  assert.deepEqual(await loadCatalogs('fr-CA', ['webmail-compose']), [])
+  assert.deepEqual(await loadCatalogs('fr-CA', ['webmail-compose', 'webmail-mail-model']), [])
 })
 afterEach(() => setLocale('en'))
 
