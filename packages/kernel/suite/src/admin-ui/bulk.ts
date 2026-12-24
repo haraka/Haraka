@@ -1,27 +1,22 @@
 import { BOUNCE_CATEGORIES, type BounceCategory } from 'haraka/core/events'
+import { adminBulk } from './bulk.i18n.ts'
 import type { GroupBy, QueueGroup, QueueTarget } from './server-api.ts'
 
 export type BulkAction = 'suspend' | 'resume' | 'retry' | 'rebind' | 'bounce'
 
-export const GROUP_LABEL: Readonly<Record<GroupBy, string>> = {
-  site: 'MX site',
-  domain: 'Domain',
-  tenant: 'Tenant',
-  campaign: 'Campaign',
-  pool: 'Egress pool',
-}
+const GROUP = {
+  site: { label: 'group.site', noun: 'noun.site', of: 'of.site', none: 'none.site' },
+  domain: { label: 'group.domain', noun: 'noun.domain', of: 'of.domain', none: 'none.domain' },
+  tenant: { label: 'group.tenant', noun: 'noun.tenant', of: 'of.tenant', none: 'none.tenant' },
+  campaign: { label: 'group.campaign', noun: 'noun.campaign', of: 'of.campaign', none: 'none.campaign' },
+  pool: { label: 'group.pool', noun: 'noun.pool', of: 'of.pool', none: 'none.pool' },
+} as const
 
-/** The group kind inside a sentence. */
-const NOUN: Readonly<Record<GroupBy, string>> = {
-  site: 'MX site',
-  domain: 'domain',
-  tenant: 'tenant',
-  campaign: 'campaign',
-  pool: 'egress pool',
-}
+/** The group kind as a column title or option. */
+export const groupLabel = (by: GroupBy): string => adminBulk.t(GROUP[by].label)
 
 /** A group's name in the table; the null group has none. */
-export const groupName = (by: GroupBy, key: string | null): string => key ?? `(no ${NOUN[by]})`
+export const groupName = (by: GroupBy, key: string | null): string => key ?? adminBulk.t(GROUP[by].none)
 
 export const groupTotal = (g: QueueGroup): number => g.ready + g.deferred + g.leased + g.quarantined
 
@@ -70,13 +65,13 @@ export function targetFromForm(form: Readonly<Record<string, string>>): QueueTar
 /** A row's selectors: the filter, narrowed to the row's group. */
 export const rowTarget = (by: GroupBy, key: string, filter: QueueTarget): QueueTarget => ({ ...filter, [by]: key })
 
-const VERB: Readonly<Record<BulkAction, string>> = {
-  suspend: 'Suspend',
-  resume: 'Resume',
-  retry: 'Retry now',
-  rebind: 'Move',
-  bounce: 'Bounce',
-}
+const ACTION = {
+  suspend: 'action.suspend',
+  resume: 'action.resume',
+  retry: 'action.retry',
+  rebind: 'action.rebind',
+  bounce: 'action.bounce',
+} as const
 
 /** The confirmation question: `Bounce 1,234 items of campaign promo?` */
 export function confirmText(
@@ -87,13 +82,22 @@ export function confirmText(
   to?: string | null,
   category?: string,
 ): string {
-  const items = `${category ? 'up to ' : ''}${n.toLocaleString('en')} item${n === 1 ? '' : 's'}`
-  const what = `${items} of ${NOUN[by]} ${key}${category ? ` failing with ${category}` : ''}`
-  if (action === 'rebind')
-    return `Move ${what} to ${to === undefined ? 'another pool' : to ? `pool ${to}` : 'the default pool selection'}?`
+  const t = adminBulk.t
+  const group = GROUP[by]
   if (action === 'suspend' || action === 'resume')
-    return `${VERB[action]} ${NOUN[by]} ${key} (${n.toLocaleString('en')} queued)?`
-  return `${VERB[action]} ${what}?`
+    return t(action === 'suspend' ? 'confirm.suspend' : 'confirm.resume', { noun: t(group.noun), key, count: n })
+  const values = { count: n, scope: t(group.of), key }
+  const counted = category ? t('confirm.itemsUpTo', values) : t('confirm.items', values)
+  const items = category ? t('confirm.failing', { items: counted, category }) : counted
+  if (action === 'rebind') {
+    if (to === undefined) return t('confirm.moveOther', { items })
+    return to ? t('confirm.movePool', { items, pool: to }) : t('confirm.moveDefault', { items })
+  }
+  return t(action === 'retry' ? 'confirm.retry' : 'confirm.bounce', { items })
 }
 
-export const actionLabel = (a: BulkAction): string => VERB[a]
+export const actionLabel = (a: BulkAction): string => adminBulk.t(ACTION[a])
+
+/** The notice after an action: `Suspend: 2 items of promo`. */
+export const doneText = (a: BulkAction, n: number, group: string): string =>
+  adminBulk.t('done', { action: actionLabel(a), count: n, group })

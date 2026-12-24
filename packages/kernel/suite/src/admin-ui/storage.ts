@@ -2,6 +2,7 @@ import type { ApiClient } from './api.ts'
 import { relativeTime } from './format.ts'
 import { seg } from './api.ts'
 import { formatBytes } from './validate.ts'
+import { adminStorage } from './storage.i18n.ts'
 
 /** `GET /api/v1/store/usage/:principalId`: what one account uses of its storage quota. */
 export interface StorageUsage {
@@ -44,24 +45,25 @@ export class StorageApi {
   maintenance = (): Promise<Maintenance> => this.#api.get('/store/maintenance')
 }
 
-const plural = (n: number, one: string, many: string) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`
-
 /** The rows of an account's usage: the whole pool against its limit, then what mail and files each hold. */
 export function usageRows(u: StorageUsage): { readonly label: string; readonly value: string }[] {
-  const nodes = plural(u.files.nodes, 'item', 'items')
+  const t = adminStorage.t
+  const size = formatBytes
   return [
     {
-      label: 'Used',
+      label: t('usage.used'),
       value:
-        u.limit === null ? `${formatBytes(u.used)} (no limit)` : `${formatBytes(u.used)} of ${formatBytes(u.limit)}`,
+        u.limit === null
+          ? t('usage.unlimited', { used: size(u.used) })
+          : t('usage.limited', { used: size(u.used), limit: size(u.limit) }),
     },
+    { label: t('usage.mail'), value: t('usage.mailValue', { size: size(u.mail.bytes), count: u.mail.messages }) },
     {
-      label: 'Mail',
-      value: `${formatBytes(u.mail.bytes)}, ${plural(u.mail.messages, 'message', 'messages')}`,
-    },
-    {
-      label: 'Files',
-      value: `${formatBytes(u.files.bytes)}, ${u.maxNodes === null ? nodes : `${nodes} of ${u.maxNodes.toLocaleString('en-US')}`}`,
+      label: t('usage.files'),
+      value:
+        u.maxNodes === null
+          ? t('usage.filesValue', { size: size(u.files.bytes), count: u.files.nodes })
+          : t('usage.filesValueOf', { size: size(u.files.bytes), count: u.files.nodes, max: u.maxNodes }),
     },
   ]
 }
@@ -71,10 +73,11 @@ export const jobFailing = (j: JobHealth): boolean => j.lastError !== null
 
 /** One sentence for a job's state: never run, last success, or the failure with the last success. */
 export function jobText(j: JobHealth, now: number): string {
-  if (j.intervalMs === 0) return 'Turned off'
-  if (j.lastRunAt === null) return 'Has not run yet'
-  const ran = relativeTime(j.lastRunAt, now)
-  if (j.lastError === null) return `Ran ${ran}`
-  const ok = j.lastOkAt === null ? 'never succeeded' : `last succeeded ${relativeTime(j.lastOkAt, now)}`
-  return `Failed ${ran}: ${j.lastError} (${ok})`
+  if (j.intervalMs === 0) return adminStorage.t('job.off')
+  if (j.lastRunAt === null) return adminStorage.t('job.never')
+  const when = relativeTime(j.lastRunAt, now)
+  if (j.lastError === null) return adminStorage.t('job.ran', { when })
+  const error = j.lastError
+  if (j.lastOkAt === null) return adminStorage.t('job.failed.neverOk', { when, error })
+  return adminStorage.t('job.failed.lastOk', { when, error, ok: relativeTime(j.lastOkAt, now) })
 }

@@ -491,8 +491,8 @@ describe('egress and shaping', () => {
       { source: 'ip2', weight: 3 },
     ])
     const ip2 = v.sources[1] as EgressSource
-    assert.match(warmupText(ip2.warmup), /^Day \d+ of 3650: 10000\/h, 100000\/day$/)
-    assert.match(allowanceText(ip2), /^\d+ left of 100000 today$/)
+    assert.match(warmupText(ip2.warmup), /^Day \d+ of 3650: 10,000\/h, 100,000\/day$/)
+    assert.match(allowanceText(ip2), /^[\d,]+ left of 100,000 today$/)
     const q = await s.outbound.quarantine('ip1', { reason: 'SBL', duration: '1h' })
     assert.equal(q.rule, 'admin')
     assert.equal((await s.outbound.view())?.sources[0]?.quarantined?.reason, 'SBL')
