@@ -51,7 +51,7 @@ const fr: Translation<typeof text.en> = {
     one: "{count} message a échoué à la vérification SPF",
     other: "{count} messages ont échoué à la vérification SPF",
   },
-  "footer.help": "Des questions\u00a0? Consultez le {guide}.",
+  "footer.help": "Des questions? Consultez le {guide}.",
 };
 export default fr;
 ```
@@ -59,8 +59,8 @@ export default fr;
 - A key missing from the French file, an extra key, or a plain message where English has a plural one is a type error.
 - `{name}` is a placeholder. `t` requires one value for each. Other braces are text.
 - A plural is `{ one, other }`. The `count` value picks the form. In French, `one` covers 0 and 1.
-- Write French as the [style guide](../../l10n/fr-CA/style-guide.md) says: a no-break space before `:`, `?` and `!` and
-  inside `« »`, and `’` for the apostrophe. Take terms from the [glossary](../../l10n/fr-CA/glossary.csv).
+- Write French as the [style guide](../../l10n/fr-CA/style-guide.md) says: a no-break space before `:` and inside `« »`,
+  no space before `;`, `?` and `!`, and `’` for the apostrophe. Take terms from the [glossary](../../l10n/fr-CA/glossary.csv).
 - Never copy translations from GPL, AGPL or LGPL mail software.
 
 ## Use it

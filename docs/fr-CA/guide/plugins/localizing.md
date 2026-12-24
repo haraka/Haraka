@@ -1,9 +1,9 @@
 ---
-sourceHash: "3922f53dff4b"
+sourceHash: "cea0ac2f4fb8"
 sections:
   "localizing-a-plugin": "b46d9cef4577"
   "when-to-localize": "6f2317041dac"
-  "write-the-catalog": "bdbc3d308dfe"
+  "write-the-catalog": "c12ddd250429"
   "use-it": "b002fec7fbef"
   "pick-the-language-of-the-text": "cd3f924bbe4a"
   "what-the-checks-enforce": "cbb9a73e0d82"
@@ -68,7 +68,7 @@ const fr: Translation<typeof text.en> = {
     one: "{count} message a échoué à la vérification SPF",
     other: "{count} messages ont échoué à la vérification SPF",
   },
-  "footer.help": "Des questions\u00a0? Consultez le {guide}.",
+  "footer.help": "Des questions? Consultez le {guide}.",
 };
 export default fr;
 ```
@@ -78,7 +78,7 @@ export default fr;
 - `{name}` est un espace réservé. `t` exige une valeur pour chacun. Les autres accolades sont du texte.
 - Un pluriel s’écrit `{ one, other }`. La valeur `count` choisit la forme. En français, `one` couvre 0 et 1.
 - Rédigez le français comme le [guide de style](../../../l10n/fr-CA/style-guide.md) (en anglais) le demande : une espace
-  insécable avant `:` et à l’intérieur de `« »`, aucune espace avant `?` et `!`, et `’` pour l’apostrophe. Prenez les termes dans le
+  insécable avant `:` et à l’intérieur de `« »`, aucune espace avant `;`, `?` et `!`, et `’` pour l’apostrophe. Prenez les termes dans le
   [glossaire](../../../l10n/fr-CA/glossary.csv).
 - Ne copiez jamais de traductions de logiciels de courriel sous licence GPL, AGPL ou LGPL.
 
