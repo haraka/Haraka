@@ -193,7 +193,8 @@ config request and renders nothing before it resolves. `AdminSession` waits for 
 language before it reports `ready`, so the first signed-in paint is in that language.
 
 **Saving the choice.** `session.setLanguage('' | 'en' | 'fr-CA')` calls `PUT /api/v1/me/language`. A `409` (a sign-in with
-no mailbox account, or no JMAP service) keeps the choice on the device instead. `session.languageChoice` is what a picker
+no mailbox account, or no JMAP service) keeps the choice on the device instead; the device then owns it (`haraka.languageOnDevice`)
+until an account setting replaces it, so a reload or a later sign-in keeps it. `session.languageChoice` is what a picker
 shows as chosen: the account's setting, or the device's where the sign-in has no account.
 
 **Add a namespace.** Name it `<name>.i18n.ts` in `ui/admin-ui` or `src/admin-ui`, add its `<name>.fr-CA.ts`, and add one
@@ -202,8 +203,7 @@ Components call `useT(ns)`; plain modules call `ns.t(...)`, which follows the la
 `src/admin-ui` that returns text (`describeError`, `formatTime`, `formatBytes`) reads the same language, so its callers
 need no locale argument.
 
-**Loading text.** `<Loading message={t('…')} />` takes a whole sentence. The older `what` prop (`Loading {what}…`) cannot be
-translated well and goes when the last call site passes `message`.
+**Loading text.** `<Loading message={t('…')} />` takes a whole sentence.
 
 ## The server
 

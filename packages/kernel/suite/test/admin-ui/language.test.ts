@@ -13,24 +13,29 @@ import { OPERATOR, type Suite, startSuite } from './support/server.ts'
 // The language of a signed-in admin, against the real server: `/me` reports it, `PUT /me/language` keeps it in the
 // mailbox account, and a sign-in without an account keeps the choice on the device.
 let suite: Suite
+/** The same server without the JMAP service: no account can keep its language. */
+let plain: Suite
 let assets: string
 
 before(async () => {
   assets = fs.mkdtempSync(path.join(os.tmpdir(), 'admin-ui-language-'))
   fs.writeFileSync(path.join(assets, 'index.html'), '<!doctype html><title>t</title>')
   suite = await startSuite({ assets, jmap: true })
+  plain = await startSuite({ assets })
 })
 after(async () => {
   await suite?.close()
+  await plain?.close()
   fs.rmSync(assets, { recursive: true, force: true })
 })
 afterEach(() => setLocale('en'))
 
-const config = () => ({ authUrl: `${suite.url}/auth`, apiUrl: `${suite.url}/api/v1` })
+const configOf = (s: Suite) => ({ authUrl: `${s.url}/auth`, apiUrl: `${s.url}/api/v1` })
+const config = () => configOf(suite)
 
 /** A device: its own storage and browser languages, the app's namespaces, and the page it writes `lang` on. */
-function device(languages: string[] = ['en-US'], stored: Record<string, string> = {}) {
-  const items = new Map(Object.entries(stored))
+function device(languages: string[] = ['en-US'], stored: Record<string, string> | Map<string, string> = {}) {
+  const items = stored instanceof Map ? stored : new Map(Object.entries(stored))
   const root = { lang: 'en', dir: '' }
   const locale = new AppLocale({
     storage: {
@@ -53,8 +58,8 @@ async function startedOn(languages?: string[], stored?: Record<string, string>) 
 
 const unique = (p: string) => `${p}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 
-async function mailboxUser(): Promise<{ name: string; password: string }> {
-  const op = new AdminSession(config(), cookieFetch(suite.url))
+async function mailboxUser(on: Suite = suite): Promise<{ name: string; password: string }> {
+  const op = new AdminSession(configOf(on), cookieFetch(on.url))
   await op.signIn(OPERATOR.username, OPERATOR.password)
   const name = `${unique('lang')}@admin.test`
   const password = 'user-password-1'
@@ -110,6 +115,39 @@ describe('a person with a mailbox account', () => {
     await d.session.signOut()
     assert.equal(d.session.state.language, null)
     assert.equal(d.locale.locale, 'en')
+  })
+})
+
+describe('a person with a mailbox account on a server that cannot keep the language', () => {
+  test('the choice stays on the device, also after a reload', async () => {
+    const { name, password } = await mailboxUser(plain)
+    const storage = new Map<string, string>()
+    const first = device(['en-US'], storage)
+    await first.locale.start()
+    const session = new AdminSession(configOf(plain), cookieFetch(plain.url), first.locale)
+    await session.signIn(name, password)
+    assert.equal(session.state.language?.mailbox, true)
+    await session.setLanguage('fr-CA')
+    assert.equal(session.state.language?.mailbox, false)
+    assert.equal(session.languageChoice, 'fr-CA')
+    assert.equal(first.locale.locale, 'fr-CA')
+
+    const reloaded = device(['en-US'], storage)
+    await reloaded.locale.start()
+    assert.equal(reloaded.locale.locale, 'fr-CA')
+    const again = new AdminSession(configOf(plain), cookieFetch(plain.url), reloaded.locale)
+    await again.signIn(name, password)
+    assert.equal(again.state.language?.mailbox, false)
+    assert.equal(again.languageChoice, 'fr-CA')
+    assert.equal(reloaded.locale.locale, 'fr-CA')
+    assert.equal(storage.get(DEVICE_KEY), 'fr-CA')
+
+    await again.setLanguage('')
+    assert.equal(again.languageChoice, '')
+    assert.equal(reloaded.locale.locale, 'en')
+    const last = device(['en-US'], storage)
+    await new AdminSession(configOf(plain), cookieFetch(plain.url), last.locale).signIn(name, password)
+    assert.equal(last.locale.locale, 'en')
   })
 })
 

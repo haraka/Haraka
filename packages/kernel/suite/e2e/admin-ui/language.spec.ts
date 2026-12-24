@@ -205,6 +205,31 @@ test.describe('French', () => {
     }
   })
 
+  test('a language chosen on a server that cannot keep it stays across a reload and a new sign-in', async ({
+    page,
+  }) => {
+    const user = await newUser('fr-device')
+    await page.goto('/admin/')
+    await page.getByLabel('Username or email').fill(user.name)
+    await page.getByLabel('Password').fill(user.password)
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible()
+    await page.goto('/admin/#/me')
+    await page.locator('select[name=language]').selectOption('fr-CA')
+    await expect(page.locator('html')).toHaveAttribute('lang', 'fr-CA')
+    await page.reload()
+    await expect(page.locator('html')).toHaveAttribute('lang', 'fr-CA')
+    await expect(page.getByRole('button', { name: 'Se déconnecter', exact: true })).toBeVisible()
+    await expect(page.locator('select[name=language]')).toHaveValue('fr-CA')
+    await page.getByRole('button', { name: 'Se déconnecter', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Se connecter', exact: true })).toBeVisible()
+    await page.getByLabel('Nom d’utilisateur ou courriel').fill(user.name)
+    await page.getByLabel('Mot de passe').fill(user.password)
+    await page.getByRole('button', { name: 'Se connecter', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Se déconnecter', exact: true })).toBeVisible()
+    await expect(page.locator('html')).toHaveAttribute('lang', 'fr-CA')
+  })
+
   test('the two-step step, its errors and Back', async ({ page }) => {
     const user = await newUser('fr-totp')
     const auth = new AuthClient(`${url()}/auth`, cookieFetch(url()))
