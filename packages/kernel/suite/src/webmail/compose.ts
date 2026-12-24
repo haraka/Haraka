@@ -115,7 +115,7 @@ const FORWARD_PREFIX = 'Fwd:'
 /** `TR :` is Outlook French for a forward; it is kept as it stands when replying too. */
 export function replySubject(subject: string | null): string {
   const s = (subject ?? '').trim()
-  return /^(re|aw|sv|antw|tr|r[eé]f)\s*:/i.test(s) ? s : `${REPLY_PREFIX} ${s}`
+  return /^(re|aw|sv|antw|tr|réf)\s*:/i.test(s) ? s : `${REPLY_PREFIX} ${s}`
 }
 
 export function forwardSubject(subject: string | null): string {

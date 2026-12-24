@@ -112,7 +112,7 @@ describe('reply and forward prefixes', () => {
       'TR : Plans',
       `RE${NB}: Plans`,
       'Réf : Plans',
-      'Ref: Plans',
+      'RÉF : Plans',
       'tr: Plans',
       'Re: Plans',
       'AW: Plans',
@@ -120,6 +120,7 @@ describe('reply and forward prefixes', () => {
       assert.equal(replySubject(s), s)
     assert.equal(replySubject('Retour: Plans'), 'Re: Retour: Plans')
     assert.equal(replySubject('Trip: Plans'), 'Re: Trip: Plans')
+    assert.equal(replySubject('Ref: Contract'), 'Re: Ref: Contract')
   })
 
   test('a subject that already has a forward prefix is kept', () => {
