@@ -4,6 +4,7 @@ import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/p
 import { userInfo } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { catalogChunks } from './offline.ts'
 
 const UI = fileURLToPath(new URL('../../ui/webmail/', import.meta.url))
 const SHARED = fileURLToPath(new URL('../../ui/shared/', import.meta.url))
@@ -80,6 +81,28 @@ export async function buildUi(opts: BuildOptions): Promise<BuildResult> {
   return built
 }
 
+/**
+ * The service worker is one file: it cannot `import()`, so without `splitting` esbuild inlines a catalog a namespace
+ * loads lazily and both languages ship in `sw.js`.
+ */
+export function serviceWorkerBuild(
+  entry: string,
+  outfile: string,
+  minify: boolean,
+  define: Readonly<Record<string, string>> = {},
+): import('esbuild').BuildOptions {
+  return {
+    entryPoints: [entry],
+    outfile,
+    bundle: true,
+    format: 'esm',
+    target: 'es2022',
+    minify,
+    logLevel: 'silent',
+    define: { ...define },
+  }
+}
+
 /** The esbuild work, into `staging`, which `buildUi` swaps into place or removes. */
 async function buildInto(staging: string, esbuild: typeof import('esbuild'), minify: boolean): Promise<BuildResult> {
   const result = await esbuild.build({
@@ -129,16 +152,12 @@ async function buildInto(staging: string, esbuild: typeof import('esbuild'), min
     await writeFile(path.join(staging, file), await readFile(path.join(UI, file)))
   // The service worker keeps a fixed name: its URL is its identity, and its scope is the folder it is served from.
   // Its cache is named after the build: the new worker drops the last build's assets as it activates.
-  await esbuild.build({
-    entryPoints: [path.join(UI, 'sw.ts')],
-    outfile: path.join(staging, 'sw.js'),
-    bundle: true,
-    format: 'esm',
-    target: 'es2022',
-    minify,
-    logLevel: 'silent',
-    define: { BUILD: JSON.stringify(script) },
-  })
+  await esbuild.build(
+    serviceWorkerBuild(path.join(UI, 'sw.ts'), path.join(staging, 'sw.js'), minify, {
+      BUILD: JSON.stringify(script),
+      CHUNKS: JSON.stringify(catalogChunks(outputs)),
+    }),
+  )
   const bytes = Object.values(result.metafile.outputs)
     .filter((_, i) => !outputs[i]?.endsWith('.map'))
     .reduce((n, o) => n + o.bytes, 0)

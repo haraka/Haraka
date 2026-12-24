@@ -42,7 +42,8 @@ through `/api/v1/directory/principals/:id` a change to the caller's own password
 
 | Method and path | Body | Answer |
 | --- | --- | --- |
-| `GET /api/v1/me` | — | the caller's `Principal` |
+| `GET /api/v1/me` | — | the caller's `Principal`, with `language` (`""` automatic, `en` or `fr-CA`: the choice kept in their mailbox account's webmail settings) and `effectiveLanguage` (what their pages and mail use) |
+| `PUT /api/v1/me/language` | `{ language: "" \| "en" \| "fr-CA" }` | `200 { language, effectiveLanguage }`; `400 invalid-request`; `409 no-mailbox-account` for a sign-in without a mailbox account (the admin UI then keeps the choice on the device); `409 webmail-unavailable` without the JMAP service |
 | `GET /api/v1/me/credentials` | — | `{ items: StoredCredential[] }` (no secrets) |
 | `POST /api/v1/me/app-passwords` | `{ label?, scopes?: string[] }` | `201 { id, kind, label, scopes, createdAt, secret }`: the secret is shown once |
 | `DELETE /api/v1/me/credentials/:id` | — | `204`; app passwords and passkeys |

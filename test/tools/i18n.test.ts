@@ -253,6 +253,17 @@ describe('english-only list', () => {
     writeTree(root, { [`${UI}/a.tsx`]: '', [`${UI}/b.tsx`]: '' })
     assert.deepEqual(coveredFiles(root, [{ file: `${UI}/b.tsx`, reason: 'x' }]), [`${UI}/a.tsx`])
   })
+
+  it('leaves the catalogs out: they are the text that the guard asks for', () => {
+    const root = tmpDir('i18n-catalogs')
+    writeTree(root, {
+      [`${UI}/a.tsx`]: '',
+      [`${UI}/mail.i18n.ts`]: "export const en = { hello: 'Hello world' }\n",
+      [`${UI}/mail.fr-CA.ts`]: "export default { hello: 'Bonjour le monde' }\n",
+      [`${UI}/mail.fr.ts`]: '',
+    })
+    assert.deepEqual(coveredFiles(root, []), [`${UI}/a.tsx`, `${UI}/mail.fr.ts`])
+  })
 })
 
 describe('the guard', () => {

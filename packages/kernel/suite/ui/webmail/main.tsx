@@ -7,6 +7,8 @@ import { noticeUrl } from '../../src/webmail/push.ts'
 import { returnTo } from '../../src/webmail/return-to.ts'
 import { MailModel } from '../../src/webmail/state/mail.ts'
 import { App } from './app.tsx'
+import './catalogs.ts'
+import { appLocale } from './i18n.tsx'
 import { appBadge } from './app-badge.ts'
 import { tabBadge } from './browser-tab.ts'
 import { Login } from './login.tsx'
@@ -76,6 +78,8 @@ async function boot(): Promise<void> {
   try {
     const res = await fetch('./config.json', { credentials: 'same-origin', signal: ac.signal })
     const config = (await res.json()) as RuntimeConfig
+    // the language loads beside the config and the session; nothing renders before it is ready, so no English flashes
+    await language
     tabBadge.site(config.title)
     const auth = new AuthClient(config.authUrl, { mode: config.auth, sessionUrl: config.sessionUrl })
     const session = await auth.session(ac.signal)
@@ -95,6 +99,7 @@ async function boot(): Promise<void> {
   }
 }
 
+const language = appLocale.start()
 const stopRetrying = onReturn(() => void boot())
 
 if ('serviceWorker' in navigator) {

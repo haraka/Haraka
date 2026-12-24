@@ -16,7 +16,7 @@ import {
   type TenantId,
   createServiceRef,
 } from 'haraka/core'
-import { type ConfigLoader, ConfigError } from '@haraka/config/schema'
+import { type ConfigLoader, ConfigError, schema } from '@haraka/config/schema'
 import {
   banConfigSchema,
   banServiceRef,
@@ -28,6 +28,7 @@ import {
 import { type AuthConfig, authConfigSchema } from './config.ts'
 import { credentialEventsRef, Credentials } from './credentials.ts'
 import type { DirectoryBackend, PrincipalRole, TokenVerifier } from 'haraka/sasl'
+import { domainLanguage } from './directory/domain-language.ts'
 import { DirectoryError } from './directory/errors.ts'
 import { addRoleAliases } from './roles.ts'
 import { createLdapDirectory, type LdapDirectoryOptions } from './directory/ldap.ts'
@@ -53,6 +54,7 @@ import {
 import { createSaslService, type SaslServiceImpl } from 'haraka/sasl'
 import type { SaslMechanism } from 'haraka/sasl'
 import { authFailureSinkRef, directoryServiceRef, saslServiceRef } from 'haraka/sasl'
+import { accountLanguagesRef, createLanguageOf, i18nConfigShape, languageOfRef } from '../i18n-server.ts'
 import { AdminApi } from './web/admin.ts'
 import { sharingServiceRef, storeServiceRef } from '#store'
 import { operatorAuthRef } from 'haraka'
@@ -492,7 +494,16 @@ export async function createAuthService(ctx: AuthServiceContext, given: AuthServ
     ...(cfg.web.rp_id ? { rpId: cfg.web.rp_id } : {}),
     ...(seams.now ? { now: seams.now } : {}),
   })
+  const i18n = await ctx.config.load('i18n.ini', schema(i18nConfigShape))
+  const languageOf = createLanguageOf({
+    serverDefault: () => i18n.current().value.main.language,
+    principal: (id, signal) => directory.principal(id, signal),
+    principalOfAccount: async (account, signal) => (await directory.principalByAccount?.(account, signal)) ?? null,
+    accounts: () => ctx.services.find(accountLanguagesRef),
+    domainDefault: (domain) => domainLanguage(directory, domain),
+  })
   const adminApi = new AdminApi({
+    language: () => languageOf,
     directory,
     webAuth,
     minPasswordLength: cfg.web.min_password_length,
@@ -576,6 +587,7 @@ export async function createAuthService(ctx: AuthServiceContext, given: AuthServ
       { ref: webAuthServiceRef as ServiceRef<unknown>, impl: webAuth },
       { ref: operatorAuthRef as ServiceRef<unknown>, impl: webAuth },
       { ref: credentialEventsRef as ServiceRef<unknown>, impl: credentials },
+      { ref: languageOfRef as ServiceRef<unknown>, impl: languageOf },
       ...(oauth ? [{ ref: oauthServiceRef as ServiceRef<unknown>, impl: oauth }] : []),
       // the default shared KV: services that keep counters across processes (DAV's iMIP limit) find it
       ...(store.persistent && !ctx.services.find(kvServiceRef)

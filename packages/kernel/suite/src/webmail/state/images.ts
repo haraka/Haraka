@@ -19,7 +19,11 @@ const CANDIDATES = 25
  * remote-image lookups: signing URLs for the server's proxy, and whether the user knows a sender.
  */
 export class RemoteImagesModel {
-  readonly store = new Store<{ readonly settings: WebmailSettings }>({ settings: DEFAULT_SETTINGS })
+  /** `loaded`: the server's settings have arrived, so the defaults in `settings` are not taken for the user's choice. */
+  readonly store = new Store<{ readonly settings: WebmailSettings; readonly loaded: boolean }>({
+    settings: DEFAULT_SETTINGS,
+    loaded: false,
+  })
   readonly #client: JmapClient
   readonly #sentMailbox: () => Id | null
   /** Per session: who the user knows changes rarely, and each answer costs two queries. */
@@ -45,8 +49,9 @@ export class RemoteImagesModel {
     if (!this.supported) return
     const res = await this.#client.call<GetResponse<WebmailSettings>>('WebmailSettings/get', { ids: ['singleton'] })
     this.#state = res.state
-    const s = res.list[0] ?? DEFAULT_SETTINGS
-    this.store.set({ settings: { remoteImages: s.remoteImages, remoteImageSenders: s.remoteImageSenders } })
+    const { id: _, ...stored } = (res.list[0] ?? DEFAULT_SETTINGS) as WebmailSettings & { readonly id?: Id }
+    // every property the server sent, so one this build does not know yet is not lost
+    this.store.set({ settings: { ...DEFAULT_SETTINGS, ...stored }, loaded: true })
   }
 
   async save(patch: Partial<WebmailSettings>): Promise<void> {

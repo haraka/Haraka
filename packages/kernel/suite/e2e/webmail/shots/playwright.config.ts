@@ -16,5 +16,10 @@ export default defineConfig({
     locale: 'en-GB',
     colorScheme: 'light',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } } }],
+  projects: [
+    {
+      name: 'chromium',
+      use: { ...devices['Desktop Chrome'], locale: 'en-GB', viewport: { width: 1440, height: 900 } },
+    },
+  ],
 })

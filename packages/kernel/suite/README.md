@@ -932,7 +932,7 @@ process; the webmail is its main client.
   (EventSource, WebSocket, Web Push, CalendarAlert) of shared accounts to every user who sees them; the company
   directory as a read-only `directory` address book (`store.ini [sharing] directory_book`).
 - Webmail (vendor `https://harakamail.com/jmap/webmail`, own account): the `WebmailSettings` singleton
-  (`remoteImages` `ask`|`always`|`known`, `remoteImageSenders`), get/set/changes and pushed like VacationResponse;
+  (`remoteImages` `ask`|`always`|`known`, `remoteImageSenders`, `language` `''` for automatic, `en` or `fr-CA`), get/set/changes and pushed like VacationResponse;
   `ImageProxy/sign {urls}` answers each URL's path on the webmail's image proxy (`serverUnavailable` without
   `haraka-suite/webmail`; `rateLimited` with `retryAfter` past 600 URLs a minute per user). The session capability
   lists `authservIds`: whose topmost Authentication-Results field the webmail trusts.

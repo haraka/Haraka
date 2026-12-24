@@ -10,6 +10,8 @@ import type {
   PrincipalRole,
   Quota,
 } from 'haraka/sasl'
+import type { LanguageOf, PersonRef } from '../../i18n-server.ts'
+import { matchLocale } from 'haraka/i18n'
 import { parseLanguage } from '../directory/domain-language.ts'
 import { DirectoryError } from '../directory/errors.ts'
 import { inWritableDirectory } from '../directory/writable.ts'
@@ -76,6 +78,8 @@ export interface AdminApiOptions {
   readonly sharing?: () => SharingService | undefined
   /** The mail store, looked up per request: a new principal's account is created in it with the default mailboxes. */
   readonly store?: () => Pick<StoreService, 'ensureAccount'> | undefined
+  /** The language resolver, looked up per request: `/me` reports and saves the caller's language through it. */
+  readonly language?: () => LanguageOf | undefined
 }
 
 const DIRECTORY_STATUS: Record<string, [number, string]> = {
@@ -88,6 +92,8 @@ const DIRECTORY_STATUS: Record<string, [number, string]> = {
   DIRECTORY_UNAVAILABLE: [503, 'temporarily-unavailable'],
   DIRECTORY_LIMIT: [429, 'rate-limited'],
 }
+
+const personOf = (p: Principal): PersonRef => ({ id: p.id, account: p.account, emails: p.emails, name: p.name })
 
 const forbidden = () => new HttpError(403, 'forbidden')
 const notFound = () => new HttpError(404, 'not-found')
@@ -160,11 +166,13 @@ export class AdminApi {
   readonly #log: Logger | undefined
   readonly #sharing: (() => SharingService | undefined) | undefined
   readonly #store: (() => Pick<StoreService, 'ensureAccount'> | undefined) | undefined
+  readonly #language: (() => LanguageOf | undefined) | undefined
 
   constructor(options: AdminApiOptions) {
     this.#log = options.log
     this.#sharing = options.sharing
     this.#store = options.store
+    this.#language = options.language
     this.#dir = options.directory
     this.#web = options.webAuth
     this.#changes = options.webAuth.credentials
@@ -480,7 +488,26 @@ export class AdminApi {
         if (!address) throw new HttpError(400, 'invalid-request', 'address is required')
         return json(await this.#dir.resolveAddress(address, signal))
       }),
-      route('GET', 'me', 'user', async ({ caller }) => json(caller.principal)),
+      route('GET', 'me', 'user', async ({ caller, signal }) =>
+        json({ ...caller.principal, ...(await this.#languageOf(caller.principal, signal)) }),
+      ),
+      route('PUT', 'me/language', 'user', async (ctx) => {
+        const language = (await body(ctx)).language
+        if (language !== '' && (typeof language !== 'string' || matchLocale(language) !== language))
+          throw new HttpError(400, 'invalid-request', "language must be '', 'en' or 'fr-CA'")
+        const resolver = this.#language?.()
+        if (!resolver) throw new HttpError(404, 'not-found', 'no language service')
+        const saved = await resolver.save(personOf(ctx.caller.principal), language, ctx.signal)
+        if (saved === 'no-account')
+          throw new HttpError(
+            409,
+            'no-mailbox-account',
+            'This sign-in has no mailbox account to keep the language in; the admin UI keeps the choice on this device.',
+          )
+        if (saved === 'no-webmail')
+          throw new HttpError(409, 'webmail-unavailable', 'The JMAP service that keeps the language is not running.')
+        return json(await this.#languageOf(ctx.caller.principal, ctx.signal))
+      }),
       route('GET', 'me/credentials', 'user', async ({ caller, signal }) =>
         this.#credentials(caller.principal.id, signal),
       ),
@@ -516,6 +543,17 @@ export class AdminApi {
         (await this.#banService().unban(ctx.params.target as string)) ? noContent() : problem(404, 'not-found'),
       ),
     ]
+  }
+
+  /** `language`: the person's own choice (`''` automatic); `effectiveLanguage`: what their pages and mail use. */
+  async #languageOf(principal: Principal, signal: Cancellable) {
+    const resolver = this.#language?.()
+    if (!resolver) return {}
+    const person = personOf(principal)
+    return {
+      language: await resolver.setting(person, signal),
+      effectiveLanguage: await resolver.forPerson(person, signal),
+    }
   }
 
   #banService(): BanAdmin {

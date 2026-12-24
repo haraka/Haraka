@@ -19,6 +19,7 @@ import { banServiceRef, createMemoryKv } from 'haraka/ban'
 import { createConfigLoader } from '@haraka/config/schema'
 import { clockServiceRef, kvServiceRef, ServiceRegistry } from 'haraka/core'
 import type { ServiceFactory } from 'haraka'
+import { languageOfRef, type LanguageOf } from '../../src/i18n-server.ts'
 import { ctx as saslCtx, testLog } from './support.ts'
 import { operatorAuthRef } from 'haraka'
 
@@ -73,6 +74,7 @@ test('sqlite directory by default; bootstrap operator; mounts, refs and health',
       webAuthServiceRef.id,
       operatorAuthRef.id,
       credentialEventsRef.id,
+      languageOfRef.id,
       'auth.oauth',
       // the directory database's KV becomes every service's shared one (DAV's iMIP count, bulk-inject)
       kvServiceRef.id,
@@ -125,6 +127,36 @@ test('sqlite directory by default; bootstrap operator; mounts, refs and health',
   ac.abort()
   await svc.drain(0)
   await svc.close()
+})
+
+test('i18n.ini sets the server default of the language service the auth service provides', async () => {
+  const dir = fs.mkdtempSync(path.join(tmp, 'lang-'))
+  const run = async (
+    i18n: Record<string, unknown>,
+    before: (svc: Awaited<ReturnType<typeof createAuthService>>) => Promise<void> = async () => {},
+  ) => {
+    const { ctx } = context({
+      auth: { main: fast, bootstrap: { operator: 'root@example.com', password: 'operator-password' } },
+      ...i18n,
+    })
+    const svc = await createAuthService(ctx, { cwd: dir })
+    try {
+      await svc.start()
+      await before(svc)
+      const root = await svc.directory.lookup('root@example.com')
+      const of = svc.provides.find((p) => p.ref.id === languageOfRef.id)?.impl as LanguageOf
+      return await of.forPrincipal(root?.id as never)
+    } finally {
+      await svc.close()
+    }
+  }
+  assert.equal(await run({}), 'en')
+  assert.equal(await run({ i18n: { main: { language: 'fr-CA' } } }), 'fr-CA')
+  const domain = (language: 'en' | 'fr-CA') => async (svc: Awaited<ReturnType<typeof createAuthService>>) => {
+    await svc.directory.admin?.upsertDomain({ name: 'example.com' as never, tenant: null, kind: 'local', language })
+  }
+  assert.equal(await run({}, domain('fr-CA')), 'fr-CA', 'the domain’s language beats the server default')
+  assert.equal(await run({ i18n: { main: { language: 'fr-CA' } } }, domain('en')), 'en')
 })
 
 test('the SCRAM decoy secret persists in the KV store across restarts', async () => {
@@ -216,7 +248,7 @@ test('options: memory KV, shared KV service, no ban, OIDC, mechanism list', asyn
     ),
   )
   assert.equal(svc.ban, null)
-  assert.equal(svc.provides.length, 5)
+  assert.equal(svc.provides.length, 6)
   await svc.close()
 
   const noAudience = context({ auth: { kv: { backend: 'memory' }, oidc: { issuer: 'https://idp.example/realm' } } })

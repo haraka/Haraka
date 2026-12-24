@@ -1,3 +1,4 @@
+import { matchLocale } from 'haraka/i18n'
 import { type ImageProxy, minuteLimiter } from '../webmail/image-proxy.ts'
 import { type Args, optStrList } from './args.ts'
 import type { MethodContext, MethodSpec } from './dispatch.ts'
@@ -12,12 +13,14 @@ export const REMOTE_IMAGES = ['ask', 'always', 'known'] as const
 
 /**
  * The webmail's per-user settings, a singleton like VacationResponse. `remoteImages`: when a message's remote images
- * load without asking; `remoteImageSenders`: From addresses whose images always load, lower case.
+ * load without asking; `remoteImageSenders`: From addresses whose images always load, lower case; `language`: `''` for
+ * automatic (the browser's), else a locale with a catalog.
  */
 export const WEBMAIL_SETTINGS_DEFAULT = {
   id: 'singleton' as const,
   remoteImages: 'ask',
   remoteImageSenders: [] as string[],
+  language: '',
 }
 
 const MAX_SENDERS = 1000
@@ -31,10 +34,13 @@ function validate(o: Readonly<Record<string, unknown>>): Record<string, unknown>
     senders.length <= MAX_SENDERS &&
     senders.every((s) => typeof s === 'string' && s.length <= 254 && /^[^\s@]+@[^\s@]+$/.test(s))
   if (!ok) bad.push('remoteImageSenders')
+  if (typeof o.language !== 'string' || (o.language !== '' && matchLocale(o.language) !== o.language))
+    bad.push('language')
   if (bad.length) throw invalidProperties(bad)
   return {
     remoteImages: o.remoteImages,
     remoteImageSenders: [...new Set((senders as string[]).map((s) => s.toLowerCase()))],
+    language: o.language,
   }
 }
 

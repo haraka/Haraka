@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { LOCALES } from '../../packages/kernel/haraka/src/i18n/index.ts'
 import { findHits, type Hit } from './extract.ts'
 
 // The guard for user-visible text, in the convention of tools/spread: allowed.json lists reviewed hits by file and
@@ -120,13 +121,17 @@ const sourcesOf = (root: string, patterns: readonly string[]): string[] =>
 const englishOnlyFiles = (root: string, entries: readonly EnglishOnly[]): string[][] =>
   entries.map((e) => sourcesOf(root, [e.file]))
 
-/** The covered files that are not English-only, relative to `root`. */
+/** A namespace's English catalog (`mail.i18n.ts`) or its translation (`mail.fr-CA.ts`): text by design. */
+const isCatalog = (file: string): boolean =>
+  file.endsWith('.i18n.ts') || LOCALES.some((locale) => locale !== 'en' && file.endsWith(`.${locale}.ts`))
+
+/** The covered files that are not English-only or a catalog, relative to `root`. */
 export function coveredFiles(root: string, entries: readonly EnglishOnly[]): string[] {
   const skip = new Set(englishOnlyFiles(root, entries).flat())
   return [
     ...new Set([...sourcesOf(root, COVERED_GLOBS), ...COVERED_FILES.filter((f) => fs.existsSync(path.join(root, f)))]),
   ]
-    .filter((f) => !skip.has(f))
+    .filter((f) => !skip.has(f) && !isCatalog(f))
     .sort()
 }
 

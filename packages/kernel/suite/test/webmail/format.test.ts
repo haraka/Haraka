@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { setLocale } from 'haraka/i18n'
 import {
   addressList,
+  dateFormatter,
   displayName,
   formatSize,
   fullDate,
@@ -10,6 +12,9 @@ import {
   initials,
   linkify,
   listDate,
+  localeTag,
+  localeWeek,
+  weekOrDefault,
   quoteBlocks,
   relativeAge,
 } from '../../src/webmail/format.ts'
@@ -47,6 +52,62 @@ test('formatSize', () => {
   assert.equal(formatSize(200 * 1024), '200 KB')
   assert.equal(formatSize(5 * 1024 ** 3), '5.0 GB')
   assert.equal(formatSize(5000 * 1024 ** 3), '5000 GB')
+})
+
+test('dates, relative times and sizes follow the app language, and English follows the browser’s English', () => {
+  try {
+    setLocale('fr-CA')
+    const fr = { now, timeZone: 'UTC' }
+    assert.equal(localeTag(), 'fr-CA')
+    assert.equal(listDate('2026-11-29T09:05:00Z', fr), '9 h 05')
+    assert.equal(listDate('2026-03-02T09:05:00Z', fr), '2 mars')
+    assert.equal(listDate('2025-03-02T09:05:00Z', fr), '2 mars 2025')
+    assert.match(fullDate('2026-11-29T09:05:00Z', fr), /^dimanche 29 novembre 2026 à 9 h 05$/)
+    assert.equal(relativeAge('2026-11-26T15:00:00Z', fr), 'il y a 3 jours')
+    assert.equal(formatSize(1536), '1,5\u00a0Ko')
+    assert.equal(formatSize(200 * 1024), '200\u00a0Ko')
+    assert.equal(formatSize(512), '512\u00a0o')
+    assert.equal(listDate('2026-11-29T09:05:00Z', { ...fr, locale: 'en-US' }), '9:05 AM', 'a given locale wins')
+    setLocale('en')
+    assert.equal(formatSize(1536), '1.5 KB')
+    assert.equal(formatSize(1536, 'fr-CA'), '1,5\u00a0Ko')
+    assert.equal(listDate('2026-11-29T09:05:00Z', { now, timeZone: 'UTC', locale: undefined }).length > 0, true)
+    assert.match(localeTag(), /^en(-|$)/)
+  } finally {
+    setLocale('en')
+  }
+})
+
+test('the week is the language’s: fr-CA starts on Sunday, en-GB on Monday', () => {
+  assert.deepEqual(localeWeek('fr-CA'), { firstDay: 7, weekend: [6, 7] })
+  assert.equal(localeWeek('en-GB').firstDay, 1)
+  assert.equal(localeWeek('en-US').firstDay, 7)
+  // a browser without weekInfo (Firefox)
+  assert.deepEqual(weekOrDefault('fr-CA', undefined), { firstDay: 7, weekend: [6, 7] })
+  assert.deepEqual(weekOrDefault('en-GB', undefined), { firstDay: 1, weekend: [6, 7] })
+  assert.deepEqual(weekOrDefault('fr-CA', { firstDay: 1, weekend: [7] }), { firstDay: 1, weekend: [7] })
+  try {
+    setLocale('fr-CA')
+    assert.equal(localeWeek(localeTag()).firstDay, 7)
+  } finally {
+    setLocale('en')
+  }
+})
+
+test('a formatter is built once per language and options, and follows the language when asked again', () => {
+  try {
+    const opts = { month: 'long', timeZone: 'UTC' } as const
+    const when = new Date('2026-03-02T00:00:00Z')
+    assert.equal(dateFormatter(opts, 'en-US'), dateFormatter(opts, 'en-US'))
+    assert.notEqual(dateFormatter(opts, 'en-US'), dateFormatter(opts, 'fr-CA'))
+    setLocale('fr-CA')
+    assert.equal(dateFormatter(opts).format(when), 'mars')
+    setLocale('en')
+    assert.equal(dateFormatter(opts, 'en-US').format(when), 'March')
+    assert.match(dateFormatter(opts).format(when), /^March$/)
+  } finally {
+    setLocale('en')
+  }
 })
 
 test('names, initials, hue', () => {

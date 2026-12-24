@@ -58,7 +58,7 @@ export class FakeAccount {
   readonly blobs = new Map<string, { type: string; data: Uint8Array }>()
   /** The account's files (the filenode capability); undefined when the fake runs without them. */
   readonly files: FileTree | undefined
-  webmail: Obj = { id: 'singleton', remoteImages: 'ask', remoteImageSenders: [] }
+  webmail: Obj = { id: 'singleton', remoteImages: 'ask', remoteImageSenders: [], language: '' }
   webmailState = 0
   vacation: Obj = {
     id: 'singleton',

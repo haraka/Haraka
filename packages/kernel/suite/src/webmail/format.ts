@@ -1,16 +1,47 @@
+import { currentLocale, formatBytes } from 'haraka/i18n'
 import type { EmailAddress } from './jmap/types.ts'
 
 export interface DateFormatOptions {
   readonly now?: Date
+  /** A BCP 47 tag; default the app's language (`localeTag`). */
   readonly locale?: string
   readonly timeZone?: string
 }
 
+/**
+ * The tag dates, numbers and relative times are formatted with. The app's French is `fr-CA`. English follows the
+ * browser's own English (an en-GB browser reads 24 Dec, an en-US one Dec 24), `en` when it has none, so choosing English
+ * in a French browser gives English dates.
+ */
+export function localeTag(locale?: string): string {
+  if (locale !== undefined) return locale
+  if (currentLocale() === 'fr-CA') return 'fr-CA'
+  return globalThis.navigator?.languages?.find((l) => l === 'en' || l.startsWith('en-')) ?? 'en'
+}
+
+export interface WeekInfo {
+  readonly firstDay: number
+  readonly weekend: readonly number[]
+}
+
+/**
+ * The week of a locale (ISO days, 7 = Sunday). fr-CA starts on Sunday; where the browser has no `weekInfo` (Firefox)
+ * the week is Monday-first with a Saturday–Sunday weekend, except fr-CA's own.
+ */
+export function localeWeek(tag: string): WeekInfo {
+  const locale = new Intl.Locale(tag) as Intl.Locale & { getWeekInfo?: () => WeekInfo; weekInfo?: WeekInfo }
+  return weekOrDefault(tag, locale.getWeekInfo?.() ?? locale.weekInfo)
+}
+
+/** What the browser knows of a week, else the default of {@link localeWeek}. */
+export function weekOrDefault(tag: string, known: WeekInfo | undefined): WeekInfo {
+  return known ?? { firstDay: tag.startsWith('fr') ? 7 : 1, weekend: [6, 7] }
+}
+
 const formats = new Map<string, Intl.DateTimeFormat>()
 
-/** Building an `Intl.DateTimeFormat` costs far more than formatting with one, and every list row formats a date. */
-function dateFormat(locale: string | undefined, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
-  const key = `${locale ?? ''} ${JSON.stringify(options)}`
+function dateFormat(locale: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const key = `${locale} ${JSON.stringify(options)}`
   let f = formats.get(key)
   if (f === undefined) {
     f = new Intl.DateTimeFormat(locale, options)
@@ -19,6 +50,14 @@ function dateFormat(locale: string | undefined, options: Intl.DateTimeFormatOpti
   return f
 }
 
+/**
+ * The formatter for `options` in the app's language, one per language and options: building one costs far more than
+ * formatting with it, and every list row formats a date. Call it where the text is made, never once at module load, so a
+ * change of language applies.
+ */
+export const dateFormatter = (options: Intl.DateTimeFormatOptions, locale?: string): Intl.DateTimeFormat =>
+  dateFormat(localeTag(locale), options)
+
 /** Message-list dates, Fastmail style: a time today, day and month this year, a full date before. */
 export function listDate(iso: string, opts: DateFormatOptions = {}): string {
   const date = new Date(iso)
@@ -26,18 +65,21 @@ export function listDate(iso: string, opts: DateFormatOptions = {}): string {
   const base = { timeZone: opts.timeZone }
   const day = dateFormat('en-CA', { ...base, dateStyle: 'short' })
   if (day.format(date) === day.format(now))
-    return dateFormat(opts.locale, { ...base, hour: 'numeric', minute: '2-digit' }).format(date)
+    return dateFormatter({ ...base, hour: 'numeric', minute: '2-digit' }, opts.locale).format(date)
   const year = dateFormat('en', { ...base, year: 'numeric' })
   if (year.format(date) === year.format(now))
-    return dateFormat(opts.locale, { ...base, month: 'short', day: 'numeric' }).format(date)
-  return dateFormat(opts.locale, { ...base, dateStyle: 'medium' }).format(date)
+    return dateFormatter({ ...base, month: 'short', day: 'numeric' }, opts.locale).format(date)
+  return dateFormatter({ ...base, dateStyle: 'medium' }, opts.locale).format(date)
 }
 
 /** The reader's full date line. */
 export function fullDate(iso: string, opts: DateFormatOptions = {}): string {
-  return dateFormat(opts.locale, { timeZone: opts.timeZone, dateStyle: 'full', timeStyle: 'short' }).format(
-    new Date(iso),
-  )
+  const tag = localeTag(opts.locale)
+  // `timeStyle: 'short'` pads the hour of a 24-hour language (`09 h 05`); fr-CA writes `9 h 05` (OQLF)
+  const when: Intl.DateTimeFormatOptions = tag.startsWith('fr')
+    ? { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit' }
+    : { dateStyle: 'full', timeStyle: 'short' }
+  return dateFormatter({ timeZone: opts.timeZone, ...when }, tag).format(new Date(iso))
 }
 
 const AGES: readonly (readonly [Intl.RelativeTimeFormatUnit, number])[] = [
@@ -52,12 +94,14 @@ const AGES: readonly (readonly [Intl.RelativeTimeFormatUnit, number])[] = [
 /** How long ago, in the largest whole unit ("3 days ago", "yesterday"); under a minute is "now". */
 export function relativeAge(iso: string, opts: DateFormatOptions = {}): string {
   const ms = (opts.now ?? new Date()).getTime() - new Date(iso).getTime()
-  const rtf = new Intl.RelativeTimeFormat(opts.locale, { numeric: 'auto' })
+  const rtf = new Intl.RelativeTimeFormat(localeTag(opts.locale), { numeric: 'auto' })
   for (const [unit, size] of AGES) if (Math.abs(ms) >= size) return rtf.format(-Math.trunc(ms / size), unit)
   return rtf.format(0, 'second')
 }
 
-export function formatSize(bytes: number): string {
+/** English: `1.5 KB`; fr-CA: `1,5 Ko` with a no-break space (octets). */
+export function formatSize(bytes: number, locale = currentLocale()): string {
+  if (locale === 'fr-CA') return formatBytes(locale, bytes)
   if (bytes < 1024) return `${bytes} B`
   const units = ['KB', 'MB', 'GB']
   let v = bytes / 1024

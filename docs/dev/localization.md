@@ -105,6 +105,92 @@ const parts = mail.parts('terms.accept')            // ['I have read the ', { sl
 - **Keys built at run time** (`status.${id}`) need `defineNamespace(name, catalog, { dynamicPrefixes: ['status.'] })`
   so the unused-key check skips them.
 
+## The webmail runtime
+
+The webmail shows no text of a namespace before its catalog is loaded, and changes language without a reload.
+
+| Piece | Where |
+| --- | --- |
+| The language holder: `chooseLocale()`, `AppLocale`, `pageLanguage()` | `src/webmail/locale.ts` |
+| The provider, `useLocale()`, `useT(ns)`, `Trans`, `useAccountLanguage()` | `ui/webmail/i18n.tsx` |
+| The barrel that imports every webmail namespace | `ui/webmail/catalogs.ts` |
+| The language row of Settings | `ui/webmail/language-row.tsx` (namespace `webmail-core`) |
+| The text of the service worker | `src/webmail/sw-language.ts`, `ui/webmail/worker-text.ts` |
+| The formatter cache, `localeTag()`, `localeWeek()` | `src/webmail/format.ts` |
+
+**Where the language comes from.** `chooseLocale()` runs `negotiate()` over `?lang=` (also `en-XA`), the signed-in setting
+(`WebmailSettings.language`), the language this device remembers (`localStorage` `haraka.language`), the language the server
+chose for the page, and `navigator.languages`. `main.tsx` starts `appLocale.start()` beside the config and session
+requests and renders nothing before it resolves, so a device that remembers French paints French. After sign-in
+`useAccountLanguage(images)` applies the setting once `WebmailSettings` has loaded, and again when a push says another
+device changed it; the device then remembers it (`DEVICE_KEY`). A device meeting a French setting for the first time
+shows English until the settings arrive. `?lang=` is never remembered.
+
+**Switching.** `appLocale.setAccount(setting)` loads the catalogs of every registered namespace, then switches: it calls
+`setLocale()`, sets `<html lang>` and `dir`, and tells subscribers. Of two quick changes the later one wins. A catalog
+that fails to load renders in English.
+
+**Use it in a component.**
+
+```tsx
+import { Trans, useT } from './i18n.tsx'
+import { mail } from './mail.i18n.ts'
+
+function Terms() {
+  const t = useT(mail) // re-renders when the language changes
+  return (
+    <label>
+      <Trans ns={mail} k="terms.accept" slots={{ terms: <a href="/terms">{t('terms.title')}</a> }} />
+    </label>
+  )
+}
+```
+
+Models and plain modules call `mail.t(...)`: it follows `setLocale()`, which the holder sets before it tells subscribers.
+
+**The barrel.** Import every webmail `*.i18n.ts` (`ui/webmail` and `src/webmail`) in `ui/webmail/catalogs.ts`;
+`test/webmail/catalogs.test.ts` fails for one that is missing. A namespace outside the barrel renders English until
+`useT` has loaded its catalog.
+
+**Formatting.** `format.ts` takes the app language by default: `listDate`, `fullDate` and `relativeAge` read `localeTag()`,
+`formatSize(bytes, locale?)` writes `Ko` in fr-CA. English follows the browser's own English (`en-GB` dates for an en-GB
+browser). `dateFormatter(options, locale?)` is the locale-keyed cache for `Intl.DateTimeFormat`: call it where the text is
+made, never at module load. `ui/webmail/theme.ts` takes the week from the app language when the user chose none.
+
+**The service worker** cannot `import()` and cannot read `localStorage`.
+
+| What | How |
+| --- | --- |
+| Language | The page writes the resolved language to IndexedDB `webmail-prefs` / `prefs` key `language` (`rememberLanguage`) at every change and start, and posts it to the worker. |
+| Text | A namespace is written as any other. `workerText(ns)` reads the key at each notice and returns `ns.in(locale)`. `sw.js` is one file (no `splitting`), so esbuild inlines the fr-CA `import()` and both languages ship in it. |
+| Offline | `sw.js` knows the fr-CA chunks of its build (`CHUNKS`) and stores them at install and on a language message when the language is French. Any file under `assets/` is served cache first. |
+
+**A public page** (booking) reads the language the server chose from `window.__LANG__` or `data-lang` on `<html>` (the CSP
+allows no inline script, and the shipped `<html lang="en">` does not tell). It sits below `?lang=` and the device's choice
+and above the browser's languages. Without either, the browser decides.
+
+**Build.** English is bundled with its namespace; each fr-CA catalog is a chunk, `assets/<name>.fr-CA-<hash>.js`. The
+admin UI build splits the same way; its entry file is `assets/app-<hash>.js`.
+
+## The server
+
+`src/i18n-server.ts` provides `languageOfRef` (from the auth service) and the shape of `i18n.ini`:
+
+```ts
+const languageOf = ctx.services.get(languageOfRef)
+await languageOf.forAccount(accountId)   // setting, domain default, server default, en
+await languageOf.forPrincipal(principalId)
+const page = languageOf.forRequest(request, { override: list.language, domainDefault })
+new Response(html, { headers: { 'content-type': 'text/html', ...page.headers } }) // Content-Language and Vary
+```
+
+- `forRequest` takes `?lang=`, the owner's `override`, `Accept-Language`, `domainDefault`, `i18n.ini [main] language`, `en`.
+  It reads no cookie. A cache of such pages keys each entry by `page.locale` and puts it in the ETag, never the raw header.
+- The account setting is `WebmailSettings.language`, read and written through JMAP by the JMAP service
+  (`accountLanguagesRef`). The domain default is `domainLanguage()`.
+- `GET /api/v1/me` reports `language` and `effectiveLanguage`; `PUT /api/v1/me/language` saves into the account, or answers
+  `409` for a sign-in without one ([auth API](../reference/auth-api.md)).
+
 ## The pseudo-locale
 
 `mail.in('en-XA')` renders English with accents, about 30% more length and brackets, placeholders untouched:

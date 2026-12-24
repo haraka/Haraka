@@ -46,6 +46,14 @@ export async function login(page: Page, username = 'alice@example.com', password
   await expect(page.locator('.row:not(.placeholder)').first()).toBeVisible()
 }
 
+/**
+ * Makes the device remember a language before the app starts, as an earlier choice would (`localStorage`). It runs at
+ * every navigation of the page, so a later pick in the app is put back on reload.
+ */
+export async function seedDeviceLanguage(page: Page, language: string): Promise<void> {
+  await page.addInitScript((value) => localStorage.setItem('haraka.language', value), language)
+}
+
 export const rows = (page: Page) => page.locator('.row:not(.placeholder)')
 
 export interface ContrastViolation {

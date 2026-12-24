@@ -3,6 +3,7 @@ import { after, before, describe, test } from 'node:test'
 import { AdminApi, type BanAdmin, SessionStore, SqlKeyValueStore, WebAuth } from '#auth'
 import type { AccountId, DomainName, PrincipalId, TenantId } from 'haraka/core'
 import { createInProcessNotifier, createMemoryBlobStore, createMemoryDriver, createStoreService } from '#store'
+import { createLanguageOf } from '../../src/i18n-server.ts'
 import { CAST } from '../../../../../conformance/sharing/principals.ts'
 import { memorySharingHarness, openWorld } from '../../../../../conformance/sharing/world.ts'
 import { fixtureIndexer } from '../../../../../conformance/store/fixture-index.ts'
@@ -517,6 +518,135 @@ describe('self-service /me', () => {
       (await call('stranger', 'GET', 'me/credentials')).json?.items?.map((c) => c.id).sort(),
       theirs.sort(),
     )
+  })
+})
+
+describe('/me language', () => {
+  const stored = new Map<string, '' | 'en' | 'fr-CA'>()
+  let withLanguage: AdminApi
+  let serverDefault = 'en'
+  let webmail = true
+  before(async () => {
+    const kv = new SqlKeyValueStore(f.db)
+    const { auth } = authenticator(f.dir, { tokens: [sessions.verifier()] })
+    withLanguage = new AdminApi({
+      directory: f.dir,
+      webAuth: new WebAuth({ authenticator: auth, sessions, kv }),
+      language: () =>
+        createLanguageOf({
+          serverDefault: () => serverDefault,
+          principal: (id) => f.dir.principal(id),
+          principalOfAccount: async (account) => (await f.dir.principalByAccount?.(account)) ?? null,
+          accounts: () =>
+            webmail
+              ? {
+                  read: async (account) => stored.get(account) ?? '',
+                  write: async (account, language) => void stored.set(account, language),
+                }
+              : undefined,
+        }),
+    })
+    const admin = f.dir.admin
+    const box = await admin.upsertPrincipal({
+      kind: 'individual',
+      name: 'boxed',
+      tenant: null,
+      account: 'acc-boxed' as never,
+      emails: ['boxed@example.com'],
+      disabled: false,
+      roles: [],
+    })
+    const nobox = await admin.upsertPrincipal({
+      kind: 'group',
+      name: 'nobox',
+      tenant: null,
+      account: null,
+      emails: [],
+      disabled: false,
+      roles: [],
+    })
+    tokens.nobox = (
+      await sessions.create(
+        { principal: nobox.id, username: 'nobox', credential: 'password', mechanism: 'PASSWORD' },
+        'bearer',
+      )
+    ).token
+    tokens.boxed = (
+      await sessions.create(
+        { principal: box.id, username: 'boxed', credential: 'password', mechanism: 'PASSWORD' },
+        'bearer',
+      )
+    ).token
+  })
+  const me = async (who: string, method = 'GET', path = 'me', body?: unknown) => {
+    const res = await withLanguage.handle(
+      new Request(`${ORIGIN}/api/v1/${path}`, {
+        method,
+        headers: {
+          authorization: `Bearer ${tokens[who]}`,
+          ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+        },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      }),
+    )
+    return { status: res.status, json: (await res.json().catch(() => null)) as Record<string, unknown> | null }
+  }
+
+  test('GET /me names the setting and the language in effect', async () => {
+    const first = await me('boxed')
+    assert.equal(first.json?.name, 'boxed')
+    assert.equal(first.json?.language, '')
+    assert.equal(first.json?.effectiveLanguage, 'en')
+    serverDefault = 'fr-CA'
+    assert.equal((await me('boxed')).json?.effectiveLanguage, 'fr-CA')
+    stored.set('acc-boxed', 'en')
+    const own = (await me('boxed')).json
+    assert.deepEqual([own?.language, own?.effectiveLanguage], ['en', 'en'])
+    stored.clear()
+    serverDefault = 'en'
+  })
+
+  test('the plain API without a language service leaves /me as the principal', async () => {
+    const plain = (await call('boxed', 'GET', 'me')).json
+    assert.equal(plain?.name, 'boxed')
+    assert.equal('language' in (plain ?? {}), false)
+    assert.equal((await call('boxed', 'PUT', 'me/language', { language: 'en' })).status, 404)
+  })
+
+  test('PUT /me/language saves into the account and answers with the new state', async () => {
+    const saved = await me('boxed', 'PUT', 'me/language', { language: 'fr-CA' })
+    assert.equal(saved.status, 200)
+    assert.deepEqual([saved.json?.language, saved.json?.effectiveLanguage], ['fr-CA', 'fr-CA'])
+    assert.equal(stored.get('acc-boxed'), 'fr-CA')
+    assert.equal((await me('boxed', 'PUT', 'me/language', { language: '' })).json?.language, '')
+    assert.equal(stored.get('acc-boxed'), '')
+  })
+
+  test('PUT /me/language refuses a language with no catalog and a body that is not a choice', async () => {
+    stored.clear()
+    for (const language of ['de', 'fr', 'EN', 7, null, undefined]) {
+      const bad = await me('boxed', 'PUT', 'me/language', { language })
+      assert.equal(bad.status, 400, String(language))
+    }
+    assert.equal(stored.size, 0)
+  })
+
+  test('a sign-in with no mailbox account gets 409 and keeps nothing', async () => {
+    const res = await me('nobox', 'PUT', 'me/language', { language: 'fr-CA' })
+    assert.equal(res.status, 409)
+    assert.equal(res.json?.type, 'no-mailbox-account')
+    assert.match(String(res.json?.detail ?? res.json?.title ?? ''), /keeps the choice on this device/)
+    assert.equal(stored.size, 0)
+    const about = (await me('nobox')).json
+    assert.deepEqual([about?.language, about?.effectiveLanguage], ['', 'en'])
+  })
+
+  test('without a JMAP service the choice cannot be kept: 409', async () => {
+    webmail = false
+    const res = await me('boxed', 'PUT', 'me/language', { language: 'en' })
+    assert.equal(res.status, 409)
+    assert.equal(res.json?.type, 'webmail-unavailable')
+    webmail = true
   })
 })
 

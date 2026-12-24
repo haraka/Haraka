@@ -2,8 +2,8 @@ import { devices, expect, type Locator, type Page, type TestInfo } from '@playwr
 
 /** Issue #7: an iPhone in WebKit and a small Android phone in Chromium, portrait. */
 export const PHONES = [
-  { name: 'iphone', use: { ...devices['iPhone 15'], viewport: { width: 393, height: 852 } } },
-  { name: 'android', use: { ...devices['Galaxy S24'] } },
+  { name: 'iphone', use: { ...devices['iPhone 15'], locale: 'en-US', viewport: { width: 393, height: 852 } } },
+  { name: 'android', use: { ...devices['Galaxy S24'], locale: 'en-US' } },
 ]
 
 /** `PHONE_SHOTS=1` writes the screenshots to test-results/phone-shots; otherwise they go with the run's artifacts. */

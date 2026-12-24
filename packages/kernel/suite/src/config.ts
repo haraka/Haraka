@@ -2,6 +2,7 @@
  * The shapes of the suite's config files that its public subpaths do not export (`config check`, the config
  * reference).
  */
+export { i18nConfigShape } from './i18n-server.ts'
 export { deliverSchema } from './deliver-service.ts'
 export { listsSchema } from './lists-service.ts'
 export { storeShape } from './store-service.ts'

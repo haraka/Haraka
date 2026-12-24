@@ -48,6 +48,7 @@ verdict rules over the plugin's findings.
 | [`auth.ini`](#authini) | schema |
 | [`ban.ini`](#banini) | schema |
 | [`admin.ini`](#adminini) | schema |
+| [`i18n.ini`](#i18nini) | schema |
 | [`webmail.ini`](#webmailini) | schema |
 | [`autoconfig.ini`](#autoconfigini) | schema |
 | [`onboard.ini`](#onboardini) | schema |
@@ -978,6 +979,16 @@ Keys from [`adminConfigShape`](../../../packages/kernel/suite/src/admin-ui/confi
 | `[main] webmail_url` | `string` | `/webmail/` | The webmail, linked from the header when it answers there; empty = no link. |
 | `[main] assets` | `string` | empty | The built app; empty = this package's `ui-dist`, built at start when missing. |
 | `[csp] connect` | `list` | empty | Extra `connect-src` origins, for an API on another origin. |
+
+### `i18n.ini`
+
+Read by `haraka-suite`.
+
+Keys from [`i18nConfigShape`](../../../packages/kernel/suite/src/i18n-server.ts).
+
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `[main] language` | `en` \| `fr-CA` | `en` | The language of pages and mail for a person who chose none and whose domain has none. |
 
 ### `webmail.ini`
 
