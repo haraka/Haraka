@@ -16,11 +16,11 @@ Exploiter un serveur Haraka v4, un sujet par page.
 - [Ports et TLS](README.md#ports) : les points d’écoute, leur sécurité et TLS postquantique.
 - [Clients de courriel](README.md#mail-clients) : paramètres des clients, calendriers et contacts,
   messagerie Web.
-- [Essais avec de vrais clients](../../guide/real-clients.md) (en anglais) : quels clients sont vérifiés, et une liste de
+- [Essais avec de vrais clients](real-clients.md) : quels clients sont vérifiés, et une liste de
   contrôle pour les autres.
-- [Fichiers](../../guide/files.md) (en anglais) : dossiers et fichiers de chaque compte par WebDAV, JMAP et la messagerie Web;
+- [Fichiers](files.md) : dossiers et fichiers de chaque compte par WebDAV, JMAP et la messagerie Web;
   montage, partage, corbeille et quota.
-- [Assistants d’IA (MCP)](../../guide/ai-assistants.md) (en anglais) : connecter Claude et d’autres assistants au courriel et
+- [Assistants d’IA (MCP)](ai-assistants.md) : connecter Claude et d’autres assistants au courriel et
   au serveur.
 - [Langues](languages.md) : l’anglais et le français canadien; le paramètre d’une personne, d’un
   serveur, d’un domaine, d’une liste et d’une page de réservation.

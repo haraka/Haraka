@@ -185,7 +185,7 @@ La découverte à partir d’une simple adresse exige les enregistrements SRV et
 
 ## Fichiers {#files}
 
-Chaque compte a des dossiers et des fichiers, accessibles par WebDAV à `https://<host>/dav/files/<account>/`, dans la messagerie Web et par JMAP. Utilisez un mot de passe d’application avec la portée `files` pour un lecteur monté. Les fichiers partagent le quota de stockage du compte avec les courriels. La page d’un domaine a un interrupteur **Fichiers**. [Fichiers](../../guide/files.md) (en anglais) explique le montage, le partage, la corbeille et les limites.
+Chaque compte a des dossiers et des fichiers, accessibles par WebDAV à `https://<host>/dav/files/<account>/`, dans la messagerie Web et par JMAP. Utilisez un mot de passe d’application avec la portée `files` pour un lecteur monté. Les fichiers partagent le quota de stockage du compte avec les courriels. La page d’un domaine a un interrupteur **Fichiers**. [Fichiers](files.md) explique le montage, le partage, la corbeille et les limites.
 
 ## Messagerie Web {#webmail}
 
@@ -315,7 +315,7 @@ Le courrier venant d’Internet peut porter un expéditeur d’enveloppe falsifi
 
 ## Assistants d’IA (MCP) {#ai-assistants-mcp}
 
-Des assistants comme Claude, VS Code ou Cursor se connectent à `https://<mail host>/mcp` et, après que vous les avez autorisés dans le navigateur, lisent et organisent vos courriels, calendriers, contacts et filtres en votre nom. L’envoi exige son propre droit d’accès. Configuration par client, droits d’accès et façon de se déconnecter : [Assistants d’IA](../../guide/ai-assistants.md) (en anglais).
+Des assistants comme Claude, VS Code ou Cursor se connectent à `https://<mail host>/mcp` et, après que vous les avez autorisés dans le navigateur, lisent et organisent vos courriels, calendriers, contacts et filtres en votre nom. L’envoi exige son propre droit d’accès. Configuration par client, droits d’accès et façon de se déconnecter : [Assistants d’IA](ai-assistants.md).
 
 ## Milters, serveurs de politique et analyseurs {#milters-policy-servers-and-scanners}
 

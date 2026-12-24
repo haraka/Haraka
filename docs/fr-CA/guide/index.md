@@ -30,9 +30,8 @@ Les [guides](guides.md) couvrent chaque sujet :
 
 - [DNS](README.md#setting-up-dns), [DNS inverse et port 25](README.md#reverse-dns-and-port-25)
 - [Clients de courriel](README.md#mail-clients),
-  [calendriers et contacts](README.md#calendars-and-contacts), [fichiers](../../guide/files.md)
-  (en anglais), [assistants d’IA](../../guide/ai-assistants.md) (en anglais),
-  [essais avec de vrais clients](../../guide/real-clients.md) (en anglais)
+  [calendriers et contacts](README.md#calendars-and-contacts), [fichiers](files.md), [assistants d’IA](ai-assistants.md),
+  [essais avec de vrais clients](real-clients.md)
 - [Interface d’administration et API](README.md#admin), [métriques](../../METRICS.md) (en anglais)
 - [Langues](languages.md) : l’anglais et le français canadien, valeurs par défaut d’un serveur, d’un
   domaine, d’une liste et d’une page de réservation

@@ -235,7 +235,7 @@ charge, ce que le serveur ajoute (`harakamail.com:trashedFrom`) et ce qu’il om
 ## Sauvegardes et récupération d’espace {#backups-and-garbage-collection}
 
 Les octets des fichiers vivent dans le magasin de blobs et l’arborescence des dossiers dans les bases de données des
-comptes, de sorte que la [sauvegarde](../../guide/README.md#backups) (en anglais) habituelle couvre les fichiers.
+comptes, de sorte que la [sauvegarde](README.md#backups) habituelle couvre les fichiers.
 
 ## Sécurité {#security}
 
