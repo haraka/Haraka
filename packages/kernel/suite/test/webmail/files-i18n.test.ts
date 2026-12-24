@@ -32,7 +32,7 @@ describe('the Files helpers in French', () => {
   test('the kind of a file is named in the language on screen', () => {
     setLocale('fr-CA')
     assert.equal(kindOf('a.pdf', null).label, 'Document PDF')
-    assert.equal(kindOf('a.xlsx', null).label, 'Feuille de calcul')
+    assert.equal(kindOf('a.xlsx', null).label, 'Chiffrier')
     assert.equal(kindOf('x', 'video/mp4').label, 'Vidéo')
     assert.equal(kindOf('x', null).label, 'Fichier')
     assert.deepEqual(kindOf('Projets', null, true), { label: 'Dossier', icon: 'folder' })
@@ -44,7 +44,7 @@ describe('the Files helpers in French', () => {
       fileErrorText({ type, ...extra }, name === undefined ? {} : { name })
     assert.equal(text('alreadyExists', 'a.txt'), `Un fichier nommé «${NB}a.txt${NB}» existe déjà ici.`)
     assert.equal(text('alreadyExists'), 'Un élément portant ce nom existe déjà ici.')
-    assert.equal(text('forbidden'), 'Vous n’avez pas le droit de faire cela avec cet élément.')
+    assert.equal(text('forbidden'), 'Cette action n’est pas autorisée pour cet élément.')
     assert.equal(text('notFound', 'a.txt'), `L’élément «${NB}a.txt${NB}» n’existe plus.`)
     assert.equal(text('willDestroy'), 'Cet élément n’existe plus.')
     assert.equal(text('serverUnavailable'), 'Le serveur est occupé. Réessayez.')

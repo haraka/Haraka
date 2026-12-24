@@ -127,7 +127,7 @@ test.describe('Settings in French', () => {
     await expect(app.getByRole('list', { name: 'Accès' })).toHaveText(
       /Lire les courriels\s*Envoyer des courriels\s*Lire les calendriers/,
     )
-    await expect(app).toContainText('Accès limité aux 90 derniers jours de courriels.')
+    await expect(app).toContainText('Accès limité aux courriels des 90 derniers jours.')
     await expect(app).toContainText(`dernière utilisation${NB}: aujourd’hui`)
     expect(await app.textContent()).not.toMatch(ENGLISH)
     await app.getByRole('button', { name: 'Déconnecter' }).click()

@@ -11,7 +11,7 @@ const fr: Translation<typeof filesText.en> = {
   'kind.image': 'Image',
   'kind.archive': 'Archive',
   'kind.text': 'Texte',
-  'kind.spreadsheet': 'Feuille de calcul',
+  'kind.spreadsheet': 'Chiffrier',
   'kind.document': 'Document',
   'kind.presentation': 'Présentation',
   'kind.audio': 'Audio',
@@ -40,8 +40,8 @@ const fr: Translation<typeof filesText.en> = {
 
   'error.alreadyExists.named': 'Un fichier nommé «\u00a0{name}\u00a0» existe déjà ici.',
   'error.alreadyExists.unnamed': 'Un élément portant ce nom existe déjà ici.',
-  'error.forbidden.named': 'Vous n’avez pas le droit de faire cela avec «\u00a0{name}\u00a0».',
-  'error.forbidden.unnamed': 'Vous n’avez pas le droit de faire cela avec cet élément.',
+  'error.forbidden.named': 'Cette action n’est pas autorisée pour «\u00a0{name}\u00a0».',
+  'error.forbidden.unnamed': 'Cette action n’est pas autorisée pour cet élément.',
   'error.overQuota.named':
     'Espace de stockage insuffisant pour «\u00a0{name}\u00a0». Supprimez des fichiers ou videz la corbeille.',
   'error.overQuota.unnamed':
@@ -71,8 +71,8 @@ const fr: Translation<typeof filesText.en> = {
   'toast.trash.many': '{count} éléments mis à la corbeille',
   'toast.trash.partial':
     'Éléments mis à la corbeille\u00a0: {done} sur {total}. Non mis à la corbeille\u00a0: {failed}. {reason}',
-  'toast.back.one': 'Élément «\u00a0{name}\u00a0» remis à sa place',
-  'toast.back.many': '{count} éléments remis à leur place',
+  'toast.back.one': 'Élément «\u00a0{name}\u00a0» remis en place',
+  'toast.back.many': '{count} éléments remis en place',
   'toast.back.partial':
     'Éléments remis en place\u00a0: {done} sur {total}. Non remis en place\u00a0: {failed}. {reason}',
   'toast.restore.one': 'Élément «\u00a0{name}\u00a0» restauré',
@@ -226,8 +226,8 @@ const fr: Translation<typeof filesText.en> = {
 
   'confirm.destroy.one': 'Supprimer «\u00a0{name}\u00a0»?',
   'confirm.destroy.many': { one: 'Supprimer {count} élément?', other: 'Supprimer {count} éléments?' },
-  'confirm.destroy.shared': 'Il se peut que seule la personne propriétaire puisse le récupérer.',
-  'confirm.destroy.final': 'Il ne pourra pas être restauré.',
+  'confirm.destroy.shared': 'Il se peut que seule la personne propriétaire puisse récupérer ce qui sera supprimé.',
+  'confirm.destroy.final': 'Cette action est irréversible.',
   'confirm.empty.title': 'Vider la corbeille?',
   'confirm.empty.body': {
     one: 'Supprimer définitivement l’élément de la corbeille? Il ne pourra pas être restauré.',
