@@ -13,6 +13,7 @@ test:coverage, build.
 | `licences`, `licences:update`                                   | the licence gate (below)                                             |
 | `changeset:version`                                             | a release's versions, CHANGELOGs and lockfile ([publishing.md](publishing.md)) |
 | `bench:setup`, `bench`, `bench:micro`                           | benchmarks (below)                                                   |
+| `node tools/i18n/check.ts`                                      | the localization guard ([localization.md](localization.md))          |
 | `conformance:crash`, `conformance:imaptest`, `conformance:diff` | conformance runners (below)                                          |
 
 ## Repo layout

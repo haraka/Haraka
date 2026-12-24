@@ -1,0 +1,174 @@
+[
+  {
+    "file": "packages/kernel/suite/src/webmail/build.ts",
+    "reason": "Serves or builds the app; its strings are logs, headers and developer errors."
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/config.ts",
+    "reason": "Serves or builds the app; its strings are logs, headers and developer errors."
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/image-proxy.ts",
+    "reason": "Serves or builds the app; its strings are logs, headers and developer errors."
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/sanitise.ts",
+    "reason": "Serves or builds the app; its strings are logs, headers and developer errors."
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/service.ts",
+    "reason": "Serves or builds the app; its strings are logs, headers and developer errors."
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/static.ts",
+    "reason": "Serves or builds the app; its strings are logs, headers and developer errors."
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/cal/time.ts",
+    "reason": "Machine formats and developer errors; no text for a person."
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/smime/certs.ts",
+    "reason": "Machine formats and developer errors; no text for a person."
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/smime/message.ts",
+    "reason": "Machine formats and developer errors; no text for a person."
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/smime/mime.ts",
+    "reason": "Machine formats and developer errors; no text for a person."
+  },
+  {
+    "file": "packages/kernel/suite/src/admin-ui/api.ts",
+    "reason": "Serves or builds the app; its strings are logs, headers and developer errors."
+  },
+  {
+    "file": "packages/kernel/suite/src/admin-ui/config.ts",
+    "reason": "Serves or builds the app; its strings are logs, headers and developer errors."
+  },
+  {
+    "file": "packages/kernel/suite/src/admin-ui/service.ts",
+    "reason": "Serves or builds the app; its strings are logs, headers and developer errors."
+  },
+  {
+    "file": "packages/kernel/suite/src/admin-ui/static.ts",
+    "reason": "Serves or builds the app; its strings are logs, headers and developer errors."
+  },
+  {
+    "file": "packages/kernel/suite/src/admin-ui/build.ts",
+    "reason": "Serves or builds the app; its strings are logs, headers and developer errors."
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/icons.tsx",
+    "reason": "SVG path data; accessible names are props translated where the icon is used."
+  },
+  {
+    "file": "packages/kernel/suite/ui/admin-ui/icons.tsx",
+    "reason": "SVG path data; accessible names are props translated where the icon is used."
+  },
+  {
+    "file": "packages/kernel/suite/src/onboard/dnsbl-mail.ts",
+    "reason": "Operator alert; operators have no language setting."
+  },
+  {
+    "file": "packages/kernel/suite/src/backup/alerts.ts",
+    "reason": "Operator alert quoting English engine errors."
+  },
+  {
+    "file": "packages/kernel/suite/src/backup/job.ts",
+    "reason": "Operator alert text."
+  },
+  {
+    "file": "packages/kernel/suite/src/backup/cli.ts",
+    "reason": "CLI output."
+  },
+  {
+    "file": "packages/kernel/suite/src/commands.ts",
+    "reason": "CLI output."
+  },
+  {
+    "file": "packages/kernel/suite/src/groupware/codec/jscal-out.ts",
+    "reason": "Filler RFC 5545 requires in VALARM; read by other calendar clients."
+  },
+  {
+    "file": "packages/kernel/suite/src/mcp/jmap/**/*.ts",
+    "reason": "MCP tool text for AI models."
+  },
+  {
+    "file": "packages/kernel/suite/src/mcp/operator.ts",
+    "reason": "MCP tool text for AI models."
+  },
+  {
+    "file": "packages/kernel/suite/src/imap/**/*.ts",
+    "reason": "IMAP protocol replies."
+  },
+  {
+    "file": "packages/kernel/suite/src/pop3/**/*.ts",
+    "reason": "POP3 protocol replies."
+  },
+  {
+    "file": "packages/kernel/suite/src/managesieve/**/*.ts",
+    "reason": "ManageSieve protocol replies."
+  },
+  {
+    "file": "packages/kernel/suite/src/dav/*.ts",
+    "reason": "WebDAV protocol replies."
+  },
+  {
+    "file": "packages/kernel/suite/src/jmap/calendars/events.ts",
+    "reason": "JMAP error descriptions; the UI maps the error type to its own sentence."
+  },
+  {
+    "file": "packages/kernel/suite/src/jmap/dispatch.ts",
+    "reason": "JMAP error descriptions; the UI maps the error type to its own sentence."
+  },
+  {
+    "file": "packages/kernel/suite/src/jmap/contacts.ts",
+    "reason": "JMAP error descriptions; the UI maps the error type to its own sentence."
+  },
+  {
+    "file": "packages/kernel/suite/src/jmap/mail/submission.ts",
+    "reason": "JMAP error descriptions; the UI maps the error type to its own sentence."
+  },
+  {
+    "file": "packages/kernel/suite/src/jmap/mail/query.ts",
+    "reason": "JMAP error descriptions; the UI maps the error type to its own sentence."
+  },
+  {
+    "file": "packages/kernel/haraka/src/outbound/dsn.ts",
+    "reason": "DSN text sent to remote senders."
+  },
+  {
+    "file": "packages/kernel/haraka/src/outbound/tls-rpt-send.ts",
+    "reason": "RFC 8460 report mail."
+  },
+  {
+    "file": "packages/kernel/haraka/src/suppression/fbl.ts",
+    "reason": "SMTP reply to a feedback-loop sender."
+  },
+  {
+    "file": "packages/kernel/haraka/src/cli.ts",
+    "reason": "CLI output."
+  },
+  {
+    "file": "packages/kernel/haraka/src/cli-runner.ts",
+    "reason": "CLI output."
+  },
+  {
+    "file": "packages/kernel/haraka/src/cli-plugin.ts",
+    "reason": "CLI output."
+  },
+  {
+    "file": "packages/kernel/haraka/src/v3-cli.ts",
+    "reason": "CLI output."
+  },
+  {
+    "file": "packages/kernel/haraka/src/smtp/**/*.ts",
+    "reason": "SMTP protocol replies."
+  },
+  {
+    "file": "packages/protocols/smtp/src/**/*.ts",
+    "reason": "SMTP protocol replies."
+  }
+]

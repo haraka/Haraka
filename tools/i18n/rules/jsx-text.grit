@@ -1,0 +1,1 @@
+`$x` where { $x <: JsxText(), register_diagnostic(span=$x, message="jsx-text") }
