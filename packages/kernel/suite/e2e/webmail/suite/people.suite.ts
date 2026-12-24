@@ -1,5 +1,6 @@
 import { expect, type Page, test } from '@playwright/test'
 import { daysAhead } from '../../../test/webmail/support/suite-dates.ts'
+import { answerConfirm } from '../dialog.ts'
 import { ALICE } from './global-setup.ts'
 
 test.describe.configure({ mode: 'serial' })
@@ -75,9 +76,9 @@ test('contacts: letters, the VIPs group, a card with actions, recent mail and up
 
   await page.getByRole('tab', { name: 'Contacts' }).click()
   for (const name of ['Carol Danvers', 'Ann Archer']) {
-    page.once('dialog', (d) => d.accept())
     await page.locator('.card-row', { hasText: name }).click({ button: 'right' })
     await page.getByRole('menuitem', { name: 'Delete…' }).click()
+    await answerConfirm(page, 'Delete')
     await expect(page.locator('.card-row', { hasText: name })).toHaveCount(0)
   }
 })

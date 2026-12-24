@@ -159,8 +159,8 @@ export function parse(script: string): Rule[] | null {
   return generate(rules) === script ? rules : null
 }
 
-/** A new rule as the editor starts it. */
-export function emptyRule(name = 'New rule'): Rule {
+/** A new rule as the editor starts it. The name is saved into the script, so the caller writes it in the creator's language. */
+export function emptyRule(name: string): Rule {
   return {
     name,
     enabled: true,

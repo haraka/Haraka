@@ -2,13 +2,6 @@ import type { Translation } from 'haraka/i18n'
 import type { mailModel } from './mail-model.i18n.ts'
 
 const fr: Translation<typeof mailModel.en> = {
-  'role.inbox': 'Boîte de réception',
-  'role.drafts': 'Brouillons',
-  'role.sent': 'Envoyés',
-  'role.trash': 'Corbeille',
-  'role.junk': 'Pourriels',
-  'role.archive': 'Archives',
-
   'toast.read': { one: '{count} conversation marquée comme lue', other: '{count} conversations marquées comme lues' },
   'toast.unread': {
     one: '{count} conversation marquée comme non lue',

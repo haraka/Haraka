@@ -1,4 +1,5 @@
 import { inertType } from '../preview.ts'
+import { jmapText } from './client.i18n.ts'
 import { SseParser } from './sse.ts'
 import {
   CAPABILITY,
@@ -193,7 +194,7 @@ export class JmapClient {
   get accountId(): Id {
     if (this.#options.accountId !== undefined) return this.#options.accountId
     const id = this.session.primaryAccounts[CAPABILITY.mail]
-    if (id === undefined) throw new JmapError('noMailAccount', 'the session has no primary mail account')
+    if (id === undefined) throw new JmapError('noMailAccount', jmapText.t('error.noAccount'))
     return id
   }
 
@@ -204,7 +205,7 @@ export class JmapClient {
   /** The user's own account (the primary mail account), whichever account this client defaults to. */
   get ownAccountId(): Id {
     const id = this.session.primaryAccounts[CAPABILITY.mail]
-    if (id === undefined) throw new JmapError('noMailAccount', 'the session has no primary mail account')
+    if (id === undefined) throw new JmapError('noMailAccount', jmapText.t('error.noAccount'))
     return id
   }
 
@@ -267,7 +268,7 @@ export class JmapClient {
     }
     if (res.status === 401) {
       this.#options.onUnauthenticated?.()
-      throw new JmapError('unauthenticated', 'the session has expired', { status: 401 })
+      throw new JmapError('unauthenticated', jmapText.t('error.expired'), { status: 401 })
     }
     if (!res.ok) throw await problem(res)
     return res
@@ -340,7 +341,7 @@ export class JmapClient {
     for (const call of calls) {
       const responses = byId.get(call.id)
       if (responses === undefined) {
-        call.reject(new JmapError('serverFail', 'no response', { method: call.method }))
+        call.reject(new JmapError('serverFail', jmapText.t('error.noResponse'), { method: call.method }))
         continue
       }
       const [name, args] = responses[0] as Invocation

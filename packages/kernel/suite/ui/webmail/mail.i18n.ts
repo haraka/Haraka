@@ -115,7 +115,6 @@ export const mail = defineNamespace('webmail-mail', {
   'folder.rename': 'Rename…',
   'folder.share': 'Share…',
   'folder.delete': 'Delete…',
-  'folder.deleteConfirm': 'Delete the folder "{name}"?',
   'invite.label': 'Invitation',
   'invite.cancelled': 'Cancelled',
   'invite.updated': 'Updated',

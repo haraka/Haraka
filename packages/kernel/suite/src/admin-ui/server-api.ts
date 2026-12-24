@@ -1,4 +1,5 @@
 import { ApiError, type ApiClient, seg } from './api.ts'
+import { adminErrors } from './errors.i18n.ts'
 
 /** The server core's routes under `/api/v1` (packages/kernel/haraka/src/admin.ts). */
 export interface HealthReport {
@@ -151,7 +152,7 @@ export class ServerApi {
           return {
             live: true,
             ready: false,
-            checks: [{ name: 'server', ok: false, detail: err.detail ?? 'not ready' }],
+            checks: [{ name: 'server', ok: false, detail: err.detail ?? adminErrors.t('health.notReady') }],
           }
         }
         throw err

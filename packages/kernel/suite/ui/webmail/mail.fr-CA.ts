@@ -115,7 +115,6 @@ const fr: Translation<typeof mail.en> = {
   'folder.rename': 'Renommer…',
   'folder.share': 'Partager…',
   'folder.delete': 'Supprimer…',
-  'folder.deleteConfirm': 'Supprimer le dossier « {name} »?',
   'invite.label': 'Invitation',
   'invite.cancelled': 'Annulée',
   'invite.updated': 'Mise à jour',

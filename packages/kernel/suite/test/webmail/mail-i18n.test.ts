@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, test } from 'node:test'
 import { loadCatalogs, setLocale } from 'haraka/i18n'
 import { JmapError } from '../../src/webmail/jmap/client.ts'
 import { parseSearch } from '../../src/webmail/search.ts'
-import { folderName } from '../../src/webmail/state/folder-name.ts'
 import { errorText, MailModel } from '../../src/webmail/state/mail.ts'
 import { mailModel } from '../../src/webmail/state/mail-model.i18n.ts'
 import { type Fixture, fixture } from './support/fixture.ts'
@@ -16,7 +15,7 @@ describe('the mail model in fr-CA', () => {
   let f: Fixture
   let m: MailModel
   beforeEach(async () => {
-    await loadCatalogs('fr-CA', ['webmail-mail-model'])
+    await loadCatalogs('fr-CA', ['webmail-mail-model', 'webmail-folders'])
     f = await fixture(40)
     m = new MailModel(f.client, { now: () => new Date('2026-11-29T12:00:00Z') })
     await m.start()
@@ -83,39 +82,9 @@ describe('the mail model in fr-CA', () => {
   })
 })
 
-describe('folderName', () => {
-  test('the English default of a role shows in the app language; the stored name is never changed', async () => {
-    await loadCatalogs('fr-CA', ['webmail-mail-model'])
-    const stored = { name: 'Drafts', role: 'drafts' }
-    setLocale('en')
-    assert.equal(folderName(stored), 'Drafts')
-    setLocale('fr-CA')
-    assert.equal(folderName(stored), 'Brouillons')
-    assert.equal(stored.name, 'Drafts')
-    for (const [name, role, french] of [
-      ['Inbox', 'inbox', 'Boîte de réception'],
-      ['Sent', 'sent', 'Envoyés'],
-      ['Trash', 'trash', 'Corbeille'],
-      ['Junk', 'junk', 'Pourriels'],
-      ['Archive', 'archive', 'Archives'],
-    ] as const)
-      assert.equal(folderName({ name, role }), french)
-  })
-
-  test('a renamed folder, a folder without a role and another language’s name show their own name', async () => {
-    await loadCatalogs('fr-CA', ['webmail-mail-model'])
-    setLocale('fr-CA')
-    assert.equal(folderName({ name: 'Mes envois', role: 'sent' }), 'Mes envois')
-    assert.equal(folderName({ name: 'Drafts', role: null }), 'Drafts')
-    assert.equal(folderName({ name: 'Brouillons', role: 'drafts' }), 'Brouillons')
-    assert.equal(folderName({ name: 'drafts', role: 'drafts' }), 'drafts')
-    assert.equal(folderName({ name: 'Inbox', role: 'important' }), 'Inbox')
-  })
-})
-
 describe('errorText', () => {
   test('a JMAP error type has one sentence per language; any other error shows its English text', async () => {
-    await loadCatalogs('fr-CA', ['webmail-mail-model'])
+    await loadCatalogs('fr-CA', ['webmail-mail-model', 'webmail-folders'])
     assert.equal(errorText(new JmapError('forbidden', 'nope')), 'You are not allowed to do that.')
     assert.equal(errorText(new JmapError('mailboxHasEmail', 'x')), 'The folder is not empty')
     assert.equal(errorText(new JmapError('serverFail', 'boom')), 'boom')
@@ -128,7 +97,7 @@ describe('errorText', () => {
   })
 
   test('the folder the webmail could not make is named by role, with the reason in the same language', async () => {
-    await loadCatalogs('fr-CA', ['webmail-mail-model'])
+    await loadCatalogs('fr-CA', ['webmail-mail-model', 'webmail-folders'])
     setLocale('fr-CA')
     const f = await fixture(1)
     try {
@@ -154,7 +123,7 @@ describe('errorText', () => {
 
 describe('search errors', () => {
   test('say what is wrong in the app language, and keep the operator as typed', async () => {
-    await loadCatalogs('fr-CA', ['webmail-mail-model'])
+    await loadCatalogs('fr-CA', ['webmail-mail-model', 'webmail-folders'])
     setLocale('fr-CA')
     const errors = parseSearch('in:nowhere before:xyz (a', { mailbox: () => undefined }).errors
     assert.deepEqual(errors, [

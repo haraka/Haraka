@@ -21,7 +21,7 @@ import {
 import type { ContactCard } from '../contacts.ts'
 import { parseSearch, searchFilter } from '../search.ts'
 import { type SelectHow, select } from '../selection.ts'
-import { folderName } from './folder-name.ts'
+import { folderLabel } from '../folders.ts'
 import { mailModel } from './mail-model.i18n.ts'
 import { byRole, findMailbox, type MailboxNode, mailboxTree } from './mailboxes.ts'
 import { Store } from './store.ts'
@@ -284,7 +284,7 @@ export class MailModel {
     const err = named === undefined ? res.notCreated?.box : res.notUpdated?.[named.id]
     if (err !== undefined) {
       const reason = errorText(new JmapError(err.type, err.description ?? err.type))
-      throw new Written(err.type, mailModel.t('error.makeFolder', { name: folderName({ name, role }), reason }))
+      throw new Written(err.type, mailModel.t('error.makeFolder', { name: folderLabel({ name, role }), reason }))
     }
     await this.loadMailboxes()
     return this.mailbox(role) as Mailbox
@@ -952,7 +952,7 @@ export class MailModel {
       this.notify(errorText(err), true)
       return
     }
-    const name = box === undefined ? undefined : folderName(box)
+    const name = box === undefined ? undefined : folderLabel(box)
     if (ids.length === 0)
       return this.notify(
         name === undefined ? mailModel.t('toast.noUnread.unnamed') : mailModel.t('toast.noUnread', { name }),
@@ -1049,7 +1049,7 @@ export class MailModel {
     const target = this.state.mailboxes.find((m) => m.id === to)
     return target === undefined
       ? mailModel.t('toast.moved.unnamed', { count })
-      : mailModel.t('toast.moved', { count, name: folderName(target) })
+      : mailModel.t('toast.moved', { count, name: folderLabel(target) })
   }
 
   /** After a move out of the view, the reading pane shows the next thread (Fastmail's default). */

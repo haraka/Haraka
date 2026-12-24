@@ -1,5 +1,7 @@
 import type { JSX } from 'preact'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { calendarText as calText } from '../../src/webmail/cal/calendar.i18n.ts'
+import { dateShort, dayFull, dayShort, hourText, timeText } from '../../src/webmail/cal/dates.ts'
 import {
   type EventForm,
   formOf,
@@ -29,11 +31,14 @@ import { formatRoute, parseRoute } from '../../src/webmail/routes.ts'
 import type { Scope } from '../../src/webmail/state/calendar.ts'
 import { errorText } from '../../src/webmail/state/mail.ts'
 import { myParticipant, type Partstat, statusWords } from '../../src/webmail/cal/rsvp.ts'
-import { EventDialog, JoinCall, RSVP_CHOICES, ScopeDialog } from './event-dialog.tsx'
+import { occurrenceLabel, searchHeading, titled, whenWords } from '../../src/webmail/cal/words.ts'
+import { dateFormatter, localeTag } from '../../src/webmail/format.ts'
+import { EventDialog, JoinCall, rsvpChoices, ScopeDialog } from './event-dialog.tsx'
 import { type AppContext, useApp, useStore } from './hooks.ts'
 import { Icon } from './icons.tsx'
 import { LinkedText } from './linked-text.tsx'
 import { contextMenu, type MenuItem, shellEdges } from './menu.tsx'
+import { useT } from './i18n.tsx'
 import { dropdown } from './shell.tsx'
 import { firstDayOfWeek, setWeekStartChoice, weekendDays, weekStartChoice } from './theme.ts'
 import { Store } from '../../src/webmail/state/store.ts'
@@ -45,19 +50,12 @@ const VIEW_KEYS: Readonly<Record<CalendarView, string>> = { day: 'd', week: 'w',
 /** Working hours: shaded outside, and the day and week views open at the hour before they start. */
 const WORK_START = 9
 const WORK_END = 17
-const VIEW_LABELS: Readonly<Record<CalendarView, string>> = {
-  day: 'Day',
-  week: 'Week',
-  month: 'Month',
-  agenda: 'Agenda',
-}
-
-/** Display local ms are formatted as if UTC: they already are wall-clock times of the display zone. */
-const fmt = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(undefined, { timeZone: 'UTC', ...o })
-const timeFmt = fmt({ hour: 'numeric', minute: '2-digit' })
-const dayNameFmt = fmt({ weekday: 'short' })
-const dayFullFmt = fmt({ weekday: 'long', day: 'numeric', month: 'long' })
-const hourFmt = fmt({ hour: 'numeric' })
+const viewLabels = (): Readonly<Record<CalendarView, string>> => ({
+  day: calText.t('view.day'),
+  week: calText.t('view.week'),
+  month: calText.t('view.month'),
+  agenda: calText.t('view.agenda'),
+})
 
 interface NewEvent {
   readonly participants?: string
@@ -94,6 +92,7 @@ interface PendingDrop {
 }
 
 export function CalendarScreen({ view, date }: { view: CalendarView; date: string }): JSX.Element {
+  const t = useT(calText)
   const { calendar, model, navigate, screenKeys } = useApp()
   const status = useStore(calendar.store, (s) => s.status)
   const calendars = useStore(calendar.store, (s) => s.calendars)
@@ -171,7 +170,7 @@ export function CalendarScreen({ view, date }: { view: CalendarView; date: strin
   /** A drop on an occurrence of a series asks which occurrences move. */
   const dropped = (occ: Occurrence, apply: (scope: Scope) => Promise<void>): void => {
     if (!mayWrite(occ.calendarId)) {
-      model.notify('You can view this calendar but not change it', true)
+      model.notify(t('event.readOnly'), true)
       calendar.load().catch(() => {})
     } else if (occ.recurring) setDrop({ occ, verb: 'move', apply })
     else report(apply('all'))
@@ -183,7 +182,12 @@ export function CalendarScreen({ view, date }: { view: CalendarView; date: strin
     const cal = writable.find((c) => c.id === form.calendarId) ?? writable.find((c) => c.isDefault) ?? writable[0]
     if (cal !== undefined)
       setEditing({
-        form: { ...form, calendarId: cal.id, video: null, description: withoutVideoLine(form.description) },
+        form: {
+          ...form,
+          calendarId: cal.id,
+          video: null,
+          description: withoutVideoLine(form.description, event.virtualLocations?.video?.uri),
+        },
         occ: null,
         event: null,
       })
@@ -191,36 +195,46 @@ export function CalendarScreen({ view, date }: { view: CalendarView; date: strin
   const remove = (occ: Occurrence): void => {
     const apply = (scope: Scope): Promise<void> => calendar.remove(occ, scope)
     if (occ.recurring) setDrop({ occ, verb: 'delete', apply })
-    else if (window.confirm(`Delete "${occ.event.title || '(No title)'}"?`)) report(apply('all'))
+    else if (window.confirm(t('event.deleteConfirm', { title: titled(occ.event.title) }))) report(apply('all'))
   }
   const rsvp = (occ: Occurrence, status: Partstat): Promise<void> =>
     calendar.rsvp(occ.baseId, status).then(
-      () => model.notify(`Reply sent: ${statusWords(status)}`),
+      () => model.notify(t('rsvp.sent', { status: statusWords(status) })),
       (err) => model.notify(errorText(err), true),
     )
   /** The user's own participant when they are invited (not the organiser): they answer Yes, Maybe or No. */
   const invited = (occ: Occurrence) => (occ.event.isOrigin === false ? myParticipant(occ.event, identities) : null)
   const eventMenu = (occ: Occurrence) =>
-    contextMenu(occ.event.title || '(No title)', () => [
-      { label: mayWrite(occ.calendarId) ? 'Edit' : 'Open', icon: 'drafts', hint: 'Enter', run: () => open(occ) },
+    contextMenu(titled(occ.event.title), () => [
+      {
+        label: mayWrite(occ.calendarId) ? t('action.edit') : t('action.open'),
+        icon: 'drafts',
+        hint: 'Enter',
+        run: () => open(occ),
+      },
       ...(invited(occ) === null
         ? []
         : [
             '-' as const,
-            ...RSVP_CHOICES.map(([status, label]) => ({
-              label: `Going: ${label}`,
+            ...rsvpChoices().map(([status, label]) => ({
+              label: t('rsvp.goingMenu', { answer: label }),
               checked: invited(occ)?.[1].participationStatus === status,
               run: () => rsvp(occ, status),
             })),
             '-' as const,
           ]),
       writable.length > 0 && {
-        label: 'Duplicate',
+        label: t('action.duplicate'),
         icon: 'plus',
         run: () => duplicate(occ).catch((err) => model.notify(errorText(err), true)),
       },
       mayWrite(occ.calendarId) && '-',
-      mayWrite(occ.calendarId) && { label: 'Delete…', icon: 'trash', danger: true, run: () => remove(occ) },
+      mayWrite(occ.calendarId) && {
+        label: t('action.deleteMenu'),
+        icon: 'trash',
+        danger: true,
+        run: () => remove(occ),
+      },
     ])
 
   // a layout effect: the keys must follow the view at once, before the next key press
@@ -272,23 +286,23 @@ export function CalendarScreen({ view, date }: { view: CalendarView; date: strin
   const days = Array.from({ length: Math.round((end - start) / DAY_MS) }, (_, i) => start + i * DAY_MS)
 
   return (
-    <section class="calendar" aria-label="Calendar" data-status={status}>
+    <section class="calendar" aria-label={t('calendar.label')} data-status={status}>
       <div class="cal-toolbar">
         <h2 class="cal-title" aria-live="polite">
-          {viewTitle(view, anchor, calendar.firstDay)}
+          {viewTitle(view, anchor, calendar.firstDay, localeTag())}
         </h2>
-        <fieldset class="segmented" aria-label="View">
-          {(Object.keys(VIEW_LABELS) as CalendarView[]).map((v) => (
+        <fieldset class="segmented" aria-label={t('view.label')}>
+          {(Object.keys(VIEW_KEYS) as CalendarView[]).map((v) => (
             <button
               key={v}
               type="button"
               aria-pressed={v === view}
               aria-keyshortcuts={VIEW_KEYS[v]}
-              title={`${VIEW_LABELS[v]} (${VIEW_KEYS[v]})`}
+              title={`${viewLabels()[v]} (${VIEW_KEYS[v]})`}
               class={v === view ? 'current' : ''}
               onClick={() => go(v, anchor)}
             >
-              {VIEW_LABELS[v]}
+              {viewLabels()[v]}
             </button>
           ))}
         </fieldset>
@@ -306,47 +320,47 @@ export function CalendarScreen({ view, date }: { view: CalendarView; date: strin
                 calendar.setFirstDay(firstDayOfWeek()).catch((err) => model.notify(errorText(err), true))
               },
             })
-            dropdown(e, 'Calendar options', [
+            dropdown(e, t('options.title'), [
               writable.length > 0 && {
-                label: 'New event',
+                label: t('event.new'),
                 icon: 'plus',
                 hint: 'c',
                 run: () => create(anchor + 9 * 3_600_000),
               },
               {
-                label: 'Week starts on',
+                label: t('options.weekStart'),
                 items: [
-                  start('Your region’s default', null),
-                  start('Monday', 1),
-                  start('Sunday', 0),
-                  start('Saturday', 6),
+                  start(t('options.weekStart.default'), null),
+                  start(t('options.weekStart.monday'), 1),
+                  start(t('options.weekStart.sunday'), 0),
+                  start(t('options.weekStart.saturday'), 6),
                 ],
               },
             ])
           }}
         >
           <Icon name="more" />
-          <span class="tool-label">Options</span>
+          <span class="tool-label">{t('options.label')}</span>
         </button>
         <span class="cal-nav">
           <button
             type="button"
             class="icon-btn"
-            title="Previous (p)"
+            title={`${t('nav.previous')} (p)`}
             onClick={() => go(view, stepAnchor(view, anchor, -1))}
           >
-            <Icon name="back" label="Previous" />
+            <Icon name="back" label={t('nav.previous')} />
           </button>
-          <button type="button" onClick={() => go(view, calendar.today())} title="Today (t)">
-            Today
+          <button type="button" onClick={() => go(view, calendar.today())} title={`${t('nav.today')} (t)`}>
+            {t('nav.today')}
           </button>
           <button
             type="button"
             class="icon-btn flip"
-            title="Next (n)"
+            title={`${t('nav.next')} (n)`}
             onClick={() => go(view, stepAnchor(view, anchor, 1))}
           >
-            <Icon name="back" label="Next" />
+            <Icon name="back" label={t('nav.next')} />
           </button>
         </span>
       </div>
@@ -438,7 +452,7 @@ export function CalendarScreen({ view, date }: { view: CalendarView; date: strin
               ? null
               : async (status) => {
                   await calendar.rsvp((editing.occ as Occurrence).baseId, status)
-                  model.notify(`Reply sent: ${statusWords(status)}`)
+                  model.notify(t('rsvp.sent', { status: statusWords(status) }))
                 }
           }
         />
@@ -462,12 +476,6 @@ export function CalendarScreen({ view, date }: { view: CalendarView; date: strin
 }
 
 type EventMenu = (o: Occurrence) => (e: MouseEvent) => void
-
-function occLabel(o: Occurrence): string {
-  const title = o.event.title || '(No title)'
-  if (o.allDay) return `${title}, all day`
-  return `${title}, ${dayFullFmt.format(o.start)} ${timeFmt.format(o.start)} to ${timeFmt.format(o.end)}`
-}
 
 interface Drag {
   readonly occ: Occurrence
@@ -504,6 +512,7 @@ function TimeGrid({
   onMove: (o: Occurrence, start: number) => void
   onResize: (o: Occurrence, end: number) => void
 }): JSX.Element {
+  const t = useT(calText)
   const scroller = useRef<HTMLDivElement>(null)
   const columns = useRef<HTMLDivElement>(null)
   const [drag, setDrag] = useState<Drag | null>(null)
@@ -567,21 +576,21 @@ function TimeGrid({
             type="button"
             class={`day-head${d === today ? ' today' : ''}`}
             onClick={() => onDayClick(d)}
-            aria-label={dayFullFmt.format(d)}
+            aria-label={dayFull(d)}
           >
-            <span>{dayNameFmt.format(d)}</span> <strong>{new Date(d).getUTCDate()}</strong>
+            <span>{dayShort(d)}</span> <strong>{new Date(d).getUTCDate()}</strong>
           </button>
         ))}
       </div>
       <div class="cal-allday" style={{ '--lanes': lanes }}>
-        <div class="gutter muted small">all day</div>
+        <div class="gutter muted small">{t('grid.allDay')}</div>
         {days.map((d, i) => (
           <button
             key={d}
             type="button"
             class="allday-cell"
             style={{ gridColumn: i + 2 }}
-            aria-label={`New all-day event on ${dayFullFmt.format(d)}`}
+            aria-label={t('grid.newAllDay', { day: dayFull(d) })}
             onClick={() => onCreate(d, true)}
           />
         ))}
@@ -591,11 +600,11 @@ function TimeGrid({
             type="button"
             class="event-bar"
             style={{ gridColumn: `${r.first + 2} / span ${r.span}`, gridRow: r.lane + 1, '--c': colour(r.occ) }}
-            aria-label={occLabel(r.occ)}
+            aria-label={occurrenceLabel(r.occ)}
             onClick={(e) => onOpen(r.occ, e.currentTarget)}
             onContextMenu={onMenu(r.occ)}
           >
-            {r.occ.event.title || '(No title)'}
+            {titled(r.occ.event.title)}
           </button>
         ))}
       </div>
@@ -604,7 +613,7 @@ function TimeGrid({
           <div class="gutter hours" aria-hidden="true">
             {Array.from({ length: 24 }, (_, h) => (
               <span key={h} class="hour-label" style={{ top: `${h * HOUR_PX}px` }}>
-                {h === 0 ? '' : hourFmt.format(Date.UTC(2000, 0, 1, h))}
+                {h === 0 ? '' : hourText(Date.UTC(2000, 0, 1, h))}
               </span>
             ))}
             {days.includes(today) ? <NowLine label /> : null}
@@ -637,7 +646,7 @@ function TimeGrid({
                         width: `${100 / b.columns}%`,
                         '--c': colour(o),
                       }}
-                      aria-label={occLabel(o)}
+                      aria-label={occurrenceLabel(o)}
                       onContextMenu={onMenu(o)}
                       onPointerDown={(e) => begin(e, o, 'move')}
                       onPointerMove={track}
@@ -650,8 +659,8 @@ function TimeGrid({
                         }
                       }}
                     >
-                      <span class="event-time">{timeFmt.format(b.occ.start)}</span>
-                      <span class="event-title">{o.event.title || '(No title)'}</span>
+                      <span class="event-time">{timeText(b.occ.start)}</span>
+                      <span class="event-title">{titled(o.event.title)}</span>
                       {b.height >= 60 && Object.values(o.event.locations ?? {})[0]?.name ? (
                         <span class="event-where">{Object.values(o.event.locations ?? {})[0]?.name}</span>
                       ) : null}
@@ -673,28 +682,6 @@ function TimeGrid({
       </div>
     </div>
   )
-}
-
-/** "1 hour 30 minutes", "2 days": an event's length in words. */
-function lengthWords(ms: number): string {
-  const minutes = Math.round(ms / 60_000)
-  const days = Math.floor(minutes / 1440)
-  const hours = Math.floor((minutes % 1440) / 60)
-  const mins = minutes % 60
-  const part = (n: number, unit: string): string => (n ? `${n} ${unit}${n === 1 ? '' : 's'}` : '')
-  return [part(days, 'day'), part(hours, 'hour'), part(mins, 'minute')].filter(Boolean).join(' ')
-}
-
-function whenWords(o: Occurrence): string {
-  if (inAllDayRow(o) && o.allDay) {
-    const last = o.end - DAY_MS
-    return last > o.start
-      ? `${dayFullFmt.format(o.start)} – ${dayFullFmt.format(last)}`
-      : `${dayFullFmt.format(o.start)}, all day`
-  }
-  const sameDay = Math.floor(o.start / DAY_MS) === Math.floor((o.end - 1) / DAY_MS)
-  const end = sameDay ? timeFmt.format(o.end) : `${dayFullFmt.format(o.end)} ${timeFmt.format(o.end)}`
-  return `${dayFullFmt.format(o.start)}, ${timeFmt.format(o.start)} – ${end} (${lengthWords(o.end - o.start)})`
 }
 
 /** Clicking an event: its details beside it, with Edit and Delete; Escape or a click elsewhere closes it. */
@@ -722,6 +709,7 @@ function EventPopover({
   onDelete: () => void
   onClose: () => void
 }): JSX.Element {
+  const t = useT(calText)
   const ref = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null)
   const e = occ.event
@@ -761,7 +749,7 @@ function EventPopover({
       ref={ref}
       class="event-popover"
       role="dialog"
-      aria-label={e.title || '(No title)'}
+      aria-label={titled(e.title)}
       style={pos === null ? { visibility: 'hidden', left: 0, top: 0 } : { left: `${pos.left}px`, top: `${pos.top}px` }}
       onKeyDown={(ev) => {
         if (ev.key !== 'Escape') return
@@ -772,11 +760,11 @@ function EventPopover({
       <div class="popover-head">
         <span class="dot" style={{ background: colour }} aria-hidden="true" />
         <span class="muted small">{calendarName}</span>
-        <button type="button" class="icon-btn push-right" title="Close (Esc)" onClick={onClose}>
-          <Icon name="close" label="Close" />
+        <button type="button" class="icon-btn push-right" title={`${t('action.close')} (Esc)`} onClick={onClose}>
+          <Icon name="close" label={t('action.close')} />
         </button>
       </div>
-      <h3>{e.title || '(No title)'}</h3>
+      <h3>{titled(e.title)}</h3>
       <p class="popover-when">{whenWords(occ)}</p>
       {location ? (
         <p class="muted popover-location">
@@ -784,10 +772,12 @@ function EventPopover({
         </p>
       ) : null}
       {join ? <JoinCall call={join} /> : null}
-      {e.description ? <EventDescription text={withoutVideoLine(e.description)} /> : null}
-      {occ.recurring || e.recurrenceRule ? <p class="muted small">Repeats</p> : null}
+      {e.description ? (
+        <EventDescription text={withoutVideoLine(e.description, e.virtualLocations?.video?.uri)} />
+      ) : null}
+      {occ.recurring || e.recurrenceRule ? <p class="muted small">{t('popover.repeats')}</p> : null}
       {people.length ? (
-        <ul class="participants" aria-label="Replies">
+        <ul class="participants" aria-label={t('participants.replies')}>
           {people.map((p, i) => (
             <li key={i}>
               {p.name || participantEmail(p)} <span class="muted">· {statusWords(p.participationStatus)}</span>
@@ -796,9 +786,9 @@ function EventPopover({
         </ul>
       ) : null}
       {me !== null ? (
-        <fieldset class="rsvp" aria-label="Going?">
-          <span>Going?</span>
-          {RSVP_CHOICES.map(([status, label]) => (
+        <fieldset class="rsvp" aria-label={t('rsvp.question')}>
+          <span>{t('rsvp.question')}</span>
+          {rsvpChoices().map(([status, label]) => (
             <button
               key={status}
               type="button"
@@ -816,11 +806,11 @@ function EventPopover({
       ) : null}
       <div class="popover-actions">
         <button type="button" class="primary" onClick={onEdit}>
-          {mayWrite ? 'Edit' : 'Open'}
+          {mayWrite ? t('action.edit') : t('action.open')}
         </button>
         {mayWrite ? (
           <button type="button" class="danger" onClick={onDelete}>
-            Delete
+            {t('action.delete')}
           </button>
         ) : null}
       </div>
@@ -833,6 +823,7 @@ const DESCRIPTION_LINES_ALL = 60
 
 /** The first lines of an event's description, with its addresses as links; the rest on request. */
 function EventDescription({ text }: { text: string }): JSX.Element | null {
+  const t = useT(calText)
   const [more, setMore] = useState(false)
   const brief = useMemo(() => clipLines(text, DESCRIPTION_LINES), [text])
   const full = useMemo(() => clipLines(text, DESCRIPTION_LINES_ALL), [text])
@@ -846,7 +837,7 @@ function EventDescription({ text }: { text: string }): JSX.Element | null {
       </p>
       {full.text !== brief.text ? (
         <button type="button" class="link small" aria-expanded={more} onClick={() => setMore(!more)}>
-          {more ? 'Show less' : 'Show more'}
+          {more ? t('popover.showLess') : t('popover.showMore')}
         </button>
       ) : null}
     </div>
@@ -855,6 +846,7 @@ function EventDescription({ text }: { text: string }): JSX.Element | null {
 
 /** The current time across today's column, or (`label`) as a time in the hours gutter. */
 function NowLine({ label = false }: { label?: boolean }): JSX.Element {
+  useT(calText)
   const { calendar } = useApp()
   const [, tick] = useState(0)
   useEffect(() => {
@@ -866,7 +858,7 @@ function NowLine({ label = false }: { label?: boolean }): JSX.Element {
   if (label)
     return (
       <span class="now-label" style={{ top }}>
-        {timeFmt.format(Date.UTC(2000, 0, 1, Math.floor(minutes / 60), minutes % 60))}
+        {timeText(Date.UTC(2000, 0, 1, Math.floor(minutes / 60), minutes % 60))}
       </span>
     )
   return <div class="now-line" style={{ top }} aria-hidden="true" />
@@ -874,13 +866,14 @@ function NowLine({ label = false }: { label?: boolean }): JSX.Element {
 
 /** The zone's short name for the time column ("GMT", "CET"); the IANA name when there is none. */
 function zoneName(zone: string): string {
-  const part = new Intl.DateTimeFormat(undefined, { timeZone: zone, timeZoneName: 'short' })
+  const part = dateFormatter({ timeZone: zone, timeZoneName: 'short' })
     .formatToParts(Date.now())
     .find((p) => p.type === 'timeZoneName')
   return part?.value ?? zone
 }
 
 function nowMinutes(zone: string): number {
+  // numeric parts only: the locale picks no digits, separators or order that the code reads
   const p = new Intl.DateTimeFormat('en-US', {
     timeZone: zone,
     hourCycle: 'h23',
@@ -914,11 +907,12 @@ function MonthGrid({
   onCreate: (day: number) => void
   onDayClick: (day: number) => void
 }): JSX.Element {
+  const t = useT(calText)
   return (
     <div class="cal-month" style={{ '--weeks': days.length / 7 }}>
       {days.slice(0, 7).map((d) => (
         <div key={`h${d}`} class="month-head muted">
-          {dayNameFmt.format(d)}
+          {dayShort(d)}
         </div>
       ))}
       {days.map((d) => {
@@ -933,7 +927,7 @@ function MonthGrid({
             data-day={toDate(d)}
             onClick={(e) => e.target === e.currentTarget && onCreate(d)}
           >
-            <button type="button" class="link day-num" aria-label={dayFullFmt.format(d)} onClick={() => onDayClick(d)}>
+            <button type="button" class="link day-num" aria-label={dayFull(d)} onClick={() => onDayClick(d)}>
               {new Date(d).getUTCDate()}
             </button>
             {items.slice(0, MONTH_ROWS_SHOWN).map((o) => (
@@ -942,17 +936,16 @@ function MonthGrid({
                 type="button"
                 class={`month-event${inAllDayRow(o) ? ' allday' : ''}`}
                 style={{ '--c': colour(o) }}
-                aria-label={occLabel(o)}
+                aria-label={occurrenceLabel(o)}
                 onClick={(e) => onOpen(o, e.currentTarget)}
                 onContextMenu={onMenu(o)}
               >
-                {inAllDayRow(o) ? null : <span class="event-time">{timeFmt.format(o.start)}</span>}{' '}
-                {o.event.title || '(No title)'}
+                {inAllDayRow(o) ? null : <span class="event-time">{timeText(o.start)}</span>} {titled(o.event.title)}
               </button>
             ))}
             {items.length > MONTH_ROWS_SHOWN ? (
               <button type="button" class="link more" onClick={() => onDayClick(d)}>
-                {items.length - MONTH_ROWS_SHOWN} more
+                {t('month.more', { count: items.length - MONTH_ROWS_SHOWN })}
               </button>
             ) : null}
           </div>
@@ -961,8 +954,6 @@ function MonthGrid({
     </div>
   )
 }
-
-const dateFmt = fmt({ weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
 
 function SearchResults({
   q,
@@ -977,15 +968,10 @@ function SearchResults({
   onOpen: (o: Occurrence, el: HTMLElement) => void
   onMenu: EventMenu
 }): JSX.Element {
+  const t = useT(calText)
   return (
-    <section class="cal-agenda" aria-label="Search results">
-      <h3 class="muted">
-        {found === null
-          ? 'Searching…'
-          : found.length === 0
-            ? `No events match “${q}”`
-            : `${found.length} ${found.length === 1 ? 'event matches' : 'events match'} “${q}”`}
-      </h3>
+    <section class="cal-agenda" aria-label={t('search.label')}>
+      <h3 class="muted">{searchHeading(q, found === null ? null : found.length)}</h3>
       <ul>
         {(found ?? []).map((o) => (
           <li key={o.id}>
@@ -998,14 +984,14 @@ function SearchResults({
             >
               <span class="dot" aria-hidden="true" />
               <span class="agenda-time">
-                {dateFmt.format(o.start)}
-                {inAllDayRow(o) ? '' : `, ${timeFmt.format(o.start)}`}
+                {dateShort(o.start)}
+                {inAllDayRow(o) ? '' : `, ${timeText(o.start)}`}
               </span>
-              <span class="event-title">{o.event.title || '(No title)'}</span>
+              <span class="event-title">{titled(o.event.title)}</span>
               {Object.values(o.event.locations ?? {})[0]?.name ? (
                 <span class="muted">{Object.values(o.event.locations ?? {})[0]?.name}</span>
               ) : null}
-              {o.event.recurrenceRule ? <span class="muted small">repeats</span> : null}
+              {o.event.recurrenceRule ? <span class="muted small">{t('agenda.repeats')}</span> : null}
             </button>
           </li>
         ))}
@@ -1029,13 +1015,14 @@ function Agenda({
   onOpen: (o: Occurrence, el: HTMLElement) => void
   onMenu: EventMenu
 }): JSX.Element {
+  const t = useT(calText)
   const list = agendaDays(occs, start, end)
   return (
     <div class="cal-agenda">
-      {list.length === 0 ? <p class="muted">Nothing in the next 30 days.</p> : null}
+      {list.length === 0 ? <p class="muted">{t('agenda.empty')}</p> : null}
       {list.map(({ day, items }) => (
-        <section key={day} class="agenda-day" aria-label={dayFullFmt.format(day)}>
-          <h3>{dayFullFmt.format(day)}</h3>
+        <section key={day} class="agenda-day" aria-label={dayFull(day)}>
+          <h3>{dayFull(day)}</h3>
           <ul>
             {items.map((o) => (
               <li key={o.id}>
@@ -1048,13 +1035,15 @@ function Agenda({
                 >
                   <span class="dot" aria-hidden="true" />
                   <span class="agenda-time">
-                    {inAllDayRow(o) ? 'All day' : `${timeFmt.format(o.start)} – ${timeFmt.format(o.end)}`}
+                    {inAllDayRow(o)
+                      ? t('agenda.allDay')
+                      : t('agenda.range', { start: timeText(o.start), end: timeText(o.end) })}
                   </span>
-                  <span class="event-title">{o.event.title || '(No title)'}</span>
+                  <span class="event-title">{titled(o.event.title)}</span>
                   {Object.values(o.event.locations ?? {})[0]?.name ? (
                     <span class="muted">{Object.values(o.event.locations ?? {})[0]?.name}</span>
                   ) : null}
-                  {o.recurring ? <span class="muted small">repeats</span> : null}
+                  {o.recurring ? <span class="muted small">{t('agenda.repeats')}</span> : null}
                 </button>
               </li>
             ))}

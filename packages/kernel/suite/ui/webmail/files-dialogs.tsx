@@ -1,6 +1,7 @@
 import type { JSX } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { safeText, truncate } from '../../src/webmail/files.ts'
+import { filesText } from '../../src/webmail/files.i18n.ts'
 import { formatSize, listDate } from '../../src/webmail/format.ts'
 import type { FileNode, FileNodeRights } from '../../src/webmail/jmap/types.ts'
 import type { ConflictChoice, ConflictPrompt, Crumb } from '../../src/webmail/state/files.ts'
@@ -9,10 +10,12 @@ import { Dialog } from './dialogs.tsx'
 import { type FilesDialog, closeFilesDialog, filesUi } from './files-ui.ts'
 import { useApp, useStore } from './hooks.ts'
 import { Icon } from './icons.tsx'
+import { useT } from './i18n.tsx'
 
 /** "Move to…" and "Copy to…": the folders of the account, one level at a time, starting where the user is. */
 export function MoveToDialog({ mode, ids }: { mode: 'move' | 'copy'; ids: readonly string[] }): JSX.Element {
   const { files } = useApp()
+  const t = useT(filesText)
   const here = files.folderId
   const [at, setAt] = useState<string | null>(here)
   const [view, setView] = useState<{
@@ -35,7 +38,6 @@ export function MoveToDialog({ mode, ids }: { mode: 'move' | 'copy'; ids: readon
   const target = view?.path.at(-1)
   const mayAdd = at === null ? limits.mayCreateTopLevelFileNode : view?.rights?.mayAddChildren === true
   const same = mode === 'move' && at === here
-  const verb = mode === 'move' ? 'Move' : 'Copy'
   const go = (): void => {
     closeFilesDialog()
     const name = target?.name ?? ''
@@ -43,9 +45,13 @@ export function MoveToDialog({ mode, ids }: { mode: 'move' | 'copy'; ids: readon
     done.catch((err) => files.notify(errorText(err), true))
   }
   return (
-    <Dialog title={`${verb} ${ids.length === 1 ? 'item' : `${ids.length} items`} to…`} onClose={closeFilesDialog} wide>
+    <Dialog
+      title={t(mode === 'move' ? 'picker.move.title' : 'picker.copy.title', { count: ids.length })}
+      onClose={closeFilesDialog}
+      wide
+    >
       <section class="files-picker">
-        <nav aria-label="Location" class="files-crumbs picker-crumbs">
+        <nav aria-label={t('picker.location')} class="files-crumbs picker-crumbs">
           <ol>
             {(view?.path ?? []).map((c, i, all) => (
               <li key={c.id ?? 'root'} class="files-crumb">
@@ -60,9 +66,9 @@ export function MoveToDialog({ mode, ids }: { mode: 'move' | 'copy'; ids: readon
             ))}
           </ol>
         </nav>
-        <ul class="move-list picker-list" aria-label="Folders">
-          {view === null ? <li class="muted">Loading…</li> : null}
-          {view?.folders.length === 0 ? <li class="muted">No folders here.</li> : null}
+        <ul class="move-list picker-list" aria-label={t('picker.folders')}>
+          {view === null ? <li class="muted">{t('picker.loading')}</li> : null}
+          {view?.folders.length === 0 ? <li class="muted">{t('picker.noFolders')}</li> : null}
           {view?.folders.map((f) => {
             const refused = moving.has(f.id)
             return (
@@ -71,12 +77,12 @@ export function MoveToDialog({ mode, ids }: { mode: 'move' | 'copy'; ids: readon
                   type="button"
                   class="link picker-folder"
                   disabled={refused}
-                  title={refused ? 'An item cannot go into itself' : undefined}
+                  title={refused ? t('picker.itself') : undefined}
                   onClick={() => setAt(f.id)}
                 >
                   <Icon name="folder" />
                   <span class="picker-name">{safeText(f.name)}</span>
-                  {f.myRights?.mayAddChildren === false ? <Icon name="lock" label="You cannot add here" /> : null}
+                  {f.myRights?.mayAddChildren === false ? <Icon name="lock" label={t('picker.cannotAdd')} /> : null}
                   <Icon name="back" />
                 </button>
               </li>
@@ -98,12 +104,12 @@ export function MoveToDialog({ mode, ids }: { mode: 'move' | 'copy'; ids: readon
             }}
           >
             <input
-              aria-label="New folder name"
+              aria-label={t('picker.newName')}
               value={naming}
               ref={(el) => el?.focus()}
               onInput={(e) => setNaming(e.currentTarget.value)}
             />
-            <button type="submit">Create</button>
+            <button type="submit">{t('action.create')}</button>
             {nameError ? (
               <p class="error" role="alert">
                 {nameError}
@@ -117,20 +123,20 @@ export function MoveToDialog({ mode, ids }: { mode: 'move' | 'copy'; ids: readon
           </p>
         ) : null}
         <div class="form-foot">
-          <button type="button" disabled={!mayAdd} onClick={() => setNaming('Untitled folder')}>
-            New folder
+          <button type="button" disabled={!mayAdd} onClick={() => setNaming(t('folder.untitled'))}>
+            {t('action.newFolder')}
           </button>
           <button type="button" class="push-right" onClick={closeFilesDialog}>
-            Cancel
+            {t('action.cancel')}
           </button>
           <button
             type="button"
             class="primary"
             disabled={!mayAdd || same || view === null}
-            title={same ? 'The items are already here' : mayAdd ? undefined : 'You cannot add items here'}
+            title={same ? t('picker.alreadyHere') : mayAdd ? undefined : t('picker.cannotAddItems')}
             onClick={go}
           >
-            {verb} here
+            {t(mode === 'move' ? 'picker.move.here' : 'picker.copy.here')}
           </button>
         </div>
       </section>
@@ -153,6 +159,7 @@ export function ConflictDialog({
   prompt: ConflictPrompt
   onChoose: (choice: ConflictChoice | 'cancel', all: boolean) => void
 }): JSX.Element {
+  const t = useT(filesText)
   const [choice, setChoice] = useState<ConflictChoice>('rename')
   const [all, setAll] = useState(false)
   const existing = prompt.existing
@@ -161,7 +168,7 @@ export function ConflictDialog({
   const replaceOk = prompt.canReplace
   return (
     <Dialog
-      title={`${folder ? 'A folder' : 'A file'} named “${name}” already exists`}
+      title={t(folder ? 'conflict.title.folder' : 'conflict.title.file', { name })}
       onClose={() => onChoose('cancel', false)}
     >
       <form
@@ -173,21 +180,27 @@ export function ConflictDialog({
       >
         {existing ? (
           <p class="muted">
-            Existing:{' '}
-            {[
-              existing.size == null ? null : formatSize(existing.size),
-              existing.modified ? listDate(existing.modified) : null,
-            ]
-              .filter(Boolean)
-              .join(' · ') || 'a folder'}
+            {t('conflict.existing', {
+              details:
+                [
+                  existing.size == null ? null : formatSize(existing.size),
+                  existing.modified ? listDate(existing.modified) : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ') || t('conflict.existing.folder'),
+            })}
           </p>
         ) : null}
-        {prompt.incoming ? <p class="muted">New: {incomingText(prompt.incoming) || 'this item'}</p> : null}
+        {prompt.incoming ? (
+          <p class="muted">
+            {t('conflict.incoming', { details: incomingText(prompt.incoming) || t('conflict.incoming.unknown') })}
+          </p>
+        ) : null}
         <fieldset>
-          <legend class="vh">What to do</legend>
+          <legend class="vh">{t('conflict.legend')}</legend>
           <label class="check conflict-choice">
             <input type="radio" name="conflict" checked={choice === 'rename'} onChange={() => setChoice('rename')} />{' '}
-            Keep both
+            {t('conflict.keepBoth')}
           </label>
           <label class="check conflict-choice">
             <input
@@ -197,30 +210,35 @@ export function ConflictDialog({
               checked={choice === 'replace'}
               onChange={() => setChoice('replace')}
             />{' '}
-            Replace
+            {t('conflict.replace')}
           </label>
           {choice === 'replace' ? (
             <p class="muted small">
-              {folder ? 'Replaces a folder and everything in it. ' : ''}
-              {prompt.toTrash ? 'The old item goes to the Trash.' : 'The old item is deleted for good.'}
+              {[
+                folder ? t('conflict.replace.folder') : null,
+                prompt.toTrash ? t('conflict.replace.toTrash') : t('conflict.replace.deleted'),
+              ]
+                .filter(Boolean)
+                .join(' ')}
             </p>
           ) : null}
           <label class="check conflict-choice">
-            <input type="radio" name="conflict" checked={choice === 'skip'} onChange={() => setChoice('skip')} /> Skip
+            <input type="radio" name="conflict" checked={choice === 'skip'} onChange={() => setChoice('skip')} />{' '}
+            {t('conflict.skip')}
           </label>
         </fieldset>
         {prompt.remaining > 0 ? (
           <label class="check">
-            <input type="checkbox" checked={all} onChange={(e) => setAll(e.currentTarget.checked)} /> Do this for the
-            next {prompt.remaining} {prompt.remaining === 1 ? 'conflict' : 'conflicts'}
+            <input type="checkbox" checked={all} onChange={(e) => setAll(e.currentTarget.checked)} />{' '}
+            {t('conflict.all', { count: prompt.remaining })}
           </label>
         ) : null}
         <div class="form-foot">
           <button type="button" class="push-right" onClick={() => onChoose('cancel', false)}>
-            Cancel all
+            {t('action.cancelAll')}
           </button>
           <button type="submit" class="primary">
-            Continue
+            {t('action.continue')}
           </button>
         </div>
       </form>
@@ -252,18 +270,21 @@ function Confirm({
   focus: { current: HTMLButtonElement | null }
 }): JSX.Element {
   const { files } = useApp()
+  const t = useT(filesText)
   if (dialog.kind === 'destroy') {
-    const one = dialog.names.length === 1
-    const what = one ? `“${truncate(safeText(dialog.names[0] ?? ''), 60)}”` : `${dialog.ids.length} items`
+    const title =
+      dialog.names.length === 1
+        ? t('confirm.destroy.one', { name: truncate(safeText(dialog.names[0] ?? ''), 60) })
+        : t('confirm.destroy.many', { count: dialog.ids.length })
     return (
-      <Dialog title={`Delete ${what}?`} onClose={closeFilesDialog}>
-        <p>{dialog.sharee ? 'Only the owner may be able to get it back.' : 'It cannot be restored.'}</p>
+      <Dialog title={title} onClose={closeFilesDialog}>
+        <p>{dialog.sharee ? t('confirm.destroy.shared') : t('confirm.destroy.final')}</p>
         <div class="form-foot">
           <button type="button" class="push-right" onClick={closeFilesDialog}>
-            Cancel
+            {t('action.cancel')}
           </button>
           <button type="button" class="danger" ref={focus} onClick={() => run(() => files.destroy(dialog.ids))}>
-            Delete
+            {t('action.delete')}
           </button>
         </div>
       </Dialog>
@@ -271,29 +292,26 @@ function Confirm({
   }
   if (dialog.kind === 'empty')
     return (
-      <Dialog title="Empty the Trash?" onClose={closeFilesDialog}>
-        <p>
-          Delete {dialog.count === 1 ? 'the 1 item' : `the ${dialog.count} items`} in the Trash for good? It cannot be
-          restored.
-        </p>
+      <Dialog title={t('confirm.empty.title')} onClose={closeFilesDialog}>
+        <p>{t('confirm.empty.body', { count: dialog.count })}</p>
         <div class="form-foot">
           <button type="button" class="push-right" onClick={closeFilesDialog}>
-            Cancel
+            {t('action.cancel')}
           </button>
           <button type="button" class="danger" onClick={() => run(() => files.emptyTrash())}>
-            Empty the Trash
+            {t('confirm.empty.button')}
           </button>
         </div>
       </Dialog>
     )
   return (
-    <Dialog title="Not enough storage" onClose={closeFilesDialog}>
+    <Dialog title={t('confirm.quota.title')} onClose={closeFilesDialog}>
       <p>
-        {dialog.fits.length + dialog.left.length} files need more space than is left ({formatSize(dialog.free)}).
+        {t('confirm.quota.body', { count: dialog.fits.length + dialog.left.length, free: formatSize(dialog.free) })}
       </p>
       <div class="form-foot">
         <button type="button" class="push-right" onClick={closeFilesDialog}>
-          Cancel
+          {t('action.cancel')}
         </button>
         {dialog.fits.length > 0 ? (
           <button
@@ -304,7 +322,7 @@ function Confirm({
               dialog.onFit()
             }}
           >
-            Upload what fits ({dialog.fits.length})
+            {t('confirm.quota.fit', { count: dialog.fits.length })}
           </button>
         ) : null}
       </div>

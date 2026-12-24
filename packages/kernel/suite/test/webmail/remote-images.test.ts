@@ -229,6 +229,36 @@ test('a setting the client does not know yet survives a load and a save', async 
   } as WebmailSettings)
 })
 
+test('the default language of the session reaches the store, and is empty when the server names none', async () => {
+  const session = (webmail: object) => ({
+    capabilities: {
+      'urn:ietf:params:jmap:core': { maxCallsInRequest: 16 },
+      'https://harakamail.com/jmap/webmail': webmail,
+    },
+    accounts: {},
+    primaryAccounts: { 'urn:ietf:params:jmap:mail': 'A' },
+    apiUrl: '/api',
+    downloadUrl: '/d',
+    uploadUrl: '/u',
+    eventSourceUrl: '/e',
+  })
+  const load = async (webmail: object) => {
+    const fetch = async (url: string | URL | Request, init?: RequestInit) => {
+      if (String(url).endsWith('/session')) return Response.json(session(webmail))
+      const [[name, , id]] = JSON.parse(String(init?.body)).methodCalls as [[string, unknown, string]]
+      return Response.json({ methodResponses: [[name, { state: 's', list: [{ id: 'singleton' }] }, id]] })
+    }
+    const client = new JmapClient({ sessionUrl: 'http://mail.example/session', fetch })
+    await client.connect()
+    const m = new RemoteImagesModel(client, () => null)
+    await m.load()
+    return m.store.get().defaultLanguage
+  }
+  assert.equal(await load({ authservIds: [], defaultLanguage: 'fr-CA' }), 'fr-CA')
+  assert.equal(await load({ authservIds: [] }), '')
+  assert.equal(await load({ defaultLanguage: 7 }), '')
+})
+
 test('signed URLs come back by original; unsigned ones are left out', async () => {
   const fetch = async (url: string | URL | Request) =>
     String(url).endsWith('/session')

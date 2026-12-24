@@ -18,7 +18,7 @@ import { inlineParts, previewKind } from '../../src/webmail/preview.ts'
 import { loadsRemoteImages, needsKnown, proxySource, senderOf } from '../../src/webmail/remote-images.ts'
 import { trustedAuthservIds } from '../../src/webmail/cal/invite.ts'
 import { FRAME_SANDBOX } from '../../src/webmail/sanitise.ts'
-import { folderName } from '../../src/webmail/state/folder-name.ts'
+import { folderLabel } from '../../src/webmail/folders.ts'
 import { errorText, type MailModel } from '../../src/webmail/state/mail.ts'
 import { maskedLabel } from '../../src/webmail/state/masked.ts'
 import { formatRoute } from '../../src/webmail/routes.ts'
@@ -491,7 +491,7 @@ function MessageView({
           </button>
           {folders.map((m) => (
             <span key={m.id} class="chip" data-role={m.role ?? undefined}>
-              {folderName(m)}
+              {folderLabel(m)}
             </span>
           ))}
           {maskedTo ? (

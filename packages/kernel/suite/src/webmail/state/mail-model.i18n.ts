@@ -2,13 +2,6 @@ import { defineNamespace, registerCatalog } from 'haraka/i18n'
 
 /** The sentences the mail model writes: toasts, errors, folder names by role and search errors. */
 export const mailModel = defineNamespace('webmail-mail-model', {
-  'role.inbox': 'Inbox',
-  'role.drafts': 'Drafts',
-  'role.sent': 'Sent',
-  'role.trash': 'Trash',
-  'role.junk': 'Junk',
-  'role.archive': 'Archive',
-
   'toast.read': { one: 'Marked read {count} conversation', other: 'Marked read {count} conversations' },
   'toast.unread': { one: 'Marked unread {count} conversation', other: 'Marked unread {count} conversations' },
   'toast.flagged': { one: 'Flagged {count} conversation', other: 'Flagged {count} conversations' },

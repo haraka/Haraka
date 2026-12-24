@@ -1,26 +1,20 @@
 import type { JSX } from 'preact'
 import { useEffect, useRef } from 'preact/hooks'
+import { calendarText as cal } from '../../src/webmail/cal/calendar.i18n.ts'
+import { alertWhen } from '../../src/webmail/cal/dates.ts'
 import type { FiredAlert } from '../../src/webmail/state/calendar.ts'
 import { useApp, useStore } from './hooks.ts'
+import { useT } from './i18n.tsx'
 import { linkTo } from './menu.tsx'
 
-const when = (a: FiredAlert): string => {
-  if (a.start === null) return ''
-  const f = new Intl.DateTimeFormat(undefined, {
-    timeZone: 'UTC',
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    ...(a.allDay ? {} : { hour: 'numeric', minute: '2-digit' }),
-  })
-  return f.format(a.start)
-}
+const when = (a: FiredAlert): string => (a.start === null ? '' : alertWhen(a.start, a.allDay))
 
 /**
  * Calendar alerts (draft-35 §6.4, pushed on the event source): a system notification when Settings → Notifications
  * has the browser's permission, and always an in-page list with Dismiss, which acknowledges the alert.
  */
 export function CalendarAlerts(): JSX.Element | null {
+  const t = useT(cal)
   const { calendar } = useApp()
   const alerts = useStore(calendar.store, (s) => s.alerts)
   const shown = useRef(new Set<string>())
@@ -43,7 +37,7 @@ export function CalendarAlerts(): JSX.Element | null {
   }, [alerts])
   if (alerts.length === 0) return null
   return (
-    <div class="cal-alerts" role="alert" aria-label="Calendar alerts">
+    <div class="cal-alerts" role="alert" aria-label={t('alerts.label')}>
       {alerts.map((a) => (
         <div key={a.key} class="cal-alert">
           <div>
@@ -51,7 +45,7 @@ export function CalendarAlerts(): JSX.Element | null {
             <div class="muted">{when(a)}</div>
           </div>
           <button type="button" class="link" onClick={() => calendar.dismissAlert(a.key)}>
-            Dismiss
+            {t('action.dismiss')}
           </button>
         </div>
       ))}

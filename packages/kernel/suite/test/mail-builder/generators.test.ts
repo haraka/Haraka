@@ -52,7 +52,14 @@ const me = 'mail.example.test'
 
 describe('operator and account notices', () => {
   it('password notice', () => {
-    const base = { me, to: 'alice@example.test', login: 'alice@example.test', date, messageId: `<password.1@${me}>` }
+    const base = {
+      me,
+      to: 'alice@example.test',
+      login: 'alice@example.test',
+      date,
+      messageId: `<password.1@${me}>`,
+      locale: 'en' as const,
+    }
     check('password-revoked', passwordNotice({ ...base, appPasswordsRevoked: true }))
     check('password-kept', passwordNotice({ ...base, appPasswordsRevoked: false }))
   })
@@ -322,6 +329,7 @@ describe('French text through each generator', () => {
       date,
       messageId: `<password.1@${me}>`,
       appPasswordsRevoked: true,
+      locale: 'en',
     })
     assert.equal(parse(raw).header('Content-Transfer-Encoding'), 'quoted-printable')
     assert.match(

@@ -2,12 +2,14 @@ import { type Draft, emptyDraft, forwardDraft, formatAddress, replyDraft } from 
 import { displayName, localeTag } from '../../src/webmail/format.ts'
 import type { Email, Id, Mailbox } from '../../src/webmail/jmap/types.ts'
 import { formatRoute } from '../../src/webmail/routes.ts'
-import { folderName } from '../../src/webmail/state/folder-name.ts'
+import { folderLabel } from '../../src/webmail/folders.ts'
 import { errorText, type Row } from '../../src/webmail/state/mail.ts'
 import { newEventFor } from './calendar.tsx'
+import { askConfirm } from './dialogs.tsx'
 import { type AppContext, saveBlob } from './hooks.ts'
 import { mail } from './mail.i18n.ts'
 import { copyText, linkTo, type MenuEntry, openInNewTab } from './menu.tsx'
+import { shell } from './shell.i18n.ts'
 import { replySource } from './smime.tsx'
 
 export type ReplyMode = 'reply' | 'all' | 'forward'
@@ -173,7 +175,7 @@ export function moveItems(ctx: AppContext, targets: readonly Id[]): MenuEntry[] 
   return s.tree
     .filter((t) => t.mailbox.id !== s.view.mailboxId && t.mailbox.myRights?.mayAddItems !== false)
     .map((t) => ({
-      label: `${'  '.repeat(t.depth)}${folderName(t.mailbox)}`,
+      label: `${'  '.repeat(t.depth)}${folderLabel(t.mailbox)}`,
       run: () => model.move(targets, t.mailbox.id).catch((err) => model.notify(errorText(err), true)),
     }))
 }
@@ -270,7 +272,13 @@ export function folderMenu(
       danger: true,
       disabled: m.role !== null || rights?.mayDelete === false,
       run: () => {
-        if (window.confirm(mail.t('folder.deleteConfirm', { name: m.name }))) model.destroyMailbox(m.id)
+        askConfirm({
+          title: shell.t('folder.delete.title', { name: m.name }),
+          confirm: shell.t('folder.delete.confirm'),
+          danger: true,
+        })
+          .then((sure) => sure && model.destroyMailbox(m.id))
+          .catch(() => {})
       },
     },
   ]

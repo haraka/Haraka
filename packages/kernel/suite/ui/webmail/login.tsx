@@ -1,8 +1,11 @@
 import type { JSX } from 'preact'
 import { useState } from 'preact/hooks'
 import { type AuthClient, AuthError } from '../../src/webmail/auth.ts'
+import { signin } from '../../src/webmail/auth.i18n.ts'
+import { useT } from './i18n.tsx'
 
 export function Login({ auth, title, onDone }: { auth: AuthClient; title: string; onDone: () => void }): JSX.Element {
+  const t = useT(signin)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [needCode, setNeedCode] = useState(false)
@@ -33,25 +36,25 @@ export function Login({ auth, title, onDone }: { auth: AuthClient; title: string
         <header class="login-head">
           <img class="login-logo" src="./favicon.svg" alt="" width={40} height={40} />
           <h1>{title}</h1>
-          <p class="login-sub">Sign in to your mailbox</p>
+          <p class="login-sub">{t('login.subtitle')}</p>
         </header>
         <label>
-          Email address
+          {t('login.email')}
           <input name="username" type="email" autocomplete="username" required autofocus />
         </label>
         <label>
-          Password
+          {t('login.password')}
           <input name="password" type="password" autocomplete="current-password" required />
         </label>
         {needCode ? (
           <label>
-            Authentication code
+            {t('login.code')}
             <input name="totp" inputMode="numeric" autocomplete="one-time-code" pattern="[0-9]*" required autofocus />
           </label>
         ) : null}
         <label class="login-remember">
           <input name="remember" type="checkbox" checked />
-          Keep me signed in on this device
+          {t('login.remember')}
         </label>
         {error ? (
           <p class="error" role="alert">
@@ -59,7 +62,7 @@ export function Login({ auth, title, onDone }: { auth: AuthClient; title: string
           </p>
         ) : null}
         <button class="primary" type="submit" disabled={busy}>
-          {busy ? 'Signing in…' : 'Sign in'}
+          {busy ? t('login.busy') : t('login.submit')}
         </button>
       </form>
     </main>
