@@ -1091,5 +1091,15 @@
   {
     "file": "packages/protocols/sieve/src/vacation.ts",
     "pending": "MC-4"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/message.ts",
+    "text": "...(o.replyTo ? [['Reply-To', `<${o.replyTo}>`] as const] : []),",
+    "why": "protocol header value built from an address"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/message.ts",
+    "text": "['List-Id', `${phrase(o.title)} <${o.listId}>`],",
+    "why": "protocol header value (RFC 2919): the list's own title, not product text"
   }
 ]
