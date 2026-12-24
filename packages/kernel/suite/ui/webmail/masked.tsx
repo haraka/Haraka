@@ -3,6 +3,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { listDate } from '../../src/webmail/format.ts'
 import { errorText } from '../../src/webmail/state/mail.ts'
 import { type MaskedEmail, type MaskedState, maskedLabel } from '../../src/webmail/state/masked.ts'
+import { askConfirm } from './dialogs.tsx'
 import { useApp, useStore } from './hooks.ts'
 import { useT } from './i18n.tsx'
 import { masked as ns } from './masked.i18n.ts'
@@ -129,8 +130,14 @@ function MaskedRow({
             type="button"
             class="danger"
             disabled={busy}
-            onClick={() => {
-              if (window.confirm(t('row.deleteConfirm', { address: m.email }))) set('deleted')
+            onClick={async () => {
+              const sure = await askConfirm({
+                title: t('row.deleteTitle', { address: m.email }),
+                message: t('row.deleteMessage'),
+                confirm: t('row.delete'),
+                danger: true,
+              })
+              if (sure) set('deleted')
             }}
           >
             {t('row.delete')}

@@ -1,5 +1,6 @@
 import { expect, type Page, test } from '@playwright/test'
 import { suiteLogin } from '../phone.ts'
+import { answerConfirm } from '../dialog.ts'
 import { expectFitsWidth, expectNoEnglish, expectPseudo, screenText } from '../screen-text.ts'
 import { ALICE } from './global-setup.ts'
 
@@ -55,15 +56,12 @@ test('French: create, disable, enable and delete an address', async ({ page, bro
   await expect(row).toContainText('Activée')
   expectNoEnglish(await screenText(page, SCREEN, PEOPLE), ENGLISH)
 
-  const asked: string[] = []
-  page.once('dialog', (d) => {
-    asked.push(d.message())
-    void d.accept()
-  })
   await row.getByRole('button', { name: 'Supprimer' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('heading')).toHaveText(/^Supprimer [^\s]+@suite\.test\?$/)
+  await expect(dialog).toContainText('Les courriels envoyés à cette adresse seront refusés.')
+  await answerConfirm(page, 'Supprimer')
   await expect(row).toContainText('Supprimée\u00a0: les courriels sont refusés')
-  expect(asked).toHaveLength(1)
-  expect(asked[0]).toMatch(/^Supprimer [^\s]+@suite\.test\? Les courriels envoyés à cette adresse seront refusés\.$/)
 })
 
 test('pseudo-language: every text comes from the catalog', async ({ page, browserName }) => {
@@ -78,8 +76,11 @@ test.describe('on a phone, in French', () => {
   test('the list fits the width and no button is cut', async ({ page, browserName }, info) => {
     await open(page, browserName, 'fr-CA')
     await expect(page.locator('.masked-row').first()).toBeVisible()
-    const { viewport, widest } = await expectFitsWidth(page)
-    info.annotations.push({ type: 'width', description: `page ${widest} px in a ${viewport} px viewport` })
+    const { viewport, widest, cutElsewhere } = await expectFitsWidth(page, SCREEN)
+    info.annotations.push({
+      type: 'width',
+      description: `page ${widest} px in a ${viewport} px viewport; cut outside: ${cutElsewhere.join(', ') || 'none'}`,
+    })
     await page.screenshot({ path: info.outputPath('masked-fr-phone.png'), fullPage: true })
   })
 })

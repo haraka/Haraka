@@ -77,7 +77,7 @@ describe('BookingModel against the server', () => {
       message: 'That address is taken. Choose another.',
     })
     await assert.rejects(model.create({ ...newPage('UTC'), slug: 'x', title: '', duration: 1 }), {
-      message: 'Check the address, title, duration.',
+      message: 'Check the address, title, and duration.',
     })
     await assert.rejects(model.update('nope', { title: 'x' }), { name: 'JmapError' })
     await model.destroy(page.id)

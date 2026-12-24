@@ -85,6 +85,9 @@ test('French: scripts, status words, the rule editor and the name a new rule is 
   await rules.getByRole('button', { name: 'Ajouter une règle' }).click()
   const rule = rules.getByRole('group', { name: 'Règle 1' })
   await expect(rule.getByLabel('Nom de la règle')).toHaveValue('Règle 1')
+  const folder = rule.getByLabel('Dossier', { exact: true })
+  await expect(folder).toHaveValue('INBOX')
+  await expect(folder.locator('option:checked')).toHaveText('Boîte de réception')
   await rule.getByLabel('Condition', { exact: true }).selectOption('size')
   await expect(rule.getByLabel('Comparaison')).toBeVisible()
   await rule.getByLabel('Taille en Ko').fill('100')
@@ -132,8 +135,11 @@ test.describe('on a phone, in French', () => {
     await login(page)
     await open(page, 'fr-CA')
     await expect(page.getByRole('group', { name: 'Règle 1' })).toBeVisible()
-    const { viewport, widest } = await expectFitsWidth(page)
-    info.annotations.push({ type: 'width', description: `page ${widest} px in a ${viewport} px viewport` })
+    const { viewport, widest, cutElsewhere } = await expectFitsWidth(page, '.filters')
+    info.annotations.push({
+      type: 'width',
+      description: `page ${widest} px in a ${viewport} px viewport; cut outside: ${cutElsewhere.join(', ') || 'none'}`,
+    })
     await page.screenshot({ path: info.outputPath('filters-fr-phone.png'), fullPage: true })
   })
 })

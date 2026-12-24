@@ -131,9 +131,6 @@ const DEFAULT_CORE: Pick<
 
 type Patch = Record<string, unknown>
 
-/** The name of the top level of a shared account whose owner is not known. */
-export const sharedFilesName = (): string => filesText.t('place.sharedFiles')
-
 /** The account or folder is no longer open to the user (a share was withdrawn). */
 const LOST = new Set(['accountNotFound', 'accountNotSupportedByMethod', 'forbidden'])
 const isLost = (err: unknown): boolean => err instanceof JmapError && LOST.has(err.type)

@@ -1,10 +1,12 @@
 import { expect, type Locator, type Page, test } from '@playwright/test'
+import { answerConfirm, answerText } from '../dialog.ts'
 import { suiteLogin } from '../phone.ts'
 import { ALICE } from './global-setup.ts'
 
 test.use({ serviceWorkers: 'block', timezoneId: 'Europe/London', locale: 'en-US' })
 test.describe.configure({ mode: 'serial' })
 
+const NB = '\u00a0'
 const DAYS: Record<string, string> = { chromium: '2027-11-01', iphone: '2027-11-08', android: '2027-11-15' }
 /** WebKit writes 9:00 where Chromium's data has 9 h 00. */
 const NINE = '9(?: h |:)00'
@@ -150,6 +152,70 @@ test('fr-CA: a repeating event is made, read in every view and changed, with no 
     expect(await visibleText(month)).not.toMatch(ENGLISH)
   }
   expect(await visibleText(page.locator('.calendar'))).not.toMatch(ENGLISH)
+})
+
+test('fr-CA: the questions of the calendar are in French: new, rename and delete a calendar, delete an event', async ({
+  page,
+  browserName,
+}, info) => {
+  test.skip(info.project.name !== 'chromium', 'the calendars list is in the drawer on a phone')
+  const day = '2027-12-06'
+  await suiteLogin(page, browserName, ALICE)
+  await page.goto(FRENCH(day))
+  await expect(page.locator('.calendar[data-status=ready]')).toBeVisible()
+  const side = page.locator('.calendar-list')
+
+  const item = (name: string) => side.locator(`.cal-item[data-calendar="${name}"]`)
+  try {
+    await side.getByRole('button', { name: 'Nouveau calendrier' }).click()
+    const ask = page.getByRole('dialog', { name: 'Nouveau calendrier' })
+    await expect(ask.getByLabel('Nom du calendrier')).toBeVisible()
+    await answerText(page, 'Équipe', 'Créer')
+    await expect(item('Équipe')).toBeVisible()
+
+    await item('Équipe').hover()
+    await item('Équipe')
+      .getByRole('button', { name: /^Renommer le calendrier/ })
+      .click()
+    await expect(page.getByRole('dialog', { name: /^Renommer le calendrier .+Équipe.+$/ })).toBeVisible()
+    await answerText(page, 'Équipe bleue', 'Renommer')
+    await expect(item('Équipe bleue')).toBeVisible()
+
+    await item('Équipe bleue').hover()
+    await item('Équipe bleue')
+      .getByRole('button', { name: /^Supprimer le calendrier/ })
+      .click()
+    const sure = page.getByRole('dialog', { name: /^Supprimer le calendrier .+Équipe bleue.+$/ })
+    await expect(sure).toContainText(`Supprimer le calendrier «${NB}Équipe bleue${NB}» et tous ses événements?`)
+    await expect(sure.getByRole('button', { name: 'Annuler' })).toBeVisible()
+    await answerConfirm(page, 'Supprimer')
+    await expect(item('Équipe bleue')).toHaveCount(0)
+  } finally {
+    // the other suites count the calendars: leave none behind
+    for (const name of ['Équipe', 'Équipe bleue']) {
+      if ((await item(name).count()) === 0) continue
+      await item(name).hover()
+      await item(name)
+        .getByRole('button', { name: /^Supprimer le calendrier/ })
+        .click()
+      await answerConfirm(page, 'Supprimer')
+    }
+  }
+
+  await page.keyboard.press('c')
+  const dialog = page.getByRole('dialog', { name: 'Nouvel événement' })
+  await dialog.getByLabel('Titre').fill('Dîner à supprimer')
+  await dialog.getByLabel('Début', { exact: true }).fill(day)
+  await dialog.getByLabel('Heure de début').fill('18:00')
+  await dialog.getByLabel('Fin', { exact: true }).fill(day)
+  await dialog.getByLabel('Heure de fin').fill('19:00')
+  await dialog.getByRole('button', { name: 'Enregistrer' }).click()
+  const box = page.locator('.event-box[data-event="Dîner à supprimer"]')
+  await box.click()
+  await page.getByRole('dialog', { name: 'Dîner à supprimer' }).getByRole('button', { name: 'Supprimer' }).click()
+  await expect(page.getByRole('dialog', { name: /^Supprimer l’événement .+Dîner à supprimer.+\?$/ })).toBeVisible()
+  await answerConfirm(page, 'Supprimer')
+  await expect(box).toHaveCount(0)
 })
 
 /** The text of the screen that does not come from the catalog: dates, zones, and what people typed. */

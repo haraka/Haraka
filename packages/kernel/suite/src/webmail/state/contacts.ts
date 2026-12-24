@@ -1,4 +1,6 @@
-import { type AddressBook, type Card, type CardForm, cardProps, senderForm, sortKey, VIP } from '../card.ts'
+import { collator, currentLocale } from 'haraka/i18n'
+import { type AddressBook, type Card, type CardForm, cardProps, compareCards, senderForm, VIP } from '../card.ts'
+import { contactText } from '../contacts.i18n.ts'
 import { diff } from '../cal/event-form.ts'
 import { type JmapClient, JmapError, setResponseError } from '../jmap/client.ts'
 import {
@@ -87,7 +89,9 @@ export class ContactsModel {
     this.store.set({
       books: res.list.toSorted(
         (a, b) =>
-          Number(b.isDefault) - Number(a.isDefault) || a.sortOrder - b.sortOrder || a.name.localeCompare(b.name),
+          Number(b.isDefault) - Number(a.isDefault) ||
+          a.sortOrder - b.sortOrder ||
+          collator(currentLocale()).compare(a.name, b.name),
       ),
     })
   }
@@ -107,7 +111,7 @@ export class ContactsModel {
     await b.send()
     const cards = (await g.result).list
       .filter((c) => !this.state.vip || c.keywords?.[VIP] === true)
-      .toSorted((x, y) => sortKey(x).localeCompare(sortKey(y)))
+      .toSorted(compareCards)
     if (seq === this.#seq) this.store.set({ cards })
   }
 
@@ -119,7 +123,7 @@ export class ContactsModel {
   async card(id: Id): Promise<Card> {
     const res = await this.client.call<GetResponse<Card>>('ContactCard/get', { ids: [id] })
     const c = res.list[0]
-    if (c === undefined) throw new JmapError('notFound', 'The contact no longer exists')
+    if (c === undefined) throw new JmapError('notFound', contactText.t('error.cardMissing'))
     return c
   }
 
@@ -155,7 +159,7 @@ export class ContactsModel {
 
   /** Uploads a photo (RFC 8620 §6.1); the card refers to the blob and the server adds the bytes for CardDAV. */
   async uploadPhoto(file: Blob): Promise<{ blobId: Id; type: string }> {
-    if (!file.type.startsWith('image/')) throw new JmapError('invalidProperties', 'A photo must be an image')
+    if (!file.type.startsWith('image/')) throw new JmapError('invalidProperties', contactText.t('error.photoType'))
     const up = await this.client.upload(file)
     return { blobId: up.blobId, type: up.type || file.type }
   }

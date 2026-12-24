@@ -1,3 +1,6 @@
+import { collator, currentLocale, formatList } from 'haraka/i18n'
+import { bookingOwner } from '../booking-owner.i18n.ts'
+import { dateFormatter, localeTag } from '../format.ts'
 import { JmapError, type JmapClient } from '../jmap/client.ts'
 import {
   type BookingCapability,
@@ -10,6 +13,16 @@ import { Store } from './store.ts'
 
 export const WEEKDAYS = ['mo', 'tu', 'we', 'th', 'fr', 'sa', 'su'] as const
 export type Weekday = (typeof WEEKDAYS)[number]
+
+/** A weekday's name in the app's language: `lundi`, `Monday`. 2024-01-01 was a Monday. */
+export const weekdayName = (day: Weekday): string =>
+  dateFormatter({ weekday: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2024, 0, 1 + WEEKDAYS.indexOf(day))))
+
+/** A weekday as a label of its own starts with a capital; inside a sentence it keeps the language's case. */
+export function weekdayLabel(day: Weekday): string {
+  const name = weekdayName(day)
+  return name.charAt(0).toLocaleUpperCase(localeTag()) + name.slice(1)
+}
 
 export interface HoursRange {
   readonly start: string
@@ -102,29 +115,37 @@ export function newPage(zone: string): BookingPageInput {
   }
 }
 
-const PROPERTY_WORDS: Readonly<Record<string, string>> = {
-  slug: 'address',
-  title: 'title',
-  shownAs: 'shown as',
-  hours: 'available hours',
-  timeZone: 'time zone',
-  duration: 'duration',
-  slotStep: 'start times',
-  minNotice: 'minimum notice',
-  maxDaysAhead: 'days ahead',
-  bufferBefore: 'buffer before',
-  bufferAfter: 'buffer after',
-  maxPerDay: 'bookings per day',
-}
+const PROPERTY_WORDS = {
+  slug: 'property.slug',
+  title: 'property.title',
+  shownAs: 'property.shownAs',
+  hours: 'property.hours',
+  timeZone: 'property.timeZone',
+  duration: 'property.duration',
+  slotStep: 'property.slotStep',
+  minNotice: 'property.minNotice',
+  maxDaysAhead: 'property.maxDaysAhead',
+  bufferBefore: 'property.bufferBefore',
+  bufferAfter: 'property.bufferAfter',
+  maxPerDay: 'property.maxPerDay',
+} as const
+
+const propertyWord = (property: string): string =>
+  Object.hasOwn(PROPERTY_WORDS, property)
+    ? bookingOwner.t(PROPERTY_WORDS[property as keyof typeof PROPERTY_WORDS])
+    : property
 
 function check(res: SetResponse<unknown>, id: string): void {
   const err = res.notCreated?.[id] ?? res.notUpdated?.[id] ?? res.notDestroyed?.[id]
   if (err === undefined) return
   const props = err.properties
   if (err.type === 'invalidProperties' && props?.includes('slug') && /another/.test(err.description ?? ''))
-    throw new JmapError(err.type, 'That address is taken. Choose another.')
+    throw new JmapError(err.type, bookingOwner.t('error.addressTaken'))
   if (err.type === 'invalidProperties' && props?.length)
-    throw new JmapError(err.type, `Check the ${props.map((p) => PROPERTY_WORDS[p] ?? p).join(', ')}.`)
+    throw new JmapError(
+      err.type,
+      bookingOwner.t('error.check', { properties: formatList(currentLocale(), props.map(propertyWord)) }),
+    )
   throw new JmapError(err.type, err.description ?? err.type)
 }
 
@@ -174,7 +195,7 @@ export class BookingModel {
     ])
     this.#state = pages.state
     this.store.set({
-      pages: pages.list.toSorted((a, b) => a.title.localeCompare(b.title)),
+      pages: pages.list.toSorted((a, b) => collator(currentLocale()).compare(a.title, b.title)),
       bookings: bookings.list.toSorted((a, b) => a.start.localeCompare(b.start)),
     })
   }
