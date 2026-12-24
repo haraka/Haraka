@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { after, before, describe, test } from 'node:test'
 import {
   DirectoryError,
+  domainLanguage,
   migrate,
   SCHEMA_V1,
   SCHEMA_V2,
@@ -10,12 +11,14 @@ import {
   SCHEMA_V5,
   SCHEMA_V6,
   SCHEMA_V7,
+  SCHEMA_V8,
   SCHEMA_VERSION,
   type SqlDb,
   SqlDirectory,
   SqlKeyValueStore,
 } from 'haraka-suite/auth'
 import type { DomainName, PrincipalId, TenantId } from 'haraka/core'
+import type { Locale } from 'haraka/i18n'
 
 export interface KitTarget {
   /** A fresh, migrated, empty database per call. */
@@ -131,6 +134,43 @@ export function directoryKit(name: string, target: KitTarget): void {
         assert.deepEqual(await d.domain('drive.example'), { name: 'drive.example', tenant: null, kind: 'local' })
         await put('relay.example', 'relay', false)
         assert.equal((await d.domain('relay.example'))?.files, undefined)
+      } finally {
+        await fresh.close()
+      }
+    })
+
+    test('domains: the language default is stored per local domain, canonical, and read by domainLanguage', async () => {
+      const fresh = await target.open()
+      try {
+        const d = new SqlDirectory({ db: fresh, ...fastHash })
+        const put = (name: string, kind: 'local' | 'relay', language?: string) =>
+          d.admin.upsertDomain({
+            name: name as DomainName,
+            tenant: null,
+            kind,
+            ...(language === undefined ? {} : { language: language as Locale }),
+          })
+        const stored = async () =>
+          (await fresh.all("SELECT language FROM domains WHERE name = 'lang.example'"))[0]?.language
+        await put('lang.example', 'local', 'fr-CA')
+        assert.equal((await d.domain('lang.example'))?.language, 'fr-CA')
+        assert.equal(await domainLanguage(d, 'LANG.Example'), 'fr-CA')
+        assert.equal((await d.admin.listDomains({})).find((x) => x.name === 'lang.example')?.language, 'fr-CA')
+        await put('lang.example', 'local', 'en')
+        assert.equal(await domainLanguage(d, 'lang.example'), 'en')
+        await put('lang.example', 'local', 'fr_ca')
+        assert.equal(await stored(), 'fr-CA')
+        await rejectsCode(put('lang.example', 'local', 'de'), 'DIRECTORY_INVALID')
+        await rejectsCode(put('lang.example', 'local', 'english'), 'DIRECTORY_INVALID')
+        assert.equal(await domainLanguage(d, 'lang.example'), 'fr-CA')
+        await put('lang.example', 'local')
+        assert.deepEqual(await d.domain('lang.example'), { name: 'lang.example', tenant: null, kind: 'local' })
+        assert.equal(await stored(), null)
+        assert.equal(await domainLanguage(d, 'lang.example'), null)
+        await put('relay.example', 'relay', 'fr-CA')
+        assert.equal((await d.domain('relay.example'))?.language, undefined)
+        assert.equal(await domainLanguage(d, 'relay.example'), null)
+        assert.equal(await domainLanguage(d, 'nowhere.example'), null)
       } finally {
         await fresh.close()
       }
@@ -741,4 +781,32 @@ export async function v7UpgradeChecks(db: SqlDb): Promise<void> {
   })
   await dir.admin.upsertDomain({ name: 'old.example' as DomainName, tenant: null, kind: 'local', files: false })
   assert.equal((await dir.domain('old.example'))?.files, false)
+}
+
+/**
+ * A v8 directory (before the per-domain language default) on an empty `db` upgrades in place: each domain keeps its
+ * row and its files switch, and has no language until one is set.
+ */
+export async function v8UpgradeChecks(db: SqlDb): Promise<void> {
+  await db.run('CREATE TABLE schema_version (version INTEGER NOT NULL)')
+  for (const s of [...SCHEMA_V1, ...SCHEMA_V2, ...SCHEMA_V3, ...SCHEMA_V4, ...SCHEMA_V5, ...SCHEMA_V6, ...SCHEMA_V8])
+    await db.run(s)
+  await db.run('INSERT INTO schema_version (version) VALUES (8)')
+  await db.run(
+    "INSERT INTO domains (name, tenant, kind, files_enabled, created_at) VALUES ('old.example', NULL, 'local', 0, 1), ('plain.example', NULL, 'local', NULL, 1)",
+  )
+  assert.deepEqual(await migrate(db), { from: 8, to: SCHEMA_VERSION })
+  assert.ok(SCHEMA_VERSION > 8)
+  assert.deepEqual(
+    (await db.all('SELECT name, language FROM domains ORDER BY name')).map((r) => [r.name, r.language]),
+    [
+      ['old.example', null],
+      ['plain.example', null],
+    ],
+  )
+  const dir = new SqlDirectory({ db, ...fastHash })
+  assert.deepEqual(await dir.domain('old.example'), { name: 'old.example', tenant: null, kind: 'local', files: false })
+  assert.equal(await domainLanguage(dir, 'old.example'), null)
+  await dir.admin.upsertDomain({ name: 'old.example' as DomainName, tenant: null, kind: 'local', language: 'fr-CA' })
+  assert.equal(await domainLanguage(dir, 'old.example'), 'fr-CA')
 }

@@ -29,6 +29,8 @@ import {
 import { cramMd5Contexts } from 'haraka/sasl'
 import { DEFAULT_SCRAM_ITERATIONS, scramSecrets } from 'haraka/sasl'
 import { base32Encode } from '../totp.ts'
+import type { Locale } from 'haraka/i18n'
+import { parseLanguage } from './domain-language.ts'
 import { DirectoryError } from './errors.ts'
 import { seal, unseal } from './sealed.ts'
 import { domainSeparators, type ResolveSource, resolveAddress, separatorsProblem, splitAddress } from './resolve.ts'
@@ -437,6 +439,7 @@ function domainFrom(row: SqlRow): DomainInfo {
     ...(row.booking_pages === null ? {} : { bookingPages: Number(row.booking_pages) === 1 }),
     ...(row.video_calls === null ? {} : { videoCalls: Number(row.video_calls) === 1 }),
     ...(row.files_enabled === null ? {} : { files: Number(row.files_enabled) === 1 }),
+    ...(row.language === null ? {} : { language: str(row.language) as Locale }),
   }
 }
 
@@ -671,12 +674,14 @@ class SqlDirectoryAdmin implements DirectoryAdmin {
     const local = d.kind === 'local'
     const problem = local && d.separators !== undefined ? separatorsProblem(d.separators) : null
     if (problem) throw new DirectoryError('DIRECTORY_INVALID', problem)
+    const language = parseLanguage(d.language)
     await this.#db.run(
-      `INSERT INTO domains (name, tenant, kind, alias_of, catch_all, separators, masked_email, booking_pages, video_calls, files_enabled, created_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+      `INSERT INTO domains (name, tenant, kind, alias_of, catch_all, separators, masked_email, booking_pages, video_calls, files_enabled, language, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
        ON CONFLICT (name) DO UPDATE SET tenant = excluded.tenant, kind = excluded.kind, alias_of = excluded.alias_of,
        catch_all = excluded.catch_all, separators = excluded.separators, masked_email = excluded.masked_email,
-       booking_pages = excluded.booking_pages, video_calls = excluded.video_calls, files_enabled = excluded.files_enabled`,
+       booking_pages = excluded.booking_pages, video_calls = excluded.video_calls, files_enabled = excluded.files_enabled,
+       language = excluded.language`,
       [
         name,
         d.tenant,
@@ -688,6 +693,7 @@ class SqlDirectoryAdmin implements DirectoryAdmin {
         local && d.bookingPages !== undefined ? (d.bookingPages ? 1 : 0) : null,
         local && d.videoCalls !== undefined ? (d.videoCalls ? 1 : 0) : null,
         local && d.files !== undefined ? (d.files ? 1 : 0) : null,
+        local ? language : null,
         this.#now(),
       ],
       signal,

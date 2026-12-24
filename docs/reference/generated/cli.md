@@ -99,8 +99,9 @@ usage: haraka auth -c <dir> <command>
   user sign-out-everywhere <login>
   sessions <login>   the live web sessions: id, kind, remembered or not, created, last used, end if unused and its reason, latest end
   user list [--tenant <t>]   name, kind, status, addresses, then the roles when it has any
-  domain add <name> [--tenant <t>] [--alias-of <domain>] [--separators <chars>]
-  domain set <name> --separators <chars>|default   subaddress separators, some of +-_=.; empty: none
+  domain add <name> [--tenant <t>] [--alias-of <domain>] [--separators <chars>] [--language <tag>]
+  domain set <name> [--separators <chars>|default] [--language <tag>|default]   separators: some of +-_=.; empty: none;
+      language: en or fr-CA, the default for people of the domain who set none
   domain list
   alias add <address> <target>...
   alias del <address>

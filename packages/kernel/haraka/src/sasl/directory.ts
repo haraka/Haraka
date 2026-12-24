@@ -1,5 +1,6 @@
 import type { JsonWebKey } from 'node:crypto'
 import type { AccountId, Cancellable, DomainName, PrincipalId, TenantId } from '#core'
+import type { Locale } from '#i18n'
 
 export type PrincipalKind = 'individual' | 'group' | 'list' | 'shared' | 'resource' | 'domain' | 'tenant'
 
@@ -53,6 +54,8 @@ export interface DomainInfo {
   readonly videoCalls?: boolean
   /** Whether accounts whose primary address is here may use file storage (WebDAV, JMAP, webmail). Absent: they may. */
   readonly files?: boolean
+  /** The language of mail and pages for people at this domain who set none. Absent: the server's. */
+  readonly language?: Locale
 }
 
 /** A masked address's state, as Fastmail's MaskedEmail JMAP extension names it. */

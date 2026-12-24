@@ -50,6 +50,8 @@ export interface Domain {
   readonly catchAll?: string
   /** Absent: the server's (auth.ini). */
   readonly separators?: string
+  /** Absent: the server's default language. */
+  readonly language?: 'en' | 'fr-CA'
   /** Accounts here may make masked addresses here. Absent: only on their primary address's domain. */
   readonly maskedEmail?: boolean
   /** Accounts whose primary address is here may publish booking pages. Absent: they may. */

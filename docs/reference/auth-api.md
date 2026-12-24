@@ -58,7 +58,7 @@ Scopes are protocol names: `smtp`, `imap`, `pop3`, `sieve`, `http`, and the serv
 | `DELETE /tenants/:id` | operator | — | `204`; `409 in-use` |
 | `GET /domains` | tenant | — | `{ items: DomainInfo[] }` |
 | `GET /domains/:name` | tenant | — | `DomainInfo` |
-| `PUT /domains/:name` | tenant | operator: `{ kind: local\|relay\|alias, tenant?, aliasOf?, catchAll?, separators? }`; tenant admin: `{ catchAll?, separators? }` on its own domains | `DomainInfo`; a new local domain also gets its role addresses (below); `400` for `separators` other than some of `+-_=.`, each once |
+| `PUT /domains/:name` | tenant | operator: `{ kind: local\|relay\|alias, tenant?, aliasOf?, catchAll?, separators?, language? }`; tenant admin: `{ catchAll?, separators?, language? }` on its own domains | `DomainInfo`; a new local domain also gets its role addresses (below); `400` for `separators` other than some of `+-_=.`, each once, and for a `language` other than `en`, `fr-CA` or a tag that resolves to one (`fr`) |
 | `DELETE /domains/:name` | operator | — | `204`, the domain's role addresses with it; `409 in-use` while other addresses use it |
 | `GET /principals` | tenant | `?tenant=&kind=&search=&limit=&after=` | `{ items: Principal[], next }` (pass `next` as `after`) |
 | `POST /principals` | tenant | `{ name, kind?, emails?, displayName?, disabled?, quota?: { storage, messages, mailboxes }, members?, roles?, tenant?, password? }` | `201 Principal` |
@@ -98,7 +98,9 @@ repoints under `/aliases` stays as it is. `DELETE /domains/:name` takes the doma
 ## Types
 
 `Principal`: `{ id, kind: individual|group|list|shared|resource, name, tenant, account, emails, displayName?, disabled,
-quota?, members?, memberOf, roles? }`. `DomainInfo`: `{ name, tenant, kind, aliasOf?, catchAll?, separators? }`;
+quota?, members?, memberOf, roles? }`. `DomainInfo`: `{ name, tenant, kind, aliasOf?, catchAll?, separators?, language? }`;
 `separators` (local domains): the subaddress separators, `""` for none, absent for auth.ini `[main] separators`.
+`language` (local domains): `en` or `fr-CA`, the language of mail and pages for people of the domain who chose none; `null`
+or `""` in a `PUT`, and absent in a response: the server default (`i18n.ini`).
 `StoredCredential`: `{ id, kind: password-hash|scram-sha-256|cram-md5|app-password|totp|webauthn, label?, scopes?, createdAt,
 lastUsedAt? }`. Definitions: `packages/kernel/suite/src/auth/directory.ts`.
