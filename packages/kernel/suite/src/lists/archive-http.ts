@@ -1,17 +1,34 @@
 import { createHash } from 'node:crypto'
 import type { Cancellable } from 'haraka/core'
+import { type DisplayLocale, formatNumber } from 'haraka/i18n'
 import type { DirectoryBackend } from '#auth'
 import type { StoreService } from '#store'
 import { type ArchivedMessage, ArchiveMailbox, type ArchiveThread, monthOf } from './archive.ts'
 import { bodyHtml } from './archive-html.ts'
 import { archiveScript } from './archive-script.ts'
-import { article, type Frame, html, monthName, obscure, page, searchResults, threadList } from './archive-render.ts'
+import {
+  article,
+  type Frame,
+  html,
+  monthName,
+  link,
+  obscure,
+  page,
+  paragraph,
+  sayIn,
+  sayWith,
+  searchResults,
+  subjectOf,
+  textIn,
+  threadList,
+} from './archive-render.ts'
 import { archiveSegment, archiveUrl } from './archive-url.ts'
 import type { ListEngine } from './engine.ts'
+import { type PageLanguage, type PageLanguageOptions, pageLanguage } from './page-language.ts'
 import type { ListSettings } from './settings.ts'
 import type { ListStore } from './store.ts'
 
-export interface ListsArchiveOptions {
+export interface ListsArchiveOptions extends PageLanguageOptions {
   readonly engine: Pick<ListEngine, 'member'>
   readonly store: ListStore
   readonly directory: Pick<DirectoryBackend, 'principal' | 'resolveAddress'>
@@ -23,7 +40,7 @@ export interface ListsArchiveOptions {
 }
 
 /** Part of every ETag, so pages cached before a change to the markup are not served again. */
-const MARKUP = '3'
+const MARKUP = '4'
 const MAX_QUERY = 200
 const MAX_RESULTS = 100
 /** A longer thread shows its first posts in full and lists the rest. */
@@ -50,10 +67,14 @@ function respond(
   })
 }
 
-const plain = (title: string, text: string, status: number) =>
-  respond(page({ title, base: '' }, title, `<p>${text}</p>`), status, { 'cache-control': 'no-store' })
+const plain = (language: PageLanguage, title: string, text: string, status: number) =>
+  respond(page({ locale: language.locale, title, base: '' }, title, `<p>${text}</p>`), status, {
+    ...language.headers,
+    'cache-control': 'no-store',
+  })
 
-const notFound = () => plain('Not found', 'There is no archive here.', 404)
+const notFound = (language: PageLanguage) =>
+  plain(language, textIn(language.locale)('page.notFound'), sayIn(language.locale)('archive.notFound'), 404)
 
 const asctime = (ms: number) => {
   const [day, , mon, year, time] = new Date(ms).toUTCString().replace(',', '').split(' ') as string[]
@@ -120,80 +141,95 @@ export function listsArchiveHandler(o: ListsArchiveOptions) {
     if (request.method !== 'GET') return new Response(null, { status: 405, headers: { allow: 'GET' } })
     const url = new URL(request.url)
     const [, , rawList = '', , ...rest] = url.pathname.split('/')
+    // a list that has no archive answers like one that does not exist, so its language must not show
+    const visitor = await pageLanguage(o, request, null, signal)
     let address: string
     try {
       address = decodeURIComponent(rawList).toLowerCase()
     } catch {
-      return notFound()
+      return notFound(visitor)
     }
     const r = await o.directory.resolveAddress(address, signal).catch(() => null)
-    if (r?.type !== 'list' || !r.list.emails.includes(address)) return notFound()
+    if (r?.type !== 'list' || !r.list.emails.includes(address)) return notFound(visitor)
     const settings = await o.store.settings(r.list.id, signal)
-    if (!settings?.archive || settings.archiveAccess === 'off') return notFound()
+    if (!settings?.archive || settings.archiveAccess === 'off') return notFound(visitor)
+    const language = await pageLanguage(o, request, { address, language: settings.language }, signal)
+    const { locale } = language
+    const say = sayIn(locale)
     const base = archiveUrl('', address)
     if (rest.length === 0) return new Response(null, { status: 301, headers: { location: base } })
     if (rest.length === 1 && rest[0] === 'archive.js') return serveScript(request)
     if (settings.archiveAccess === 'members') {
       const viewer = (await o.viewer?.(request, signal)) ?? null
       // the session cookie is SameSite=Strict: a link followed from a mail app arrives without it, a click here has it
-      if (viewer === null)
+      if (viewer === null) {
+        const [signIn, reopen] = [say('members.signin.link'), say('members.reopen.link')]
         return plain(
-          'Members only',
-          `This archive is for members of ${html(address)}. <a href="/webmail/">Sign in</a>, then <a href="${html(url.pathname)}">open it again</a>.`,
+          language,
+          textIn(locale)('members.title'),
+          sayWith(
+            locale,
+            'members.signin',
+            { signIn: link('/webmail/', signIn), reopen: link(url.pathname, reopen) },
+            { address },
+          ),
           403,
         )
+      }
       if (!(await o.engine.member(r.list.id, viewer, signal)))
-        return plain('Members only', `This archive is for members of ${html(address)}.`, 403)
+        return plain(language, textIn(locale)('members.title'), say('members.closed', { address }), 403)
     }
     const account = r.list.account
     const box = account === null ? null : await ArchiveMailbox.open(o.mail, account, signal)
-    if (!box) return notFound()
+    if (!box) return notFound(visitor)
     let streaming = false
     try {
       const title = r.list.displayName || address
-      const etag = `"${tag(box, settings, title)}"`
+      const etag = `"${tag(box, settings, title, locale)}"`
       const caching = {
         etag,
         'cache-control': `${settings.archiveAccess === 'public' ? 'public' : 'private'}, no-cache`,
-        ...(settings.archiveAccess === 'members' && { vary: 'cookie, authorization' }),
+        'content-language': language.headers['content-language'],
+        vary: settings.archiveAccess === 'members' ? 'Accept-Language, cookie, authorization' : 'Accept-Language',
       }
       if ((request.headers.get('if-none-match') ?? '').split(',').some((t) => t.trim().replace(/^W\//, '') === etag))
         return new Response(null, { status: 304, headers: caching })
       const query = url.searchParams.get('q')?.slice(0, MAX_QUERY).trim() ?? ''
-      const f: Frame = { title, base, query }
+      const f: Frame = { locale, title, base, query }
       let scripted = false
       const ok = (heading: string, body: string) =>
         respond(page({ ...f, script: scripted }, heading, body), 200, caching)
       const render = async (uid: ArchivedMessage['uid']) => {
         const body = await box.body(uid, signal)
         scripted ||= body.html.length > 0
-        return bodyHtml(body)
+        return bodyHtml(body, locale)
       }
       const [first = '', second] = rest
       if (first === '' && rest.length === 1) {
         const months = await monthsOf(account as string, box, signal)
-        const description = settings.description ? `<p>${html(settings.description)}</p>` : ''
+        const description = settings.description ? paragraph(html(settings.description)) : ''
+        const [month, posts, download] = [say('archive.month'), say('archive.posts'), say('archive.download')]
+        const table = `<table><thead><tr><th>${month}</th><th class="n">${posts}</th><th>${download}</th></tr></thead>`
+        const rows = months.map(
+          (m) =>
+            `<tr><td><a href="${base}${m.month}">${html(monthName(m.month, locale))}</a></td><td class="n">${formatNumber(locale, m.count)}</td>` +
+            `<td><a href="${base}${m.month}.mbox">mbox</a></td></tr>`,
+        )
         return ok(
           title,
-          `${description}${
-            months.length === 0
-              ? '<p class="muted">No posts yet.</p>'
-              : `<table><thead><tr><th>Month</th><th class="n">Posts</th><th>Download</th></tr></thead><tbody>${months
-                  .map(
-                    ({ month, count }) =>
-                      `<tr><td><a href="${base}${month}">${monthName(month)}</a></td><td class="n">${count}</td>` +
-                      `<td><a href="${base}${month}.mbox">mbox</a></td></tr>`,
-                  )
-                  .join('')}</tbody></table>`
-          }`,
+          description +
+            (months.length === 0
+              ? paragraph(say('archive.empty'), 'muted')
+              : `${table}<tbody>${rows.join('')}</tbody></table>`),
         )
       }
       if (rest.length === 1 && MONTH.test(first)) {
         const threads = await box.threads(first, signal)
-        if (threads.length === 0) return notFound()
+        if (threads.length === 0) return notFound(visitor)
+        const download = say('archive.month.download', { file: `${first}.mbox` })
         return ok(
-          monthName(first),
-          `<p class="meta"><a href="${base}${first}.mbox">Download ${first}.mbox</a></p>${threadList(f, threads)}`,
+          monthName(first, locale),
+          paragraph(`<a href="${base}${first}.mbox">${download}</a>`, 'meta') + threadList(f, threads),
         )
       }
       if (rest.length === 1 && first.endsWith('.mbox') && MONTH.test(first.slice(0, -5))) {
@@ -218,28 +254,28 @@ export function listsArchiveHandler(o: ListsArchiveOptions) {
         })
       }
       if (first === 'search' && rest.length === 1) {
-        if (!query) return ok('Search', '<p class="muted">Type a word or phrase to look for.</p>')
+        if (!query) return ok(textIn(locale)('search.title'), paragraph(say('search.prompt'), 'muted'))
         const found = await box.search(query, MAX_RESULTS, signal)
-        return ok(`Search: ${query}`, searchResults(f, found))
+        return ok(textIn(locale)('search.heading', { query }), searchResults(f, found))
       }
       if ((first === 'msg' || first === 'thread') && second !== undefined && rest.length === 2) {
         let id: string
         try {
           id = decodeURIComponent(second)
         } catch {
-          return notFound()
+          return notFound(visitor)
         }
         const message = id && id.length <= 998 ? await box.find(id, signal) : null
-        if (!message) return notFound()
+        if (!message) return notFound(visitor)
         const month = monthOf(message.date)
-        const subjectOf = (m: ArchivedMessage) => obscure(m.subject.trim() || '(no subject)')
-        if (first === 'msg')
+        if (first === 'msg') {
+          const whole = say('message.thread')
+          const links = `<a href="${html(`${base}thread/${archiveSegment(id)}`)}">${whole}</a> · <a href="${base}${month}">${html(monthName(month, locale))}</a>`
           return ok(
-            subjectOf(message),
-            `${article(f, message, await render(message.uid), 0, false)}` +
-              `<p class="meta"><a href="${html(`${base}thread/${archiveSegment(id)}`)}">Whole thread</a> · ` +
-              `<a href="${base}${month}">${monthName(month)}</a></p>`,
+            subjectOf(message, locale),
+            article(f, message, await render(message.uid), 0, false) + paragraph(links, 'meta'),
           )
+        }
         const threads = await box.thread(message, signal)
         let shown = 0
         let root: ArchivedMessage | null = null
@@ -253,23 +289,22 @@ export function listsArchiveHandler(o: ListsArchiveOptions) {
           }
         }
         await walk(threads, 0)
-        const more =
-          shown > MAX_THREAD_BODIES
-            ? `<p class="muted">The first ${MAX_THREAD_BODIES} of ${shown} posts are shown; all of them:</p>${threadList(f, threads)}`
-            : ''
-        return ok(subjectOf(root ?? message), posts.join('') + more)
+        const cut = say('thread.truncated', { shown: MAX_THREAD_BODIES, total: shown })
+        const more = shown > MAX_THREAD_BODIES ? paragraph(cut, 'muted') + threadList(f, threads) : ''
+        return ok(subjectOf(root ?? message, locale), posts.join('') + more)
       }
-      return notFound()
+      return notFound(visitor)
     } finally {
       if (!streaming) await box.close()
     }
   }
 }
 
-function tag(box: ArchiveMailbox, s: ListSettings, title: string): string {
+/** The page's language is part of the tag: a cache holds one copy per language, and a copy in another is never reused. */
+function tag(box: ArchiveMailbox, s: ListSettings, title: string, locale: DisplayLocale): string {
   const { uidValidity, highestModseq } = box.status
   const page = createHash('sha256')
-    .update(JSON.stringify([MARKUP, s, title]))
+    .update(JSON.stringify([MARKUP, s, title, locale]))
     .digest('base64url')
     .slice(0, 16)
   return `${uidValidity}-${highestModseq}-${page}`
