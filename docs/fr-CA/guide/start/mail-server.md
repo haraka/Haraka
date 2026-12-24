@@ -10,8 +10,9 @@ sections:
   "first-sign-in": "39d06efcc524"
   "phones-and-desktops": "26af61ed1d11"
   "next": "5cd539ae1f95"
-status: machine
+status: reviewed
 translatedBy: agent
+reviewedBy: agent-rd1
 ---
 
 # Un serveur de courriel en 15 minutes {#a-mail-server-in-15-minutes}
@@ -35,7 +36,7 @@ sudo dnf module install nodejs:24
 ```
 
 Ailleurs, installez la plus récente version de Node 24 depuis nodejs.org dans `/usr/local` et vérifiez sa somme SHA-256 (sur
-arm64, écrivez `linux-arm64` à la place de `linux-x64`). Par-dessus un Node plus ancien, exécutez d’abord
+arm64, écrivez `linux-arm64` à la place de `linux-x64`). Si un Node plus ancien y est déjà installé, exécutez d’abord
 `sudo rm -rf /usr/local/lib/node_modules/npm`, sinon npm ne fonctionne plus (`Class extends value undefined`) :
 
 ```sh
@@ -71,12 +72,12 @@ Quickstart écrit l’installation dans `/srv/haraka` et affiche :
   tant que vous ne l’avez pas publié, `wrong` quand le domaine a déjà un enregistrement différent. Interroger directement
   les serveurs de noms ne laisse aucune réponse « aucun enregistrement » dans le cache DNS du serveur.
 
-Passez `--ip` une fois par adresse publique, IPv6 comprise : elles vont dans les enregistrements A/AAAA et SPF. Avec une
+Indiquez `--ip` une fois par adresse publique, IPv6 comprise : elles vont dans les enregistrements A/AAAA et SPF. Avec une
 adresse IPv6, chaque point d’écoute se lie à `::`, ce qui, sous Linux, couvre aussi IPv4; sans elle, à `0.0.0.0`.
 `--listen <address>` en définit une autre. `--host` change le nom d’hôte (par défaut `mail.<domain>`).
 `haraka-suite quickstart --help` énumère le reste.
 
-## Exécuter comme service {#run-it-as-a-service}
+## Exécuter en tant que service {#run-it-as-a-service}
 
 `/etc/systemd/system/haraka.service` :
 
@@ -120,8 +121,8 @@ Demandez ensuite à votre hébergeur de faire pointer l’enregistrement PTR de 
 serveurs de réception classent comme pourriel ou refusent le courriel provenant d’une adresse qui n’en a pas.
 
 La page du domaine vérifie chaque enregistrement en direct et indique quoi changer; un enregistrement publié mais encore
-masqué par un cache DNS s’affiche comme publié, pas encore visible, jusqu’au TTL négatif de la zone. Le serveur vérifie de
-nouveau chaque heure et affiche une bannière tant que quelque chose cloche. Détails :
+masqué par un cache DNS s’affiche comme publié, pas encore visible, pendant au plus la durée du TTL négatif de la zone. Le serveur vérifie de
+nouveau toutes les heures et affiche une bannière tant qu’un problème subsiste. Détails :
 [Configurer le DNS](../README.md#setting-up-dns).
 
 ## TLS avec Let’s Encrypt {#tls-with-lets-encrypt}
@@ -159,7 +160,7 @@ d’administration, le montre. Pour utiliser plutôt votre propre certificat, la
 Les clients se configurent d’eux-mêmes à partir de l’adresse courriel et du mot de passe :
 
 - **iPhone, iPad, Mac** : ouvrez `https://mail.example.com/mobileconfig?email=alice@example.com` dans Safari et installez le
-  profil. Il ajoute le courrier, les calendriers et les contacts.
+  profil. Il ajoute le courriel, les calendriers et les contacts.
 - **Thunderbird, Outlook** : ajoutez le compte avec l’adresse; ils trouvent les paramètres grâce à `autoconfig` et
   `autodiscover`.
 

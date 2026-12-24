@@ -9,8 +9,9 @@ sections:
   "going-back-to-v3": "8fa255347bb9"
   "mailboxes-too": "9f79045a6471"
   "new-plugins": "02190dd50fb3"
-status: machine
+status: reviewed
 translatedBy: agent
+reviewedBy: agent-rd1
 ---
 
 # Si vous venez de Haraka v3 {#coming-from-haraka-v3}
@@ -50,16 +51,16 @@ trouve chaque ligne de `config/plugins` : dans le `plugins/` de l’installatio
 intégrés.
 
 Exécutez-le ensuite depuis une unité systemd sous cet utilisateur, avec `ExecStart=/usr/bin/env haraka -c /etc/haraka`
-([Exécuter comme service](mail-server.md#run-it-as-a-service)).
+([Exécuter en tant que service](mail-server.md#run-it-as-a-service)).
 
 ## Ce qui reste identique {#what-stays-the-same}
 
 - Les modules d’extension v3, les vôtres et les paquets npm `haraka-plugin-*`, s’exécutent tels quels. Leurs suites de tests
-  aussi, avec le remplacement direct de v4, `@haraka/test-fixtures` (ou `haraka-test-fixtures`)
+  aussi, avec `@haraka/test-fixtures` (ou `haraka-test-fixtures`), le remplaçant compatible de v4
   ([README des tests](../../../../packages/kernel/testing/README.md) (en anglais)).
 - Les fichiers de configuration et leurs clés. v4 lit chaque clé v3 qu’il remplace (`smtp.ini listen`, `connection.ini`,
   `outbound.ini`, `tls.ini`, …).
-- Le répertoire de la file d’attente, livré depuis son emplacement actuel, et les options de ligne de commande `-l`, `-o`,
+- Le répertoire de la file d’attente, dont les messages sont livrés sur place, et les options de ligne de commande `-l`, `-o`,
   `-t`, `--qlist`, `--qstat`, `--qunstick`. Les options de file d’attente passent par l’API d’administration : définissez
   `http.ini [main] enabled=true`, que l’installation v3 laisse désactivé, et redémarrez Haraka. Exécutez-les sous
   l’utilisateur du service, qui peut lire le jeton d’administration : `sudo -u haraka haraka --qstat -c /etc/haraka`.
@@ -67,7 +68,7 @@ Exécutez-le ensuite depuis une unité systemd sous cet utilisateur, avec `ExecS
 ## Ce qui change {#what-changes}
 
 - Un module d’extension qui lève une erreur, rejette ou dépasse son délai répond `451` (`421` à la connexion), donc le
-  client réessaie. v3 continuait ou plantait. `on_error=continue` sur sa ligne de `config/plugins` rétablit le comportement
+  client réessaie. v3 poursuivait le traitement ou plantait. `on_error=continue` sur sa ligne de `config/plugins` rétablit le comportement
   de v3.
 - SMTP plus strict : une ligne de commande qui se termine par un LF seul reçoit `500`, les paramètres MAIL/RCPT inconnus
   reçoivent `555`, les réponses portent des codes d’état améliorés.
@@ -98,7 +99,7 @@ vérifié par rapport à v3, avec son résultat : [parité des modules d’exte
 v3 ne livre que ses propres fichiers de file d’attente. Chaque message que v4 met en file d’attente, et chaque message de v3
 qu’il diffère, est au format de v4, que v3 ignore : il journalise `Unrecognized file in queue folder` et laisse le fichier en
 place (`find <queue dir> -name 'q4_*'` les énumère). Avec `smtp.ini [main] nodes` à 1 ou plus, v4 garde ses fichiers dans un
-sous-répertoire `p<N>/` par processus de travail (`queue/p0/`), que v3 nomme comme un seul fichier non reconnu (`p0`). Videz
+sous-répertoire `p<N>/` par processus de travail (`queue/p0/`), que v3 signale comme un seul fichier non reconnu (`p0`). Videz
 d’abord la file d’attente de v4 :
 
 1. Écrivez `config/services` avec l’unique ligne `outbound` et redémarrez v4. Il cesse d’écouter SMTP et continue de
@@ -132,5 +133,5 @@ IMAP : [Migrer des boîtes aux lettres](../migrating.md).
 
 ## Nouveaux modules d’extension {#new-plugins}
 
-L’API native de v4 est typée, a des schémas de configuration et un serveur de test en processus :
+L’API native de v4 est typée, a des schémas de configuration et un serveur de test intégré au processus :
 [Écrire un module d’extension](../plugins/writing.md).

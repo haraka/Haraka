@@ -6,8 +6,9 @@ sections:
   "schemas": "044984640408"
   "a-cluster": "500fb53c8e72"
   "releases-before-400": "06a7e8936c9f"
-status: machine
+status: reviewed
 translatedBy: agent
+reviewedBy: agent-rd1
 ---
 
 # Mettre à niveau Haraka v4 {#upgrading-haraka-v4}
@@ -39,7 +40,7 @@ sudo systemctl restart haraka
    répertoires d’installation et de file d’attente sont accessibles en écriture, sous l’utilisateur qui l’exécute.
 4. Installez la nouvelle version, puis redémarrez sans tarder : le serveur en cours d’exécution a encore l’ancien code en
    mémoire.
-5. Un redémarrage commence par vider les sessions : les sessions ouvertes se terminent ou reçoivent `421`, pendant au plus
+5. Un redémarrage attend d’abord que les sessions se vident : les sessions ouvertes se terminent ou reçoivent `421`, pendant au plus
    `smtp.ini [main] drain_timeout` (quickstart le fixe à 10 s). Les expéditeurs réessaient; la file d’attente reste sur
    disque.
 
@@ -66,12 +67,12 @@ l’ancienne version.
 Les nœuds qui partagent Postgres et S3 ([Grappe](README.md#cluster)) passent à tour de rôle :
 mettez à niveau et redémarrez un nœud à la fois, derrière l’équilibreur de charge ou la liste MX. Le premier nœud mis à
 niveau migre les schémas partagés, sous un verrou de base de données, de sorte que les nœuds qui démarrent en même temps
-s’attendent. Dès lors, un nœud plus ancien refuse de redémarrer : terminez le déploiement, et pour revenir en arrière,
-faites-le pour toute la grappe à partir des sauvegardes de la base de données et du seau.
+s’attendent. Dès lors, un nœud plus ancien refuse de redémarrer : terminez le déploiement; pour revenir en arrière,
+restaurez toute la grappe à partir des sauvegardes de la base de données et du compartiment.
 
 ## Versions antérieures à 4.0.0 {#releases-before-400}
 
-Une alpha (`4.0.0-alpha.N`) peut changer les paramètres, l’API des modules d’extension et les données stockées; son journal
+Une version alpha (`4.0.0-alpha.N`) peut changer les paramètres, l’API des modules d’extension et les données stockées; son journal
 des modifications indique quoi faire.
 
 De `4.0.0-beta.1` à `4.0.0` :

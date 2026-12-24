@@ -2,8 +2,9 @@
 sourceHash: "f308d85eea58"
 sections:
   "guides": "f308d85eea58"
-status: machine
+status: reviewed
 translatedBy: agent
+reviewedBy: agent-rd1
 ---
 
 # Guides {#guides}
@@ -17,7 +18,7 @@ Exploiter un serveur Haraka v4, un sujet par page.
   messagerie Web.
 - [Essais avec de vrais clients](../../guide/real-clients.md) (en anglais) : quels clients sont vérifiés, et une liste de
   contrôle pour les autres.
-- [Fichiers](../../guide/files.md) (en anglais) : dossiers et fichiers par compte par WebDAV, JMAP et la messagerie Web;
+- [Fichiers](../../guide/files.md) (en anglais) : dossiers et fichiers de chaque compte par WebDAV, JMAP et la messagerie Web;
   montage, partage, corbeille et quota.
 - [Assistants d’IA (MCP)](../../guide/ai-assistants.md) (en anglais) : connecter Claude et d’autres assistants au courriel et
   au serveur.
@@ -29,12 +30,12 @@ Exploiter un serveur Haraka v4, un sujet par page.
   messages de non-livraison, milters et analyseurs.
 - [Appels vidéo sur les pages de réservation et les réunions](README.md#video-calls-in-bookings-and-meetings) : Jitsi as a Service ou un Jitsi auto-hébergé, avec `haraka-plugin-jitsi`.
 - [Grappe](README.md#cluster) : plusieurs nœuds sur une même base de données PostgreSQL et un même
-  seau S3.
+  compartiment S3.
 - [Surveillance](../../../packages/observability/otel/README.md) (en anglais) : traces OpenTelemetry des sessions et des
   livraisons.
 - [Sauvegardes et durabilité](README.md#backups) : `haraka backup`, `haraka restore` et les
   paramètres fsync.
-- [Conservation et conservation à des fins juridiques](../../../packages/kernel/suite/README.md#retention-holds-and-exports-srcretention)
+- [Conservation des données et conservation à des fins juridiques](../../../packages/kernel/suite/README.md#retention-holds-and-exports-srcretention)
   (en anglais) : supprimer les anciens messages selon une politique, conservations à des fins juridiques et exportations.
 - [Mises à niveau](upgrading.md) : passer à une version plus récente de v4.
 - [Servir un site Web](README.md#serve-a-website-from-haraka) : un site statique sur le point d’écoute

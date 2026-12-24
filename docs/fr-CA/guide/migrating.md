@@ -11,8 +11,9 @@ sections:
   "contacts-and-calendars": "a4173a0ba6de"
   "sieve-filters": "bf18c1da2794"
   "what-does-not-transfer": "78d568dbb70b"
-status: machine
+status: reviewed
 translatedBy: agent
+reviewedBy: agent-rd1
 ---
 
 # Migrer des boîtes aux lettres vers Haraka v4 {#migrating-mailboxes-into-haraka-v4}
@@ -32,7 +33,7 @@ Haraka v4 (imapsync 2.326 de l’image Docker `gilleslamiral/imapsync`).
 - Pour chaque personne, un accès à l’ancien serveur : son mot de passe, un mot de passe d’application, ou une connexion
   d’administration que l’ancien serveur accepte avec un authzid (utilisateurs maîtres de Dovecot :
   `--authuser1 master --password1 … --authmech1 PLAIN`).
-- Une connexion d’exploitant sur Haraka. Si elle a TOTP, utilisez un mot de passe d’application avec les portées `imap` et
+- Une connexion d’exploitant sur Haraka. Si TOTP est activé pour elle, utilisez un mot de passe d’application avec les portées `imap` et
   `sieve`.
 
 ## Créer les comptes {#create-the-accounts}
@@ -53,7 +54,7 @@ while read -r login; do
 done < logins.txt
 ```
 
-Un domaine ajouté ici vient avec `postmaster@` et `abuse@`, des alias du premier exploitant;
+Un domaine ajouté ici reçoit `postmaster@` et `abuse@`, des alias du premier exploitant;
 `sudo -u haraka haraka-suite roles ensure -c /srv/haraka` les ajoute aux domaines qui n’en ont pas.
 
 `user add … --password-stdin` définit un mot de passe à partir de l’entrée standard; `user passwd <login> --password-stdin`
@@ -116,11 +117,11 @@ done < users.csv
 `< /dev/null` empêche imapsync de lire le reste du CSV. Relancez la boucle pour les personnes de `failed.txt`. Chaque
 exécution ne copie que ce qui manque, donc la boucle peut tourner chaque jour jusqu’à la bascule. Un mauvais mot de passe
 d’exploitant fait échouer toutes les connexions, et après quelques-unes le service de bannissement bloque l’hôte imapsync
-(Admin → Bannissements le lève).
+(la page Bannissements de l’interface d’administration le lève).
 
 ## Bascule {#cutover}
 
-1. Un jour d’avance, abaissez le TTL des enregistrements MX (et des noms d’hôte des clients) à 300 secondes.
+1. Un jour à l’avance, abaissez le TTL des enregistrements MX (et des noms d’hôte des clients) à 300 secondes.
 2. Faites pointer le MX (ainsi que `autoconfig`, les enregistrements SRV et les noms d’hôte des clients) vers Haraka.
    Publiez les enregistrements DNS que Haraka affiche pour chaque domaine
    ([Configurer le DNS](README.md#setting-up-dns)).
@@ -193,8 +194,8 @@ sieve-connect --server mail.example.com --user admin@example.com --authzid alice
   --activate --remotesieve filters
 ```
 
-`--passwordfd 0 < admin.pass` lit le mot de passe depuis un fichier. Les scripts qui utilisent des extensions que Haraka n’a
-pas échouent au téléversement avec la raison : corrigez-les et téléversez-les de nouveau.
+`--passwordfd 0 < admin.pass` lit le mot de passe depuis un fichier. Les scripts qui utilisent des extensions que Haraka ne prend
+pas en charge échouent au téléversement avec la raison : corrigez-les et téléversez-les de nouveau.
 
 ## Ce qui ne se transfère pas {#what-does-not-transfer}
 
