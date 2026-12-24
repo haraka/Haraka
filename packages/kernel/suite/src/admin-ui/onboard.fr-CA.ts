@@ -17,7 +17,7 @@ const fr: Translation<typeof onboard.en> = {
     '{name} ne se résout pas vers {ip}\u00a0: les serveurs de réception vérifient que le DNS inverse et le DNS direct concordent. Définissez {type} {name} {ip}.',
   'check.https-unreachable': '{url} est inaccessible en HTTPS avec un certificat vérifié',
   'check.policy.status': '{url} a répondu {status}',
-  'check.policy.too-large': '{url} sert une politique de plus de 64\u00a0Kio',
+  'check.policy.too-large': '{url} sert une politique de plus de 64\u00a0Ko',
   'check.policy.different': '{url} sert une politique différente',
   'check.well-known.not-redirect': '{url} a répondu {status}; il doit rediriger vers {expected}',
   'check.well-known.wrong-target': '{url} redirige vers {target}; destination attendue\u00a0: {expected}',
@@ -50,7 +50,7 @@ const fr: Translation<typeof onboard.en> = {
   'check.wrong.spf-missing':
     'SPF n’inclut pas {absent}\u00a0: les courriels envoyés depuis ce serveur échoueront à la vérification SPF. Définissez\u00a0: {merged}',
   'check.warn.spf-indirect':
-    'SPF ne liste pas {absent} lui-même, seulement par include ou redirect\u00a0: assurez-vous qu’ils couvrent ce serveur, ou définissez\u00a0: {merged}',
+    'SPF ne liste pas directement {absent}, seulement par include ou redirect\u00a0: assurez-vous qu’ils couvrent ce serveur, ou définissez\u00a0: {merged}',
   'check.warn.tlsa-unsigned': 'Publié, mais la réponse n’a pas été validée par DNSSEC; DANE exige DNSSEC',
   'check.warn.dmarc-none': 'p=none ne fait que surveiller; passez à quarantine quand les rapports sont propres',
   'check.wrong.spf-lookups':
@@ -58,9 +58,9 @@ const fr: Translation<typeof onboard.en> = {
   'check.wrong.apex-cname':
     '{domain} est un CNAME vers {target}\u00a0: un CNAME masque tous les autres enregistrements de son nom, donc MX, SPF et DMARC ne peuvent pas fonctionner. Supprimez-le; pour un site Web au domaine, utilisez l’ALIAS ou l’aplatissement de CNAME de votre hébergeur DNS.',
   'check.wrong.dmarc-dkim-reject':
-    'DMARC p=reject est publié, mais la clé DKIM {selector} n’est pas encore vérifiable\u00a0: les serveurs de réception rejetteront les courriels qui échouent à l’alignement SPF, comme les courriels transférés. Publiez d’abord la clé DKIM, ou définissez p=none jusqu’à ce qu’elle soit vérifiable.',
+    'DMARC p=reject est publié, mais la clé DKIM {selector} ne passe pas encore la vérification\u00a0: les serveurs de réception rejetteront les courriels qui échouent à l’alignement SPF, comme les courriels transférés. Publiez d’abord la clé DKIM, ou définissez p=none jusqu’à ce qu’elle passe la vérification.',
   'check.wrong.dmarc-dkim-quarantine':
-    'DMARC p=quarantine est publié, mais la clé DKIM {selector} n’est pas encore vérifiable\u00a0: les serveurs de réception classeront comme pourriels les courriels qui échouent à l’alignement SPF, comme les courriels transférés. Publiez d’abord la clé DKIM, ou définissez p=none jusqu’à ce qu’elle soit vérifiable.',
+    'DMARC p=quarantine est publié, mais la clé DKIM {selector} ne passe pas encore la vérification\u00a0: les serveurs de réception classeront comme pourriels les courriels qui échouent à l’alignement SPF, comme les courriels transférés. Publiez d’abord la clé DKIM, ou définissez p=none jusqu’à ce qu’elle passe la vérification.',
   'purpose.mx': 'Achemine vers ce serveur les courriels du domaine',
   'purpose.address': 'Adresse de l’hôte {host}',
   'purpose.address-ipv6': 'Adresse IPv6 de l’hôte {host}',
@@ -94,14 +94,14 @@ const fr: Translation<typeof onboard.en> = {
   'purpose.autodiscover': 'Outlook Autodiscover',
   'purpose.tlsa': 'DANE\u00a0: la clé du certificat MX (exige DNSSEC; à mettre à jour avant que la clé change)',
   'plan.manual': '{name} est hors de la zone {zone}\u00a0: publiez-le là où la zone de ce nom est hébergée.',
-  'plan.replaces-owned': 'Remplace {found}\u00a0: valeurs que ce serveur a lui-même publiées.',
+  'plan.replaces-owned': 'Remplace ce que ce serveur avait publié\u00a0: {found}.',
   'plan.cname-conflict':
-    '{name} contient {found}; un CNAME ne partage son nom avec aucun autre enregistrement, donc publier {type} {value} supprime les enregistrements existants.',
+    '{name} contient {found}; un CNAME ne partage son nom avec aucun autre enregistrement, donc publier {type} {value} supprime ce contenu.',
   'plan.proxied':
     'Cloudflare agit comme mandataire pour {name} (nuage orange)\u00a0: les serveurs et les clients de courriel joignent Cloudflare, et non ce serveur. La publication passe l’enregistrement en «\u00a0DNS uniquement\u00a0».',
   'plan.unchanged': 'Déjà publié',
-  'plan.spf-updates': 'Met à jour l’enregistrement publié par ce serveur ({current}) vers {value}.',
-  'plan.spf-covered': 'L’enregistrement SPF liste déjà ce serveur',
+  'plan.spf-updates': 'Remplace l’enregistrement SPF publié par ce serveur ({current}) par {value}.',
+  'plan.spf-covered': 'L’enregistrement SPF inclut déjà ce serveur',
   'plan.nothing-new': 'rien de nouveau',
   'plan.conflict.mx-null':
     '{name} publie un MX nul\u00a0: il n’accepte aucun courriel. Remplacer le MX envoie à ce serveur tous les courriels destinés à {name}\u00a0: ne le faites que si vous déplacez ici les courriels du domaine.',
@@ -120,13 +120,13 @@ const fr: Translation<typeof onboard.en> = {
   'dnsbl.meaning.spamhaus-xbl': 'XBL\u00a0: un hôte exploité (maliciel, réseau de zombies, mandataire ouvert)',
   'dnsbl.meaning.spamhaus-drop': 'DROP\u00a0: un réseau détourné ou criminel',
   'dnsbl.meaning.spamhaus-pbl':
-    'PBL\u00a0: une plage d’adresses d’utilisateurs finaux qui ne devrait pas envoyer de courriels directement',
+    'PBL\u00a0: une plage d’adresses d’accès grand public qui ne devrait pas envoyer de courriels directement',
   'dnsbl.meaning.mailspike-l5': 'L5\u00a0: la pire réputation',
   'dnsbl.meaning.mailspike-l4': 'L4\u00a0: une très mauvaise réputation',
   'dnsbl.meaning.mailspike-l3': 'L3\u00a0: une mauvaise réputation',
   'dnsbl.meaning.virusfree-botnet': 'un membre d’un réseau de zombies',
-  'dnsbl.meaning.spamcop': 'ses courriels ont été signalés comme pourriels par des utilisateurs de SpamCop',
-  'dnsbl.meaning.senderscore': 'Validity RPBL\u00a0: une mauvaise réputation d’expéditeur',
+  'dnsbl.meaning.spamcop': 'des courriels de cette adresse ont été signalés comme pourriels à SpamCop',
+  'dnsbl.meaning.senderscore': 'Validity RPBL\u00a0: une mauvaise réputation d’envoi',
   'dnsbl.unchecked.empty': 'une réponse vide',
   'dnsbl.unchecked.refused-misspelt': 'la liste a refusé la requête\u00a0: le nom de la zone est mal orthographié',
   'dnsbl.unchecked.refused-open-resolver':
@@ -135,7 +135,7 @@ const fr: Translation<typeof onboard.en> = {
     'la liste a refusé la requête\u00a0: trop de requêtes (utilisez une clé Spamhaus DQS ou votre propre résolveur)',
   'dnsbl.unchecked.refused': 'la liste a refusé la requête ({answer})',
   'dnsbl.unchecked.unexpected': 'une réponse inattendue\u00a0: {answers}',
-  'dnsbl.unchecked.timeout': 'aucune réponse dans le délai',
+  'dnsbl.unchecked.timeout': 'aucune réponse dans le délai imparti',
   'dnsbl.unchecked.servfail': 'les serveurs de noms de la liste ont échoué (SERVFAIL)',
   'dnsbl.unchecked.resolver-refused': 'le résolveur a refusé la requête',
   'dnsbl.unchecked.failed': 'la recherche a échoué\u00a0: {detail}',
