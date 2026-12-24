@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
+import { answerConfirm } from '../dialog.ts'
 import { ALICE } from './global-setup.ts'
 
 test.describe.configure({ mode: 'serial' })
@@ -59,12 +60,12 @@ test('calendar menus: a calendar (colour, new event), an event (duplicate, delet
   await expect(item(page, 'Edit')).toBeFocused()
   await page.keyboard.press('End')
   await expect(item(page, 'Delete…')).toBeFocused()
-  page.once('dialog', (d) => d.accept())
   await page.keyboard.press('Enter')
+  await answerConfirm(page, 'Delete')
   await expect(ev).toHaveCount(1)
-  page.once('dialog', (d) => d.accept())
   await ev.click({ button: 'right' })
   await item(page, 'Delete…').click()
+  await answerConfirm(page, 'Delete')
   await expect(ev).toHaveCount(0)
 
   await cal.click({ button: 'right' })
@@ -132,8 +133,8 @@ test('calendar search: matching events replace the grid; Escape clears it', asyn
   await expect(results).toContainText('1 event matches “quarterly”')
   await expect(results.getByRole('button', { name: /Quarterly planning/ })).toContainText('Room 9')
   await results.getByRole('button', { name: /Quarterly planning/ }).click({ button: 'right' })
-  page.once('dialog', (d) => d.accept())
   await page.getByRole('menuitem', { name: 'Delete…', exact: true }).click()
+  await answerConfirm(page, 'Delete')
   await expect(results).toContainText('No events match “quarterly”')
   await search.press('Escape')
   await expect(results).toHaveCount(0)
