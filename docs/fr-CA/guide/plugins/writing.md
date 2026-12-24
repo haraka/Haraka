@@ -92,7 +92,7 @@ export default definePlugin({
 
 Pour réécrire l’enveloppe (`setMailFrom`, `addRecipient`, `replaceRecipient`), construisez la nouvelle adresse avec
 `parseAddress('user@example.com')` ou `buildAddress(localPart, domain)`, tous deux exportés par `haraka`. Ces fonctions la
-valident comme la session valide les commandes d’enveloppe SMTP (expéditeur et destinataire), et lèvent une erreur devant une adresse invalide; `''` et `<>`
+valident comme la session valide MAIL FROM et RCPT TO, et lèvent une erreur devant une adresse invalide; `''` et `<>`
 désignent l’expéditeur nul. Comme `[main] postel` de smtp.ini, elles acceptent une partie locale de plus de 64 octets (SRS,
 VERP), sauf si `{ postel: false }` est passé. Une partie locale qui n’est pas un dot-atom est passée entre guillemets :
 `buildAddress('"a b"', 'example.com')`.
