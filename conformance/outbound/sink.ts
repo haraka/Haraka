@@ -62,6 +62,8 @@ export interface SinkOptions {
   /** TLS from the first byte (RFC 8314) with `tls`; no STARTTLS then. */
   readonly implicitTls?: boolean
   readonly pipelining?: boolean
+  /** Default true: advertise 8BITMIME. */
+  readonly eightBitMime?: boolean
   readonly dsn?: boolean
   readonly requireTls?: boolean
   readonly maxSize?: number
@@ -115,7 +117,7 @@ export async function startSink(opts: SinkOptions = {}): Promise<Sink> {
   const me = opts.me ?? 'sink.test'
   const exts: SmtpExtension[] = [
     ...(opts.pipelining === false ? [] : [pipelining]),
-    eightBitMime,
+    ...(opts.eightBitMime === false ? [] : [eightBitMime]),
     smtpUtf8,
     size(opts.maxSize ?? 0),
     enhancedStatusCodes,

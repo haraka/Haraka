@@ -1,4 +1,7 @@
+import { randomBytes } from 'node:crypto'
 import { decodeWords, parseAddresses } from '@haraka/message-index'
+import { encodePhrase } from '../jmap/mail/compose.ts'
+import { buildMail } from '../mail-builder.ts'
 
 interface Field {
   readonly name: string
@@ -110,11 +113,42 @@ export function mailbox(value: string | undefined): { name: string | null; addre
   return null
 }
 
-/** An RFC 5322 phrase for `text`: as is, quoted, or an RFC 2047 encoded word for non-ASCII. */
+/** An RFC 5322 phrase for `text`: as is, quoted, or folded RFC 2047 encoded words. */
 export function phrase(text: string): string {
-  if (/^[A-Za-z0-9!#$%&'*+\-/=?^_`{|}~ ]*$/.test(text)) return text
-  if (/^[\x20-\x7e]*$/.test(text)) return `"${text.replace(/["\\]/g, '\\$&')}"`
-  return `=?utf-8?B?${Buffer.from(text).toString('base64')}?=`
+  return text && encodePhrase(text, 42)
+}
+
+export interface NoticeInput {
+  readonly title: string
+  /** The address the notice comes from and replies go to. */
+  readonly from: string
+  readonly listId: string
+  readonly domain: string
+  readonly to: string
+  readonly subject: string
+  readonly text: string
+  readonly now: number
+  readonly auto: 'auto-replied' | 'auto-generated'
+  readonly replyTo?: string
+  readonly language?: string
+}
+
+/** A mail from the list itself to one person (RFC 3834 `Auto-Submitted`), listed under the list's own List-Id. */
+export function noticeMail(o: NoticeInput): Uint8Array {
+  return buildMail({
+    from: { name: o.title, email: o.from },
+    to: o.to,
+    subject: o.subject,
+    now: o.now,
+    messageId: `<${randomBytes(12).toString('hex')}@${o.domain}>`,
+    auto: o.auto,
+    ...(o.language && { language: o.language }),
+    headers: [
+      ...(o.replyTo ? [['Reply-To', `<${o.replyTo}>`] as const] : []),
+      ['List-Id', `${phrase(o.title)} <${o.listId}>`],
+    ],
+    text: o.text,
+  })
 }
 
 /** The Subject with the list's prefix, once (a reply keeps the one it has). */

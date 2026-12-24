@@ -1,6 +1,7 @@
 import type { Cancellable, Logger, PrincipalId, Services } from 'haraka/core'
 import { dkimKeyStoreRef } from 'haraka/outbound'
 import type { DirectoryBackend } from 'haraka/sasl'
+import { buildMail } from '../mail-builder.ts'
 import { queueSystemMail, systemMessageId } from '../system-mail.ts'
 import type { PasswordNotice } from './credentials.ts'
 
@@ -15,25 +16,22 @@ export interface PasswordNoticeInput extends PasswordNotice {
 
 /** The mail telling an account its password changed (RFC 3834 `auto-generated`). */
 export function passwordNotice(o: PasswordNoticeInput): Uint8Array {
-  const lines = [
-    `From: Haraka on ${o.me} <MAILER-DAEMON@${o.me}>`,
-    `To: ${o.to}`,
-    `Subject: [${o.me}] Your password was changed`,
-    `Date: ${o.date.toUTCString()}`,
-    `Message-ID: ${o.messageId}`,
-    'Auto-Submitted: auto-generated',
-    'MIME-Version: 1.0',
-    'Content-Type: text/plain; charset=utf-8',
-    'Content-Transfer-Encoding: 8bit',
-    '',
-    `The password of ${o.login} on ${o.me} was changed on ${o.date.toUTCString()}.`,
-    '',
-    'Web sessions and mail apps signed in with the old password were signed out. Passkeys still sign in.',
-    `App passwords were ${o.appPasswordsRevoked ? 'revoked' : 'kept'}.`,
-    '',
-    'If you did not expect this, tell your administrator at once.',
-  ]
-  return Buffer.from(`${lines.join('\r\n')}\r\n`)
+  return buildMail({
+    from: { name: `Haraka on ${o.me}`, email: `MAILER-DAEMON@${o.me}` },
+    to: o.to,
+    subject: `[${o.me}] Your password was changed`,
+    now: o.date.getTime(),
+    messageId: o.messageId,
+    auto: 'auto-generated',
+    text: [
+      `The password of ${o.login} on ${o.me} was changed on ${o.date.toUTCString()}.`,
+      '',
+      'Web sessions and mail apps signed in with the old password were signed out. Passkeys still sign in.',
+      `App passwords were ${o.appPasswordsRevoked ? 'revoked' : 'kept'}.`,
+      '',
+      'If you did not expect this, tell your administrator at once.',
+    ].join('\n'),
+  })
 }
 
 export interface PasswordNotifierOptions {

@@ -12,10 +12,14 @@ import { SlugRegistry } from '../../src/booking/registry.ts'
 import { imipMail } from '../../src/dav/scheduling/scheduler.ts'
 import { dnsblNotice } from '../../src/onboard/dnsbl-mail.ts'
 import { ALICE, type Harness, harness, type Json, message, only, USING } from '../jmap/support.ts'
+import { noticeMail } from '../../src/lists/message.ts'
+import { ownerNotice } from '../../src/booking/notice.ts'
 import { mail, setup } from '../lists/support.ts'
+import { decodeEncodedWords, decodeQuotedPrintable, isSevenBit, mimeTree, parse } from './support.ts'
 
-// What the hand-written mail generators write for English input, one entry per scenario. The file was captured before
-// the generators moved onto the shared builder; each later change to it is a deliberate change to the English output.
+// The golden part: what the mail generators write for English input, one entry per scenario. The JSON was captured
+// before the generators moved onto the shared builder; each later change to it is a deliberate change to the English
+// output. The French parts feed the generators accented text and check what arrives on the wire.
 const GOLDEN = new URL('./english-output.json', import.meta.url)
 const expected: Record<string, string> = fs.existsSync(GOLDEN) ? JSON.parse(fs.readFileSync(GOLDEN, 'utf8')) : {}
 const actual: Record<string, string> = {}
@@ -43,6 +47,7 @@ after(() => {
 process.env.TZ = 'UTC'
 
 const date = new Date(Date.UTC(2026, 11, 24, 15, 30, 5))
+const NOW_FR = date.getTime()
 const me = 'mail.example.test'
 
 describe('operator and account notices', () => {
@@ -219,21 +224,23 @@ describe('MDN', () => {
   const call = (calls: unknown[][]) => h.call(calls, { using: M })
   before(async () => {
     h = await harness({ now: () => Date.UTC(2026, 11, 24, 15, 30, 5) })
+    asking = []
     for (const [subject, id] of [
       ['World domination', 'wd@example.org'],
       ['Plans', 'plans@example.org'],
       ['Café', 'cafe@example.org'],
-    ] as const)
+      ['Réunion de l’équipe : ordre du jour du premier trimestre et répartition des tâches', 'fr@example.org'],
+      ['Autre', 'other@example.org'],
+    ] as const) {
       await h.deliver(
         message({ subject, id }).replace(
           'MIME-Version: 1.0',
           'Disposition-Notification-To: Carol <carol@example.org>\nOriginal-Recipient: rfc822; alice@example.com\nMIME-Version: 1.0',
         ),
       )
-    const q = only(
-      await call([['Email/query', { accountId: A, sort: [{ property: 'receivedAt', isAscending: true }] }, 'q']]),
-    )
-    asking = q.ids
+      const ids = only(await call([['Email/query', { accountId: A }, 'q']])).ids as string[]
+      asking.push(ids.find((x) => !asking.includes(x)) as string)
+    }
     identity = only(await call([['Identity/get', { accountId: A }, 'i']])).list[0].id
   })
   after(() => h.close())
@@ -268,5 +275,180 @@ describe('MDN', () => {
       }),
     )
     check('mdn-accented-original-subject', await send(asking[2] as string, { disposition: manual }))
+  })
+
+  it('writes French text from the client, and an accented original Subject, as 7-bit mail', async () => {
+    const sent = await send(asking[3] as string, { disposition: manual })
+    assert.ok(sent.every((b) => b < 0x80))
+    const subject = 'Accusé de réception : votre message « ordre du jour » a été lu par Élodie Tremblay à 14 h 30'
+    const textBody = 'Bonjour,\r\nVotre message a été affiché sur l’ordinateur du destinataire.'
+    const again = await send(asking[4] as string, { disposition: manual, subject, textBody })
+    assert.ok(
+      again.every((b) => b < 0x80),
+      'no 8-bit byte',
+    )
+    assert.equal(shown(again, 'Subject'), subject)
+    const tree = await mimeTree(again)
+    const [text] = tree.root.children
+    assert.equal((await tree.decoded(text as never)).toString(), textBody)
+    assert.equal(shown(sent, 'Subject').startsWith('Read: Réunion de l’équipe'), true)
+  })
+})
+
+/** What a mail client shows for a header. */
+const shown = (raw: Uint8Array, name: string) => decodeEncodedWords(parse(raw).header(name) ?? '')
+
+const FRENCH_TITLE = 'Équipe de développement de l’infonuagique'
+const FRENCH_SUBJECT = 'Confirmation de votre abonnement à la liste de diffusion de l’équipe de développement'
+const FRENCH_TEXT =
+  'Bonjour,\n\nVotre demande d’abonnement à la liste a été reçue : répondez à ce message pour la confirmer.\n'
+
+/** Header lines of one message are 7-bit, within 78 columns, and every encoded word within 75. */
+function assertWellFormedHeaders(raw: Uint8Array) {
+  const head = Buffer.from(raw).toString('latin1').split('\r\n\r\n')[0] as string
+  assert.ok(isSevenBit(head), 'the headers are 7-bit')
+  for (const line of head.split('\r\n')) {
+    assert.ok(line.length <= 78, line)
+    for (const word of line.match(/=\?[^?]+\?[BQ]\?[^?]*\?=/gi) ?? []) assert.ok(word.length <= 75, word)
+  }
+}
+
+describe('French text through each generator', () => {
+  it('password notice: a login with accents in the body', () => {
+    const raw = passwordNotice({
+      me,
+      to: 'élodie@example.test',
+      login: 'élodie@example.test',
+      date,
+      messageId: `<password.1@${me}>`,
+      appPasswordsRevoked: true,
+    })
+    assert.equal(parse(raw).header('Content-Transfer-Encoding'), 'quoted-printable')
+    assert.match(
+      decodeQuotedPrintable(parse(raw).body.toString().replace(/\r\n$/, '')).toString(),
+      /^The password of élodie@/,
+    )
+  })
+
+  it('operator alerts stay ASCII when a detail carries accents', () => {
+    const raw = backupNotice({
+      me,
+      to: ['ops@example.test'],
+      kind: 'failed',
+      detail: 'échec : café',
+      date,
+      messageId: `<b@${me}>`,
+    })
+    assert.ok(raw.every((b) => b < 0x80))
+    assert.equal(parse(raw).header('Content-Transfer-Encoding'), '7bit')
+  })
+
+  it('booking owner notice: a long French Subject, name, note and language', async () => {
+    const raw = ownerNotice({
+      me: 'mail.example',
+      to: 'alice@example.com',
+      pageTitle: FRENCH_TITLE,
+      verb: 'Réservation annulée',
+      visitor: { name: 'Zoë Gagnon-Lévesque', email: 'z@remote.test' },
+      when: 'jeudi 24 décembre 2026 à 14 h 30 (America/Toronto)',
+      note: 'Je serai là à l’heure.\nÀ bientôt !',
+      now: NOW_FR,
+      messageId: '<booking.1@mail.example>',
+      language: 'fr-CA',
+    })
+    assertWellFormedHeaders(raw)
+    assert.equal(shown(raw, 'Subject'), `Réservation annulée: ${FRENCH_TITLE} with Zoë Gagnon-Lévesque`)
+    assert.equal(shown(raw, 'From').replace(/ <.*$/, ''), FRENCH_TITLE)
+    assert.equal(parse(raw).header('Content-Language'), 'fr-CA')
+    const tree = await mimeTree(raw)
+    assert.match((await tree.decoded(tree.root)).toString(), /^Réservation annulée on your booking page "Équipe/)
+    assert.match((await tree.decoded(tree.root)).toString(), /Note:\r\nJe serai là à l’heure\.\r\nÀ bientôt !\r\n$/)
+  })
+
+  it('booking owner notice: line breaks in the title or name stay inside their header', () => {
+    const raw = ownerNotice({
+      me: 'mail.example',
+      to: 'alice@example.com',
+      pageTitle: 'Intro\r\nBcc: evil@example.test',
+      verb: 'New booking',
+      visitor: { name: 'Vera\nX-Evil: 1', email: 'v@remote.test' },
+      when: 'x',
+      note: '',
+      now: NOW_FR,
+      messageId: '<booking.1@mail.example>',
+    })
+    assert.deepEqual(
+      parse(raw).fields.filter(([n]) => /^(bcc|x-evil)$/i.test(n)),
+      [],
+    )
+  })
+
+  it('list notice: a French title, Subject and text, with the title in From and List-Id', async () => {
+    const raw = noticeMail({
+      title: FRENCH_TITLE,
+      from: 'team+owner@example.com',
+      listId: 'team.example.com',
+      domain: 'example.com',
+      to: 'new@else.test',
+      subject: FRENCH_SUBJECT,
+      text: FRENCH_TEXT,
+      now: NOW_FR,
+      auto: 'auto-replied',
+      replyTo: 'team+confirm-abc@example.com',
+      language: 'fr-CA',
+    })
+    assertWellFormedHeaders(raw)
+    assert.equal(shown(raw, 'Subject'), FRENCH_SUBJECT)
+    assert.equal(shown(raw, 'From').replace(/ <.*$/, ''), FRENCH_TITLE)
+    assert.equal(shown(raw, 'List-Id').replace(/ <.*$/, ''), FRENCH_TITLE)
+    assert.equal(parse(raw).header('Reply-To'), '<team+confirm-abc@example.com>')
+    assert.equal(parse(raw).header('Content-Language'), 'fr-CA')
+    const tree = await mimeTree(raw)
+    assert.equal((await tree.decoded(tree.root)).toString(), FRENCH_TEXT.replace(/\n/g, '\r\n'))
+  })
+
+  it('list notices through the engine: a French list title and a French held post', async () => {
+    const s = await setup({ moderators: ['mod@example.com'], owners: ['owner@example.com'] })
+    await s.deliver(
+      mail({ From: 'eve@else.test', Subject: 'Réunion de l’équipe : ordre du jour' }),
+      null,
+      'eve@else.test',
+    )
+    const [first] = s.sent
+    assert.ok(first)
+    assert.ok(
+      Buffer.from(first.bytes).every((b) => b < 0x80),
+      'the notice is 7-bit',
+    )
+    const tree = await mimeTree(first.bytes)
+    assert.match((await tree.decoded(tree.root)).toString(), /^Subject: Réunion de l’équipe : ordre du jour\r$/m)
+    await s.close()
+  })
+
+  it('iMIP mail: a long French summary in the Subject and the summary part', async () => {
+    const summary = 'Réunion de planification de l’équipe : revue des échéanciers du premier trimestre'
+    const raw = imipMail({
+      from: 'alice@example.test',
+      to: 'bob@example.test',
+      method: 'REQUEST',
+      summary,
+      ical: new TextEncoder().encode('BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n'),
+      messageId: `<imip.1@${me}>`,
+      date: NOW_FR,
+    })
+    assertWellFormedHeaders(raw)
+    assert.equal(shown(raw, 'Subject'), `Invitation: ${summary}`)
+    assert.ok(raw.every((b) => b < 0x80))
+    const tree = await mimeTree(raw)
+    assert.equal((await tree.decoded(tree.root.children[0] as never)).toString(), `Invitation: ${summary}\r\n`)
+  })
+})
+
+describe('Date headers', () => {
+  it('no generator writes the obsolete GMT zone', () => {
+    for (const [name, raw] of Object.entries(actual)) {
+      for (const date of (raw.split('\r\n\r\n')[0] as string).match(/^Date: .*$/gm) ?? [])
+        assert.match(date, /^Date: \w{3}, \d{2} \w{3} \d{4} \d\d:\d\d:\d\d [+-]\d{4}$/, name)
+    }
   })
 })

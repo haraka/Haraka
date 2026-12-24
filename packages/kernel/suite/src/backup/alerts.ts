@@ -1,4 +1,5 @@
 import type { Logger } from 'haraka/core'
+import { buildMail } from '../mail-builder.ts'
 import type { JobStatus } from '../store-maintenance.ts'
 
 export type AlertKind = 'failed' | 'overdue' | 'recovered'
@@ -79,24 +80,21 @@ const oneLine = (text: string) => text.replace(/[^\x20-\x7e]+/g, ' ').trim()
 
 /** The operators' mail about the scheduled backup (RFC 3834 `auto-generated`). */
 export function backupNotice(o: BackupNoticeInput): Uint8Array {
-  const lines = [
-    `From: Haraka on ${o.me} <MAILER-DAEMON@${o.me}>`,
-    `To: ${o.to.join(', ')}`,
-    `Subject: [${o.me}] ${SUBJECT[o.kind]}`,
-    `Date: ${o.date.toUTCString()}`,
-    `Message-ID: ${o.messageId}`,
-    'Auto-Submitted: auto-generated',
-    'MIME-Version: 1.0',
-    'Content-Type: text/plain; charset=us-ascii',
-    'Content-Transfer-Encoding: 7bit',
-    '',
-    o.kind === 'recovered'
-      ? `The scheduled backup of ${o.me} works again.`
-      : `The scheduled backup of ${o.me} needs attention:`,
-    '',
-    oneLine(o.detail),
-    '',
-    "The admin UI's Dashboard shows the job; haraka backup --list shows the sets at the destination.",
-  ]
-  return Buffer.from(`${lines.join('\r\n')}\r\n`)
+  return buildMail({
+    from: { name: `Haraka on ${o.me}`, email: `MAILER-DAEMON@${o.me}` },
+    to: o.to,
+    subject: `[${o.me}] ${SUBJECT[o.kind]}`,
+    now: o.date.getTime(),
+    messageId: o.messageId,
+    auto: 'auto-generated',
+    text: [
+      o.kind === 'recovered'
+        ? `The scheduled backup of ${o.me} works again.`
+        : `The scheduled backup of ${o.me} needs attention:`,
+      '',
+      oneLine(o.detail),
+      '',
+      "The admin UI's Dashboard shows the job; haraka backup --list shows the sets at the destination.",
+    ].join('\n'),
+  })
 }

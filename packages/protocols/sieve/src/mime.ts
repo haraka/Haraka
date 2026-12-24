@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { hasControl } from '@haraka/smtp/protocol'
 import { decodeWords, type MimePart } from '@haraka/message-index'
 import { decodeBytes, type HeaderField, indexIn, type SieveMessage } from './message.ts'
-import { encodeHeaderValue } from './mime-encode.ts'
+import { encodeAddressValue, encodeHeaderValue } from './mime-encode.ts'
 
 export interface ParsedMimeHeader {
   /** Leading value before the first unquoted ";", comments stripped and trimmed. */
@@ -357,7 +357,7 @@ function buildRootReplaced(headers: readonly HeaderField[], rep: RootReplacement
     if (rep.from !== null && lower === 'from') continue
     kept.push(h)
   }
-  if (rep.from !== null) kept.push({ name: 'From', raw: `From: ${encodeHeaderValue(rep.from, 6)}` })
+  if (rep.from !== null) kept.push({ name: 'From', raw: `From: ${encodeAddressValue(rep.from, 6)}` })
   if (rep.subject !== null) kept.push({ name: 'Subject', raw: `Subject: ${encodeHeaderValue(rep.subject, 9)}` })
   kept.push({ name: 'MIME-Version', raw: 'MIME-Version: 1.0' })
   const headText = kept.map((h) => `${h.raw}\r\n`).join('')

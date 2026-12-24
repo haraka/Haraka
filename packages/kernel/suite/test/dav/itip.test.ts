@@ -284,7 +284,7 @@ describe('the scheduler edges', () => {
       new TextDecoder().decode(
         imipMail({ from: 'a@x', to: 'b@y', method, summary, ical: new Uint8Array(), messageId: '<m@x>', date: 0 }),
       )
-    assert.match(mail('REQUEST', 'Café'), /Subject: =\?utf-8\?b\?/)
+    assert.match(mail('REQUEST', 'Café'), /Subject: =\?UTF-8\?B\?/)
     assert.match(mail('PUBLISH', 'News'), /Subject: PUBLISH: News/)
     // RFC 5322 §3.3 numeric zone; GMT is obsolete (§4.3)
     const date = /^Date: (.*)\r$/m.exec(mail('PUBLISH', 'News'))?.[1] as string
@@ -313,7 +313,7 @@ describe('the scheduler edges', () => {
         JSON.stringify(bad),
       )
     assert.match(mail({ summary: 'x\r\nBcc: eve@evil.example' }), /^Subject: Invitation: x Bcc: eve@evil\.example\r$/m)
-    assert.match(mail({ summary: 'x\0y' }), /^Subject: =\?utf-8\?b\?/m)
+    assert.match(mail({ summary: 'x\0y' }), /^Subject: Invitation: x y\r$/m)
   })
 
   it('runs the imip_send and imip_receive hooks, and reports failures per recipient', async () => {

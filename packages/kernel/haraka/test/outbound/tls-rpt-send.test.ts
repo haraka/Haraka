@@ -5,6 +5,7 @@ import { after, describe, it } from 'node:test'
 import { gunzipSync } from 'node:zlib'
 import { zoneResolver } from '../../../../../conformance/outbound/fake-dns.ts'
 import { memoryQueue } from '../../../../../conformance/outbound/memory-queue.ts'
+import { reportMessage } from '../../src/outbound/tls-rpt-send.ts'
 import { parseTlsRptRecord, sendTlsReports, TlsReportCollector, untilUtcMidnight } from '../../src/outbound/index.ts'
 
 const servers: http.Server[] = []
@@ -22,6 +23,24 @@ const attempt = (result: 'success' | 'failure') => ({
 })
 
 describe('TLS-RPT sending (RFC 8460 §5)', () => {
+  it('writes a 7-bit report mail for a domain or server name with non-ASCII characters', () => {
+    const report = {
+      'report-id': 'rapport-é-1',
+      'date-range': { 'start-datetime': '2026-11-28T00:00:00Z', 'end-datetime': '2026-11-28T23:59:59Z' },
+    } as never
+    const raw = reportMessage(report, 'bücher.example', Buffer.from('x'), {
+      from: 'tlsrpt@mäil.test',
+      to: 'r@x.test',
+      me: 'mäil.test',
+      now: 0,
+    })
+    assert.ok(
+      raw.every((b) => b < 0x80),
+      'every byte is ASCII',
+    )
+    assert.match(raw.toString(), /Subject: Report Domain: xn--bcher-kva\.example Submitter: xn--mil-qla\.test /)
+  })
+
   it('parses the _smtp._tls record', () => {
     assert.deepEqual(parseTlsRptRecord(['v=TLSRPTv1; rua=mailto:a@x.test,https://r.x.test/v1']), [
       'mailto:a@x.test',

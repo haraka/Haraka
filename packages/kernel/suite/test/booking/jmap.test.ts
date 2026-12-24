@@ -197,7 +197,7 @@ describe('BookingPage and Booking over JMAP', () => {
         who,
       )
       assert.match(b.url, /^https:\/\/mail\.example\/book\/engine-page\/b\//)
-      assert.match(mailed[0] ?? '', /^Subject: =\?utf-8\?b\?/m)
+      assert.match(mailed[0] ?? '', /^Subject: =\?UTF-8\?B\?/m)
       const list = await one('Booking/get', { pageId: (await one('BookingPage/get', {})).list[0].id })
       assert.equal(list.list[0].name, 'Zoë')
       const other = await one('Booking/get', { pageId: 'nope', properties: ['email'] })

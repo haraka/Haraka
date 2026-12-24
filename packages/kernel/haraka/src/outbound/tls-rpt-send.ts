@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto'
+import { domainToASCII } from 'node:url'
 import { gzipSync } from 'node:zlib'
 import type { Cancellable, DnsResolver, TraceId } from '#core'
 import { publicFetch } from '#core/public-net'
@@ -64,28 +65,35 @@ export function reportMessage(
   o: { readonly from: string; readonly to: string; readonly me: string; readonly now: number },
 ): Buffer {
   const clean = (s: string) => s.replace(/\p{Cc}+/gu, '').replace(/["\\]/g, '')
-  const safeDomain = clean(domain)
-  const safeReportId = clean(report['report-id'])
+  // the mail is composed before the next hop's 8BITMIME is known, and outbound does not downgrade
+  const host = (s: string) => domainToASCII(clean(s)) || clean(s).replace(/[^\p{ASCII}]/gu, '?')
+  const mailbox = (s: string) => {
+    const at = s.lastIndexOf('@')
+    return at < 0 ? clean(s) : `${clean(s.slice(0, at))}@${host(s.slice(at + 1))}`
+  }
+  const safeDomain = host(domain)
+  const safeReportId = clean(report['report-id']).replace(/[^\p{ASCII}]/gu, '?')
+  const me = host(o.me)
   const start = Math.floor(Date.parse(report['date-range']['start-datetime']) / 1000)
   const end = Math.floor(Date.parse(report['date-range']['end-datetime']) / 1000)
   const boundary = `tlsrpt-${randomBytes(12).toString('hex')}`
-  const filename = `${clean(o.me)}!${safeDomain}!${start}!${end}.json.gz`
+  const filename = `${me}!${safeDomain}!${start}!${end}.json.gz`
   return Buffer.from(
     [
-      `From: <${clean(o.from)}>`,
-      `To: <${clean(o.to)}>`,
+      `From: <${mailbox(o.from)}>`,
+      `To: <${mailbox(o.to)}>`,
       `Date: ${date_to_str(new Date(o.now))}`,
-      `Message-ID: <${randomBytes(16).toString('hex')}@${clean(o.me)}>`,
-      `Subject: Report Domain: ${safeDomain} Submitter: ${clean(o.me)} Report-ID: <${safeReportId}>`,
+      `Message-ID: <${randomBytes(16).toString('hex')}@${me}>`,
+      `Subject: Report Domain: ${safeDomain} Submitter: ${me} Report-ID: <${safeReportId}>`,
       `TLS-Report-Domain: ${safeDomain}`,
-      `TLS-Report-Submitter: ${clean(o.me)}`,
+      `TLS-Report-Submitter: ${me}`,
       'MIME-Version: 1.0',
       `Content-Type: multipart/report; report-type="tlsrpt"; boundary="${boundary}"`,
       '',
       `--${boundary}`,
       'Content-Type: text/plain; charset=utf-8',
       '',
-      `This is an aggregate TLS report (RFC 8460) from ${o.me} for ${domain}.`,
+      `This is an aggregate TLS report (RFC 8460) from ${me} for ${safeDomain}.`,
       '',
       `--${boundary}`,
       'Content-Type: application/tlsrpt+gzip',

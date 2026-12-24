@@ -238,7 +238,7 @@ describe('mailing lists end to end (SMTP in, queue out)', () => {
     // `send` asserts the RCPT TO reply is 250
     await send('joiner@remote.test', 'team-subscribe@local.test', 'From: joiner@remote.test\nSubject: join\n\n')
     const confirm = await waitFor(async () => (await remote('joiner@remote.test'))[0], 'confirmation')
-    assert.match(confirm?.text as string, /\r\nSubject: "Confirm: subscribe team@local\.test"\r\n/)
+    assert.match(confirm?.text as string, /\r\nSubject: Confirm: subscribe team@local\.test\r\n/)
     assert.match(confirm?.text as string, /\r\nReply-To: <team\+confirm-[0-9a-f]{32}@local\.test>\r\n/)
     await send('alice@local.test', 'team-help@local.test', 'From: alice@local.test\nSubject: Desk\n\nHi.')
     await waitFor(async () => (await inbox('team-help')).includes('Subject: Desk'), 'the account copy')

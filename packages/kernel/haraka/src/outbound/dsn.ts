@@ -73,8 +73,11 @@ function textPart(text: string): string {
   return `Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n${qp}`
 }
 
-const diagnostic = (r: Reply): string =>
-  `smtp; ${r.code}${r.enhanced ? ` ${r.enhanced}` : ''} ${clean(r.lines.join(' '))}`
+/** RFC 3464 status fields are ASCII; only a report with UTF-8 addresses is `message/global-delivery-status` (RFC 6533). */
+const asciiOnly = (text: string): string => text.replace(/[^\p{ASCII}]/gu, '?')
+
+const diagnostic = (r: Reply, field: (text: string) => string): string =>
+  `smtp; ${r.code}${r.enhanced ? ` ${r.enhanced}` : ''} ${field(r.lines.join(' '))}`
 
 /**
  * An RFC 3464 delivery status notification in an RFC 6522 multipart/report. One report covers recipients of one
@@ -100,6 +103,7 @@ export function buildDsn(input: DsnInput): Uint8Array {
     '',
     `--${boundary}`,
   ]
+  const field = (text: string) => (global ? clean(text) : asciiOnly(clean(text)))
   const explanation = [`This is the mail system at ${input.reportingMta}.`, '', SUMMARIES[kind], '']
   for (const r of input.recipients) {
     const why = r.diagnostic
@@ -114,15 +118,15 @@ export function buildDsn(input: DsnInput): Uint8Array {
     '',
     `Reporting-MTA: dns; ${input.reportingMta}`,
   )
-  if (input.envid) lines.push(`Original-Envelope-Id: ${clean(input.envid)}`)
+  if (input.envid) lines.push(`Original-Envelope-Id: ${field(input.envid)}`)
   lines.push(`Arrival-Date: ${date_to_str(new Date(input.arrivalAt))}`)
   for (const r of input.recipients) {
     lines.push('')
     if (r.orcpt) lines.push(`Original-Recipient: ${clean(r.orcpt.type)}; ${clean(r.orcpt.address)}`)
     lines.push(`Final-Recipient: ${addressType(r.address)}; ${clean(r.address)}`, `Action: ${r.action}`)
     lines.push(`Status: ${r.status}`)
-    if (r.remoteMta) lines.push(`Remote-MTA: dns; ${clean(r.remoteMta)}`)
-    if (r.diagnostic) lines.push(`Diagnostic-Code: ${diagnostic(r.diagnostic)}`)
+    if (r.remoteMta) lines.push(`Remote-MTA: dns; ${field(r.remoteMta)}`)
+    if (r.diagnostic) lines.push(`Diagnostic-Code: ${diagnostic(r.diagnostic, field)}`)
     if (r.lastAttemptAt !== undefined) lines.push(`Last-Attempt-Date: ${date_to_str(new Date(r.lastAttemptAt))}`)
     if (r.willRetryUntil !== undefined) lines.push(`Will-Retry-Until: ${date_to_str(new Date(r.willRetryUntil))}`)
   }

@@ -30,6 +30,7 @@ import { type Busy, freeSlots, isOffered, type Slot } from './availability.ts'
 import { BOOKING_PROPERTY, pageOf, type ScannedInstance, scanCalendars, visitorOf } from './calendar.ts'
 import type { BookingPage } from './model.ts'
 import { isSlug } from './model.ts'
+import { ownerNotice } from './notice.ts'
 import { readPage } from './pages.ts'
 import type { PageAddress, SlugRegistry } from './registry.ts'
 import { macMatches, tokenMac } from './token.ts'
@@ -197,10 +198,6 @@ export function localIn(zone: string, t: number): string {
 const shownName = (p: JmapPrincipal) => (p.name === p.username || p.name.includes('@') ? '' : p.name)
 
 const isUrl = (s: string) => s.startsWith('https://') || s.startsWith('http://')
-
-/** RFC 2047 encoded-word for a header text that is not ASCII. */
-const headerText = (s: string) =>
-  [...s].every((c) => c >= ' ' && c <= '~') ? s : `=?utf-8?b?${Buffer.from(s).toString('base64')}?=`
 
 const when = (t: number, zone: string) =>
   `${new Date(t).toLocaleString('en-GB', { timeZone: zone, dateStyle: 'full', timeStyle: 'short' })} (${zone})`
@@ -590,25 +587,19 @@ export class BookingEngine {
     const verb = { created: 'New booking', updated: 'Booking moved', destroyed: 'Booking cancelled' }[kind]
     const me = this.#o.hostname
     const now = this.#now()
-    const lines = [
-      `From: ${headerText(o.page.title)} <MAILER-DAEMON@${me}>`,
-      `To: ${to}`,
-      `Subject: ${headerText(`${verb}: ${o.page.title} with ${b.name}`)}`,
-      `Date: ${new Date(now).toUTCString()}`,
-      `Message-ID: <booking.${now}.${randomBytes(6).toString('hex')}@${me}>`,
-      'Auto-Submitted: auto-generated',
-      'MIME-Version: 1.0',
-      'Content-Type: text/plain; charset=utf-8',
-      'Content-Transfer-Encoding: 8bit',
-      '',
-      `${verb} on your booking page "${o.page.title}".`,
-      '',
-      `Who: ${b.name} <${b.email}>`,
-      `When: ${when(b.start, o.page.timeZone)}`,
-      ...(b.note ? ['', 'Note:', b.note] : []),
-    ]
+    const message = ownerNotice({
+      me,
+      to,
+      pageTitle: o.page.title,
+      verb,
+      visitor: b,
+      when: when(b.start, o.page.timeZone),
+      note: b.note,
+      now,
+      messageId: `<booking.${now}.${randomBytes(6).toString('hex')}@${me}>`,
+    })
     await this.#o
-      .mail(to, Buffer.from(`${lines.join('\r\n')}\r\n`), signal)
+      .mail(to, message, signal)
       .catch((err) => this.#o.log.warn(`booking: the notice to ${to} failed`, err as Error))
   }
 

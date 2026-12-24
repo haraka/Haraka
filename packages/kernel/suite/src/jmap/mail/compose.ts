@@ -12,11 +12,11 @@ const isAscii = (s: string) => [...s].every((ch) => ch.charCodeAt(0) < 0x80)
 const hasControl = (s: string) => [...s].some((ch) => ch.charCodeAt(0) < 0x20 || ch.charCodeAt(0) === 0x7f)
 
 /** RFC 2047 B-encoded words of at most 75 characters, never splitting a UTF-8 sequence. */
-export function encodeWords(text: string): string {
+export function encodeWords(text: string, wordBytes = 45): string {
   const words: string[] = []
   let chunk = ''
   for (const ch of text) {
-    if (Buffer.byteLength(chunk + ch) > 45) {
+    if (Buffer.byteLength(chunk + ch) > wordBytes) {
       words.push(chunk)
       chunk = ''
     }
@@ -34,9 +34,9 @@ export function encodeText(text: string): string {
 const ATEXT = /^[A-Za-z0-9!#$%&'*+\-/=?^_`{|}~ ]+$/
 
 /** A display name as an RFC 5322 phrase: atoms, a quoted string, or encoded words. */
-export function encodePhrase(name: string): string {
+export function encodePhrase(name: string, wordBytes?: number): string {
   // ASCII that looks like an encoded word is encoded too, so a reader cannot decode it into something else
-  if (!isAscii(name) || hasControl(name) || /=\?/.test(name)) return encodeWords(name)
+  if (!isAscii(name) || hasControl(name) || /=\?/.test(name)) return encodeWords(name, wordBytes)
   if (ATEXT.test(name) && !/^ | $| {2}/.test(name)) return name
   return `"${name.replace(/(["\\])/g, '\\$1')}"`
 }
@@ -276,7 +276,8 @@ function checkPart(part: PartInput, path: string): void {
     invalid(at(path, 'language'), 'must be a list of language tags')
 }
 
-function qpEncode(text: string): string {
+/** RFC 2045 §6.7 quoted-printable of UTF-8 text with CRLF line ends, lines of at most 76 characters. */
+export function qpEncode(text: string): string {
   const out: string[] = []
   for (const line of text.split(/\r?\n/)) {
     let encoded = ''
@@ -302,7 +303,7 @@ function qpEncode(text: string): string {
 }
 
 /** RFC 2045 §6.8 base64 in lines of 76 characters, written straight into one buffer. */
-function base64Lines(bytes: Uint8Array): Buffer {
+export function base64Lines(bytes: Uint8Array): Buffer {
   const lineBytes = 57
   // whole lines per block, so each block's base64 splits into full 76-character lines
   const block = lineBytes * 1024

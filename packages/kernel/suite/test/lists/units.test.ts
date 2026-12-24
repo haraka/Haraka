@@ -41,7 +41,7 @@ describe('ListMessage', () => {
     assert.equal(mailbox(undefined), null)
     assert.equal(phrase('Ann B'), 'Ann B')
     assert.equal(phrase('Ann "B" (x)'), '"Ann \\"B\\" (x)"')
-    assert.equal(phrase('Zoë'), '=?utf-8?B?Wm/Dqw==?=')
+    assert.equal(phrase('Zoë'), '=?UTF-8?B?Wm/Dqw==?=')
     assert.equal(prefixSubject('x', ''), 'x')
     assert.equal(prefixSubject(undefined, '[t]'), '[t]')
     assert.equal(prefixSubject('=?utf-8?q?=5Bt=5D_hi?=', '[t]'), '=?utf-8?q?=5Bt=5D_hi?=')

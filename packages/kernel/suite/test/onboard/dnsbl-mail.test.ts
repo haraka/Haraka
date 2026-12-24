@@ -35,15 +35,15 @@ const notice = (changes: (typeof listed)[]) =>
 test('a listing: the subject names it; the body gives the answers, what they mean and where to ask for removal', () => {
   const text = notice([listed])
   const split = text.indexOf('\r\n\r\n')
-  const head = text.slice(0, split)
+  const head = text.slice(0, split).replaceAll('\r\n ', ' ')
   const body = text.slice(split)
-  assert.match(head, /^From: Haraka on mail\.example\.com <MAILER-DAEMON@mail\.example\.com>$/m)
+  assert.match(head, /^From: "Haraka on mail\.example\.com" <MAILER-DAEMON@mail\.example\.com>$/m)
   assert.match(head, /^To: ops@example\.com, root@example\.net$/m)
   assert.match(head, /^Subject: \[mail\.example\.com\] 8\.8\.8\.8 is listed on zen\.spamhaus\.org$/m)
-  assert.match(head, /^Date: Wed, 16 Dec 2026 12:00:00 GMT$/m)
+  assert.match(head, /^Date: Wed, 16 Dec 2026 12:00:00 \+0000$/m)
   assert.match(head, /^Message-ID: <dnsbl\.1@mail\.example\.com>$/m)
   assert.match(head, /^Auto-Submitted: auto-generated$/m)
-  assert.match(head, /^Content-Type: text\/plain; charset=us-ascii$/m)
+  assert.match(head, /^Content-Type: text\/plain; charset=utf-8$/m)
   assert.match(body, /^LISTED: 8\.8\.8\.8 on zen\.spamhaus\.org$/m)
   assert.match(body, /^ {2}127\.0\.0\.2: SBL: a spam source or spam operation$/m)
   assert.match(body, /^ {2}Removal: https:\/\/check\.spamhaus\.org\/$/m)
@@ -53,7 +53,7 @@ test('a listing: the subject names it; the body gives the answers, what they mea
 
 test('a delisting, and several changes in one mail', () => {
   assert.match(
-    notice([delisted]),
+    notice([delisted]).replaceAll('\r\n ', ' '),
     /^Subject: \[mail\.example\.com\] 2a00:1450::1 is no longer listed on bip\.virusfree\.cz$/m,
   )
   const both = notice([listed, delisted])

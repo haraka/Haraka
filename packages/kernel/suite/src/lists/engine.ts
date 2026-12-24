@@ -21,7 +21,7 @@ import { archiveSegment, archiveUrl } from './archive-url.ts'
 import { hardBounce } from './bounce.ts'
 import type { RequestLimiter } from './limits.ts'
 import type { ListArchive } from './list-archive.ts'
-import { ListMessage, mailbox, phrase, prefixSubject } from './message.ts'
+import { ListMessage, mailbox, noticeMail, phrase, prefixSubject } from './message.ts'
 import type { ListSettings } from './settings.ts'
 import type { ConfirmAction, HeldMessage, ListStore } from './store.ts'
 import { listMac, macMatches } from './tokens.ts'
@@ -218,20 +218,18 @@ export function createListEngine(o: ListEngineOptions): ListEngine {
     signal?: Cancellable,
   ): Promise<void> {
     const { domain } = parts(list)
-    const head = [
-      `From: ${phrase(title(list))} <${command(list, 'owner')}>`,
-      `To: <${to}>`,
-      `Subject: ${phrase(subject)}`,
-      `Date: ${new Date(now()).toUTCString().replace('GMT', '+0000')}`,
-      `Message-ID: <${randomBytes(12).toString('hex')}@${domain}>`,
-      ...(extra.replyTo ? [`Reply-To: <${extra.replyTo}>`] : []),
-      `Auto-Submitted: ${extra.auto ?? 'auto-replied'}`,
-      `List-Id: ${phrase(title(list))} <${listId(list)}>`,
-      'MIME-Version: 1.0',
-      'Content-Type: text/plain; charset=utf-8',
-      'Content-Transfer-Encoding: 8bit',
-    ]
-    const bytes = Buffer.from(`${head.join('\r\n')}\r\n\r\n${text.replace(/\r?\n/g, '\r\n')}\r\n`)
+    const bytes = noticeMail({
+      title: title(list),
+      from: command(list, 'owner'),
+      listId: listId(list),
+      domain,
+      to,
+      subject,
+      text,
+      now: now(),
+      auto: extra.auto ?? 'auto-replied',
+      ...(extra.replyTo && { replyTo: extra.replyTo }),
+    })
     await o.send(
       {
         mailFrom: command(list, 'bounces'),

@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import type { SieveEnvelope, SieveResultAction } from './interpreter.ts'
 import { mailtoCc, mailtoRecipients, uriHeaders } from './interpreter.ts'
 import { addressesOf, fieldValue, type SieveMessage } from './message.ts'
-import { encodeHeaderValue } from './mime-encode.ts'
+import { encodeAddressValue, encodeHeaderValue } from './mime-encode.ts'
 import { type OutgoingMessage, ownFrom, type ReplyOptions, rfcDate, textEntity } from './vacation.ts'
 
 export type NotifyAction = Extract<SieveResultAction, { action: 'notify' }>
@@ -53,7 +53,7 @@ export function notifyMessage(
   const subject = action.message ?? headers.get('subject') ?? (original ? fieldValue(original) : 'New mail')
   const messageId = msg.headers.find((h) => h.name.toLowerCase() === 'message-id')
   const head = [
-    `From: ${encodeHeaderValue(from, 6)}`,
+    `From: ${encodeAddressValue(from, 6)}`,
     `To: ${to.join(', ')}`,
     ...(cc.length ? [`Cc: ${cc.join(', ')}`] : []),
     `Subject: ${encodeHeaderValue(subject, 9)}`,
@@ -65,7 +65,7 @@ export function notifyMessage(
     ...(action.importance === '3' ? ['Importance: low', 'X-Priority: 5'] : []),
     'MIME-Version: 1.0',
   ]
-  const body = textEntity(headers.get('body') ?? subject)
+  const body = textEntity(headers.get('body') ?? subject, opts.language)
   const sender = addressesOf(from)[0]?.address ?? opts.owner
   return {
     // RFC 5436 §2.7: a null sender stays null, against loops

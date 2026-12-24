@@ -1,4 +1,3 @@
-import { randomBytes } from 'node:crypto'
 import type { BlobId, MessageId } from 'haraka/core'
 import { type JmapBodyPart, messageIndexer } from '@haraka/message-index'
 import { submissionRight, uidsOf } from '#store'
@@ -6,10 +5,10 @@ import { type Args, isObject, optStrList, str } from '../args.ts'
 import { blobBytes } from '../blob.ts'
 import type { MethodContext, MethodSpec } from '../dispatch.ts'
 import { invalidProperties, MethodError, SetError } from '../errors.ts'
+import { buildMail, textPart } from '../../mail-builder.ts'
 import { CAP } from '../protocol.ts'
 import type { AccountResolver } from '../standard.ts'
 import { decodeTransfer, jmapParts, mimePart, readAll } from './body.ts'
-import { encodeText, fold, formatAddress, rfc5322Date } from './compose.ts'
 import { indexes, keywordsObject } from './email.ts'
 import { asAddresses, asMessageIds, asText } from './headers.ts'
 import { maySendAs, usableIn } from './identity.ts'
@@ -146,7 +145,6 @@ export function mdnMethods(resolve: AccountResolver, opts: SubmissionOptions): [
           (mdn.textBody as string | undefined) ??
           `This is a receipt for the mail you sent to ${finalAddress}${originalSubject ? ` with subject "${originalSubject}"` : ''}.${CRLF}It shows only that the message was ${d?.type as string} on the recipient's computer.`
         const disposition = `${d?.actionMode as string}/${d?.sendingMode as string}; ${d?.type as string}`
-        const boundary = `=_${randomBytes(12).toString('hex')}`
         const report = [
           ...(mdn.reportingUA ? [`Reporting-UA: ${mdn.reportingUA as string}`] : []),
           ...(origRcpt ? [`Original-Recipient: ${origRcpt.trim()}`] : []),
@@ -158,34 +156,28 @@ export function mdnMethods(resolve: AccountResolver, opts: SubmissionOptions): [
         const original = mdn.includeOriginalMessage
           ? await readAll(await account.store.openPart({ blob: rec.blobId, start: 0, end: rec.size }, ctx.signal))
           : null
-        const head = [
-          fold(`From: ${formatAddress({ name: (identity.name as string) || null, email: identity.email as string })}`),
-          `To: ${formatAddress(to)}`,
-          fold(`Subject: ${encodeText(subject)}`),
-          `Date: ${rfc5322Date('sentAt', new Date(account.now()).toISOString().replace(/\.\d+Z$/, 'Z'))}`,
-          `Message-ID: <${randomBytes(12).toString('hex')}@${(identity.email as string).split('@')[1] ?? 'localhost'}>`,
-          ...(originalMessageId ? [`In-Reply-To: <${originalMessageId}>`, `References: <${originalMessageId}>`] : []),
-          ...(d?.actionMode === 'automatic-action' ? ['Auto-Submitted: auto-replied'] : []),
-          'MIME-Version: 1.0',
-          `Content-Type: multipart/report; report-type=disposition-notification; boundary="${boundary}"`,
-          '',
-          `--${boundary}`,
-          'Content-Type: text/plain; charset=utf-8',
-          'Content-Transfer-Encoding: 8bit',
-          '',
-          textBody.replace(/\r?\n/g, CRLF),
-          `--${boundary}`,
-          'Content-Type: message/disposition-notification',
-          '',
-          ...report,
-          '',
-          ...(original ? [`--${boundary}`, 'Content-Type: message/rfc822', '', ''] : []),
-        ].join(CRLF)
-        const bytes = Buffer.concat([
-          Buffer.from(head),
-          ...(original ? [original, Buffer.from(CRLF)] : []),
-          Buffer.from(`--${boundary}--${CRLF}`),
-        ])
+        const bytes = buildMail({
+          from: { name: (identity.name as string) || null, email: identity.email as string },
+          to,
+          subject,
+          now: account.now(),
+          ...(d?.actionMode === 'automatic-action' && { auto: 'auto-replied' as const }),
+          headers: originalMessageId
+            ? [
+                ['In-Reply-To', `<${originalMessageId}>`],
+                ['References', `<${originalMessageId}>`],
+              ]
+            : [],
+          multipart: {
+            subtype: 'report',
+            params: ['report-type=disposition-notification'],
+            parts: [
+              textPart(textBody),
+              { headers: ['Content-Type: message/disposition-notification'], body: report.join(CRLF) },
+              ...(original ? [{ headers: ['Content-Type: message/rfc822'], body: original }] : []),
+            ],
+          },
+        })
         // RFC 8098 §2.1: an MDN goes out with a null return path
         await enqueueMessage(
           queue,
