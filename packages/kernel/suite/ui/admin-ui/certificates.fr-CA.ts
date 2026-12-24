@@ -6,7 +6,7 @@ const fr: Translation<typeof adminCertificates.en> = {
   loading: 'Chargement des certificats…',
   installed: 'Installés',
   'installed.empty': 'Aucun certificat émis par l’API d’administration.',
-  'installed.empty.detail': 'Les écouteurs utilisent les fichiers de tls.ini.',
+  'installed.empty.detail': 'Les points d’écoute utilisent les fichiers de tls.ini.',
   'table.certificates': 'Certificats',
   'col.names': 'Noms',
   'col.expires': 'Expire le',

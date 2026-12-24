@@ -222,7 +222,7 @@ test.describe('French: domains and the domain page', () => {
     await expect(
       page.getByRole('status').filter({ hasText: `Le domaine ${domain} est prêt à être configuré` }),
     ).toBeVisible()
-    await page.getByRole('button', { name: `Suivant${NB}: enregistrements DNS` }).click()
+    await page.getByRole('button', { name: `Suivant${NB}: enregistrements` }).click()
     await expect(page.getByRole('alert')).toContainText(
       `Générez d’abord une clé DKIM${NB}: son enregistrement fait partie de ceux à publier.`,
     )
@@ -231,7 +231,7 @@ test.describe('French: domains and the domain page', () => {
     await expect(page.getByRole('list', { name: 'Clés DKIM' })).toContainText('active')
     await expect(page.getByRole('button', { name: 'Générer une autre clé' })).toBeVisible()
     await expectNoEnglish(main(page), ['Generate', 'Algorithm', 'Next', 'Setup steps', 'Domain name'])
-    await page.getByRole('button', { name: `Suivant${NB}: enregistrements DNS` }).click()
+    await page.getByRole('button', { name: `Suivant${NB}: enregistrements` }).click()
     await expect(steps.locator('[aria-current=step]')).toHaveText('Enregistrements DNS')
     const records = page.getByRole('table', { name: 'Enregistrements DNS à publier' })
     for (const name of ['Enregistrement', 'Type', 'Nom', 'Valeur', 'TTL'])
@@ -249,14 +249,14 @@ test.describe('French: domains and the domain page', () => {
     await expect(page.getByRole('button', { name: 'Télécharger le fichier de zone' })).toBeVisible()
     await expect(h2(page, 'Publier les enregistrements DNS')).toBeVisible()
     await expectNoEnglish(main(page), ['Required', 'optional', 'Download', 'Copy', 'Back', 'Publish', 'Value', 'Name'])
-    await page.getByRole('button', { name: `Suivant${NB}: vérifier le DNS` }).click()
+    await page.getByRole('button', { name: `Suivant${NB}: vérifier` }).click()
     await expect(steps.locator('[aria-current=step]')).toHaveText('Vérification DNS')
     await expect(page.getByRole('button', { name: 'Terminer quand même' })).toBeVisible()
     await expect(page.getByRole('status').filter({ hasText: 'À examiner' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Revérifier' })).toBeVisible()
     await page.getByRole('button', { name: 'Terminer quand même' }).click()
     await expect(steps.locator('[aria-current=step]')).toHaveText('Terminé')
-    await expect(page.getByRole('status').filter({ hasText: `${domain} est configuré.` })).toBeVisible()
+    await expect(page.getByRole('status').filter({ hasText: `Le domaine ${domain} est configuré.` })).toBeVisible()
     await expect(page.getByRole('link', { name: 'Ajouter des comptes' })).toBeVisible()
     await expect(page.getByRole('link', { name: 'Page du domaine' })).toBeVisible()
     expect(errors).toEqual([])
@@ -275,7 +275,7 @@ test.describe('French: the DNS banner', () => {
     const banner = page.getByRole('complementary', { name: 'État du DNS' })
     await expect(banner).toHaveClass(/dns-banner-error/)
     await expect(banner).toContainText(
-      `Problèmes DNS sur 1 domaine${NB}: des courriels risquent d’être rejetés, de ne pas être livrés ou d’aboutir dans les pourriels.`,
+      `Problèmes DNS sur 1 domaine${NB}: des courriels risquent d’être rejetés, non livrés ou classés comme pourriels.`,
     )
     await expect(banner.getByRole('link', { name: 'Publier les enregistrements' })).toBeVisible()
     await expect(banner.locator(`li[data-domain="${TENANT.domain}"][data-check="mx"]`)).toContainText(
@@ -354,7 +354,7 @@ test.describe('French: publishing DNS records', () => {
     await card.getByRole('button', { name: 'Enregistrer les identifiants' }).click()
     await expect(card).toContainText('Publication avec la clé d’accès Route 53 AKIA…ITE1.')
     await expect(page.getByRole('status').filter({ hasText: 'Identifiants Amazon Route 53 enregistrés' })).toBeVisible()
-    await card.getByRole('button', { name: 'Prévisualiser les modifications' }).click()
+    await card.getByRole('button', { name: 'Voir l’aperçu' }).click()
     const changes = card.getByRole('table', { name: 'Modifications DNS' })
     for (const name of ['Modification', 'Enregistrement', 'Valeur', 'Raison'])
       await expect(changes.getByRole('columnheader', { name, exact: true })).toBeVisible()
@@ -377,7 +377,7 @@ test.describe('French: publishing DNS records', () => {
     await expectNoEnglish(wait, ['Published', 'Every record', 'Waiting', 'Close'])
     await wait.getByRole('button', { name: 'Terminé' }).click()
     await expect(wait).toBeHidden()
-    await card.getByRole('button', { name: 'Prévisualiser les modifications' }).click()
+    await card.getByRole('button', { name: 'Voir l’aperçu' }).click()
     await expect(changes.locator('tr[data-change="spf"]')).toHaveAttribute('data-kind', 'unchanged')
     await expect(changes.locator('tr[data-change="spf"]').getByText('Inchangé', { exact: true })).toBeVisible()
     await card.getByRole('button', { name: 'Oublier' }).click()
@@ -399,16 +399,16 @@ test.describe('French: publishing DNS records', () => {
       await expect(page.locator('#page-title')).toBeVisible()
       await page.goto(`/admin/?lang=fr-CA#/domains/${domain}/publish`)
       const card = page.getByRole('region', { name: 'Publier les enregistrements DNS', exact: true })
-      await card.getByRole('button', { name: 'Prévisualiser les modifications' }).click()
+      await card.getByRole('button', { name: 'Voir l’aperçu' }).click()
       await card.getByRole('button', { name: /^Appliquer \d+ modifications?$/ }).click()
       const wait = page.getByRole('dialog', { name: 'Publication des enregistrements DNS' })
       await expect(wait.locator('tr[data-record="spf"]')).toHaveAttribute('data-state', 'published')
       await expect(wait.locator('tr[data-record="spf"]')).toContainText('Publié')
       await page.clock.fastForward('05:01')
       const late = wait.getByRole('alert')
-      await expect(late).toContainText(`Pas encore visible${NB}: MX, SPF, DKIM`)
+      await expect(late).toContainText(`Enregistrements pas encore visibles${NB}: MX, SPF, DKIM`)
       await expect(late).toContainText('les caches DNS peuvent conserver l’ancienne réponse jusqu’à 15 minutes')
-      await expect(wait.getByRole('button', { name: 'Attendre 5 minutes de plus' })).toBeVisible()
+      await expect(wait.getByRole('button', { name: 'Attendre encore 5 minutes' })).toBeVisible()
       await wait.getByRole('button', { name: 'Fermer' }).click()
       await expect(wait).toBeHidden()
     } finally {
@@ -449,7 +449,7 @@ test.describe('French: certificates', () => {
     for (const title of ['Installés', 'Commandes ACME', 'Commander un certificat (ACME HTTP-01)'])
       await expect(h2(page, title)).toBeVisible()
     await expect(page.getByText('Aucun certificat émis par l’API d’administration.')).toBeVisible()
-    await expect(page.getByText('Les écouteurs utilisent les fichiers de tls.ini.')).toBeVisible()
+    await expect(page.getByText('Les points d’écoute utilisent les fichiers de tls.ini.')).toBeVisible()
     await expect(page.getByText('Aucune commande.')).toBeVisible()
     await page.getByLabel('Noms d’hôte (séparés par des espaces ou des virgules)').fill('not a host')
     await page.getByRole('button', { name: 'Commander le certificat' }).click()
@@ -558,7 +558,7 @@ test.describe('French: blocklists', () => {
     const banner = page.getByRole('complementary', { name: 'État des listes de blocage' })
     await expect(banner).toHaveClass(/dns-banner-error/)
     await expect(banner).toContainText(
-      `Une adresse d’envoi de ce serveur figure sur une liste de blocage DNS${NB}: les serveurs qui l’utilisent rejettent le courriel ou le classent comme pourriel.`,
+      `Une adresse d’envoi de ce serveur figure sur une liste de blocage DNS${NB}: les serveurs de réception qui l’utilisent rejettent le courriel ou le classent comme pourriel.`,
     )
     await expect(banner).toContainText('8.8.8.8 sur zen.spamhaus.org')
     await expect(banner).toContainText(`127.0.0.2 (SBL${NB}: une source de pourriels ou une activité de pollupostage)`)
@@ -572,7 +572,7 @@ test.describe('French: blocklists', () => {
     for (const name of ['Adresse', 'Liste', 'État', 'Réponse', 'Actions'])
       await expect(table.getByRole('columnheader', { name, exact: true })).toBeVisible()
     const first = table.locator('tr[data-address="8.8.8.8"][data-list="zen.spamhaus.org"]')
-    await expect(first.getByText('Inscrit', { exact: true })).toBeVisible()
+    await expect(first.getByText('Inscrite', { exact: true })).toBeVisible()
     await expect(first).toContainText('depuis le 2026-12-16 09 h 00 UTC')
     await expect(table.locator('th[scope=rowgroup]').first()).toContainText('absente de 1 autre liste')
     await expect(
@@ -605,12 +605,12 @@ test.describe('French: blocklists', () => {
       .selectOption({ label: '1 semaine' })
     await expect(first.getByText('En sourdine jusqu’au 2026-12-23 09 h 00 UTC')).toBeVisible()
     await expect(
-      page.getByRole('status').filter({ hasText: 'Alerte mise en sourdine pour 8.8.8.8 sur zen.spamhaus.org' }),
+      page.getByRole('status').filter({ hasText: 'Notifications en sourdine pour 8.8.8.8 sur zen.spamhaus.org' }),
     ).toBeVisible()
     await expect(banner).toBeHidden()
     await first.getByRole('button', { name: 'Réactiver' }).click()
     await expect(
-      page.getByRole('status').filter({ hasText: 'Alerte réactivée pour 8.8.8.8 sur zen.spamhaus.org' }),
+      page.getByRole('status').filter({ hasText: 'Notifications réactivées pour 8.8.8.8 sur zen.spamhaus.org' }),
     ).toBeVisible()
     await card.getByRole('button', { name: 'Vérifier maintenant' }).click()
     await expect(card.getByRole('alert')).toContainText('Trop de requêtes. Patientez un instant, puis réessayez.')
@@ -738,9 +738,9 @@ for (const phone of [
       await page.goto('/admin/?lang=fr-CA#/domains/new')
       await fits('wizard', page.getByRole('button', { name: 'Créer le domaine' }))
       await page.goto(`/admin/?lang=fr-CA#/domains/${domain}/setup`)
-      await page.getByRole('button', { name: `Suivant${NB}: enregistrements DNS` }).click()
-      await fits('wizard records', page.getByRole('button', { name: `Suivant${NB}: vérifier le DNS` }))
-      await page.getByRole('button', { name: `Suivant${NB}: vérifier le DNS` }).click()
+      await page.getByRole('button', { name: `Suivant${NB}: enregistrements` }).click()
+      await fits('wizard records', page.getByRole('button', { name: `Suivant${NB}: vérifier` }))
+      await page.getByRole('button', { name: `Suivant${NB}: vérifier` }).click()
       await fits('wizard check', page.getByRole('button', { name: 'Terminer quand même' }))
       await page.goto('/admin/?lang=fr-CA#/certificates')
       await fits('certificates', page.getByRole('button', { name: 'Commander le certificat' }))
@@ -752,7 +752,7 @@ for (const phone of [
       await signInFrench(page, OPERATOR.username, OPERATOR.password)
       await page.goto(`/admin/?lang=fr-CA#/domains/${domain}/publish`)
       const card = page.getByRole('region', { name: 'Publier les enregistrements DNS', exact: true })
-      await card.getByRole('button', { name: 'Prévisualiser les modifications' }).click()
+      await card.getByRole('button', { name: 'Voir l’aperçu' }).click()
       await expect(card.getByRole('button', { name: /^Appliquer \d+ modifications?$/ })).toBeVisible()
       const m = await measure(page)
       test.info().annotations.push({ type: 'widths', description: `publish ${m.page}/${m.window}` })
