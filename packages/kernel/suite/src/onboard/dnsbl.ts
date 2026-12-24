@@ -1,7 +1,9 @@
 import { isIP } from 'node:net'
 import { type Cancellable, type DnsResolver, HarakaError } from 'haraka/core'
 import { isPublicAddress, unmapIpv4 } from 'haraka/core/public-net'
+import type { OnboardText } from '#admin-ui/onboard-text'
 import { reverseName } from './doctor.ts'
+import { english, say } from './text.ts'
 
 /**
  * # DNS blocklists of the server's own sending addresses
@@ -16,7 +18,7 @@ import { reverseName } from './doctor.ts'
 export interface DnsblCodes {
   readonly first: string
   readonly last: string
-  readonly meaning: string | null
+  readonly meaning: OnboardText | null
 }
 
 export interface Dnsbl {
@@ -39,9 +41,9 @@ export type DnsblVerdict =
       readonly meanings: readonly (string | null)[]
     }
   | { readonly status: 'clean' }
-  | { readonly status: 'unknown'; readonly reason: string }
+  | { readonly status: 'unknown'; readonly reason: string; readonly text: OnboardText }
 
-const code = (first: string, last: string = first, meaning: string | null = null): DnsblCodes => ({
+const code = (first: string, last: string = first, meaning: OnboardText | null = null): DnsblCodes => ({
   first,
   last,
   meaning,
@@ -56,11 +58,11 @@ export const DEFAULT_DNSBLS: readonly Dnsbl[] = [
     ipv4: true,
     ipv6: true,
     listed: [
-      code('127.0.0.2', '127.0.0.2', 'SBL: a spam source or spam operation'),
-      code('127.0.0.3', '127.0.0.3', 'SBL CSS: a snowshoe spam source'),
-      code('127.0.0.4', '127.0.0.7', 'XBL: an exploited host (malware, botnet, open proxy)'),
-      code('127.0.0.9', '127.0.0.9', 'DROP: a hijacked or criminal network'),
-      code('127.0.0.10', '127.0.0.11', 'PBL: an end-user address range that should not send mail directly'),
+      code('127.0.0.2', '127.0.0.2', say('dnsbl.meaning.spamhaus-sbl')),
+      code('127.0.0.3', '127.0.0.3', say('dnsbl.meaning.spamhaus-css')),
+      code('127.0.0.4', '127.0.0.7', say('dnsbl.meaning.spamhaus-xbl')),
+      code('127.0.0.9', '127.0.0.9', say('dnsbl.meaning.spamhaus-drop')),
+      code('127.0.0.10', '127.0.0.11', say('dnsbl.meaning.spamhaus-pbl')),
     ],
     clean: [],
     delist: 'https://check.spamhaus.org/',
@@ -70,9 +72,9 @@ export const DEFAULT_DNSBLS: readonly Dnsbl[] = [
     ipv4: true,
     ipv6: false,
     listed: [
-      code('127.0.0.10', '127.0.0.10', 'L5: the worst reputation'),
-      code('127.0.0.11', '127.0.0.11', 'L4: a very bad reputation'),
-      code('127.0.0.12', '127.0.0.12', 'L3: a bad reputation'),
+      code('127.0.0.10', '127.0.0.10', say('dnsbl.meaning.mailspike-l5')),
+      code('127.0.0.11', '127.0.0.11', say('dnsbl.meaning.mailspike-l4')),
+      code('127.0.0.12', '127.0.0.12', say('dnsbl.meaning.mailspike-l3')),
     ],
     clean: [code('127.0.0.13', '127.0.0.20')],
     delist: 'https://mailspike.io/ip_verify',
@@ -97,7 +99,7 @@ export const DEFAULT_DNSBLS: readonly Dnsbl[] = [
     zone: 'bip.virusfree.cz',
     ipv4: true,
     ipv6: true,
-    listed: [code('127.0.0.2', '127.0.0.2', 'a botnet member')],
+    listed: [code('127.0.0.2', '127.0.0.2', say('dnsbl.meaning.virusfree-botnet'))],
     clean: [],
     delist: 'https://www.virusfree.cz/en/help',
   },
@@ -113,7 +115,7 @@ export const DEFAULT_DNSBLS: readonly Dnsbl[] = [
     zone: 'bl.spamcop.net',
     ipv4: true,
     ipv6: false,
-    listed: [code('127.0.0.2', '127.0.0.2', 'mail from it was reported as spam by SpamCop users')],
+    listed: [code('127.0.0.2', '127.0.0.2', say('dnsbl.meaning.spamcop'))],
     clean: [],
     delist: 'https://www.spamcop.net/bl.shtml',
   },
@@ -121,7 +123,7 @@ export const DEFAULT_DNSBLS: readonly Dnsbl[] = [
     zone: 'bl.score.senderscore.com',
     ipv4: true,
     ipv6: false,
-    listed: [code('127.0.0.1', '127.0.0.255', 'Validity RPBL: a poor sender reputation')],
+    listed: [code('127.0.0.1', '127.0.0.255', say('dnsbl.meaning.senderscore'))],
     clean: [],
     delist: 'https://www.senderscore.org/blocklistlookup/',
   },
@@ -234,39 +236,42 @@ export function parseDnsbls(entries: readonly string[]): { lists: Dnsbl[]; error
 const queryZone = (list: Dnsbl, dqsKey: string | undefined) =>
   dqsKey && list.zone === SPAMHAUS ? `${dqsKey}.zen.dq.spamhaus.net` : list.zone
 
+/** "Could not tell": the English reason and the message code. */
+const unknown = (text: OnboardText): DnsblVerdict => ({ status: 'unknown', reason: english(text), text })
+
 /** Spamhaus' error answers (spamhaus.org/returnc); every list uses 127.255.255.0/24 for refusals. */
-const REFUSALS: Readonly<Record<string, string>> = {
-  '127.255.255.252': 'the list refused the query: the zone name is misspelt',
-  '127.255.255.254':
-    'the list refused the query: it came through a public or open resolver (use your own resolver, or a Spamhaus DQS key)',
-  '127.255.255.255': 'the list refused the query: too many queries (use a Spamhaus DQS key, or a resolver of your own)',
+const REFUSALS: Readonly<Record<string, OnboardText>> = {
+  '127.255.255.252': say('dnsbl.unchecked.refused-misspelt'),
+  '127.255.255.254': say('dnsbl.unchecked.refused-open-resolver'),
+  '127.255.255.255': say('dnsbl.unchecked.refused-too-many'),
 }
 
 function interpret(list: Dnsbl, answers: readonly string[]): DnsblVerdict {
-  if (answers.length === 0) return { status: 'unknown', reason: 'an empty answer' }
+  if (answers.length === 0) return unknown(say('dnsbl.unchecked.empty'))
   const refused = answers.find((a) => a.startsWith('127.255.255.'))
   if (refused !== undefined)
-    return {
-      status: 'unknown',
-      reason: (list.zone === SPAMHAUS && REFUSALS[refused]) || `the list refused the query (${refused})`,
-    }
+    return unknown((list.zone === SPAMHAUS && REFUSALS[refused]) || say('dnsbl.unchecked.refused', { answer: refused }))
   const v4 = answers.filter((a) => IPV4.test(a))
   const listed = v4.filter((a) => inCodes(list.listed, a))
   if (listed.length)
     return {
       status: 'listed',
       answers: listed,
-      meanings: listed.map((a) => inCodes(list.listed, a)?.meaning ?? null),
+      meanings: meaningTexts(list, listed).map((m) => (m ? english(m) : null)),
     }
   const odd = answers.filter((a) => !IPV4.test(a) || !inCodes(list.clean, a))
-  if (odd.length) return { status: 'unknown', reason: `an unexpected answer: ${odd.join(', ')}` }
+  if (odd.length) return unknown(say('dnsbl.unchecked.unexpected', { answers: odd.join(', ') }))
   return { status: 'clean' }
 }
 
-const FAILURES: Readonly<Record<string, string>> = {
-  DNS_TIMEOUT: 'no answer in time',
-  DNS_SERVFAIL: "the list's name servers failed (SERVFAIL)",
-  DNS_REFUSED: 'the resolver refused the query',
+/** What each listing answer means on `list`, as message codes; null where the list says nothing. */
+export const meaningTexts = (list: Dnsbl | undefined, answers: readonly string[]): (OnboardText | null)[] =>
+  answers.map((a) => (list ? (inCodes(list.listed, a)?.meaning ?? null) : null))
+
+const FAILURES: Readonly<Record<string, OnboardText>> = {
+  DNS_TIMEOUT: say('dnsbl.unchecked.timeout'),
+  DNS_SERVFAIL: say('dnsbl.unchecked.servfail'),
+  DNS_REFUSED: say('dnsbl.unchecked.resolver-refused'),
 }
 
 /** Asks one list about one address. Never "listed" on a failure: that is `unknown`, with the reason. */
@@ -286,10 +291,10 @@ export async function lookupDnsbl(
     return answer.nxdomain ? { status: 'clean' } : interpret(list, answer.records)
   } catch (err) {
     if ((signal as AbortSignal).aborted) throw err
-    if (timeout.aborted) return { status: 'unknown', reason: FAILURES.DNS_TIMEOUT as string }
-    const reason = err instanceof HarakaError ? FAILURES[err.code] : undefined
+    if (timeout.aborted) return unknown(FAILURES.DNS_TIMEOUT as OnboardText)
+    const known = err instanceof HarakaError ? FAILURES[err.code] : undefined
     // a resolver's message may name the query, and with it the DQS key
-    const message = o.dqsKey ? (err as Error).message.replaceAll(o.dqsKey, '<key>') : (err as Error).message
-    return { status: 'unknown', reason: reason ?? `the lookup failed: ${message}` }
+    const detail = o.dqsKey ? (err as Error).message.replaceAll(o.dqsKey, '<key>') : (err as Error).message
+    return unknown(known ?? say('dnsbl.unchecked.failed', { detail }))
   }
 }

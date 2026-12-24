@@ -77,7 +77,7 @@ describe('web archive pages', () => {
     const month = await a.get('/lists/team@example.com/archive/2026-12')
     assert.match(
       month.text,
-      /<ul class="threads"><li><a href="\/lists\/team@example\.com\/archive\/msg\/root%2F1@example\.com">Plans<\/a> <span class="meta">Alice, 2026-12-09 12:00 UTC<\/span><ul><li><a href="[^"]+\/msg\/r1@remote\.test">Re: Plans<\/a> <span class="meta">bo…@remote\.test, /,
+      /<ul class="threads"><li><a href="\/lists\/team@example\.com\/archive\/msg\/root%2F1@example\.com">Plans<\/a> <span class="meta">Alice, Dec 9, 2026, 12:00 PM UTC<\/span><ul><li><a href="[^"]+\/msg\/r1@remote\.test">Re: Plans<\/a> <span class="meta">bo…@remote\.test, /,
     )
     assert.doesNotMatch(month.text, /Private/)
 
@@ -120,7 +120,7 @@ describe('web archive pages', () => {
     const a = await setup()
     await a.post('X-Mailer: x\n\nbare', DEC)
     const { text } = await a.get('/lists/team@example.com/archive/2026-12')
-    assert.match(text, /<li>\(no subject\) <span class="meta">unknown, 2026-12-09 12:00 UTC<\/span><\/li>/)
+    assert.match(text, /<li>\(no subject\) <span class="meta">unknown, Dec 9, 2026, 12:00 PM UTC<\/span><\/li>/)
   })
 
   it('caches each page by ETag until the mailbox changes', async () => {
@@ -201,7 +201,7 @@ describe('web archive access', () => {
       assert.equal(ok.res.status, 200, who)
       assert.match(ok.text, /Plans/)
       assert.equal(ok.res.headers.get('cache-control'), 'private, no-cache')
-      assert.equal(ok.res.headers.get('vary'), 'cookie, authorization')
+      assert.equal(ok.res.headers.get('vary'), 'Accept-Language, cookie, authorization')
     }
   })
 
@@ -243,7 +243,10 @@ describe('web archive HTML posts', () => {
     const { res, text } = await a.get('/lists/team@example.com/archive/msg/h1@example.com')
     assert.match(res.headers.get('content-security-policy') as string, /script-src 'self';/)
     assert.match(text, /<script src="\/lists\/team@example\.com\/archive\/archive\.js" defer><\/script>/)
-    const post = /<div class="post" data-html="([^"]*)"><div class="text">([^<]*)<\/div><\/div>/.exec(text)
+    const post =
+      /<div class="post" data-frame-title="Message" data-html="([^"]*)"><div class="text">([^<]*)<\/div><\/div>/.exec(
+        text,
+      )
     assert.ok(post)
     assert.equal(post[2], 'Hi ev…@example.com')
     assert.match(
@@ -286,7 +289,7 @@ describe('web archive HTML posts', () => {
     const { text } = await a.get('/lists/team@example.com/archive/msg/alt@example.com')
     assert.match(
       text,
-      /<div class="post" data-html="&lt;p&gt;rich words&lt;\/p&gt;"><div class="text">plain words<\/div><\/div>/,
+      /<div class="post" data-frame-title="Message" data-html="&lt;p&gt;rich words&lt;\/p&gt;"><div class="text">plain words<\/div><\/div>/,
     )
     const plain = await a.get('/lists/team@example.com/archive/msg/root/1@example.com')
     assert.doesNotMatch(plain.text, /<script|data-html/)
@@ -336,7 +339,7 @@ describe('web archive HTML posts', () => {
     assert.match(text, /cut short here/)
     assert.match(
       text,
-      /<ul class="files"><li>unnamed \(image\/png, 1 KB\)<\/li><li>unnamed \(application\/octet-stream, 1 KB\)<\/li><li>report\.pdf \(application\/pdf, 1 KB\)<\/li><\/ul>/,
+      /<ul class="files"><li>unnamed \(image\/png, \d B\)<\/li><li>unnamed \(application\/octet-stream, \d B\)<\/li><li>report\.pdf \(application\/pdf, \d B\)<\/li><\/ul>/,
     )
     assert.doesNotMatch(text, /<iframe/)
   })

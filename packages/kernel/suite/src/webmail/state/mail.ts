@@ -21,6 +21,8 @@ import {
 import type { ContactCard } from '../contacts.ts'
 import { parseSearch, searchFilter } from '../search.ts'
 import { type SelectHow, select } from '../selection.ts'
+import { folderLabel } from '../folders.ts'
+import { mailModel } from './mail-model.i18n.ts'
 import { byRole, findMailbox, type MailboxNode, mailboxTree } from './mailboxes.ts'
 import { Store } from './store.ts'
 
@@ -280,8 +282,10 @@ export class MailModel {
       named === undefined ? { create: { box: { name, role } } } : { update: { [named.id]: { role } } },
     )
     const err = named === undefined ? res.notCreated?.box : res.notUpdated?.[named.id]
-    if (err !== undefined)
-      throw new JmapError(err.type, `Cannot make the ${name} folder: ${err.description ?? err.type}`)
+    if (err !== undefined) {
+      const reason = errorText(new JmapError(err.type, err.description ?? err.type))
+      throw new Written(err.type, mailModel.t('error.makeFolder', { name: folderLabel({ name, role }), reason }))
+    }
     await this.loadMailboxes()
     return this.mailbox(role) as Mailbox
   }
@@ -361,15 +365,11 @@ export class MailModel {
         update: { [s.id]: { undoStatus: 'canceled' } },
       })
       const err = res.notUpdated?.[s.id]
-      if (err !== undefined)
-        throw new JmapError(
-          err.type,
-          err.type === 'cannotUnsend' ? 'It has already been sent' : (err.description ?? err.type),
-        )
+      if (err !== undefined) throw new JmapError(err.type, err.description ?? err.type)
       const back: Record<string, unknown> = { 'keywords/$draft': true }
       if (drafts !== undefined) back.mailboxIds = { [drafts]: true }
       await this.client.call('Email/set', { update: { [s.emailId]: back } })
-      this.notify('Scheduled send canceled; the message is in Drafts')
+      this.notify(mailModel.t('toast.scheduledCanceled'))
       return true
     } catch (err) {
       this.notify(errorText(err), true)
@@ -676,7 +676,7 @@ export class MailModel {
         .call<GetResponse<Email>>('Email/get', { ids: [rep], properties: ['threadId'] })
         .catch(() => undefined)
       threadId = res?.list[0]?.threadId
-      if (threadId === undefined) return this.notify('That message no longer exists', true)
+      if (threadId === undefined) return this.notify(mailModel.t('toast.gone'), true)
     }
     this.#pendingRead.clear()
     this.store.set({
@@ -850,7 +850,7 @@ export class MailModel {
     }
     this.store.set((s) => ({ version: s.version + 1 }))
     if (removed.size) await this.#reload()
-    return { inverse, failed, refused: `${failed.size} not updated` }
+    return { inverse, failed, refused: mailModel.t('toast.notUpdated', { count: failed.size }) }
   }
 
   /** Rows were removed locally: page boundaries moved, so loaded-page bookkeeping restarts. */
@@ -877,7 +877,7 @@ export class MailModel {
       return null
     }
     const { inverse, refused } = done
-    const message = refused === null ? label : `${label}; ${refused}`
+    const message = refused === null ? label : mailModel.t('toast.refused', { done: label, failed: refused })
     if (opts.undoable === false || (refused !== null && inverse.size === 0)) {
       if (refused !== null) this.notify(message, true)
       return done
@@ -893,7 +893,7 @@ export class MailModel {
         return
       }
       if (removeRows.length) await this.#reload()
-      this.notify(undone ?? 'Undone', undone !== null)
+      this.notify(undone ?? mailModel.t('toast.undone'), undone !== null)
     }
     this.#lastUndo = undo
     this.store.set({ canUndo: true })
@@ -918,17 +918,17 @@ export class MailModel {
       if (e !== undefined && (e.keywords[keyword] === true) !== on)
         patches.set(id, { [`keywords/${keyword}`]: on ? true : null })
     }
-    const what =
+    const toast =
       keyword === '$seen'
         ? on
-          ? 'Marked read'
-          : 'Marked unread'
+          ? 'toast.read'
+          : 'toast.unread'
         : keyword === '$flagged'
           ? on
-            ? 'Flagged'
-            : 'Unflagged'
-          : 'Updated'
-    await this.#mutate(`${what} ${count(reps.length)}`, patches, [], opts)
+            ? 'toast.flagged'
+            : 'toast.unflagged'
+          : 'toast.updated'
+    await this.#mutate(mailModel.t(toast, { count: reps.length }), patches, [], opts)
   }
 
   /**
@@ -952,10 +952,16 @@ export class MailModel {
       this.notify(errorText(err), true)
       return
     }
-    const name = box?.name ?? 'the folder'
-    if (ids.length === 0) return this.notify(`No unread messages in ${name}`)
+    const name = box === undefined ? undefined : folderLabel(box)
+    if (ids.length === 0)
+      return this.notify(
+        name === undefined ? mailModel.t('toast.noUnread.unnamed') : mailModel.t('toast.noUnread', { name }),
+      )
     const patches = new Map<Id, Patch>(ids.map((id) => [id, { 'keywords/$seen': true }]))
-    const label = `Marked ${ids.length === 1 ? '1 message' : `${ids.length} messages`} in ${name} read`
+    const label =
+      name === undefined
+        ? mailModel.t('toast.markedFolder.unnamed', { count: ids.length })
+        : mailModel.t('toast.markedFolder', { count: ids.length, name })
     const done = await this.#mutate(label, patches, [], { inverse: { 'keywords/$seen': null } })
     if (done === null && box !== undefined) this.#putMailbox(box)
     else if (done !== null && done.failed.size > 0) await this.loadMailboxes().catch(() => {})
@@ -1035,9 +1041,15 @@ export class MailModel {
           : { mailboxIds: { [to]: true } },
       )
     }
-    const name = this.state.mailboxes.find((m) => m.id === to)?.name ?? 'folder'
     this.#advanceFrom(reps)
-    await this.#mutate(label ?? `Moved ${count(reps.length)} to ${name}`, patches, reps)
+    await this.#mutate(label ?? this.#movedText(reps.length, to), patches, reps)
+  }
+
+  #movedText(count: number, to: Id): string {
+    const target = this.state.mailboxes.find((m) => m.id === to)
+    return target === undefined
+      ? mailModel.t('toast.moved.unnamed', { count })
+      : mailModel.t('toast.moved', { count, name: folderLabel(target) })
   }
 
   /** After a move out of the view, the reading pane shows the next thread (Fastmail's default). */
@@ -1064,8 +1076,8 @@ export class MailModel {
 
   async archive(reps = this.targets()): Promise<void> {
     const archive = this.mailbox('archive')
-    if (archive === undefined) return this.notify('There is no Archive folder', true)
-    await this.move(reps, archive.id, `Archived ${count(reps.length)}`)
+    if (archive === undefined) return this.notify(mailModel.t('toast.noArchive'), true)
+    await this.move(reps, archive.id, mailModel.t('toast.archived', { count: reps.length }))
   }
 
   /** Moves to Trash; in Trash or Junk, destroys for good. */
@@ -1073,7 +1085,7 @@ export class MailModel {
     const trash = this.mailbox('trash')
     const here = this.state.mailboxes.find((m) => m.id === this.state.view.mailboxId)
     if (trash !== undefined && here?.role !== 'trash' && here?.role !== 'junk') {
-      await this.move(reps, trash.id, `Deleted ${count(reps.length)}`)
+      await this.move(reps, trash.id, mailModel.t('toast.deleted', { count: reps.length }))
       return
     }
     await this.destroy(reps)
@@ -1091,13 +1103,13 @@ export class MailModel {
       return
     }
     await this.#reload()
-    this.notify(`Deleted ${count(reps.length)} for good`)
+    this.notify(mailModel.t('toast.destroyed', { count: reps.length }))
   }
 
   async markSpam(reps = this.targets()): Promise<void> {
     const junk = this.mailbox('junk')
-    if (junk === undefined) return this.notify('There is no Junk folder', true)
-    await this.move(reps, junk.id, `Marked ${count(reps.length)} as spam`)
+    if (junk === undefined) return this.notify(mailModel.t('toast.noJunk'), true)
+    await this.move(reps, junk.id, mailModel.t('toast.spam', { count: reps.length }))
   }
 
   // Folders
@@ -1135,11 +1147,7 @@ export class MailModel {
         onDestroyRemoveEmails: false,
       })
       const err = res.notDestroyed?.[id]
-      if (err !== undefined)
-        throw new JmapError(
-          err.type,
-          err.type === 'mailboxHasEmail' ? 'The folder is not empty' : (err.description ?? err.type),
-        )
+      if (err !== undefined) throw new JmapError(err.type, err.description ?? err.type)
       await this.loadMailboxes()
       if (this.state.view.mailboxId === id)
         await this.setView({ mailboxId: this.mailbox('inbox')?.id ?? null, search: '' })
@@ -1298,8 +1306,6 @@ export class MailModel {
   }
 }
 
-const count = (n: number): string => (n === 1 ? '1 conversation' : `${n} conversations`)
-
 function withoutRows(list: ListState, removed: ReadonlySet<Id>): ListState {
   let gone = 0
   const ids = list.ids.filter((x) => {
@@ -1310,13 +1316,36 @@ function withoutRows(list: ListState, removed: ReadonlySet<Id>): ListState {
   return { ...list, ids, total: list.total - gone }
 }
 
+/** An error whose message the model wrote in the app language: `errorText` shows it as it is. */
+class Written extends JmapError {}
+
+/** The sentence for each JMAP error `type` the webmail shows. Any other type shows the server's English text. */
+const ERROR_SENTENCES = {
+  network: 'error.network',
+  unauthenticated: 'error.unauthenticated',
+  forbidden: 'error.forbidden',
+  overQuota: 'error.overQuota',
+  tooLarge: 'error.tooLarge',
+  rateLimit: 'error.rateLimit',
+  notFound: 'error.notFound',
+  serverUnavailable: 'error.serverUnavailable',
+  accountReadOnly: 'error.accountReadOnly',
+  cannotUnsend: 'error.cannotUnsend',
+  mailboxHasEmail: 'error.folderNotEmpty',
+} as const
+
+const sentenceFor = (type: string): (typeof ERROR_SENTENCES)[keyof typeof ERROR_SENTENCES] | undefined =>
+  (ERROR_SENTENCES as Readonly<Record<string, (typeof ERROR_SENTENCES)[keyof typeof ERROR_SENTENCES]>>)[type]
+
+/**
+ * What a failure says to the person: the sentence of a JMAP error `type` in the app language. An error without one
+ * shows its English text, in parentheses after a French sentence in French.
+ */
 export function errorText(err: unknown): string {
-  if (err instanceof JmapError) {
-    if (err.type === 'network') return 'Cannot reach the server'
-    if (err.type === 'unauthenticated') return 'Your session has ended. Sign in again.'
-    return err.message
-  }
-  return err instanceof Error ? err.message : String(err)
+  if (err instanceof Written) return err.message
+  const sentence = err instanceof JmapError ? sentenceFor(err.type) : undefined
+  if (sentence !== undefined) return mailModel.t(sentence)
+  return mailModel.t('error.unmapped', { detail: err instanceof Error ? err.message : String(err) })
 }
 
 /** Applies a JMAP patch object (RFC 8620 §5.3) to the keyword and mailbox maps of a cached email. */

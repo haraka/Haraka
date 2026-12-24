@@ -1,4 +1,6 @@
+import { collator, currentLocale, type DisplayLocale, formatList, intlTag } from 'haraka/i18n'
 import { isEmail } from './compose.ts'
+import { contactText } from './contacts.i18n.ts'
 import type { Id } from './jmap/types.ts'
 
 /** JSContact (RFC 9553) as JMAP Contacts (RFC 9610) returns it; only the parts the contacts screen edits. */
@@ -108,14 +110,36 @@ export function displayName(c: Card): string {
     [part(c, 'given'), part(c, 'surname')].filter(Boolean).join(' ') ||
     Object.values(c.organizations ?? {})[0]?.name ||
     Object.values(c.emails ?? {})[0]?.address ||
-    '(No name)'
+    contactText.t('card.noName')
   )
 }
 
 /** The key cards sort by: surname first when there is one, case-folded. */
 export function sortKey(c: Card): string {
   const surname = part(c, 'surname')
-  return (surname ? `${surname} ${part(c, 'given')}` : displayName(c)).toLocaleLowerCase()
+  return (surname ? `${surname} ${part(c, 'given')}` : displayName(c)).toLowerCase()
+}
+
+/** The order of the list in the app language's alphabet, so `É` sorts with `E`. */
+export function compareCards(a: Card, b: Card): number {
+  return collator(currentLocale()).compare(sortKey(a), sortKey(b))
+}
+
+/** The cards under their initial letter, in the list's order; `É` and `E` share a group, anything else is under "#". */
+export function groupByInitial(cards: readonly Card[], locale: DisplayLocale): [string, Card[]][] {
+  const same = collator(locale, { sensitivity: 'base' })
+  const groups: { initial: string; letter: string; cards: Card[] }[] = []
+  for (const c of cards) {
+    const first = [...sortKey(c).trim()][0] ?? ''
+    const initial = /\p{L}/u.test(first) ? first : '#'
+    const last = groups.at(-1)
+    if (last !== undefined && same.compare(last.initial, initial) === 0) last.cards.push(c)
+    else {
+      const letter = initial === '#' ? '#' : (initial.normalize('NFD')[0] as string).toLocaleUpperCase(intlTag(locale))
+      groups.push({ initial, letter, cards: [c] })
+    }
+  }
+  return groups.map((g) => [g.letter, g.cards])
 }
 
 export function initialsOf(c: Card): string {
@@ -272,10 +296,19 @@ export function cardProps(f: CardForm, before?: Card): Record<string, unknown> {
 export function cardErrors(f: CardForm): string[] {
   const errors: string[] = []
   if (![f.given, f.surname, f.organization, ...f.emails.map((e) => e.value)].some((v) => v.trim()))
-    errors.push('Enter a name, an organisation or an email address')
+    errors.push(contactText.t('error.needName'))
   const bad = trimmed(f.emails).filter((e) => !isEmail(e.value.trim()))
-  if (bad.length) errors.push(`Not an email address: ${bad.map((e) => e.value).join(', ')}`)
-  if (f.bookId === '') errors.push('Choose an address book')
+  if (bad.length)
+    errors.push(
+      contactText.t('error.badEmail', {
+        count: bad.length,
+        addresses: formatList(
+          currentLocale(),
+          bad.map((e) => e.value),
+        ),
+      }),
+    )
+  if (f.bookId === '') errors.push(contactText.t('error.needBook'))
   return errors
 }
 

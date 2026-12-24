@@ -10,7 +10,8 @@ import {
 } from '../../src/admin-ui/blocklists.ts'
 import { adminBlocklists } from '../../src/admin-ui/blocklists.i18n.ts'
 import { formatTime } from '../../src/admin-ui/format.ts'
-import type { BlocklistRow, BlocklistStatus, MuteDays } from '../../src/admin-ui/onboard.ts'
+import { onboard } from '../../src/admin-ui/onboard.i18n.ts'
+import { type BlocklistRow, type BlocklistStatus, type MuteDays, onboardText } from '../../src/admin-ui/onboard.ts'
 import { formatRoute } from '../../src/admin-ui/routes.ts'
 import { useAction, useApp, useLoad } from './hooks.ts'
 import { Trans, useT } from './i18n.tsx'
@@ -30,6 +31,7 @@ const MUTES = [
  */
 export function BlocklistBanner({ status }: { status: BlocklistStatus }): JSX.Element | null {
   const t = useT(adminBlocklists)
+  const o = useT(onboard)
   const listed = blocklistAlerts(status)
   if (listed.length === 0) return null
   const addresses = new Set(listed.map((r) => r.address)).size
@@ -52,7 +54,7 @@ export function BlocklistBanner({ status }: { status: BlocklistStatus }): JSX.El
                 list: <strong class="mono">{r.list}</strong>,
               }}
             />
-            <span class="dns-banner-msg">{answerText(r)}</span>
+            <span class="dns-banner-msg">{answerText(r, o)}</span>
             {r.delist ? (
               <>
                 {' '}
@@ -93,6 +95,7 @@ function Row({
   onUnmute: (r: BlocklistRow) => void
 }): JSX.Element {
   const t = useT(adminBlocklists)
+  const o = useT(onboard)
   return (
     <tr data-address={r.address} data-list={r.list} data-status={r.status}>
       {first ? (
@@ -109,8 +112,12 @@ function Row({
         ) : null}
       </td>
       <td class="break">
-        {r.status === 'listed' ? answerText(r) : null}
-        {r.unchecked ? <div class="muted small-text">{t('row.latest', { reason: r.unchecked })}</div> : null}
+        {r.status === 'listed' ? answerText(r, o) : null}
+        {r.unchecked ? (
+          <div class="muted small-text">
+            {t('row.latest', { reason: onboardText(r.uncheckedText, r.unchecked, o) })}
+          </div>
+        ) : null}
         {r.status === 'listed' && r.delist ? (
           <div>
             <a href={r.delist} target="_blank" rel="noopener noreferrer">

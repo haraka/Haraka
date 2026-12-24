@@ -2,11 +2,13 @@ import type { JSX } from 'preact'
 import { useEffect } from 'preact/hooks'
 import { formatTime } from '../../src/admin-ui/format.ts'
 import { adminDns } from '../../src/admin-ui/dns.i18n.ts'
+import { onboard } from '../../src/admin-ui/onboard.i18n.ts'
 import {
   type CheckStatus,
   type DnsHost,
   type DnsRecord,
   type DoctorReport,
+  onboardText,
   recordLabel,
   zoneFile,
 } from '../../src/admin-ui/onboard.ts'
@@ -46,6 +48,7 @@ function download(records: readonly DnsRecord[]): void {
 
 export function RecordsTable({ records }: { records: readonly DnsRecord[] }): JSX.Element {
   const t = useT(adminDns)
+  const o = useT(onboard)
   const required = records.filter((r) => r.required).length
   const optional = records.length - required
   return (
@@ -83,7 +86,7 @@ export function RecordsTable({ records }: { records: readonly DnsRecord[] }): JS
                   <span>{recordLabel(r.id)}</span>
                   {r.required ? null : <Badge kind="muted">{t('optional')}</Badge>}
                 </div>
-                <div class="muted small-text">{r.purpose}</div>
+                <div class="muted small-text">{onboardText(r.purposeText, r.purpose, o)}</div>
               </th>
               <td>
                 <span class="badge badge-muted mono">{r.type}</span>
@@ -127,6 +130,7 @@ export function DoctorTable({
   highlight?: string | null
 }): JSX.Element {
   const t = useT(adminDns)
+  const o = useT(onboard)
   const counts = reportCounts(report)
   const waiting = !report.checks.some((c) => c.required && severityOf(c) === 'error')
   useEffect(() => {
@@ -175,7 +179,7 @@ export function DoctorTable({
               </td>
               <td class="mono break">{c.found.join(', ') || '—'}</td>
               <td class="break">
-                {c.message}
+                {onboardText(c.text, c.message, o)}
                 {c.fix && c.status !== 'ok' ? (
                   <div class="dns-val">
                     <code class="mono break">{c.fix}</code>

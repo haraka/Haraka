@@ -7,8 +7,10 @@ import {
   type ProviderCredentialsInput,
   type PublishInfo,
   type PublishPreview,
+  onboardText,
   recordLabel,
 } from '../../src/admin-ui/onboard.ts'
+import { onboard } from '../../src/admin-ui/onboard.i18n.ts'
 import { adminPublish } from '../../src/admin-ui/publish.i18n.ts'
 import { written } from '../../src/admin-ui/publish-wait.ts'
 import { adminCore } from './core.i18n.ts'
@@ -175,6 +177,7 @@ function ChangesTable({
   onToggle: (id: string, on: boolean) => void
 }): JSX.Element {
   const t = useT(adminPublish)
+  const o = useT(onboard)
   return (
     <Table label={t('changes.table')}>
       <thead>
@@ -204,7 +207,7 @@ function ChangesTable({
               ) : null}
             </td>
             <td class="break">
-              {c.kind === 'unchanged' ? null : c.reason}
+              {c.kind === 'unchanged' ? null : onboardText(c.text, c.reason, o)}
               {c.kind === 'conflict' ? (
                 <label class="inline-check">
                   <input

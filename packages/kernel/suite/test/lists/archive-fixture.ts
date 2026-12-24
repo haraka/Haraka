@@ -10,6 +10,7 @@ import {
 } from '#store'
 import { listsArchiveHandler } from '../../src/lists/archive-http.ts'
 import { listSettings, listSettingsDefaults, type ListSettings } from '../../src/lists/settings.ts'
+import type { PageLanguageOptions } from '../../src/lists/page-language.ts'
 import { listsPublicHandler } from '../../src/lists/web.ts'
 import { LIST, openStore } from './support.ts'
 
@@ -19,7 +20,11 @@ const TEAM: Principal = { ...LIST, account: 'team' as AccountId }
  * A list with a public web archive (`settings` change it) on an in-memory store; `post` stores a raw message in the
  * archive mailbox, `get` asks the public handler.
  */
-export async function archiveFixture(settings: Partial<Record<keyof ListSettings, unknown>> = {}, list = TEAM) {
+export async function archiveFixture(
+  settings: Partial<Record<keyof ListSettings, unknown>> = {},
+  list = TEAM,
+  languages: PageLanguageOptions = {},
+) {
   const { db, store } = await openStore()
   await store.putSettings(
     listSettings(
@@ -65,6 +70,7 @@ export async function archiveFixture(settings: Partial<Record<keyof ListSettings
     store,
     directory,
     mail: counted,
+    ...languages,
     viewer: async () => {
       viewers.push(viewer)
       return viewer
@@ -76,6 +82,7 @@ export async function archiveFixture(settings: Partial<Record<keyof ListSettings
     directory,
     url: 'https://mail.example.com',
     archive,
+    ...languages,
   })
   const get = async (path: string, headers: Record<string, string> = {}, method = 'GET') => {
     const res = await handler(

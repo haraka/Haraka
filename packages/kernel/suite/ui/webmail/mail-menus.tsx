@@ -1,11 +1,15 @@
 import { type Draft, emptyDraft, forwardDraft, formatAddress, replyDraft } from '../../src/webmail/compose.ts'
-import { displayName } from '../../src/webmail/format.ts'
+import { displayName, localeTag } from '../../src/webmail/format.ts'
 import type { Email, Id, Mailbox } from '../../src/webmail/jmap/types.ts'
 import { formatRoute } from '../../src/webmail/routes.ts'
+import { folderLabel } from '../../src/webmail/folders.ts'
 import { errorText, type Row } from '../../src/webmail/state/mail.ts'
 import { newEventFor } from './calendar.tsx'
+import { askConfirm } from './dialogs.tsx'
 import { type AppContext, saveBlob } from './hooks.ts'
+import { mail } from './mail.i18n.ts'
 import { copyText, linkTo, type MenuEntry, openInNewTab } from './menu.tsx'
+import { shell } from './shell.i18n.ts'
 import { replySource } from './smime.tsx'
 
 export type ReplyMode = 'reply' | 'all' | 'forward'
@@ -27,7 +31,7 @@ export async function replyTo(ctx: AppContext, rep: Id, mode: ReplyMode): Promis
  * encrypted message's decrypted text, leaves the S/MIME parts out, and is encrypted again.
  */
 export function responseDraft(ctx: AppContext, email: Email, mode: ReplyMode): Draft {
-  const opts = { identities: ctx.own.state.identities }
+  const opts = { identities: ctx.own.state.identities, locale: localeTag() }
   const result = ctx.smime?.opened(email) ?? null
   const source = ctx.smime === null ? email : replySource(email, result)
   const draft = mode === 'forward' ? forwardDraft(source, opts) : replyDraft(source, mode === 'all', opts)
@@ -75,65 +79,91 @@ export function rowMenu(ctx: AppContext, row: Row, showSource: () => void): Menu
   }
   return [
     single && {
-      label: isDraft ? 'Edit draft' : 'Open',
+      label: isDraft ? mail.t('action.editDraft') : mail.t('action.open'),
       icon: isDraft ? 'drafts' : 'mail',
       hint: 'Enter',
       run: () => (isDraft ? ctx.editDraft(email.id) : navigate(link)),
     },
-    single && { label: 'Open in new tab', run: () => openInNewTab(link) },
+    single && { label: mail.t('action.openInTab'), run: () => openInNewTab(link) },
     single && {
-      label: 'Copy link',
+      label: mail.t('action.copyLink'),
       run: () => copyText(linkTo(link), model.notify.bind(model), 'Link'),
     },
     '-',
-    single && !isDraft && { label: 'Reply', icon: 'reply', hint: 'r', run: () => act(replyTo(ctx, email.id, 'reply')) },
     single &&
-      !isDraft && { label: 'Reply all', icon: 'replyAll', hint: 'a', run: () => act(replyTo(ctx, email.id, 'all')) },
+      !isDraft && {
+        label: mail.t('action.reply'),
+        icon: 'reply',
+        hint: 'r',
+        run: () => act(replyTo(ctx, email.id, 'reply')),
+      },
     single &&
-      !isDraft && { label: 'Forward', icon: 'forward', hint: 'f', run: () => act(replyTo(ctx, email.id, 'forward')) },
+      !isDraft && {
+        label: mail.t('action.replyAll'),
+        icon: 'replyAll',
+        hint: 'a',
+        run: () => act(replyTo(ctx, email.id, 'all')),
+      },
+    single &&
+      !isDraft && {
+        label: mail.t('action.forward'),
+        icon: 'forward',
+        hint: 'f',
+        run: () => act(replyTo(ctx, email.id, 'forward')),
+      },
     '-',
     rights.mayRemoveItems &&
-      role !== 'archive' && { label: 'Archive', icon: 'archive', hint: 'e', run: () => act(model.archive(targets)) },
+      role !== 'archive' && {
+        label: mail.t('action.archive'),
+        icon: 'archive',
+        hint: 'e',
+        run: () => act(model.archive(targets)),
+      },
     rights.mayRemoveItems && {
-      label: role === 'trash' ? 'Delete forever' : 'Delete',
+      label: role === 'trash' ? mail.t('action.deleteForever') : mail.t('action.delete'),
       icon: 'trash',
       hint: '#',
       danger: role === 'trash',
       run: () => act(model.remove(targets)),
     },
-    rights.mayRemoveItems && { label: 'Move to', icon: 'move', items: moveItems(ctx, targets) },
+    rights.mayRemoveItems && { label: mail.t('action.moveTo'), icon: 'move', items: moveItems(ctx, targets) },
     '-',
     rights.maySetSeen && {
-      label: anyUnread ? 'Mark read' : 'Mark unread',
+      label: anyUnread ? mail.t('action.markRead') : mail.t('action.markUnread'),
       icon: 'unread',
       hint: anyUnread ? 'Shift+I' : 'Shift+U',
       run: () => act(model.setKeyword(targets, '$seen', anyUnread)),
     },
     rights.maySetKeywords && {
-      label: allFlagged ? 'Unflag' : 'Flag',
+      label: allFlagged ? mail.t('action.unflag') : mail.t('action.flag'),
       icon: 'flag',
       hint: 's',
       run: () => act(model.toggleFlag(targets)),
     },
     rights.mayRemoveItems &&
-      role !== 'junk' && { label: 'Report spam', icon: 'spam', hint: '!', run: () => act(model.markSpam(targets)) },
+      role !== 'junk' && {
+        label: mail.t('action.reportSpam'),
+        icon: 'spam',
+        hint: '!',
+        run: () => act(model.markSpam(targets)),
+      },
     rights.mayRemoveItems &&
       role === 'junk' &&
       model.mailbox('inbox') && {
-        label: 'Not spam',
+        label: mail.t('action.notSpam'),
         icon: 'inbox',
         run: () => act(model.move(targets, model.mailbox('inbox')?.id as Id)),
       },
     '-',
     single &&
       !!from?.email && {
-        label: `Find mail from ${displayName(from)}`,
+        label: mail.t('menu.findFrom', { name: displayName(from) }),
         icon: 'search',
         run: () => navigate(formatRoute({ kind: 'mail', mailboxId: null, search: `from:${from.email}`, thread: null })),
       },
-    single && { label: 'Show source', run: showSource },
+    single && { label: mail.t('action.showSource'), run: showSource },
     single && {
-      label: 'Download as .eml file',
+      label: mail.t('action.downloadEml'),
       run: () => act(saveBlob(model, email.blobId, emlName(email.subject), 'message/rfc822')),
     },
   ]
@@ -145,7 +175,7 @@ export function moveItems(ctx: AppContext, targets: readonly Id[]): MenuEntry[] 
   return s.tree
     .filter((t) => t.mailbox.id !== s.view.mailboxId && t.mailbox.myRights?.mayAddItems !== false)
     .map((t) => ({
-      label: `${'  '.repeat(t.depth)}${t.mailbox.name}`,
+      label: `${'  '.repeat(t.depth)}${folderLabel(t.mailbox)}`,
       run: () => model.move(targets, t.mailbox.id).catch((err) => model.notify(errorText(err), true)),
     }))
 }
@@ -157,17 +187,17 @@ export function addressMenu(ctx: AppContext, a: Address): MenuEntry[] {
   const full = formatAddress(a)
   return [
     {
-      label: 'Write to',
+      label: mail.t('menu.writeTo'),
       icon: 'compose',
       run: () => ctx.compose({ ...emptyDraft(own.state.identities[0]), to: `${full}, ` }),
     },
     calendar.available && {
-      label: 'Invite to an event',
+      label: mail.t('menu.invite'),
       icon: 'calendar',
       run: () => newEventFor(ctx, { participants: full }),
     },
     {
-      label: 'Find mail',
+      label: mail.t('menu.findMail'),
       icon: 'search',
       run: () =>
         navigate(
@@ -175,16 +205,19 @@ export function addressMenu(ctx: AppContext, a: Address): MenuEntry[] {
         ),
     },
     '-',
-    { label: 'Copy address', run: () => copyText(a.email, notify, 'Address') },
-    !!a.name && { label: 'Copy name and address', run: () => copyText(full, notify, 'Name and address') },
+    { label: mail.t('menu.copyAddress'), run: () => copyText(a.email, notify, 'Address') },
+    !!a.name && {
+      label: mail.t('menu.copyNameAddress'),
+      run: () => copyText(full, notify, 'Name and address'),
+    },
     contacts.available && '-',
     contacts.available && {
-      label: 'Add to contacts',
+      label: mail.t('action.addToContacts'),
       icon: 'contacts',
       run: () =>
         contacts.addSender(a).then(
           ({ id, created }) => {
-            notify(created ? `Added ${displayName(a)} to contacts` : 'Already in your contacts')
+            notify(created ? mail.t('message.contactAdded', { name: displayName(a) }) : mail.t('message.contactKnown'))
             navigate(formatRoute({ kind: 'contacts', card: id }))
           },
           (err) => model.notify(errorText(err), true),
@@ -203,25 +236,28 @@ export function folderMenu(
   const hash = `#/mailbox/${m.id}`
   const rights = m.myRights
   return [
-    { label: 'Open', icon: 'folder', run: () => navigate(hash) },
-    { label: 'Open in new tab', run: () => openInNewTab(hash) },
-    { label: 'Copy link', run: () => copyText(linkTo(hash), model.notify.bind(model), 'Link') },
+    { label: mail.t('action.open'), icon: 'folder', run: () => navigate(hash) },
+    { label: mail.t('action.openInTab'), run: () => openInNewTab(hash) },
+    {
+      label: mail.t('action.copyLink'),
+      run: () => copyText(linkTo(hash), model.notify.bind(model), 'Link'),
+    },
     '-',
     rights?.mayCreateChild !== false && {
-      label: 'New folder inside…',
+      label: mail.t('folder.newInside'),
       icon: 'plus',
       run: () => opts.onNewFolder(m.id),
     },
     {
-      label: 'Rename…',
+      label: mail.t('folder.rename'),
       icon: 'drafts',
       disabled: m.role !== null || rights?.mayRename === false,
       run: opts.onRename,
     },
-    opts.onShare && { label: 'Share…', icon: 'share', run: opts.onShare },
+    opts.onShare && { label: mail.t('folder.share'), icon: 'share', run: opts.onShare },
     '-',
     rights?.maySetSeen !== false && {
-      label: 'Mark all as read',
+      label: mail.t('action.markAllRead'),
       icon: 'readAll',
       hint: 'Shift+C',
       disabled: m.unreadEmails === 0,
@@ -231,12 +267,18 @@ export function folderMenu(
     },
     '-',
     {
-      label: 'Delete…',
+      label: mail.t('folder.delete'),
       icon: 'trash',
       danger: true,
       disabled: m.role !== null || rights?.mayDelete === false,
       run: () => {
-        if (window.confirm(`Delete the folder "${m.name}"?`)) model.destroyMailbox(m.id)
+        askConfirm({
+          title: shell.t('folder.delete.title', { name: m.name }),
+          confirm: shell.t('folder.delete.confirm'),
+          danger: true,
+        })
+          .then((sure) => sure && model.destroyMailbox(m.id))
+          .catch(() => {})
       },
     },
   ]

@@ -829,7 +829,8 @@ test('applyPatch and inversePatch', () => {
 test('errorText', () => {
   assert.equal(errorText(new JmapError('network', 'x')), 'Cannot reach the server')
   assert.equal(errorText(new JmapError('unauthenticated', 'x')), 'Your session has ended. Sign in again.')
-  assert.equal(errorText(new JmapError('forbidden', 'nope')), 'nope')
+  assert.equal(errorText(new JmapError('forbidden', 'nope')), 'You are not allowed to do that.')
+  assert.equal(errorText(new JmapError('serverFail', 'boom')), 'boom')
   assert.equal(errorText(new Error('plain')), 'plain')
   assert.equal(errorText('str'), 'str')
 })

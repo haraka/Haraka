@@ -274,6 +274,22 @@ export class ListStore {
     await this.#db.run('DELETE FROM list_confirmations WHERE list = $1 AND created_at <= $2', [list, before], signal)
   }
 
+  /** What a token younger than `maxAgeMs` would confirm, without spending it; null for an unknown, spent or expired one. */
+  async pendingConfirmation(
+    token: string,
+    maxAgeMs: number,
+    signal?: Cancellable,
+  ): Promise<{ readonly list: PrincipalId; readonly address: string; readonly action: ConfirmAction } | null> {
+    const rows = await this.#db.all('SELECT * FROM list_confirmations WHERE token = $1', [token.toLowerCase()], signal)
+    const r = rows[0]
+    if (!r || num(r.created_at) <= this.#now() - maxAgeMs) return null
+    return {
+      list: String(r.list) as PrincipalId,
+      address: String(r.address),
+      action: String(r.action) as ConfirmAction,
+    }
+  }
+
   /** Spends a token younger than `maxAgeMs`; null for an unknown, spent or expired one. */
   async confirm(
     token: string,

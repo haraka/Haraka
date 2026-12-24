@@ -1,4 +1,5 @@
 import type { Filter, FilterCondition, Id } from './jmap/types.ts'
+import { mailModel } from './state/mail-model.i18n.ts'
 
 /**
  * The search box language, modelled on Fastmail's: free text, `field:value` operators, `"quoted phrases"`,
@@ -182,7 +183,7 @@ class Parser {
   parse(): Filter | null {
     const filter = this.#or(false)
     while (this.#pos < this.#tokens.length) {
-      this.errors.push('unmatched )')
+      this.errors.push(mailModel.t('search.unmatched'))
       this.#pos++
       const more = this.#or(false)
       if (more !== null) return filter === null ? more : and([filter, more])
@@ -216,7 +217,7 @@ class Parser {
   #unary(negated: boolean): Filter | null {
     const t = this.#tokens[this.#pos++] as Token
     if (t.kind !== 'word' && this.#depth >= MAX_DEPTH) {
-      this.errors.push('too deeply nested')
+      this.errors.push(mailModel.t('search.tooDeep'))
       this.#tooDeep = true
       this.#pos = this.#tokens.length
       return null
@@ -234,7 +235,7 @@ class Parser {
       const inner = this.#or(negated)
       this.#depth--
       if (this.#tokens[this.#pos]?.kind === 'close') this.#pos++
-      else if (!this.#tooDeep) this.errors.push('missing )')
+      else if (!this.#tooDeep) this.errors.push(mailModel.t('search.missingClose'))
       return inner
     }
     // #and stops at `or` and `close`, so a word is all that is left.
@@ -278,7 +279,7 @@ class Parser {
           this.scoped = true
           return { inMailbox: id }
         }
-        this.errors.push(`no folder "${value}"`)
+        this.errors.push(mailModel.t('search.noFolder', { name: value }))
         return null
       }
       case 'before':
@@ -292,7 +293,7 @@ class Parser {
         if (size !== undefined) return field === 'larger' ? { minSize: size } : { maxSize: size }
       }
     }
-    this.errors.push(`cannot read ${field}:${value}`)
+    this.errors.push(mailModel.t('search.unreadable', { term: `${field}:${value}` }))
     return null
   }
 }

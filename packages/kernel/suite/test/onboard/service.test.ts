@@ -195,6 +195,7 @@ describe('onboard API', () => {
     )
     const retired = (await keys()).find((k) => k.state === 'retired') as { keepUntil?: string; record: DnsRecord }
     assert.match(retired.record.purpose, /retired key: mail signed with it is still being verified/)
+    assert.equal(retired.record.purposeText.code, 'purpose.dkim.retired')
     assert.equal(retired.record.required, true)
     assert.ok(Date.parse(retired.keepUntil as string) > Date.now() + 6 * 86_400_000)
     assert.equal((await op.del(`/api/v1/onboard/domains/example.test/dkim/${next.body.selector}`)).status, 409)

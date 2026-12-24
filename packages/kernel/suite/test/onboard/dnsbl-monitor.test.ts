@@ -14,6 +14,16 @@ const HOUR = 3_600_000
 const DAY = 24 * HOUR
 const ZEN = DEFAULT_DNSBLS[0] as Dnsbl
 const SPAMCOP = DEFAULT_DNSBLS.find((l) => l.zone === 'bl.spamcop.net') as Dnsbl
+const TIMEOUT: DnsblVerdict = {
+  status: 'unknown',
+  reason: 'no answer in time',
+  text: { code: 'dnsbl.unchecked.timeout', params: {} },
+}
+const EMPTY: DnsblVerdict = {
+  status: 'unknown',
+  reason: 'an empty answer',
+  text: { code: 'dnsbl.unchecked.empty', params: {} },
+}
 const LISTED: DnsblVerdict = { status: 'listed', answers: ['127.0.0.2'], meanings: ['SBL: a spam source'] }
 
 /** Every answer is clean unless `answers` says otherwise (`<address> <zone>`). */
@@ -126,7 +136,7 @@ test('"could not check" keeps the last known state: no mail, and a listing stays
   s.answers.set('8.8.8.8 zen.spamhaus.org', LISTED)
   await s.day()
   assert.equal(s.mails.length, 1)
-  s.answers.set('8.8.8.8 zen.spamhaus.org', { status: 'unknown', reason: 'no answer in time' })
+  s.answers.set('8.8.8.8 zen.spamhaus.org', TIMEOUT)
   await s.day()
   assert.equal(s.mails.length, 1)
   assert.equal((await s.monitor.alerting()).length, 1)
@@ -138,7 +148,7 @@ test('"could not check" keeps the last known state: no mail, and a listing stays
   assert.equal(s.mails.length, 1)
   // an address never answered for is neither listed nor clean
   const t = setup()
-  t.answers.set('8.8.8.8 bl.spamcop.net', { status: 'unknown', reason: 'an empty answer' })
+  t.answers.set('8.8.8.8 bl.spamcop.net', EMPTY)
   await t.day()
   const unknown = (await t.monitor.view(t.signal)).results.find((r) => r.list === 'bl.spamcop.net')
   assert.equal(unknown?.status, 'unknown')

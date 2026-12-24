@@ -16,13 +16,14 @@ import type { Email } from '../../src/webmail/jmap/types.ts'
 import { formatRoute } from '../../src/webmail/routes.ts'
 import { errorText } from '../../src/webmail/state/mail.ts'
 import { joinCall } from '../../src/webmail/cal/join.ts'
+import { dateFormatter } from '../../src/webmail/format.ts'
 import { JoinCall, RSVP_CHOICES } from './event-dialog.tsx'
 import { useApp } from './hooks.ts'
+import { useT } from './i18n.tsx'
 import { Icon } from './icons.tsx'
+import { mail } from './mail.i18n.ts'
 
-const fmt = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(undefined, { timeZone: 'UTC', ...o })
-const dateFmt = fmt({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
-const timeFmt = fmt({ hour: 'numeric', minute: '2-digit' })
+const fmt = (o: Intl.DateTimeFormatOptions) => dateFormatter({ timeZone: 'UTC', ...o })
 
 /**
  * An invitation (a text/calendar part, RFC 6047) as an event summary. The server parses it (CalendarEvent/parse,
@@ -51,6 +52,7 @@ interface Loaded {
 }
 
 function InviteCard({ blobId, from, authenticated }: { blobId: string } & InviteSender): JSX.Element | null {
+  const t = useT(mail)
   const { calendar, model, navigate } = useApp()
   const sender = useMemo(() => ({ from, authenticated }), [from, authenticated])
   const [loaded, setLoaded] = useState<Loaded | null>(null)
@@ -94,32 +96,35 @@ function InviteCard({ blobId, from, authenticated }: { blobId: string } & Invite
     }
   }
   const join = state === 'cancelled' ? null : joinCall(e)
-  const label = state === 'cancelled' ? 'Cancelled' : state === 'updated' ? 'Updated' : null
+  const label = state === 'cancelled' ? t('invite.cancelled') : state === 'updated' ? t('invite.updated') : null
+  const date = fmt({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(span.start)
+  const time = fmt({ hour: 'numeric', minute: '2-digit' })
   return (
-    <section class={`invite ${state}`} aria-label="Invitation">
+    <section class={`invite ${state}`} aria-label={t('invite.label')}>
       <div class="invite-date" aria-hidden="true">
         <span>{fmt({ month: 'short' }).format(span.start)}</span>
         <strong class="invite-day">{new Date(span.start).getUTCDate()}</strong>
       </div>
       <div class="invite-body">
         {label ? <span class="badge">{label}</span> : null}
-        <h3>{e.title || '(No title)'}</h3>
+        <h3>{e.title || t('invite.noTitle')}</h3>
         <div>
-          {dateFmt.format(span.start)}
-          {span.allDay ? ', all day' : `, ${timeFmt.format(span.start)} – ${timeFmt.format(span.end)}`}
+          {span.allDay
+            ? t('invite.allDay', { date })
+            : t('invite.range', { date, start: time.format(span.start), end: time.format(span.end) })}
         </div>
         {e.recurrenceRule ? <div class="muted">{describeRule(e.recurrenceRule, localMs(e.start))}</div> : null}
         {location ? <div class="muted">{location}</div> : null}
-        {organizer ? <div class="muted">Organiser: {organizer}</div> : null}
-        {state === 'outdated' ? <div class="muted">A newer version is in your calendar.</div> : null}
+        {organizer ? <div class="muted">{t('invite.organizer', { name: organizer })}</div> : null}
+        {state === 'outdated' ? <div class="muted">{t('invite.newer')}</div> : null}
         {invited && answer !== undefined && answer !== 'needs-action' ? (
-          <div>Your reply: {statusWords(answer)}</div>
+          <div>{t('invite.yourReply', { status: statusWords(answer) })}</div>
         ) : null}
         {join ? <JoinCall call={join} /> : null}
         <div class="form-foot">
           {invited && state !== 'cancelled' && state !== 'outdated' ? (
-            <fieldset class="rsvp" aria-label="Going?">
-              <span>Going?</span>
+            <fieldset class="rsvp" aria-label={t('invite.going')}>
+              <span>{t('invite.going')}</span>
               {RSVP_CHOICES.map(([status, text]) => (
                 <button
                   key={status}
@@ -128,7 +133,10 @@ function InviteCard({ blobId, from, authenticated }: { blobId: string } & Invite
                   class={state !== 'updated' && answer === status ? 'current' : ''}
                   disabled={busy}
                   onClick={() =>
-                    act(() => calendar.answer(e, status as Partstat, sender), `Reply sent: ${statusWords(status)}`)
+                    act(
+                      () => calendar.answer(e, status as Partstat, sender),
+                      t('invite.replySent', { status: statusWords(status) }),
+                    )
                   }
                 >
                   {text}
@@ -142,22 +150,19 @@ function InviteCard({ blobId, from, authenticated }: { blobId: string } & Invite
               class="primary"
               disabled={busy}
               onClick={() =>
-                act(
-                  () => calendar.addParsed(e, sender),
-                  state === 'new' ? 'Added to your calendar' : 'Updated in your calendar',
-                )
+                act(() => calendar.addParsed(e, sender), state === 'new' ? t('invite.added') : t('invite.updatedDone'))
               }
             >
-              <Icon name="calendar" /> {state === 'new' ? 'Add to calendar' : 'Update in calendar'}
+              <Icon name="calendar" /> {state === 'new' ? t('invite.add') : t('invite.update')}
             </button>
           ) : null}
           {state === 'cancelled' && stored !== null ? (
             <button
               type="button"
               disabled={busy}
-              onClick={() => act(() => calendar.removeCancelled(stored.id), 'Removed from your calendar')}
+              onClick={() => act(() => calendar.removeCancelled(stored.id), t('invite.removed'))}
             >
-              Remove from calendar
+              {t('invite.remove')}
             </button>
           ) : null}
           {stored !== null ? (
@@ -166,7 +171,7 @@ function InviteCard({ blobId, from, authenticated }: { blobId: string } & Invite
               class="link"
               onClick={() => navigate(formatRoute({ kind: 'calendar', view: 'week', date: toDate(span.start) }))}
             >
-              Show in calendar
+              {t('invite.show')}
             </button>
           ) : null}
         </div>

@@ -20,6 +20,7 @@ const fr: Translation<typeof masked.en> = {
   'row.disable': 'Désactiver',
   'row.enable': 'Activer',
   'row.delete': 'Supprimer',
-  'row.deleteConfirm': 'Supprimer {address}? Les courriels envoyés à cette adresse seront refusés.',
+  'row.deleteTitle': 'Supprimer {address}?',
+  'row.deleteMessage': 'Les courriels envoyés à cette adresse seront refusés.',
 }
 export default fr

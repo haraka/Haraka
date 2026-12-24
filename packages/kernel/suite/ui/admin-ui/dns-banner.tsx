@@ -1,6 +1,8 @@
 import type { JSX } from 'preact'
 import { type DomainStatus, type DnsWarning, dnsCounts, dnsWarnings } from '../../src/admin-ui/dns-status.ts'
 import { adminDns } from '../../src/admin-ui/dns.i18n.ts'
+import { onboard } from '../../src/admin-ui/onboard.i18n.ts'
+import { onboardText } from '../../src/admin-ui/onboard.ts'
 import { formatRoute } from '../../src/admin-ui/routes.ts'
 import { Trans, useT } from './i18n.tsx'
 
@@ -8,6 +10,7 @@ const SHOWN = 6
 
 function Item({ w, operator }: { w: DnsWarning; operator: boolean }): JSX.Element {
   const t = useT(adminDns)
+  const o = useT(onboard)
   return (
     <li class="dns-banner-item" data-severity={w.severity} data-domain={w.domain} data-check={w.check.id}>
       <a class="dns-banner-link" href={w.href}>
@@ -19,7 +22,7 @@ function Item({ w, operator }: { w: DnsWarning; operator: boolean }): JSX.Elemen
         />
       </a>
       {operator && w.tenant ? <span class="dns-banner-tenant">{t('banner.tenant', { name: w.tenant })}</span> : null}
-      <span class="dns-banner-msg">{w.check.message}</span>
+      <span class="dns-banner-msg">{onboardText(w.check.text, w.check.message, o)}</span>
     </li>
   )
 }

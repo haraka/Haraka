@@ -1,5 +1,6 @@
 import { expect, type Page, test } from '@playwright/test'
 import { planningDay } from '../../../test/webmail/support/suite-dates.ts'
+import { answerConfirm, answerText } from '../dialog.ts'
 import { ALICE } from './global-setup.ts'
 
 test.describe.configure({ mode: 'serial' })
@@ -89,8 +90,8 @@ test('add a message sender to contacts, address books, delete', async ({ page })
   await expect(page.getByRole('status')).toContainText('Already in your contacts')
   await expect(rows(page)).toHaveCount(2)
 
-  page.once('dialog', (d) => d.accept('Work'))
   await page.getByRole('button', { name: 'New address book' }).click()
+  await answerText(page, 'Work', 'Create')
   await expect(page.locator('[data-book="Work"]')).toBeVisible()
   await page.locator('[data-book="Work"]').getByRole('button', { name: 'Work', exact: true }).click()
   await expect(rows(page)).toHaveCount(0)
@@ -98,8 +99,8 @@ test('add a message sender to contacts, address books, delete', async ({ page })
   await expect(rows(page)).toHaveCount(2)
 
   await rows(page).filter({ hasText: 'Dave Lister' }).click()
-  page.once('dialog', (d) => d.accept())
   await page.getByRole('article', { name: 'Dave Lister' }).getByRole('button', { name: 'Delete' }).click()
+  await answerConfirm(page, 'Delete')
   await expect(rows(page)).toHaveCount(1)
   await expect(page).toHaveURL(/#\/contacts$/)
 })

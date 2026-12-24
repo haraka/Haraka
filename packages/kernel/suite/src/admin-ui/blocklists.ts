@@ -1,5 +1,5 @@
 import { adminBlocklists } from './blocklists.i18n.ts'
-import type { BlocklistRow, BlocklistStatus } from './onboard.ts'
+import { type BlocklistRow, type BlocklistStatus, onboardText } from './onboard.ts'
 
 /** Listed pairs that are not muted: the banner's lines, red. */
 export const blocklistAlerts = (s: BlocklistStatus): BlocklistRow[] =>
@@ -29,9 +29,14 @@ export function blocklistsByAddress(s: BlocklistStatus): AddressBlocklists[] {
   })
 }
 
-/** What one answer means: `127.0.0.2 (SBL: …)`, or the code alone. */
-export const answerText = (r: BlocklistRow): string =>
-  r.answers.map((a, i) => (r.meanings[i] ? `${a} (${r.meanings[i]})` : a)).join(', ')
+/** What each answer means: `127.0.0.2 (SBL: …)`, or the code alone. */
+export const answerText = (r: BlocklistRow, t?: Parameters<typeof onboardText>[2]): string =>
+  r.answers
+    .map((a, i) => {
+      const meaning = onboardText(r.meaningTexts?.[i], r.meanings[i] ?? '', t)
+      return meaning ? `${a} (${meaning})` : a
+    })
+    .join(', ')
 
 /** Spamhaus answers public resolvers and heavy users with a refusal, not a listing. */
 export const usesSpamhausWithoutKey = (s: BlocklistStatus): boolean =>

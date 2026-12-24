@@ -139,8 +139,11 @@ test('French: set up, sign and encrypt, read, unlock; then the pseudo-language a
     await page.setViewportSize({ width: 393, height: 852 })
     await page.goto('/webmail/?lang=fr-CA#/settings/smime')
     await expect(page.getByRole('region', { name: 'Vos certificats' })).toBeVisible()
-    const { viewport, widest } = await expectFitsWidth(page)
-    info.annotations.push({ type: 'width', description: `page ${widest} px in a ${viewport} px viewport` })
+    const { viewport, widest, cutElsewhere } = await expectFitsWidth(page, '.smime-settings')
+    info.annotations.push({
+      type: 'width',
+      description: `page ${widest} px in a ${viewport} px viewport; cut outside: ${cutElsewhere.join(', ') || 'none'}`,
+    })
     await page.screenshot({ path: info.outputPath('smime-fr-phone.png'), fullPage: true })
   })
 

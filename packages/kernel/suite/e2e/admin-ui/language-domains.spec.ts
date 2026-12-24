@@ -28,14 +28,11 @@ function hasWord(text: string, word: string): boolean {
   return false
 }
 
-/** What the server writes in English (check messages, record purposes): not the screen's own text. */
-const SERVER_TEXT = 'td.break, .small-text, .dns-banner-msg'
-
 /** Every visible text of `scope` and every text attribute, minus brand, data and the server's English. */
 async function visibleTexts(scope: Locator, skip: string): Promise<string[]> {
   return scope.evaluateAll((roots, skipSelector) => {
     const keep = (el: Element | null): boolean => {
-      if (!el || el.closest(`script, style, ${skipSelector}`)) return false
+      if (!el || el.closest(skipSelector)) return false
       const style = getComputedStyle(el)
       return style.visibility !== 'hidden' && style.display !== 'none' && el.getClientRects().length > 0
     }
@@ -57,7 +54,7 @@ async function visibleTexts(scope: Locator, skip: string): Promise<string[]> {
   }, skip)
 }
 
-async function expectNoEnglish(scope: Locator, words: readonly string[], skip = SERVER_TEXT): Promise<void> {
+async function expectNoEnglish(scope: Locator, words: readonly string[], skip = 'script, style'): Promise<void> {
   const text = (await visibleTexts(scope, skip)).join('\n')
   for (const word of words) expect(hasWord(text, word), `"${word}" is left on a French screen`).toBe(false)
 }
@@ -131,9 +128,15 @@ test.describe('French: domains and the domain page', () => {
     ])
       await expect(h2(page, title)).toBeVisible()
 
+    await expect(
+      page.getByRole('table', { name: 'Enregistrements DNS à publier' }).locator('[data-record=mx]'),
+    ).toContainText('Achemine vers ce serveur les courriels du domaine')
     await page.getByRole('button', { name: 'Vérifier le DNS' }).click()
     const check = page.getByRole('table', { name: 'Vérification DNS' })
     await expect(check.locator('[data-check=mx]')).toHaveAttribute('data-status', 'missing')
+    await expect(check.locator('[data-check=mx]')).toContainText(
+      `Aucun enregistrement MX${NB}: les courriels destinés à ${domain} ne peuvent pas atteindre ce serveur.`,
+    )
     await expect(check.locator('[data-check=mx]').getByText('Manquant', { exact: true })).toBeVisible()
     await expect(page.getByRole('status').filter({ hasText: /manquants?/ })).toContainText(/vérifié le 20\d\d-/)
     await expect(page.getByRole('button', { name: 'Revérifier le DNS' })).toBeVisible()
@@ -278,7 +281,10 @@ test.describe('French: the DNS banner', () => {
     await expect(banner.locator(`li[data-domain="${TENANT.domain}"][data-check="mx"]`)).toContainText(
       `${TENANT.domain}${NB}: MX`,
     )
-    await expectNoEnglish(banner, ['DNS status', 'Publish', 'tenant', 'more'])
+    await expect(banner.locator(`li[data-domain="${TENANT.domain}"][data-check="mx"] .dns-banner-msg`)).toContainText(
+      'Aucun enregistrement MX',
+    )
+    await expectNoEnglish(banner, ['DNS status', 'Publish', 'tenant', 'more', 'No MX record'])
     await banner.locator(`li[data-domain="${TENANT.domain}"][data-check="mx"]`).getByRole('link').click()
     const row = page.getByRole('table', { name: 'Vérification DNS' }).locator('tr[data-check="mx"]')
     await expect(row).toHaveClass(/highlight/)
@@ -297,7 +303,11 @@ test.describe('French: the DNS banner', () => {
 })
 
 /** A domain at the fake Route 53 with credentials stored. */
-async function route53Domain(prefix: string, stored: boolean): Promise<{ domain: string; dkim: string }> {
+async function route53Domain(
+  prefix: string,
+  stored: boolean,
+  conflict = false,
+): Promise<{ domain: string; dkim: string }> {
   const domain = `${unique(prefix)}.test`
   const { directory, onboard } = await operator()
   await directory.putDomain({ name: domain, tenant: null, kind: 'local' })
@@ -306,7 +316,8 @@ async function route53Domain(prefix: string, stored: boolean): Promise<{ domain:
     { name: domain, type: 'SOA', value: 'ns-7.awsdns-07.com hostmaster.example 1 900' },
     { name: domain, type: 'NS', value: 'ns-7.awsdns-07.com' },
   ])
-  const zone = { id: `Z${Date.now().toString(36).toUpperCase()}`, name: domain, sets: [] }
+  const sets = conflict ? [{ name: `${domain}.`, type: 'MX', ttl: 300, values: ['5 mx.elsewhere.test.'] }] : []
+  const zone = { id: `Z${Date.now().toString(36).toUpperCase()}`, name: domain, sets }
   expect((await fetch(`${url()}/__test/route53`, { method: 'POST', body: JSON.stringify(zone) })).ok).toBe(true)
   if (stored) await onboard.saveCredentials(domain, { provider: 'route53', mode: 'keys', ...ROUTE53_KEY })
   return { domain, dkim: key.record.name }
@@ -315,7 +326,7 @@ async function route53Domain(prefix: string, stored: boolean): Promise<{ domain:
 test.describe('French: publishing DNS records', () => {
   test('credentials, preview, apply and the wait', async ({ page }) => {
     const errors = watchErrors(page)
-    const { domain } = await route53Domain('frp', false)
+    const { domain } = await route53Domain('frp', false, true)
     await signInFrench(page, OPERATOR.username, OPERATOR.password)
     await page.goto(`/admin/?lang=fr-CA#/domains/${domain}`)
     const card = page.getByRole('region', { name: 'Publier les enregistrements DNS', exact: true })
@@ -346,8 +357,15 @@ test.describe('French: publishing DNS records', () => {
     for (const name of ['Modification', 'Enregistrement', 'Valeur', 'Raison'])
       await expect(changes.getByRole('columnheader', { name, exact: true })).toBeVisible()
     await expect(changes.locator('tr[data-change="spf"]').getByText('Créer', { exact: true })).toBeVisible()
+    const mx = changes.locator('tr[data-change="mx"]')
+    await expect(mx).toHaveAttribute('data-kind', 'conflict')
+    await expect(mx.getByText('Conflit', { exact: true })).toBeVisible()
+    await expect(mx).toContainText(`Les courriels destinés à ${domain} vont maintenant à mx.elsewhere.test.`)
+    await expect(mx).toContainText('actuellement')
     const apply = card.getByRole('button', { name: /^Appliquer \d+ modifications?$/ })
-    await expect(apply).toBeVisible()
+    const before = Number((await apply.textContent())?.match(/\d+/)?.[0])
+    await mx.getByLabel('Remplacer MX').check()
+    await expect(apply).toHaveText(`Appliquer ${before + 1} modifications`)
     await expect(card).toContainText('Seules ces modifications sont écrites')
     await apply.click()
     const wait = page.getByRole('dialog', { name: 'Publication des enregistrements DNS' })
@@ -358,8 +376,8 @@ test.describe('French: publishing DNS records', () => {
     await wait.getByRole('button', { name: 'Terminé' }).click()
     await expect(wait).toBeHidden()
     await card.getByRole('button', { name: 'Prévisualiser les modifications' }).click()
-    await expect(changes.locator('tr[data-change="mx"]')).toHaveAttribute('data-kind', 'unchanged')
-    await expect(changes.locator('tr[data-change="mx"]').getByText('Inchangé', { exact: true })).toBeVisible()
+    await expect(changes.locator('tr[data-change="spf"]')).toHaveAttribute('data-kind', 'unchanged')
+    await expect(changes.locator('tr[data-change="spf"]').getByText('Inchangé', { exact: true })).toBeVisible()
     await card.getByRole('button', { name: 'Oublier' }).click()
     await expect(card).toContainText('Oublier ces identifiants?')
     await card.getByRole('button', { name: 'Annuler' }).click()
@@ -472,6 +490,7 @@ const listed = (): BlocklistStatus => ({
       status: 'listed',
       answers: ['127.0.0.2'],
       meanings: ['SBL: a spam source or spam operation'],
+      meaningTexts: [{ code: 'dnsbl.meaning.spamhaus-sbl', params: {} }],
       listedSince: '2026-12-16T09:00:00.000Z',
       delist: ZEN,
     }),
@@ -481,7 +500,8 @@ const listed = (): BlocklistStatus => ({
       address: '9.9.9.9',
       list: 'zen.spamhaus.org',
       status: 'unknown',
-      unchecked: 'the list refused the query',
+      unchecked: 'the list refused the query: it came through a public or open resolver',
+      uncheckedText: { code: 'dnsbl.unchecked.refused-open-resolver', params: {} },
       delist: ZEN,
     }),
     row({ address: '9.9.9.9', list: 'bl.spamcop.net', status: 'clean' }),
@@ -539,6 +559,7 @@ test.describe('French: blocklists', () => {
       `Une adresse d’envoi de ce serveur figure sur une liste de blocage DNS${NB}: les serveurs qui l’utilisent rejettent le courriel ou le classent comme pourriel.`,
     )
     await expect(banner).toContainText('8.8.8.8 sur zen.spamhaus.org')
+    await expect(banner).toContainText(`127.0.0.2 (SBL${NB}: une source de pourriels ou une activité de pollupostage)`)
     await expect(banner.getByRole('link', { name: 'Demander le retrait' })).toHaveAttribute('href', ZEN)
     await banner.getByRole('link', { name: 'Voir les listes de blocage' }).click()
     const card = page.getByRole('region', { name: 'Listes de blocage', exact: true })
@@ -556,7 +577,7 @@ test.describe('French: blocklists', () => {
       table.locator('tr[data-address="9.9.9.9"]').getByText('Vérification impossible', { exact: true }),
     ).toBeVisible()
     await expect(table.locator('tr[data-address="9.9.9.9"]')).toContainText(
-      `Dernière vérification${NB}: the list refused the query`,
+      `Dernière vérification${NB}: la liste a refusé la requête${NB}: elle est passée par un résolveur public ou ouvert`,
     )
     await expect(card.locator('li[data-address="2a00:1450::1"]')).toContainText(`2a00:1450::1${NB}: absente de 1 liste`)
     await expect(card.locator('[data-note=spamhaus]')).toContainText(`«${NB}vérification impossible${NB}»`)
@@ -574,7 +595,7 @@ test.describe('French: blocklists', () => {
         'blocklist',
         'Answer',
       ],
-      'td.break, .small-text .mono, code',
+      'script, style, code',
     )
 
     await first
@@ -598,7 +619,7 @@ test.describe('French: blocklists', () => {
 const PSEUDO = /^\[.+\]$/
 /** Protocol names and example values that no catalog holds. */
 const TOKEN =
-  /^(?:(?:MX|A|AAAA|SPF|DKIM|DMARC|MTA-STS|TLS-RPT|Autoconfig|Autodiscover|SRV|TLSA)(?: \(.*\))?|RSA \(rsa-sha256\)|Ed25519 \(ed25519-sha256\)|(?:rsa|ed25519)-sha256|txt \(.*\)|Z[0-9A-Z]+|[a-z0-9.-]+\.[a-z]+(?: [a-z0-9.-]+\.[a-z]+)*)$/
+  /^(?:(?:MX|A|AAAA|SPF|DKIM|DMARC|MTA-STS|TLS-RPT|Autoconfig|Autodiscover|SRV|TLSA)(?: \(.*\))?|RSA \(rsa-sha256\)|Ed25519 \(ed25519-sha256\)|(?:rsa|ed25519)-sha256|(?:txt|well-known) \(.*\)|Amazon Route 53|Z[0-9A-Z]+|[a-z0-9.-]+\.[a-z]+(?: [a-z0-9.-]+\.[a-z]+)*)$/
 const ACCENTED = /[\u00c0-\u024f]/
 /** A message with an element inside reaches the page in pieces: the first starts the brackets, the last ends them. */
 const isPseudo = (text: string): boolean =>
@@ -606,7 +627,7 @@ const isPseudo = (text: string): boolean =>
 const DATA = '.mono, code, .meta-inline strong'
 
 async function expectPseudo(scope: Locator, skip = DATA): Promise<number> {
-  const texts = await visibleTexts(scope, `${skip}, ${SERVER_TEXT}`)
+  const texts = await visibleTexts(scope, `script, style, ${skip}`)
   const bare = texts.filter((t) => /\p{L}/u.test(t) && !TOKEN.test(t) && !isPseudo(t))
   expect(bare, 'text that is not a catalog message').toEqual([])
   return texts.length

@@ -9,6 +9,7 @@ const rec = (id: string, type: DnsRecord['type'], name: string, value: string): 
   value,
   ttl: 3600,
   purpose: id,
+  purposeText: { code: 'purpose.mx', params: {} },
   required: true,
 })
 
@@ -28,6 +29,10 @@ const kinds = (plan: ReturnType<typeof planChanges>) => Object.fromEntries(plan.
 test('an empty zone: every record is created', () => {
   const plan = planChanges(desired, 'example.com', [set('example.com', 'NS', 'ns1.example.net')], new Set())
   assert.ok(plan.every((c) => c.kind === 'create'))
+  assert.deepEqual(
+    plan.map((c) => c.text),
+    desired.map((r) => r.purposeText),
+  )
   const ops = applyPlan(plan, new Set(), [])
   assert.deepEqual(
     ops.upserts.map((s) => `${s.type} ${s.name} ${s.values.join('|')} ${s.ttl}`),
@@ -56,6 +61,7 @@ test('published values are unchanged, whatever their case, trailing dot or TXT s
     plan.every((c) => c.kind === 'unchanged'),
     JSON.stringify(plan.filter((c) => c.kind !== 'unchanged')),
   )
+  assert.ok(plan.every((c) => c.text.code === 'plan.unchanged' && c.reason === 'Already published'))
   assert.deepEqual(applyPlan(plan, new Set(['spf']), zone).upserts, [])
 })
 
@@ -138,6 +144,20 @@ test('conflicts: an existing SPF is merged, an MX elsewhere replaced, only once 
   assert.equal(spf?.value, 'v=spf1 include:_spf.google.com ip4:3.136.110.224 ~all')
   assert.match(spf?.reason ?? '', /keeps include:_spf\.google\.com and adds ip4:3\.136\.110\.224/)
   assert.match(dmarc?.reason ?? '', /p=none/)
+  assert.deepEqual(mx?.text, {
+    code: 'plan.conflict.mx',
+    params: { name: 'example.com', exchanges: 'aspmx.l.google.com, alt1.aspmx.l.google.com' },
+  })
+  assert.deepEqual(spf?.text, {
+    code: 'plan.conflict.spf',
+    params: {
+      count: 1,
+      found: 'v=spf1 include:_spf.google.com ~all',
+      kept: 'include:_spf.google.com',
+      added: 'ip4:3.136.110.224',
+    },
+  })
+  assert.deepEqual(dmarc?.text, { code: 'plan.conflict.dmarc', params: { found: 'v=DMARC1; p=none' } })
   assert.deepEqual(applyPlan(plan, new Set(), zone), { upserts: [], deletes: [], written: [], released: [] })
   const ops = applyPlan(plan, new Set(['spf', 'mx']), zone)
   assert.deepEqual(
@@ -151,6 +171,7 @@ test('a null MX (RFC 7505) is named as one, not as a host', () => {
   const [mx] = planChanges([desired[0]] as DnsRecord[], 'example.com', zone, new Set())
   assert.equal(mx?.kind, 'conflict')
   assert.match(mx?.reason ?? '', /^example\.com publishes a null MX: it accepts no mail\. .*moving/)
+  assert.deepEqual(mx?.text, { code: 'plan.conflict.mx-null', params: { name: 'example.com' } })
 })
 
 test('two SPF records are a conflict even when one is right: the merge replaces both', () => {
@@ -169,6 +190,10 @@ test('a CNAME shares its name with nothing: either side is a conflict that remov
   const plan = planChanges([desired[5], desired[1]] as DnsRecord[], 'example.com', zone, new Set())
   assert.deepEqual(kinds(plan), { autoconfig: 'conflict', 'a:mail.example.com:3.136.110.224': 'conflict' })
   assert.match(plan[1]?.reason ?? '', /CNAME/)
+  assert.deepEqual(plan[1]?.text, {
+    code: 'plan.cname-conflict',
+    params: { name: 'mail.example.com', found: 'CNAME host.example.net.', type: 'A', value: '3.136.110.224' },
+  })
   const ops = applyPlan(plan, new Set(['autoconfig', 'a:mail.example.com:3.136.110.224']), zone)
   assert.deepEqual(ops.deletes, zone)
   assert.deepEqual(
@@ -190,6 +215,8 @@ test('names outside the zone, and Cloudflare-proxied names', () => {
   )
   assert.match(plan[0]?.reason ?? '', /outside the zone example\.com/)
   assert.match(plan[1]?.reason ?? '', /Cloudflare proxies/)
+  assert.deepEqual(plan[0]?.text, { code: 'plan.manual', params: { name: 'mx.other.net', zone: 'example.com' } })
+  assert.deepEqual(plan[1]?.text, { code: 'plan.proxied', params: { name: 'mail.example.com' } })
   assert.deepEqual(applyPlan(plan, new Set(['a:mail.example.com:3.136.110.224']), zone).upserts, [
     { name: 'mail.example.com', type: 'A', ttl: 300, values: ['3.136.110.224'] },
   ])

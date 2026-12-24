@@ -9,13 +9,14 @@ import {
   cardForm,
   displayName,
   emptyCardForm,
+  groupByInitial,
   initialsOf,
   photoOf,
-  sortKey,
   VIP,
 } from '../../src/webmail/card.ts'
 import { emptyDraft, formatAddress } from '../../src/webmail/compose.ts'
-import { hue } from '../../src/webmail/format.ts'
+import { contactText } from '../../src/webmail/contacts.i18n.ts'
+import { dateFormatter, hue } from '../../src/webmail/format.ts'
 import type { Occurrence } from '../../src/webmail/cal/layout.ts'
 import { toDate } from '../../src/webmail/cal/time.ts'
 import type { Email } from '../../src/webmail/jmap/types.ts'
@@ -24,11 +25,27 @@ import { formatRoute } from '../../src/webmail/routes.ts'
 import { errorText } from '../../src/webmail/state/mail.ts'
 import { useApp, useStore, useSwipeBack } from './hooks.ts'
 import { newEventFor } from './calendar.tsx'
+import { askConfirm, askText } from './dialogs.tsx'
+import { useLocale, useT } from './i18n.tsx'
 import { Icon } from './icons.tsx'
 import { contextMenu, copyText, linkTo, openInNewTab } from './menu.tsx'
 import { openShare, ShareButton } from './sharing.tsx'
 
-const LABELS: Readonly<Record<string, string>> = { '': 'Other', work: 'Work', private: 'Home', mobile: 'Mobile' }
+const KIND = { '': 'kind.other', work: 'kind.work', private: 'kind.home', mobile: 'kind.mobile' } as const
+const EMAIL_FIELD = { '': 'field.email.other', work: 'field.email.work', private: 'field.email.home' } as const
+const PHONE_FIELD = {
+  '': 'field.phone.other',
+  work: 'field.phone.work',
+  private: 'field.phone.home',
+  mobile: 'field.phone.mobile',
+} as const
+const LIST_TEXT = {
+  emails: { legend: 'editor.email', item: 'editor.email.item', type: 'editor.email.type', add: 'editor.email.add' },
+  phones: { legend: 'editor.phone', item: 'editor.phone.item', type: 'editor.phone.type', add: 'editor.phone.add' },
+} as const
+
+const keyFor = <K extends string>(table: Readonly<Record<string, K>>, label: string, fallback: K): K =>
+  Object.hasOwn(table, label) ? (table[label] as K) : fallback
 const EMPTY_ADDRESS: AddressForm = { street: '', locality: '', region: '', postcode: '', country: '' }
 
 /** A card's photo (a `data:` URI, or the blob fetched through the client), else its initials. */
@@ -68,22 +85,11 @@ export function Avatar({ card, size = 36 }: { card: Card; size?: number }): JSX.
   )
 }
 
-/** The cards under their initial letter, in the list's order; anything else under "#". */
-function byLetter(cards: readonly Card[]): [string, Card[]][] {
-  const groups: [string, Card[]][] = []
-  for (const c of cards) {
-    const first = sortKey(c).trim().charAt(0).toLocaleUpperCase()
-    const letter = /\p{L}/u.test(first) ? first : '#'
-    const last = groups.at(-1)
-    if (last?.[0] === letter) last[1].push(c)
-    else groups.push([letter, [c]])
-  }
-  return groups
-}
-
 export function ContactsScreen({ card }: { card: string | null }): JSX.Element {
   const ctx = useApp()
   const { contacts, model, navigate, screenKeys, compose, calendar } = ctx
+  const t = useT(contactText)
+  const locale = useLocale()
   const status = useStore(contacts.store, (s) => s.status)
   const cards = useStore(contacts.store, (s) => s.cards)
   const search = useStore(contacts.store, (s) => s.search)
@@ -122,33 +128,36 @@ export function ContactsScreen({ card }: { card: string | null }): JSX.Element {
       const email = Object.values(c.emails ?? {})[0]?.address
       const full = email ? formatAddress({ name: displayName(c), email }) : ''
       return [
-        { label: 'Open', icon: 'contacts', run: () => open(c.id) },
-        { label: 'Open in new tab', run: () => openInNewTab(hash) },
+        { label: t('menu.open'), icon: 'contacts', run: () => open(c.id) },
+        { label: t('menu.openNewTab'), run: () => openInNewTab(hash) },
         {
-          label: 'Copy link',
+          label: t('menu.copyLink'),
           run: () => copyText(linkTo(hash), model.notify.bind(model), 'Link'),
         },
         '-',
         !!email && {
-          label: 'Write to',
+          label: t('menu.writeTo'),
           icon: 'compose',
           run: () => compose({ ...emptyDraft(ctx.own.state.identities[0]), to: `${full}, ` }),
         },
         !!email &&
           calendar.available && {
-            label: 'Invite to an event',
+            label: t('menu.invite'),
             icon: 'calendar',
             run: () => newEventFor(ctx, { participants: full }),
           },
-        !!email && { label: 'Copy address', run: () => copyText(email, model.notify.bind(model), 'Address') },
+        !!email && {
+          label: t('menu.copyAddress'),
+          run: () => copyText(email, model.notify.bind(model), 'Address'),
+        },
         mayWriteCard(c) && '-',
         mayWriteCard(c) && {
-          label: c.keywords?.[VIP] ? 'Remove from VIPs' : 'Add to VIPs',
+          label: c.keywords?.[VIP] ? t('vip.remove') : t('vip.add'),
           icon: 'star',
           run: () => contacts.setVip(c.id, !c.keywords?.[VIP]).catch((err) => model.notify(errorText(err), true)),
         },
         mayWriteCard(c) && {
-          label: 'Edit',
+          label: t('menu.edit'),
           icon: 'drafts',
           run: () => {
             if (c.id === card) setEditing('edit')
@@ -159,11 +168,16 @@ export function ContactsScreen({ card }: { card: string | null }): JSX.Element {
           },
         },
         mayWriteCard(c) && {
-          label: 'Delete…',
+          label: t('menu.delete'),
           icon: 'trash',
           danger: true,
-          run: () => {
-            if (!window.confirm(`Delete ${displayName(c)}?`)) return
+          run: async () => {
+            const sure = await askConfirm({
+              title: t('delete.title', { name: displayName(c) }),
+              confirm: t('action.delete'),
+              danger: true,
+            })
+            if (!sure) return
             contacts.remove(c.id).then(
               () => c.id === card && open(null),
               (err) => model.notify(errorText(err), true),
@@ -177,15 +191,20 @@ export function ContactsScreen({ card }: { card: string | null }): JSX.Element {
     <>
       <div class="list-col contacts-list" data-status={status}>
         <div class="toolbar contacts-toolbar">
-          <span class="pane-title">{search ? `Contacts matching “${search}”` : 'Contacts'}</span>
+          <span class="pane-title">{search ? t('list.titleMatching', { search }) : t('list.title')}</span>
           {mayCreate ? (
-            <button type="button" class="primary push-right" title="New contact (c)" onClick={() => setEditing('new')}>
-              <Icon name="plus" /> New contact
+            <button
+              type="button"
+              class="primary push-right"
+              title={t('list.newTitle', { key: 'c' })}
+              onClick={() => setEditing('new')}
+            >
+              <Icon name="plus" /> {t('list.new')}
             </button>
           ) : null}
         </div>
-        <section class="card-list" aria-label="Contacts">
-          {byLetter(cards).map(([letter, group]) => (
+        <section class="card-list" aria-label={t('list.title')}>
+          {groupByInitial(cards, locale).map(([letter, group]) => (
             <section key={letter} class="letter-group" aria-label={letter}>
               <h3 class="letter">{letter}</h3>
               <ul>
@@ -220,16 +239,16 @@ export function ContactsScreen({ card }: { card: string | null }): JSX.Element {
         {status === 'ready' && cards.length === 0 ? (
           <div class="empty">
             <Icon name={search ? 'search' : 'contacts'} />
-            <p class="empty-title">{search ? 'No contacts match.' : 'No contacts yet.'}</p>
+            <p class="empty-title">{search ? t('list.noMatch') : t('list.none')}</p>
             <p class="empty-hints">
               <span>
-                <kbd>c</kbd> New contact
+                <kbd>c</kbd> {t('list.new')}
               </span>
               <span class="empty-dot" aria-hidden="true">
                 ·
               </span>
               <span>
-                <kbd>/</kbd> Search
+                <kbd>/</kbd> {t('list.hint.search')}
               </span>
             </p>
           </div>
@@ -261,22 +280,22 @@ export function ContactsScreen({ card }: { card: string | null }): JSX.Element {
         ) : (
           <div class="empty empty-reader">
             <Icon name="contacts" />
-            <p class="empty-title">Choose a contact, or press c for a new one.</p>
+            <p class="empty-title">{t('list.choose', { key: 'c' })}</p>
             <p class="empty-hints">
               <span>
-                <kbd>c</kbd> New contact
+                <kbd>c</kbd> {t('list.new')}
               </span>
               <span class="empty-dot" aria-hidden="true">
                 ·
               </span>
               <span>
-                <kbd>/</kbd> Search
+                <kbd>/</kbd> {t('list.hint.search')}
               </span>
               <span class="empty-dot" aria-hidden="true">
                 ·
               </span>
               <span>
-                <kbd>?</kbd> Shortcuts
+                <kbd>?</kbd> {t('list.hint.shortcuts')}
               </span>
             </p>
           </div>
@@ -299,6 +318,7 @@ function CardPane({
 }): JSX.Element {
   const ctx = useApp()
   const { contacts, model, compose, calendar, account } = ctx
+  const t = useT(contactText)
   const identities = useStore(model.store, (s) => s.identities)
   const listed = useStore(contacts.store, (s) => s.cards.find((c) => c.id === id))
   const [card, setCard] = useState<Card | null>(null)
@@ -308,8 +328,8 @@ function CardPane({
     contacts.card(id).then(setCard, () => setMissing(true))
   }, [contacts, id, listed])
   const books = useStore(contacts.store, (s) => s.books)
-  if (missing) return <p class="muted empty">This contact no longer exists.</p>
-  if (card === null) return <p class="muted empty">Loading…</p>
+  if (missing) return <p class="muted empty">{t('card.missing')}</p>
+  if (card === null) return <p class="muted empty">{t('card.loading')}</p>
   // a shared address book: only what the owner allows (RFC 9610 §2 mayWrite)
   const writable = Object.keys(card.addressBookIds ?? {}).every(
     (b) => books.find((x) => x.id === b)?.myRights?.mayWrite !== false,
@@ -345,7 +365,7 @@ function CardPane({
                 type="button"
                 class={`icon-btn vip-toggle${vip ? ' on' : ''}`}
                 aria-pressed={vip}
-                title={vip ? 'Remove from VIPs' : 'Add to VIPs'}
+                title={vip ? t('vip.remove') : t('vip.add')}
                 onClick={() => {
                   contacts
                     .setVip(id, !vip)
@@ -363,7 +383,7 @@ function CardPane({
       <div class="contact-actions">
         {first ? (
           <button type="button" class="primary" onClick={() => write(first)}>
-            <Icon name="compose" /> Write
+            <Icon name="compose" /> {t('action.write')}
           </button>
         ) : null}
         {first && calendar.available ? (
@@ -371,28 +391,33 @@ function CardPane({
             type="button"
             onClick={() => newEventFor(ctx, { participants: formatAddress({ name, email: first }) })}
           >
-            <Icon name="calendar" /> Invite
+            <Icon name="calendar" /> {t('action.invite')}
           </button>
         ) : null}
         {f.phones[0] ? (
           <a class="button" href={`tel:${f.phones[0].value.replace(/[^\d+]/g, '')}`}>
-            Call
+            {t('action.call')}
           </a>
         ) : null}
         {writable ? (
           <>
             <button type="button" onClick={() => onEdit(true)}>
-              Edit
+              {t('action.edit')}
             </button>
             <button
               type="button"
               class="danger"
-              onClick={() => {
-                if (!window.confirm(`Delete ${name}?`)) return
+              onClick={async () => {
+                const sure = await askConfirm({
+                  title: t('delete.title', { name }),
+                  confirm: t('action.delete'),
+                  danger: true,
+                })
+                if (!sure) return
                 contacts.remove(id).then(onDeleted, (err) => model.notify(errorText(err), true))
               }}
             >
-              Delete
+              {t('action.delete')}
             </button>
           </>
         ) : null}
@@ -400,12 +425,12 @@ function CardPane({
       <dl class="contact-fields">
         {f.emails.map((e) => (
           <div key={`e${e.value}`}>
-            <dt>{LABELS[e.label]} email</dt>
+            <dt>{t(keyFor(EMAIL_FIELD, e.label, 'field.email.other'))}</dt>
             <dd>
               <button
                 type="button"
                 class="link"
-                title={`Write to ${e.value}`}
+                title={t('action.writeTo', { address: e.value })}
                 onClick={() =>
                   compose({ ...emptyDraft(identities[0]), to: `${formatAddress({ name, email: e.value })}, ` })
                 }
@@ -417,7 +442,7 @@ function CardPane({
         ))}
         {f.phones.map((p) => (
           <div key={`p${p.value}`}>
-            <dt>{LABELS[p.label]} phone</dt>
+            <dt>{t(keyFor(PHONE_FIELD, p.label, 'field.phone.other'))}</dt>
             <dd>
               <a href={`tel:${p.value.replace(/[^\d+]/g, '')}`}>{p.value}</a>
             </dd>
@@ -425,7 +450,7 @@ function CardPane({
         ))}
         {f.addresses.map((a, i) => (
           <div key={`a${i}`}>
-            <dt>Address</dt>
+            <dt>{t('field.address')}</dt>
             <dd class="address">
               {[a.street, [a.postcode, a.locality].filter(Boolean).join(' '), a.region, a.country]
                 .filter(Boolean)
@@ -435,7 +460,7 @@ function CardPane({
         ))}
         {f.note ? (
           <div>
-            <dt>Notes</dt>
+            <dt>{t('field.notes')}</dt>
             <dd class="note">{f.note}</dd>
           </div>
         ) : null}
@@ -455,6 +480,7 @@ function CardEditor({
   onCancel: () => void
 }): JSX.Element {
   const { contacts } = useApp()
+  const t = useT(contactText)
   // read-only books (a shared one, the company directory) take no cards
   const books = useStore(contacts.store, (s) => s.books).filter((b) => b.myRights?.mayWrite !== false)
   const [f, setF] = useState(initial)
@@ -502,7 +528,7 @@ function CardEditor({
   return (
     <form
       class="card-editor event-form"
-      aria-label="Edit contact"
+      aria-label={t('editor.label')}
       onSubmit={(e) => {
         e.preventDefault()
         save()
@@ -510,21 +536,21 @@ function CardEditor({
     >
       <div class="row2">
         <label>
-          First name
+          {t('editor.given')}
           <input ref={first} value={f.given} onInput={(e) => set({ given: e.currentTarget.value })} />
         </label>
         <label>
-          Last name
+          {t('editor.surname')}
           <input value={f.surname} onInput={(e) => set({ surname: e.currentTarget.value })} />
         </label>
       </div>
       <label>
-        Organisation
+        {t('editor.organization')}
         <input value={f.organization} onInput={(e) => set({ organization: e.currentTarget.value })} />
       </label>
       {books.length > 1 ? (
         <label>
-          Address book
+          {t('editor.book')}
           <select value={f.bookId} onChange={(e) => set({ bookId: e.currentTarget.value })}>
             {books.map((b) => (
               <option key={b.id} value={b.id}>
@@ -535,15 +561,15 @@ function CardEditor({
         </label>
       ) : null}
       <fieldset>
-        <legend>Photo</legend>
+        <legend>{t('editor.photo')}</legend>
         <div class="photo-row">
           {preview ? <img class="avatar photo" src={preview} alt="" width={48} height={48} /> : null}
           <label class="file-pick">
-            <span class="link">{f.photo === null ? 'Add a photo' : 'Choose a photo'}</span>
+            <span class="link">{f.photo === null ? t('editor.photo.add') : t('editor.photo.change')}</span>
             <input
               type="file"
               accept="image/*"
-              aria-label="Photo"
+              aria-label={t('editor.photo')}
               onChange={(e) => upload(e.currentTarget.files?.[0])}
             />
           </label>
@@ -555,77 +581,77 @@ function CardEditor({
               setPreview(null)
             }}
           >
-            Remove photo
+            {t('editor.photo.remove')}
           </button>
         </div>
       </fieldset>
       {(['emails', 'phones'] as const).map((key) => (
         <fieldset key={key}>
-          <legend>{key === 'emails' ? 'Email' : 'Phone'}</legend>
+          <legend>{t(LIST_TEXT[key].legend)}</legend>
           {f[key].map((item, i) => (
             <div key={i} class="alert-row">
               <input
                 type="text"
                 inputMode={key === 'emails' ? 'email' : 'tel'}
-                aria-label={`${key === 'emails' ? 'Email' : 'Phone'} ${i + 1}`}
+                aria-label={t(LIST_TEXT[key].item, { n: String(i + 1) })}
                 value={item.value}
                 onInput={(e) => setItem(key, i, { value: e.currentTarget.value })}
               />
               <select
-                aria-label={`${key === 'emails' ? 'Email' : 'Phone'} ${i + 1} type`}
+                aria-label={t(LIST_TEXT[key].type, { n: String(i + 1) })}
                 value={item.label}
                 onChange={(e) => setItem(key, i, { label: e.currentTarget.value })}
               >
                 {(key === 'emails' ? ['', 'work', 'private'] : ['', 'mobile', 'work', 'private']).map((l) => (
                   <option key={l} value={l}>
-                    {LABELS[l]}
+                    {t(keyFor(KIND, l, 'kind.other'))}
                   </option>
                 ))}
               </select>
               <button type="button" class="link" onClick={() => set({ [key]: f[key].filter((_, j) => j !== i) })}>
-                Remove
+                {t('editor.remove')}
               </button>
             </div>
           ))}
           <button type="button" class="link" onClick={() => set({ [key]: [...f[key], { value: '', label: '' }] })}>
-            {key === 'emails' ? 'Add email' : 'Add phone'}
+            {t(LIST_TEXT[key].add)}
           </button>
         </fieldset>
       ))}
       <fieldset>
-        <legend>Address</legend>
+        <legend>{t('field.address')}</legend>
         {f.addresses.map((a, i) => (
           <div key={i} class="address-form">
             <input
-              aria-label={`Street ${i + 1}`}
-              placeholder="Street"
+              aria-label={t('editor.street.item', { n: String(i + 1) })}
+              placeholder={t('editor.street')}
               value={a.street}
               onInput={(e) => setAddress(i, { street: e.currentTarget.value })}
             />
             <div class="row2">
               <input
-                aria-label={`City ${i + 1}`}
-                placeholder="City"
+                aria-label={t('editor.city.item', { n: String(i + 1) })}
+                placeholder={t('editor.city')}
                 value={a.locality}
                 onInput={(e) => setAddress(i, { locality: e.currentTarget.value })}
               />
               <input
-                aria-label={`Region ${i + 1}`}
-                placeholder="Region"
+                aria-label={t('editor.region.item', { n: String(i + 1) })}
+                placeholder={t('editor.region')}
                 value={a.region}
                 onInput={(e) => setAddress(i, { region: e.currentTarget.value })}
               />
             </div>
             <div class="row2">
               <input
-                aria-label={`Postcode ${i + 1}`}
-                placeholder="Postcode"
+                aria-label={t('editor.postcode.item', { n: String(i + 1) })}
+                placeholder={t('editor.postcode')}
                 value={a.postcode}
                 onInput={(e) => setAddress(i, { postcode: e.currentTarget.value })}
               />
               <input
-                aria-label={`Country ${i + 1}`}
-                placeholder="Country"
+                aria-label={t('editor.country.item', { n: String(i + 1) })}
+                placeholder={t('editor.country')}
                 value={a.country}
                 onInput={(e) => setAddress(i, { country: e.currentTarget.value })}
               />
@@ -635,16 +661,16 @@ function CardEditor({
               class="link"
               onClick={() => set({ addresses: f.addresses.filter((_, j) => j !== i) })}
             >
-              Remove address
+              {t('editor.address.remove')}
             </button>
           </div>
         ))}
         <button type="button" class="link" onClick={() => set({ addresses: [...f.addresses, EMPTY_ADDRESS] })}>
-          Add address
+          {t('editor.address.add')}
         </button>
       </fieldset>
       <label>
-        Notes
+        {t('field.notes')}
         <textarea rows={3} value={f.note} onInput={(e) => set({ note: e.currentTarget.value })} />
       </label>
       {error ? (
@@ -654,10 +680,10 @@ function CardEditor({
       ) : null}
       <div class="form-foot">
         <button type="submit" class="primary" disabled={busy}>
-          Save
+          {t('editor.save')}
         </button>
         <button type="button" onClick={onCancel}>
-          Cancel
+          {t('editor.cancel')}
         </button>
       </div>
     </form>
@@ -667,35 +693,48 @@ function CardEditor({
 /** Sidebar on the contacts screen: every contact, or one address book; new, rename and delete books. */
 export function AddressBookList(): JSX.Element {
   const { contacts, model } = useApp()
+  const t = useT(contactText)
   const books = useStore(contacts.store, (s) => s.books)
   const current = useStore(contacts.store, (s) => s.bookId)
   const vip = useStore(contacts.store, (s) => s.vip)
   const report = (p: Promise<unknown>): void => {
     p.catch((err) => model.notify(errorText(err), true))
   }
-  const rename = (b: AddressBook): void => {
-    const name = window.prompt('Address book name', b.name)?.trim()
+  const rename = async (b: AddressBook): Promise<void> => {
+    const name = (
+      await askText({
+        title: t('books.renameTitle', { name: b.name }),
+        label: t('books.namePrompt'),
+        initial: b.name,
+        confirm: t('books.rename.confirm'),
+      })
+    )?.trim()
     if (name && name !== b.name) report(contacts.renameBook(b.id, name))
   }
-  const remove = (b: AddressBook): void => {
-    if (window.confirm(`Delete the address book "${b.name}" and its contacts?`)) report(contacts.destroyBook(b.id))
+  const remove = async (b: AddressBook): Promise<void> => {
+    const sure = await askConfirm({
+      title: t('books.deleteConfirm', { name: b.name }),
+      confirm: t('action.delete'),
+      danger: true,
+    })
+    if (sure) report(contacts.destroyBook(b.id))
   }
   const menu = (b: AddressBook) =>
     contextMenu(b.name, () => [
-      { label: 'Show', icon: 'folder', run: () => report(contacts.show({ bookId: b.id, vip: false })) },
+      { label: t('books.show'), icon: 'folder', run: () => report(contacts.show({ bookId: b.id, vip: false })) },
       b.myRights?.mayDelete !== false && '-',
-      b.myRights?.mayDelete !== false && { label: 'Rename…', icon: 'drafts', run: () => rename(b) },
+      b.myRights?.mayDelete !== false && { label: t('books.rename'), icon: 'drafts', run: () => rename(b) },
       b.myRights?.mayShare && {
-        label: 'Share…',
+        label: t('books.share'),
         icon: 'share',
         run: () => openShare({ kind: 'addressbook', accountId: contacts.client.accountId, id: b.id, name: b.name }),
       },
       b.myRights?.mayDelete !== false &&
-        !b.isDefault && { label: 'Delete…', icon: 'trash', danger: true, run: () => remove(b) },
+        !b.isDefault && { label: t('menu.delete'), icon: 'trash', danger: true, run: () => remove(b) },
     ])
   return (
     <div class="calendar-list">
-      <h3 class="side-head">Address books</h3>
+      <h3 class="side-head">{t('books.title')}</h3>
       <ul class="folders">
         <li class={`folder${current === null && !vip ? ' current' : ''}`}>
           <button
@@ -704,7 +743,7 @@ export function AddressBookList(): JSX.Element {
             aria-current={current === null && !vip ? 'page' : undefined}
             onClick={() => report(contacts.show({ bookId: null, vip: false }))}
           >
-            <Icon name="contacts" /> <span class="name">All contacts</span>
+            <Icon name="contacts" /> <span class="name">{t('books.all')}</span>
           </button>
         </li>
         <li class={`folder${vip ? ' current' : ''}`}>
@@ -714,7 +753,7 @@ export function AddressBookList(): JSX.Element {
             aria-current={vip ? 'page' : undefined}
             onClick={() => report(contacts.show({ bookId: null, vip: true }))}
           >
-            <Icon name="star" /> <span class="name">VIPs</span>
+            <Icon name="star" /> <span class="name">{t('books.vip')}</span>
           </button>
         </li>
         {books.map((b) => (
@@ -742,19 +781,19 @@ export function AddressBookList(): JSX.Element {
                 <button
                   type="button"
                   class="icon-btn folder-delete"
-                  title={`Rename ${b.name}`}
+                  title={t('books.renameTitle', { name: b.name })}
                   onClick={() => rename(b)}
                 >
-                  <Icon name="drafts" label={`Rename ${b.name}`} />
+                  <Icon name="drafts" label={t('books.renameTitle', { name: b.name })} />
                 </button>
                 {b.isDefault ? null : (
                   <button
                     type="button"
                     class="icon-btn folder-delete"
-                    title={`Delete ${b.name}`}
+                    title={t('books.deleteTitle', { name: b.name })}
                     onClick={() => remove(b)}
                   >
-                    <Icon name="close" label={`Delete ${b.name}`} />
+                    <Icon name="close" label={t('books.deleteTitle', { name: b.name })} />
                   </button>
                 )}
               </>
@@ -765,30 +804,33 @@ export function AddressBookList(): JSX.Element {
       <button
         type="button"
         class="link new-folder"
-        onClick={() => {
-          const name = window.prompt('New address book name')?.trim()
+        onClick={async () => {
+          const name = (
+            await askText({ title: t('books.new'), label: t('books.newPrompt'), confirm: t('books.create.confirm') })
+          )?.trim()
           if (name) report(contacts.createBook(name))
         }}
       >
-        <Icon name="plus" /> New address book
+        <Icon name="plus" /> {t('books.new')}
       </button>
     </div>
   )
 }
 
-const shortDate = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
-const whenFmt = new Intl.DateTimeFormat(undefined, {
+const SHORT_DATE: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', year: 'numeric' }
+const OCCURRENCE_TIME: Intl.DateTimeFormatOptions = {
   timeZone: 'UTC',
   weekday: 'short',
   day: 'numeric',
   month: 'short',
   hour: 'numeric',
   minute: '2-digit',
-})
+}
 
 /** On a contact's card: the latest mail with them and their next events, each a link. */
 function WithThem({ name, addresses }: { name: string; addresses: readonly string[] }): JSX.Element {
   const { own, calendar, navigate } = useApp()
+  const t = useT(contactText)
   const [mail, setMail] = useState<readonly Email[] | null>(null)
   const [events, setEvents] = useState<readonly Occurrence[] | null>(null)
   const key = addresses.join()
@@ -810,19 +852,19 @@ function WithThem({ name, addresses }: { name: string; addresses: readonly strin
   const search = addresses.map((a) => `from:${a} OR to:${a}`).join(' OR ')
   return (
     <>
-      <section class="with-them" aria-label={`Mail with ${name}`}>
+      <section class="with-them" aria-label={t('with.mail', { name })}>
         <h3>
-          Recent mail
+          {t('with.recent')}
           <button
             type="button"
             class="link small"
             onClick={() => navigate(formatRoute({ kind: 'mail', mailboxId: null, search, thread: null }))}
           >
-            Find all conversations
+            {t('with.findAll')}
           </button>
         </h3>
-        {mail === null ? <p class="muted small">Loading…</p> : null}
-        {mail?.length === 0 ? <p class="muted small">No mail yet.</p> : null}
+        {mail === null ? <p class="muted small">{t('card.loading')}</p> : null}
+        {mail?.length === 0 ? <p class="muted small">{t('with.noMail')}</p> : null}
         <ul>
           {(mail ?? []).map((e) => (
             <li key={e.id}>
@@ -831,18 +873,18 @@ function WithThem({ name, addresses }: { name: string; addresses: readonly strin
                 class="with-row"
                 onClick={() => navigate(formatRoute({ kind: 'mail', mailboxId: null, search, thread: e.id }))}
               >
-                <span class="with-subject">{e.subject || '(no subject)'}</span>
-                <span class="muted small">{shortDate.format(new Date(e.receivedAt))}</span>
+                <span class="with-subject">{e.subject || t('card.noSubject')}</span>
+                <span class="muted small">{dateFormatter(SHORT_DATE).format(new Date(e.receivedAt))}</span>
               </button>
             </li>
           ))}
         </ul>
       </section>
       {calendar.available ? (
-        <section class="with-them" aria-label={`Events with ${name}`}>
-          <h3>Upcoming events</h3>
-          {events === null ? <p class="muted small">Loading…</p> : null}
-          {events?.length === 0 ? <p class="muted small">Nothing planned.</p> : null}
+        <section class="with-them" aria-label={t('with.events', { name })}>
+          <h3>{t('with.upcoming')}</h3>
+          {events === null ? <p class="muted small">{t('card.loading')}</p> : null}
+          {events?.length === 0 ? <p class="muted small">{t('with.nothing')}</p> : null}
           <ul>
             {(events ?? []).map((o) => (
               <li key={o.id}>
@@ -851,8 +893,8 @@ function WithThem({ name, addresses }: { name: string; addresses: readonly strin
                   class="with-row"
                   onClick={() => navigate(formatRoute({ kind: 'calendar', view: 'day', date: toDate(o.start) }))}
                 >
-                  <span class="with-subject">{o.event.title || '(No title)'}</span>
-                  <span class="muted small">{whenFmt.format(o.start)}</span>
+                  <span class="with-subject">{o.event.title || t('card.noTitle')}</span>
+                  <span class="muted small">{dateFormatter(OCCURRENCE_TIME).format(o.start)}</span>
                 </button>
               </li>
             ))}

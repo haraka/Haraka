@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import { afterEach, before, describe, it } from 'node:test'
 import { loadCatalogs, namespaces, setLocale } from 'haraka/i18n'
-import { skipReasonText } from '../../src/admin-ui/blocklists.ts'
+import { answerText, skipReasonText } from '../../src/admin-ui/blocklists.ts'
 import { adminBlocklists } from '../../src/admin-ui/blocklists.i18n.ts'
 import { type DomainStatus, dnsSummary } from '../../src/admin-ui/dns-status.ts'
 import { adminDns } from '../../src/admin-ui/dns.i18n.ts'
 import { formatTime } from '../../src/admin-ui/format.ts'
-import { type DoctorReport, recordLabel } from '../../src/admin-ui/onboard.ts'
+import { type BlocklistRow, type DoctorReport, onboardText, recordLabel } from '../../src/admin-ui/onboard.ts'
 import { cacheNote } from '../../src/admin-ui/publish-wait.ts'
 import { adminPublish } from '../../src/admin-ui/publish.i18n.ts'
 import { OnboardingWizard } from '../../src/admin-ui/wizard.ts'
@@ -188,5 +188,32 @@ describe('times and reasons', () => {
     assert.equal(skipReasonText('range'), `une plage${NB}: seules les adresses individuelles sont vérifiées`)
     assert.equal(skipReasonText('toString'), 'toString')
     assert.equal(skipReasonText('loopback'), 'loopback')
+  })
+})
+
+describe('texts the onboard API sends as codes', () => {
+  const listed = {
+    answers: ['127.0.0.2', '127.0.0.4'],
+    meanings: ['SBL: a spam source or spam operation', null],
+    meaningTexts: [{ code: 'dnsbl.meaning.spamhaus-sbl', params: {} }, null],
+  } as unknown as BlocklistRow
+
+  it('renders the code in the language on screen, and the English of a server that sends none', () => {
+    assert.equal(answerText(listed), '127.0.0.2 (SBL: a spam source or spam operation), 127.0.0.4')
+    assert.equal(
+      answerText({ ...listed, meaningTexts: undefined }),
+      '127.0.0.2 (SBL: a spam source or spam operation), 127.0.0.4',
+    )
+    fr()
+    assert.equal(
+      answerText(listed),
+      `127.0.0.2 (SBL${NB}: une source de pourriels ou une activité de pollupostage), 127.0.0.4`,
+    )
+    assert.equal(
+      answerText({ ...listed, meaningTexts: undefined }),
+      '127.0.0.2 (SBL: a spam source or spam operation), 127.0.0.4',
+    )
+    assert.equal(onboardText(undefined, 'No MX record'), 'No MX record')
+    assert.equal(onboardText(null, 'x'), 'x')
   })
 })
