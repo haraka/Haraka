@@ -52,10 +52,10 @@ describe('compose in French', () => {
   test('a send and a scheduled send are announced in French', async () => {
     assert.equal(await controller('bob@example.net').send(), true)
     assert.equal(m.state.toast?.message, 'Message envoyé')
-    const at = Date.UTC(2026, 11, 25, 13, 0)
+    const at = Date.now() + 3 * 86_400_000
     assert.equal(await controller('bob@example.net').sendLater(at), true)
     assert.equal(m.state.toast?.message, `Envoi programmé pour le ${sendTime(at)}`)
-    assert.match(m.state.toast?.message ?? '', /^Envoi programmé pour le \d+ déc\. 2026, \d+ h \d\d$/)
+    assert.match(m.state.toast?.message ?? '', /^Envoi programmé pour le \d+ [^ ]+ \d{4}, \d+ h \d\d$/)
   })
 
   test('a late undo says the message left', async () => {
