@@ -1,5 +1,12 @@
 # @haraka/sieve
 
+## 4.0.0-alpha.8
+
+### Patch Changes
+
+- e4a16af: fix(sieve): encode From name, add language
+- 4db707b: feat(i18n): fr-CA iMIP subjects, Sieve defaults
+
 ## 4.0.0-alpha.7
 
 ### Patch Changes

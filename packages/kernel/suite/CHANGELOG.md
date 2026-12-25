@@ -1,5 +1,58 @@
 # haraka-suite
 
+## 4.0.0-alpha.26
+
+### Patch Changes
+
+- 8c83c1c: chore(i18n): review the fr-CA admin accounts, directory, my account, connected apps, sharing and bans
+- 7c6e522: fix(webmail): S/MIME errors in the app language
+- 6036a30: feat(webmail): localize filters and S/MIME
+- a10c3ef: feat(auth): language default per domain
+- 52d0b56: feat(webmail): French mail list and reader
+- 6f83b46: feat(i18n): push notices in French (MC-5)
+- dce5f70: fix(webmail): sort names by app language
+- 9db760a: feat(i18n): fr-CA list and password notices
+- 672feb4: feat(webmail): calendar questions in-app
+- e4a16af: fix(mail): encode generated mail for any text
+- d8848a9: chore(i18n): review the fr-CA calendar, booking and settings
+- 45bb061: feat(i18n): translate the webmail Files app
+- dce5f70: fix(ui): fit French text on narrow screens
+- 0e436f3: feat(jmap): default language in the session
+- ca8b17f: feat(i18n): contacts and booking pages in fr-CA
+- a9e9106: feat(i18n): onboard advice as codes and params
+- d195fde: feat(webmail): localize settings and sharing
+- 5c8f510: fix(webmail): show S/MIME errors as written
+- ecbe436: feat(webmail): localize shell, sign-in, uploads
+- dce5f70: fix(webmail): localize the start failure text
+- 87ec24d: chore(i18n): review the fr-CA files, sharing and grants
+- 78226cd: feat(booking): fr-CA pages, mail and ICS
+- d2ba62e: feat(i18n): fr-CA domains, DNS and certificates
+- 6992020: chore(i18n): review the fr-CA domains, DNS, publish, certificates and blocklists text
+- 2d39b55: feat(i18n): fr-CA admin operations screens
+- 66d559e: feat(webmail): localize the calendar in fr-CA
+- ef1d117: feat(i18n): fr-CA retention, suppression, lists
+- 82b205a: feat(webmail): localize compose and sent text
+- c739476: feat(admin-ui): localize the shell, add fr-CA
+- b05f505: chore(i18n): review the fr-CA retention, suppression, list admin, public pages and notices
+- ba4658e: feat(i18n): language setting and webmail runtime
+- 4db707b: feat(i18n): fr-CA iMIP subjects, Sieve defaults
+- 8b91691: chore(i18n): review the fr-CA webmail shell and mail
+- f89ffa1: chore(i18n): review the fr-CA webmail compose, filters, masked addresses, S/MIME and contacts
+- 3541325: feat(lists): localize list pages and archive
+- d912b0e: chore(i18n): review the fr-CA admin shell and operations
+- 6cb70c3: feat(i18n): OAuth and Apple profile in French
+- 0884bac: feat(i18n): accounts and access in fr-CA
+- Updated dependencies [6cb70c3]
+- Updated dependencies [2b79774]
+- Updated dependencies [dce5f70]
+- Updated dependencies [ba4658e]
+- Updated dependencies [a10c3ef]
+- Updated dependencies [e4a16af]
+- Updated dependencies [e4a16af]
+- Updated dependencies [4db707b]
+  - haraka@4.0.0-alpha.26
+  - @haraka/sieve@4.0.0-alpha.8
+
 ## 4.0.0-alpha.25
 
 ### Patch Changes

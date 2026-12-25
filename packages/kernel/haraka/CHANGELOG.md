@@ -1,5 +1,16 @@
 # haraka
 
+## 4.0.0-alpha.26
+
+### Patch Changes
+
+- 6cb70c3: feat(i18n): unsubscribe page in French
+- 2b79774: feat: add the haraka/i18n catalog module
+- dce5f70: fix(unsubscribe): tap-sized button
+- ba4658e: feat(config): list i18n.ini
+- a10c3ef: feat(sasl): DomainInfo language
+- e4a16af: fix(outbound): keep DSN and TLS-RPT 7-bit
+
 ## 4.0.0-alpha.25
 
 ### Patch Changes
