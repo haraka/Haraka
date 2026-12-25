@@ -1,7 +1,7 @@
 {
   "name": "haraka-suite",
   "version": "4.0.0-alpha.26",
-  "description": "Haraka with the mailbox suite: store, local delivery, Sieve, IMAP, POP3, JMAP, CalDAV/CardDAV, webmail, admin UI, in English and Canadian French",
+  "description": "Haraka with the mailbox suite: store, local delivery, Sieve, IMAP, POP3, JMAP, CalDAV/CardDAV, webmail, admin UI",
   "type": "module",
   "license": "MIT",
   "homepage": "https://harakamail.com",
