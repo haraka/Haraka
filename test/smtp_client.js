@@ -1248,15 +1248,14 @@ describe('smtp_client.get_client_plugin', () => {
     })
 
     it('connection-error handler calls host_pool.failed when pool exists', async () => {
-        let failedCalled = false
-        conn.server.notes.host_pool = {
-            failed: () => {
-                failedCalled = true
-            },
+        const pool = new HostPool('10.0.0.1:25')
+        pool.failed = (host, port) => {
+            pool.failure = { host, port }
         }
-        const client = await getClientPlugin()
+        conn.server.notes.host_pools = new Map([['10.0.0.1:25', pool]])
+        const client = await getClientPlugin({ forwarding_host_pool: '10.0.0.1:25' })
         client.emit('connection-error', 'Error: connect ECONNREFUSED')
-        assert.ok(failedCalled)
+        assert.deepEqual(pool.failure, { host: '10.0.0.1', port: 25 })
     })
 
     it('throws when neither forwarding_host_pool nor host/port specified', () => {
@@ -1270,14 +1269,20 @@ describe('smtp_client.get_client_plugin', () => {
         const c = { forwarding_host_pool: '10.0.0.1:25, 10.0.0.2:25' }
         const client = await getClientPlugin(c)
         assert.ok(client instanceof SMTPClient)
-        assert.ok(conn.server.notes.host_pool)
+        assert.ok(conn.server.notes.host_pools.has(c.forwarding_host_pool))
     })
 
     it('reuses existing host_pool from server.notes', async () => {
         const pool = new HostPool('10.0.0.3:25')
-        conn.server.notes.host_pool = pool
+        conn.server.notes.host_pools = new Map([['10.0.0.3:25', pool]])
         await getClientPlugin({ forwarding_host_pool: '10.0.0.3:25' })
-        assert.equal(conn.server.notes.host_pool, pool)
+        assert.equal(conn.server.notes.host_pools.get('10.0.0.3:25'), pool)
+    })
+
+    it('gives each forwarding_host_pool its own backends', async () => {
+        const a = await getClientPlugin({ forwarding_host_pool: '10.0.0.1:25' })
+        const b = await getClientPlugin({ forwarding_host_pool: '10.0.0.2:25' })
+        assert.deepEqual([a.host, b.host], ['10.0.0.1', '10.0.0.2'])
     })
 
     it('server_protocol event logs protocol line', async () => {

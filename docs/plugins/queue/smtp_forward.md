@@ -92,7 +92,7 @@ Changes to `tls.ini` require a Haraka restart to apply to the forward path; chan
 
 More specific forward routes for domains can be defined. The domain is chosen based on the value of the `domain_selector` config variable.
 
-When `domain_selector` is set to `rcpt_to` (the default), more specific routes are only honored for SMTP connections with a single recipient or SMTP connections where every recipient host is identical.
+When `domain_selector` is set to `rcpt_to` (the default), each recipient is forwarded by its own domain's route. See [Split host forward routing](#split-host-forward-routing).
 
 When `domain_selector` is set to `mail_from`, it first searches for configuration using the complete email address, falls back to the domain if not found, then to main configuration.
 
@@ -127,4 +127,6 @@ enable_outbound can be set or unset on a per-domain level to enable or disable f
 
 # Split host forward routing
 
-When an incoming email transaction has multiple recipients with different forward routes, recipients to subsequent forward routes are deferred. Example: an incoming email transaction has recipients user@example1.com, user@example2.com, and user@example3.com. The first two recipients will be accepted (they share the same forward destination) and the latter will be deferred. It will arrive in a future delivery attempt by the remote.
+When an incoming email transaction has multiple recipients with different forward routes, recipients to subsequent forward routes are deferred. Example: an incoming email transaction has recipients user@example1.com, user@example2.com, and user@example3.com. The first two recipients will be accepted (they share the same forward destination) and the latter will be deferred. It will arrive in a future delivery attempt by the remote. Recipients share a route when the host and port (or `forwarding_host_pool`), `auth_*` and TLS settings are the same.
+
+Recipients of relaying clients aren't deferred, nor are the targets of an alias that spans routes. Each route gets its own SMTP session, one after another. When one fails, its response answers the whole message, so a retry sends another copy to the backends that already accepted it.

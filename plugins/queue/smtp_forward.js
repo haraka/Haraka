@@ -25,6 +25,7 @@ export function register() {
         this.register_hook('rcpt', 'check_recipient')
     }
 
+    this.register_hook('rcpt_ok', 'defer_split_route')
     this.register_hook('queue', 'queue_forward')
 
     if (this.cfg.main.enable_outbound) {
@@ -69,7 +70,7 @@ export function route_for(key) {
     return Object.hasOwn(this.cfg, key) ? this.cfg[key] : undefined
 }
 
-export function get_config(conn) {
+export function get_config(conn, rcpt = conn.transaction?.rcpt_to[0]) {
     if (!conn.transaction) return this.cfg.main
 
     let dom, address
@@ -78,14 +79,47 @@ export function get_config(conn) {
         dom = conn.transaction.mail_from.host
         address = conn.transaction.mail_from.address
     } else {
-        if (!conn.transaction.rcpt_to[0]) return this.cfg.main
-        dom = conn.transaction.rcpt_to[0].host
+        if (!rcpt) return this.cfg.main
+        dom = rcpt.host
     }
 
     const by_address = this.route_for(address)
     if (by_address) return by_address
 
     return this.route_for(dom) || this.cfg.main // no specific route
+}
+
+// Recipients may share a backend session only when all of these match.
+function session_key(cfg) {
+    return JSON.stringify([
+        cfg.forwarding_host_pool || [cfg.host, cfg.port],
+        cfg.auth_type,
+        cfg.auth_user,
+        cfg.auth_pass,
+        tls_socket.get_tls_mode(cfg, 'none'),
+    ])
+}
+
+// A recipient can expand to several targets, which are accepted or deferred together.
+// The first is never deferred: it would be refused again on every retry.
+export function defer_split_route(next, connection) {
+    const txn = connection?.transaction
+    // a mail client reports a deferral to its user as a failure; queue_forward splits instead
+    if (!txn || connection.relaying) return next()
+
+    const start = connection.rcpt_group?.start ?? txn.rcpt_to.length - 1
+    if (start < 1) return next()
+
+    const first_cfg = this.get_config(connection)
+    if (!this.forward_enabled(connection, first_cfg)) return next()
+
+    const first_key = session_key(first_cfg)
+    if (txn.rcpt_to.slice(start).every((rcpt) => session_key(this.get_config(connection, rcpt)) === first_key)) {
+        return next()
+    }
+
+    txn.results.add(this, { msg: 'rcpt_to.split' })
+    next(DENYSOFT, 'Split transaction, retry soon')
 }
 
 export function is_outbound_enabled(dom_cfg) {
@@ -274,12 +308,55 @@ export function forward_enabled(conn, dom_cfg) {
 }
 
 export function queue_forward(next, connection) {
-    const plugin = this
     if (connection.remote.closed) return
-    const txn = connection?.transaction
+    const txn = connection.transaction
 
-    const cfg = plugin.get_config(connection)
-    if (!plugin.forward_enabled(connection, cfg)) return next()
+    const sessions = new Map()
+    const not_forwarded = []
+    for (const rcpt of txn.rcpt_to) {
+        const cfg = this.get_config(connection, rcpt)
+        if (!this.forward_enabled(connection, cfg)) {
+            not_forwarded.push(rcpt)
+            continue
+        }
+        const key = session_key(cfg)
+        if (!sessions.has(key)) sessions.set(key, { cfg, rcpts: [] })
+        sessions.get(key).rcpts.push(rcpt)
+    }
+    if (!sessions.size) return next()
+
+    const pending = [...sessions.values()]
+    let delivered = false
+
+    const forward_pending = () => {
+        const { cfg, rcpts } = pending.shift()
+        const done = (code, msg) => {
+            if (code !== OK) {
+                // declining would offer the delivered recipients to the next queue plugin
+                if (delivered && !code) return next(DENYSOFT, 'Forwarding failed, retry later')
+                return next(code, msg)
+            }
+            delivered = true
+            if (pending.length) return forward_pending()
+            if (!not_forwarded.length) return next(OK, msg)
+            txn.rcpt_to = not_forwarded
+            next()
+        }
+
+        try {
+            this.forward_session(done, connection, cfg, rcpts)
+        } catch (err) {
+            // later sessions start in a socket handler, where a throw would crash the process
+            connection.logerror(this, `forwarding failed: ${err.message}`)
+            done()
+        }
+    }
+    forward_pending()
+}
+
+export function forward_session(next, connection, cfg, rcpts) {
+    const plugin = this
+    const txn = connection.transaction
 
     smtp_client_mod.get_client_plugin(plugin, connection, cfg, (err, smtp_client) => {
         smtp_client.next = next
@@ -307,11 +384,11 @@ export function queue_forward(next, connection) {
 
         function send_rcpt() {
             if (dead_sender() || !txn) return
-            if (rcpt === txn.rcpt_to.length) {
+            if (rcpt === rcpts.length) {
                 smtp_client.send_command('DATA')
                 return
             }
-            smtp_client.send_command('RCPT', `TO:${txn.rcpt_to[rcpt].format(!smtp_client.smtputf8)}`)
+            smtp_client.send_command('RCPT', `TO:${rcpts[rcpt].format(!smtp_client.smtputf8)}`)
             rcpt++
         }
 
@@ -334,7 +411,7 @@ export function queue_forward(next, connection) {
             if (dead_sender() || !txn) return
 
             get_rs().add(plugin, { pass: smtp_client.response })
-            if (rcpt < txn.rcpt_to.length) {
+            if (rcpt < rcpts.length) {
                 smtp_client.send_command('RSET')
                 return
             }
