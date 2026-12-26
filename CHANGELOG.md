@@ -7,6 +7,57 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix(smtp_client): defer on an unexpected reply code
 - fix(outbound): defer on an unexpected reply code
 - fix(outbound): release the socket after QUIT
+### [3.5.5] - 2026-12-26
+
+#### Added
+
+- record MIME defects in txn.results as mime (#3763)
+- busted email keeps obs-syntax headers (#3758)
+- constrain_sender limits users without a domain (#3727)
+
+#### Fixed
+
+- route each rcpt by its domain (#3804)
+- refuse STARTTLS inside TLS (#3761)
+- match cluster replies to requests (#3755)
+- deny when every cluster worker errors (#3754)
+- empty AUTH challenge is "334 " (#3752)
+- deny unknown commands with a message (#3751)
+- call next once on write errors (#3750)
+- say why queuing was declined (#3748)
+- record a codeless rDNS error as DNSERROR (#3749)
+- outbound queue failure answers 451 (#3746)
+- decline when spawn fails (#3747)
+- 454 when vpopmaild is down (#3745)
+- accept RCPT TO:<Postmaster> (#3704)
+- limit recipients per transaction (#3742)
+- domains.mjs imports @haraka/config (#3739)
+- log an unclaimed recipient as DENY, not OK (#3736)
+- status and stop; allow syslog's install script (#3735)
+- a hook registered late runs in priority order (#3734)
+- TLS NO-GO marks a host only when the TLS handshake fails (#3732)
+- uuid follows the enhanced status code (#3728)
+- 530 to MAIL before AUTH; sanitize logged names (#3725)
+- use the IP for an invalid HELO on 587/465 (#3724)
+- unix socket listener drops every connection (#3713)
+
+#### Changed
+
+- run concurrently, more coverage, shared fixtures (#3753)
+
+#### Other
+
+- doc: install the lowercase haraka package (#3760)
+- change: core internals return promises (#3741)
+- doc(connection.ini): a long command line gets 421 (#3737)
+- dep(dev): @haraka/test-fixtures 3 (#3740)
+- BREAKING(dep): @haraka/email-message 2 (#3738)
+- dep: plugins converted to ESM, @haraka/tld 2.1 (#3733)
+- dep: drop the unscoped haraka-* libs (#3731)
+- ESM: core and bundled plugins (#3730)
+- doc(README): list subscribe address is haraka+subscribe@ (#3726)
+
+
 - fix(smtp_forward): route each rcpt by its domain
 - fix(smtp_client): one host pool per pool config
 - fix(smtp_forward): stop when the transaction ends
@@ -2205,3 +2256,4 @@ config files.
 [3.5.2]: https://github.com/haraka/Haraka/releases/tag/v3.5.2
 [3.5.3]: https://github.com/haraka/Haraka/releases/tag/v3.5.3
 [3.5.4]: https://github.com/haraka/Haraka/releases/tag/v3.5.4
+[3.5.5]: https://github.com/haraka/Haraka/releases/tag/v3.5.5
