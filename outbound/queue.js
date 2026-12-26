@@ -125,6 +125,7 @@ queuelib._stat_file = async () => {
 }
 
 queuelib.stat_queue = async () => {
+    queue_count = 0
     await queuelib._load_cur_queue(null, queuelib._stat_file)
     return queuelib.stats()
 }

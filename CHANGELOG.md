@@ -4,6 +4,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+#### Fixed
+
+- fix(outbound): make queue stats idempotent #3796
+
 ### [3.6.0] - 2026-12-26
 
 #### Added
