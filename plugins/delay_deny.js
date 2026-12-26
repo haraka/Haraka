@@ -22,6 +22,9 @@ export function hook_deny(next, connection, params) {
     // Don't delay ourselves...
     if (pi_name == 'delay_deny') return next()
 
+    // Overriding this would accept the recipient, then defer the next one in its place.
+    if (pi_name === 'queue/smtp_forward' && pi_hook === 'rcpt_ok') return next()
+
     // Load config
     const cfg = this.config.get('delay_deny.ini')
     let skip

@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 - fix(smtp_forward): route each rcpt by its domain
 - fix(smtp_client): one host pool per pool config
+- fix(smtp_forward): stop when the transaction ends
+- fix(smtp_forward): sections inherit main's host
+- fix(smtp_forward): check_recipient lets aliases split
+- fix(smtp_forward): queue_ok sees all recipients
+- fix(smtp_forward): outbound ignores another route's host
+- fix(delay_deny): don't delay a split deferral
 - feat: record MIME defects in results as mime
 - dep: @haraka/email-message 2.0.2
 - feat(postel): busted email keeps obs-syntax headers
