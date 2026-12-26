@@ -927,13 +927,21 @@ class HMailItem extends events.EventEmitter {
                 // Error
                 reason = response.join(' ')
                 if (settle_lmtp(`unexpected reply: ${code} ${reason}`)) return
-                for (const rcpt of recipients) {
+                const refused = new Set([...fail_recips, ...bounce_recips])
+                const deferred = recipients.filter((rcpt) => !refused.has(rcpt))
+                for (const rcpt of deferred) {
+                    rcpt.reason = reason
                     rcpt.dsn_action = 'delayed'
                     rcpt.dsn_smtp_code = code
                     rcpt.dsn_smtp_extc = extc
-                    rcpt.dsn_status = extc
-                    rcpt.dsn_smtp_response = response.join(' ')
+                    // a DSN with a 2.x.x status reports success (RFC 3463 §2)
+                    rcpt.dsn_status = extc?.startsWith('2') ? '4.5.0' : extc
+                    rcpt.dsn_smtp_response = reason
                     rcpt.dsn_remote_mta = mx.exchange
+                }
+                if (bounce_recips.length) {
+                    fail_recips.push(...deferred)
+                    return finish_processing_mail(false)
                 }
                 send_command('QUIT')
                 processing_mail = false
