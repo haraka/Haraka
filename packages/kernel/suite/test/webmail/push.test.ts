@@ -22,7 +22,7 @@ import {
   pushNotices as pushNoticesIn,
   registerPush,
   showNotice,
-  showPush as showPushIn,
+  showPush,
   vapidKey,
   verifyPush,
   finishPendingVerify,
@@ -37,12 +37,6 @@ const newMailNotices = (mail: NewMail, mark: PushMark | null, app: string, accou
   newNotices(mail, mark, app, text, account)
 const pushNotices = (action: Parameters<typeof pushNoticesIn>[0], io: PushIo, app: string, text: NoticeText = EN) =>
   pushNoticesIn(action, io, app, text)
-const showPush = (
-  board: Parameters<typeof showPushIn>[0],
-  notices: readonly MailNotice[],
-  app: string,
-  text: NoticeText = EN,
-) => showPushIn(board, notices, app, text)
 const handleNotify = (
   action: Parameters<typeof handleNotifyIn>[0],
   open: Parameters<typeof handleNotifyIn>[1],
@@ -565,7 +559,7 @@ function pushIo(found: Found) {
   /** A push for `accounts`, its notices shown as the service worker shows them. */
   const push = async (...accounts: Id[]): Promise<MailNotice[]> => {
     const notices = await pushNotices({ ...GENERIC, accounts }, io, APP)
-    await showPush(shown.reg, notices, APP)
+    await showPush(shown.reg, notices)
     return notices
   }
   return { kept, io, push, onDisplay: shown.onDisplay, shown: shown.shown }
@@ -604,7 +598,7 @@ test('pushNotices: a push finding three new messages shows three notices, oldest
   )
 })
 
-test('pushNotices: a push with nothing new shows a notice and closes it, never one for deleted or read mail', async () => {
+test('pushNotices: a push with nothing new shows nothing, never a notice for deleted or read mail', async () => {
   const found: Found = { A: { mail: burst(2), name: null } }
   const { push, onDisplay, shown } = pushIo(found)
   const [last] = await push('A')
@@ -617,9 +611,7 @@ test('pushNotices: a push with nothing new shows a notice and closes it, never o
   found.A = { mail: { mailboxes: BOXES, emails: [] }, name: null }
   assert.deepEqual(await push('A'), [])
   assert.deepEqual(onDisplay(), [last])
-  const quiet = shown().slice(1)
-  assert.equal(quiet.length, 2, 'iOS sees a notification for every push')
-  for (const n of quiet) assert.notEqual(n.tag, last?.tag)
+  assert.equal(shown().length, 1)
 })
 
 test('pushNotices: nothing new for an empty Inbox or a mark kept by an earlier worker', async () => {
@@ -963,9 +955,6 @@ test('notices in French: the title keeps the no-break space before the colon, th
   assert.deepEqual(signedOut.onDisplay(), [generic])
 
   const quiet = board()
-  await showPush(quiet.reg, [], APP, FR)
-  assert.deepEqual(
-    quiet.shown().map((n) => [n.title, n.body]),
-    [['Courriel', 'Aucun nouveau message']],
-  )
+  await showPush(quiet.reg, [])
+  assert.deepEqual(quiet.shown(), [])
 })

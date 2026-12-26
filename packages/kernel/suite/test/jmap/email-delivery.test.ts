@@ -41,6 +41,13 @@ describe('EmailDelivery state', () => {
     assert.deepEqual(await across(() => h.deliver(message({ subject: 'in' }))), { email: true, delivery: true })
   })
 
+  it('stays for a delivery that is already read', async () => {
+    assert.deepEqual(await across(() => h.deliver(message({ subject: 'read' }), { flags: ['\\Seen'] })), {
+      email: true,
+      delivery: false,
+    })
+  })
+
   it('stays for a delivery filed to another folder, Junk or Trash', async () => {
     for (const mailbox of ['Archive', 'Junk', 'Trash'])
       assert.deepEqual(await across(() => h.deliver(message({ subject: mailbox }), { mailbox })), {

@@ -386,7 +386,7 @@ export async function handleNotify(
       ),
     )
     .catch(() => [genericNotice(text, action)])
-  await showPush(board, notices, appUrl, text)
+  await showPush(board, notices)
   try {
     const enabled = await device.enabled()
     await updateBadge(
@@ -422,21 +422,11 @@ export async function showNotice(board: NoticeBoard, n: MailNotice): Promise<voi
 }
 
 /**
- * Shows a push's notices one after another, so the newest lies on top. A push with none shows a notice and closes it
- * at once: iOS revokes the subscription of a push that shows no notification (userVisibleOnly), and a lasting notice
- * would announce mail that is not there.
+ * Shows a push's notices one after another, so the newest lies on top. A push with none shows nothing: a notice for
+ * it would read "No new messages".
  */
-export async function showPush(
-  board: NoticeBoard,
-  notices: readonly MailNotice[],
-  appUrl: string,
-  text: NoticeText,
-): Promise<void> {
+export async function showPush(board: NoticeBoard, notices: readonly MailNotice[]): Promise<void> {
   for (const n of notices) await showNotice(board, n)
-  if (notices.length) return
-  const quiet = { title: text.t('quiet.title'), body: text.t('quiet.body'), tag: 'no-new-mail', url: `${appUrl}#/` }
-  await showNotice(board, quiet)
-  for (const n of await board.getNotifications({ tag: quiet.tag })) n.close()
 }
 
 /**

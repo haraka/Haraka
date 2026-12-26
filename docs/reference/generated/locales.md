@@ -32,7 +32,7 @@ The locales with a catalog. Any `fr` or `fr-*` tag resolves to `fr-CA`; any othe
 
 ## Namespaces
 
-62 namespaces and 2,968 keys in English. A namespace is `agent` until people of the community review its French and record it in `docs/l10n/fr-CA/review.json` ([how to review](../../dev/localization.md#review-a-translation)).
+62 namespaces and 2,966 keys in English. A namespace is `agent` until people of the community review its French and record it in `docs/l10n/fr-CA/review.json` ([how to review](../../dev/localization.md#review-a-translation)).
 
 | Namespace | Keys | fr-CA review | Module |
 | --- | --- | --- | --- |
@@ -96,5 +96,5 @@ The locales with a catalog. Any `fr` or `fr-*` tag resolves to `fr-CA`; any othe
 | `webmail-shell` | 68 | agent | [suite/ui/webmail/shell.i18n.ts](../../../packages/kernel/suite/ui/webmail/shell.i18n.ts) |
 | `webmail-signin` | 16 | agent | [suite/src/webmail/auth.i18n.ts](../../../packages/kernel/suite/src/webmail/auth.i18n.ts) |
 | `webmail-smime` | 85 | agent | [suite/src/webmail/smime/smime.i18n.ts](../../../packages/kernel/suite/src/webmail/smime/smime.i18n.ts) |
-| `webmail-sw` | 10 | agent | [suite/src/webmail/sw.i18n.ts](../../../packages/kernel/suite/src/webmail/sw.i18n.ts) |
+| `webmail-sw` | 8 | agent | [suite/src/webmail/sw.i18n.ts](../../../packages/kernel/suite/src/webmail/sw.i18n.ts) |
 | `webmail-uploads` | 32 | agent | [suite/src/webmail/state/uploads.i18n.ts](../../../packages/kernel/suite/src/webmail/state/uploads.i18n.ts) |
