@@ -902,10 +902,10 @@ class HMailItem extends events.EventEmitter {
                 return auth_and_mail_phase()
             }
 
-            if (code.match(/^2/)) {
+            if (smtp_client.is_accepted(command, code)) {
                 // Successful command, fall through
-            } else if (code.match(/^3/) && command !== 'data') {
-                if (authenticating) {
+            } else if (!/^[45]/.test(code)) {
+                if (authenticating && code.startsWith('3')) {
                     const resp = response.join(' ')
                     switch (mx.auth_type.toUpperCase()) {
                         case 'LOGIN':
@@ -926,6 +926,7 @@ class HMailItem extends events.EventEmitter {
                 }
                 // Error
                 reason = response.join(' ')
+                if (settle_lmtp(`unexpected reply: ${code} ${reason}`)) return
                 for (const rcpt of recipients) {
                     rcpt.dsn_action = 'delayed'
                     rcpt.dsn_smtp_code = code
