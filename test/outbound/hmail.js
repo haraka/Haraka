@@ -1314,6 +1314,71 @@ describe('outbound/hmail', () => {
             })
         })
 
+        describe('after QUIT', () => {
+            const quit = async (then) => {
+                let socket
+                const released = []
+                client_pool.release_client = (s) => released.push(s)
+                await deliver(1, ['250 queued'], (s) => (socket = s), { lmtp: false })
+                assert.deepEqual(result.delivered, ['<r0@example.com>'])
+                assert.deepEqual(released, [])
+                then(socket)
+                assert.deepEqual(released, [socket])
+                assert.equal(result.next_mx, undefined)
+            }
+
+            for (const [name, then] of [
+                ['the server answers without closing', (s) => s.emit('line', '221 bye\r\n')],
+                ['the server never answers', (s) => s.emit('timeout')],
+                ['the connection errors', (s) => s.emit('error', new Error('ECONNRESET'))],
+                ['the connection closes', (s) => s.emit('close')],
+            ]) {
+                it(`releases the socket when ${name}`, () => quit(then))
+            }
+        })
+
+        for (const [name, then] of [
+            ['rejects the message', (s) => s.emit('line', '552 too big\r\n')],
+            ['drops the connection', (s) => s.emit('close')],
+        ]) {
+            it(`closes the queue file when the server ${name} mid-body`, async () => {
+                hmail.bounce = () => {}
+                const body = new Readable({ read() {} })
+                let socket
+                hmail.data_stream = () => {
+                    setImmediate(() => then(socket))
+                    return body
+                }
+                const { try_deliver_host_on_socket } = hmail
+                hmail.try_deliver_host_on_socket = function (mx, host, port, s) {
+                    socket = s
+                    return try_deliver_host_on_socket.call(this, mx, host, port, s)
+                }
+                deliver(1, [], undefined, { lmtp: false })
+                await new Promise(setImmediate)
+                await new Promise(setImmediate)
+                assert.equal(body.destroyed, true)
+            })
+        }
+
+        it('releases the socket when the server is gone before QUIT', async () => {
+            let released = 0
+            client_pool.release_client = () => released++
+            const delivered = hmail.delivered
+            let socket
+            hmail.delivered = (...args) => {
+                delivered(...args)
+                socket.writable = false
+            }
+            const { try_deliver_host_on_socket } = hmail
+            hmail.try_deliver_host_on_socket = function (mx, host, port, s) {
+                socket = s
+                return try_deliver_host_on_socket.call(this, mx, host, port, s)
+            }
+            await deliver(1, ['250 queued'], undefined, { lmtp: false })
+            assert.equal(released, 1)
+        })
+
         it('delivers nobody when every recipient fails', async () => {
             assert.deepEqual(await deliver(2, ['452 mailbox full', '550 no such user']), {
                 deferred: ['<r0@example.com>'],
