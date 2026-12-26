@@ -471,6 +471,19 @@ class HMailItem extends events.EventEmitter {
         const self = this
         let processing_mail = true
         let command = mx.using_lmtp ? 'connect_lmtp' : 'connect'
+        let data_stream = null
+
+        // Neither releasing the socket nor QUIT ends the pipe, which would hold the queue file open
+        function stop_data() {
+            data_stream?.unpipe(socket)
+            data_stream?.destroy()
+        }
+
+        function release() {
+            stop_data()
+            client_pool.release_client(socket, mx)
+        }
+
         const endpoint = new net_utils.Endpoint(mx.path ? { path: host } : { host, port })
 
         for (const l of ['error', 'timeout', 'close', 'end']) {
@@ -483,13 +496,13 @@ class HMailItem extends events.EventEmitter {
         })
 
         socket.on('error', (err) => {
-            if (!processing_mail) return client_pool.release_client(socket, mx)
+            if (!processing_mail) return release()
 
             self.logerror(`Ongoing connection failed to ${endpoint} : ${err}`)
             if (settle_lmtp(`connection failed: ${err}`)) return
             self.mx_errors.push(`${endpoint} ${err}`)
             processing_mail = false
-            client_pool.release_client(socket, mx)
+            release()
             // With TLS NO-GO on, a broken local TLS config must not hold mail. The host isn't
             // at fault, so redeliver to it without TLS rather than marking it for disable_expiry.
             // A copy, because a plugin may reuse its mx objects across messages.
@@ -505,19 +518,19 @@ class HMailItem extends events.EventEmitter {
         })
 
         socket.once('close', () => {
-            if (!processing_mail) return client_pool.release_client(socket, mx)
+            if (!processing_mail) return release()
 
             self.logerror(`Remote end ${endpoint} closed connection while we were processing mail`)
             if (settle_lmtp('connection closed')) return
             self.mx_errors.push(`${endpoint} closed connection`)
             processing_mail = false
-            client_pool.release_client(socket, mx)
+            release()
             self.try_deliver()
         })
 
         socket.once('end', () => {
             socket.writable = false
-            if (!processing_mail) client_pool.release_client(socket, mx)
+            if (!processing_mail) release()
         })
 
         let response = []
@@ -552,10 +565,10 @@ class HMailItem extends events.EventEmitter {
                 if (processing_mail) {
                     self.mx_errors.push(`${endpoint} socket not writable`)
                     processing_mail = false
-                    client_pool.release_client(socket, mx)
+                    release()
                     return self.try_deliver()
                 }
-                return client_pool.release_client(socket, mx)
+                return release()
             }
             if (
                 requires_tls &&
@@ -568,6 +581,8 @@ class HMailItem extends events.EventEmitter {
                 )
                 return abandon_mx(`${cmd} blocked, tls=${tls_mode} session not secured`)
             }
+
+            if (cmd === 'QUIT') stop_data()
 
             let line = `${cmd}${data ? ` ${data}` : ''}`
             if (cmd === 'dot' || cmd === 'dot_lmtp') {
@@ -587,7 +602,7 @@ class HMailItem extends events.EventEmitter {
                     // We may want to release client here - but I want to get this
                     // line of code in before we do that so we might see some logging
                     // in case of errors.
-                    // client_pool.release_client(socket, mx);
+                    // release();
                 }
             })
             command = cmd.toLowerCase()
@@ -634,7 +649,7 @@ class HMailItem extends events.EventEmitter {
             processing_mail = false
             socket.write('QUIT\r\n', 'utf8') // courtesy
             socket.end()
-            client_pool.release_client(socket, mx)
+            release()
             return self.try_deliver()
         }
 
@@ -770,7 +785,7 @@ class HMailItem extends events.EventEmitter {
                 fail_recips.push(rcpt)
             }
             finish_lmtp()
-            client_pool.release_client(socket, mx)
+            release()
             return true
         }
 
@@ -864,7 +879,7 @@ class HMailItem extends events.EventEmitter {
         socket.on('line', (line) => {
             if (!processing_mail && command !== 'rset') {
                 // the server may answer QUIT without closing its side
-                if (command === 'quit') return client_pool.release_client(socket, mx)
+                if (command === 'quit') return release()
                 self.logprotocol(`Received data after stopping processing: ${line}`)
                 return
             }
@@ -875,7 +890,7 @@ class HMailItem extends events.EventEmitter {
                 if (settle_lmtp('unrecognized response')) return
                 self.mx_errors.push(`${endpoint} unrecognized response: ${utils.sanitize(line)}`)
                 processing_mail = false
-                client_pool.release_client(socket, mx)
+                release()
                 return self.try_deliver()
             }
 
@@ -890,7 +905,7 @@ class HMailItem extends events.EventEmitter {
                 if (settle_lmtp('oversized reply')) return
                 self.mx_errors.push(`${endpoint} oversized reply`)
                 processing_mail = false
-                client_pool.release_client(socket, mx)
+                release()
                 return self.try_deliver()
             }
             if (cont !== ' ') return
@@ -981,7 +996,7 @@ class HMailItem extends events.EventEmitter {
                 } else {
                     reason = response.join(' ')
                     self.lognotice(`Error - but not processing mail: ${code} ${extc ? `${extc} ` : ''}${reason}`)
-                    return client_pool.release_client(socket, mx)
+                    return release()
                 }
             } else if (code.match(/^5/)) {
                 authenticating = false
@@ -992,7 +1007,7 @@ class HMailItem extends events.EventEmitter {
                 }
                 if (command === 'rset') {
                     // Broken server doesn't accept RSET, terminate the connection
-                    return client_pool.release_client(socket, mx)
+                    return release()
                 }
                 reason = `${code} ${extc ? `${extc} ` : ''}${response.join(' ')}`
                 if (/^rcpt/.test(command) || command === 'dot_lmtp') {
@@ -1061,7 +1076,7 @@ class HMailItem extends events.EventEmitter {
                             processing_mail = false
                             socket.end()
                             self.temp_fail('Host failed TLS verification required by configuration.')
-                            client_pool.release_client(socket, mx)
+                            release()
                         }
                     })
                     break
@@ -1099,7 +1114,7 @@ class HMailItem extends events.EventEmitter {
                     }
                     break
                 case 'data': {
-                    const data_stream = self.data_stream()
+                    data_stream = self.data_stream()
                     data_stream.on('data', (data) => {
                         self.logdata(`C: ${data}`)
                     })
@@ -1127,7 +1142,7 @@ class HMailItem extends events.EventEmitter {
                     break
                 case 'quit':
                 case 'rset':
-                    client_pool.release_client(socket, mx)
+                    release()
                     break
                 default:
                     // should never get here - means we did something

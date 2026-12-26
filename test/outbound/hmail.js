@@ -1337,6 +1337,30 @@ describe('outbound/hmail', () => {
             }
         })
 
+        for (const [name, then] of [
+            ['rejects the message', (s) => s.emit('line', '552 too big\r\n')],
+            ['drops the connection', (s) => s.emit('close')],
+        ]) {
+            it(`closes the queue file when the server ${name} mid-body`, async () => {
+                hmail.bounce = () => {}
+                const body = new Readable({ read() {} })
+                let socket
+                hmail.data_stream = () => {
+                    setImmediate(() => then(socket))
+                    return body
+                }
+                const { try_deliver_host_on_socket } = hmail
+                hmail.try_deliver_host_on_socket = function (mx, host, port, s) {
+                    socket = s
+                    return try_deliver_host_on_socket.call(this, mx, host, port, s)
+                }
+                deliver(1, [], undefined, { lmtp: false })
+                await new Promise(setImmediate)
+                await new Promise(setImmediate)
+                assert.equal(body.destroyed, true)
+            })
+        }
+
         it('releases the socket when the server is gone before QUIT', async () => {
             let released = 0
             client_pool.release_client = () => released++
