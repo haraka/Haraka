@@ -4,133 +4,90 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
-- fix(smtp_client): defer on an unexpected reply code
-- fix(outbound): defer on an unexpected reply code
-- fix(outbound): release the socket after QUIT
-### [3.5.5] - 2026-12-26
+### [3.6.0] - 2026-12-26
 
 #### Added
 
-- record MIME defects in txn.results as mime (#3763)
-- busted email keeps obs-syntax headers (#3758)
-- constrain_sender limits users without a domain (#3727)
+- BREAKING(auth): constrain_sender limits users without a domain to host_list #3727
+- feat: load plugin files that are ES modules #3730
+- feat: record MIME defects in results as mime #3763
+- feat(outbound): relay takes any get_mx answer #3721
+- feat(postel): busted email keeps obs-syntax headers #3758
 
 #### Fixed
 
-- route each rcpt by its domain (#3804)
-- refuse STARTTLS inside TLS (#3761)
-- match cluster replies to requests (#3755)
-- deny when every cluster worker errors (#3754)
-- empty AUTH challenge is "334 " (#3752)
-- deny unknown commands with a message (#3751)
-- call next once on write errors (#3750)
-- say why queuing was declined (#3748)
-- record a codeless rDNS error as DNSERROR (#3749)
-- outbound queue failure answers 451 (#3746)
-- decline when spawn fails (#3747)
-- 454 when vpopmaild is down (#3745)
-- accept RCPT TO:<Postmaster> (#3704)
-- limit recipients per transaction (#3742)
-- domains.mjs imports @haraka/config (#3739)
-- log an unclaimed recipient as DENY, not OK (#3736)
-- status and stop; allow syslog's install script (#3735)
-- a hook registered late runs in priority order (#3734)
-- TLS NO-GO marks a host only when the TLS handshake fails (#3732)
-- uuid follows the enhanced status code (#3728)
-- 530 to MAIL before AUTH; sanitize logged names (#3725)
-- use the IP for an invalid HELO on 587/465 (#3724)
-- unix socket listener drops every connection (#3713)
+- fix(smtp_client): defer on an unexpected reply code #3806
+- fix(outbound): defer on an unexpected reply code #3806
+- fix(outbound): release the socket after QUIT #3807
+- fix(smtp_forward): route each rcpt by its domain #3804
+- fix(smtp_client): one host pool per pool config #3804
+- fix(smtp_forward): stop when the transaction ends #3805
+- fix(smtp_forward): sections inherit main's host #3805
+- fix(smtp_forward): check_recipient lets aliases split #3805
+- fix(smtp_forward): queue_ok sees all recipients #3805
+- fix(smtp_forward): outbound ignores another route's host #3805
+- fix(delay_deny): don't delay a split deferral #3805
+- fix: refuse STARTTLS inside TLS #3761
+- fix(status): match cluster replies to requests #3755
+- fix(status): deny when every cluster worker errors #3754
+- fix: empty AUTH challenge is "334 " #3752
+- fix(status): deny unknown commands with a message #3751
+- fix(quarantine): call next once on write errors #3750
+- fix: record a codeless rDNS error as DNSERROR #3749
+- fix: say why queuing was declined #3748
+- fix(qmail-queue): decline when spawn fails #3747
+- fix: outbound queue failure answers 451 #3746
+- fix(auth_vpopmaild): 454 when vpopmaild is down #3745
+- fix(auth_base): 4xx AUTH isn't a failed login #3745
+- fix: limit recipients per transaction #3742
+- fix(outbound): a failed requeue bounces once #3741
+- fix(outbound): no bounce for delivered rcpts #3741
+- fix(outbound): mail waits for TLS NO-GO setup #3741
+- fix(tls): log a failed dhparams generation #3741
+- fix(tls): one openssl per dhparams generation #3741
+- fix: rcpt results and log match the 550 refusal #3741
+- fix: domains.mjs imports @haraka/config #3739
+- fix: log an unclaimed recipient as DENY, not OK #3736
+- fix(rc.d): status checks the pidfile's process #3735
+- fix(rc.d): stop waits for haraka to exit #3735
+- fix: a hook registered late runs in priority order #3734
+- fix(outbound): TLS NO-GO marks a host only when the TLS handshake fails #3732
+- fix: uuid follows the enhanced status code #3728
+- fix: 530 to MAIL before AUTH on 587/465 #3725
+- fix: sanitize logged rDNS, HELO and XCLIENT #3725
+- fix: use the IP for an invalid HELO on 587/465 #3724
+- fix: unix socket listener drops every connection #3713
+- fix: accept RCPT TO:<Postmaster> #3704
+- fix: 451 when a rcpt plugin drops the recipient #3704
 
 #### Changed
 
-- run concurrently, more coverage, shared fixtures (#3753)
-
-#### Other
-
-- doc: install the lowercase haraka package (#3760)
-- change: core internals return promises (#3741)
-- doc(connection.ini): a long command line gets 421 (#3737)
-- dep(dev): @haraka/test-fixtures 3 (#3740)
-- BREAKING(dep): @haraka/email-message 2 (#3738)
-- dep: plugins converted to ESM, @haraka/tld 2.1 (#3733)
-- dep: drop the unscoped haraka-* libs (#3731)
-- ESM: core and bundled plugins (#3730)
-- doc(README): list subscribe address is haraka+subscribe@ (#3726)
-
-
-- fix(smtp_forward): route each rcpt by its domain
-- fix(smtp_client): one host pool per pool config
-- fix(smtp_forward): stop when the transaction ends
-- fix(smtp_forward): sections inherit main's host
-- fix(smtp_forward): check_recipient lets aliases split
-- fix(smtp_forward): queue_ok sees all recipients
-- fix(smtp_forward): outbound ignores another route's host
-- fix(delay_deny): don't delay a split deferral
-- feat: record MIME defects in results as mime
-- dep: @haraka/email-message 2.0.2
-- feat(postel): busted email keeps obs-syntax headers
-- fix: refuse STARTTLS inside TLS
-- doc: install the lowercase haraka package
-- fix(status): deny when every cluster worker errors
-- fix: empty AUTH challenge is "334 "
-- fix(status): deny unknown commands with a message
-- fix(quarantine): call next once on write errors
-- fix: record a codeless rDNS error as DNSERROR
-- fix: outbound queue failure answers 451
-- fix(qmail-queue): decline when spawn fails
-- fix(auth_vpopmaild): 454 when vpopmaild is down
-- fix(auth_base): 4xx AUTH isn't a failed login
-- fix: say why queuing was declined
-- fix(status): match cluster replies to requests
-- fix: accept RCPT TO:<Postmaster> #3704
-- fix: 451 when a rcpt plugin drops the recipient #3704
-- fix: limit recipients per transaction #3742
-- test: run test files concurrently
-- test: a queue dir per outbound test process
-- test: mock timers instead of real waits
-- test: shared outbound and haraka process fixtures
-- test: coverage for auth, queue, status, toobusy
-- fix(test:coverage): run only the test files
-- test: TLS clients verify peers with the test CAs
-- doc(connection.ini): a long command line gets 421
 - BREAKING: core internals return promises #3741
-- fix(outbound): a failed requeue bounces once #3741
-- fix(outbound): no bounce for delivered rcpts #3741
-- fix(tls): log a failed dhparams generation #3741
-- fix(tls): one openssl per dhparams generation #3741
-- fix(outbound): mail waits for TLS NO-GO setup #3741
-- fix: rcpt results and log match the 550 refusal #3741
-- dep(dev): @haraka/test-fixtures 3 #3740
-- fix: domains.mjs imports @haraka/config #3739
-- test: shipped code imports only its dependencies #3739
-- BREAKING(dep): @haraka/email-message 2 #3738
 - BREAKING: message_stream API is promise-based #3738
-- doc(Transaction): get_data() and for await #3738
-- fix(rc.d): status checks the pidfile's process #3735
-- fix(rc.d): stop waits for haraka to exit #3735
-- dep: allow haraka-plugin-syslog's install script #3735
-- fix: log an unclaimed recipient as DENY, not OK
-- fix: a hook registered late runs in priority order #3734
-- dep: plugins converted to ESM, @haraka/tld 2.1 #3733
-- fix(outbound): TLS NO-GO marks a host only when the TLS handshake fails #3732
-- change(tls): inbound and outbound TLS NO-GO use separate redis keys #3732
-- change: core and bundled plugins are ES modules #3730
-- feat: load plugin files that are ES modules #3730
-- deprecate: script plugins; export functions instead #3730
-- dep: @haraka/config 2, dsn 2, results 3 #3730
+- BREAKING(dep): @haraka/email-message 2 #3738
 - BREAKING(dep): drop the unscoped haraka-* libs #3731
-- fix: uuid follows the enhanced status code #3728
-- BREAKING(auth): constrain_sender limits users without a domain to host_list #3727
-- fix: use the IP for an invalid HELO on 587/465 #3724
-- fix: unix socket listener drops every connection
-- feat(outbound): relay takes any get_mx answer #3721
-- fix: 530 to MAIL before AUTH on 587/465 #3725
-- fix: sanitize logged rDNS, HELO and XCLIENT #3725
+- change: core and bundled plugins are ES modules #3730
+- deprecate: script plugins; export functions instead #3730
+- change(tls): inbound and outbound TLS NO-GO use separate redis keys #3732
 - change: log an invalid rDNS name at info #3725
+- dep: @haraka/email-message 2.0.2 #3763
+- dep: allow haraka-plugin-syslog's install script #3735
+- dep: plugins converted to ESM, @haraka/tld 2.1 #3733
+- dep: @haraka/config 2, dsn 2, results 3 #3730
 - dep: @haraka/utils 3.0.2 #3725
-- fix: use the IP for an invalid HELO on 587/465 #3724
-- fix: unix socket listener drops every connection
-- doc(README): update list subscription address
+- dep(dev): @haraka/test-fixtures 3 #3740
+- test: run test files concurrently #3753
+- test: a queue dir per outbound test process #3753
+- test: mock timers instead of real waits #3753
+- test: shared outbound and haraka process fixtures #3753
+- test: coverage for auth, queue, status, toobusy #3753
+- test: TLS clients verify peers with the test CAs #3753
+- fix(test:coverage): run only the test files #3753
+- test: shipped code imports only its dependencies #3739
+- doc: install the lowercase haraka package #3760
+- doc(Transaction): get_data() and for await #3738
+- doc(connection.ini): a long command line gets 421 #3737
+- doc(README): update list subscription address #3726
 
 ### [3.5.4] - 2026-12-10
 
@@ -2257,3 +2214,4 @@ config files.
 [3.5.3]: https://github.com/haraka/Haraka/releases/tag/v3.5.3
 [3.5.4]: https://github.com/haraka/Haraka/releases/tag/v3.5.4
 [3.5.5]: https://github.com/haraka/Haraka/releases/tag/v3.5.5
+[3.6.0]: https://github.com/haraka/Haraka/releases/tag/v3.6.0
