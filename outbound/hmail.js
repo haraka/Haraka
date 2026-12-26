@@ -902,10 +902,10 @@ class HMailItem extends events.EventEmitter {
                 return auth_and_mail_phase()
             }
 
-            if (code.match(/^2/)) {
+            if (smtp_client.is_accepted(command, code)) {
                 // Successful command, fall through
-            } else if (code.match(/^3/) && command !== 'data') {
-                if (authenticating) {
+            } else if (!/^[45]/.test(code)) {
+                if (authenticating && code.startsWith('3')) {
                     const resp = response.join(' ')
                     switch (mx.auth_type.toUpperCase()) {
                         case 'LOGIN':
@@ -926,13 +926,22 @@ class HMailItem extends events.EventEmitter {
                 }
                 // Error
                 reason = response.join(' ')
-                for (const rcpt of recipients) {
+                if (settle_lmtp(`unexpected reply: ${code} ${reason}`)) return
+                const refused = new Set([...fail_recips, ...bounce_recips])
+                const deferred = recipients.filter((rcpt) => !refused.has(rcpt))
+                for (const rcpt of deferred) {
+                    rcpt.reason = reason
                     rcpt.dsn_action = 'delayed'
                     rcpt.dsn_smtp_code = code
                     rcpt.dsn_smtp_extc = extc
-                    rcpt.dsn_status = extc
-                    rcpt.dsn_smtp_response = response.join(' ')
+                    // a DSN with a 2.x.x status reports success (RFC 3463 §2)
+                    rcpt.dsn_status = extc?.startsWith('2') ? '4.5.0' : extc
+                    rcpt.dsn_smtp_response = reason
                     rcpt.dsn_remote_mta = mx.exchange
+                }
+                if (bounce_recips.length) {
+                    fail_recips.push(...deferred)
+                    return finish_processing_mail(false)
                 }
                 send_command('QUIT')
                 processing_mail = false

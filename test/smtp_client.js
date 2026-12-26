@@ -182,6 +182,36 @@ describe('SMTPClient line handler', () => {
         assert.equal(smtp_client_module.is_oversized_reply(['x'.repeat(30000)]), false)
     })
 
+    for (const [command, code] of [
+        ['greeting', '354'],
+        ['ehlo', '350'],
+        ['helo', '350'],
+        ['starttls', '354'],
+        ['xclient', '350'],
+        ['auth', '150'],
+        ['mail', '354'],
+        ['rcpt', '354'],
+        ['data', '250'],
+        ['dot', '351'],
+        ['dot', '150'],
+        ['rset', '354'],
+    ]) {
+        it(`defers when ${command} gets a ${code}`, () => {
+            const events = []
+            const { emit } = client
+            client.emit = function (name, ...args) {
+                if (name !== 'server_protocol') events.push([name, ...args])
+                return emit.call(this, name, ...args)
+            }
+            client.upgrade = () => events.push(['upgrade'])
+            client.command = command
+            client.socket.emit('line', `${code} odd\r\n`)
+            const msg = `Unexpected reply to ${command}: ${code} odd`
+            assert.deepEqual(events, [['bad_code', '421', msg]])
+            assert.deepEqual(client.response, [msg])
+        })
+    }
+
     it('accumulates multi-line responses (continuation marker)', () => {
         client.command = 'ehlo'
         // Send multi-line: first line has '-' continuation
@@ -288,7 +318,7 @@ describe('SMTPClient line handler', () => {
             c.on(cmd, () => {
                 fired = true
             })
-            c.socket.emit('line', '250 OK\r\n')
+            c.socket.emit('line', cmd === 'data' ? '354 go\r\n' : '250 OK\r\n')
             assert.ok(fired, `expected '${cmd}' event to fire`)
         }
     })
@@ -386,15 +416,14 @@ describe('SMTPClient line handler', () => {
 
     it('survives an unexpected 334 during AUTH LOGIN without logging the password', () => {
         const errors = []
-        client.on('error', (e) => errors.push(e))
+        client.on('bad_code', (code, msg) => errors.push(`${code} ${msg}`))
         client.authenticating = true
         const password = Buffer.from('s3cret-pass').toString('base64')
         client.send_command(password)
         assert.doesNotThrow(() => client.socket.emit('line', '334 VGVsbCBtZSBtb3Jl\r\n'))
         assert.equal(errors.length, 1)
-        assert.match(errors[0], /Unexpected reply to AUTH/)
-        assert.ok(!errors[0].includes(password.toLowerCase()), errors[0])
-        assert.equal(client.state, STATE.DESTROYED)
+        assert.match(errors[0], /^421 Unexpected reply to AUTH/)
+        assert.ok(!errors[0].toLowerCase().includes(password.toLowerCase()), errors[0])
     })
 
     // ── Auth responses ──────────────────────────────────────────────────────

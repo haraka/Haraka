@@ -30,6 +30,9 @@ const is_oversized_reply = (lines) =>
     lines.length > MAX_REPLY_LINES ||
     lines.reduce((bytes, line) => bytes + Buffer.byteLength(line), 0) > MAX_REPLY_BYTES
 
+// RFC 5321 §4.2.1: DATA is accepted with a 3yz, and other commands with a 2yz
+const is_accepted = (command, code) => code[0] === (command === 'data' ? '3' : '2')
+
 const STATE = {
     IDLE: 1,
     DESTROYED: 4,
@@ -100,6 +103,14 @@ class SMTPClient extends events.EventEmitter {
                     client.emit('auth')
                     return
                 }
+            }
+
+            // a caller running its own SASL exchange answers this from its 'auth' listener
+            const is_challenge = client.command === 'auth' && code[0] === '3'
+
+            if (!is_accepted(client.command, code) && !/^[45]/.test(code) && !is_challenge) {
+                client.defer(`Unexpected reply to ${client.loggable_command()}: ${code} ${client.response.join(' ')}`)
+                return
             }
 
             if (client.command === 'ehlo') {
@@ -325,6 +336,7 @@ class SMTPClient extends events.EventEmitter {
 
 client_lib.smtp_client = SMTPClient
 client_lib.is_oversized_reply = is_oversized_reply
+client_lib.is_accepted = is_accepted
 
 // Get a smtp_client for the given attributes.
 // used only in testing

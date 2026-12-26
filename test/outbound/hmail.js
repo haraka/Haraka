@@ -1118,7 +1118,7 @@ describe('outbound/hmail', () => {
         // resolves once Haraka has sent the final dot and the replies are processed,
         // or has quit without sending DATA
         // then(socket) runs after the replies, e.g. to drop the connection
-        const deliver = (count, replies, then = () => {}, { rcpt_replies, lmtp = true } = {}) =>
+        const deliver = (count, replies, then = () => {}, { rcpt_replies, lmtp = true, data_reply = '354 go' } = {}) =>
             new Promise((resolve) => {
                 const rcpts = Array.from({ length: count }, (_, i) => new Address(`<r${i}@example.com>`))
                 hmail.todo = { rcpt_to: rcpts, mail_from: new Address('<s@example.com>'), domain: 'example.com' }
@@ -1129,7 +1129,8 @@ describe('outbound/hmail', () => {
                 socket.setTimeout = () => {}
                 socket.write = (line) => {
                     if (line === 'DATA\r\n') data_sent = true
-                    if (line === 'QUIT\r\n' && !data_sent) return resolve(result)
+                    if (line === 'QUIT\r\n' && !(data_sent && data_reply.startsWith('3')))
+                        return setImmediate(resolve, result)
                     if (line !== '.\r\n') return
                     setImmediate(() => {
                         for (const reply of replies) socket.emit('line', `${reply}\r\n`)
@@ -1140,7 +1141,7 @@ describe('outbound/hmail', () => {
                 const mx = { bind_helo: 'h', exchange: 'mx', using_lmtp: lmtp }
                 hmail.try_deliver_host_on_socket(mx, '192.0.2.1', lmtp ? 24 : 25, socket)
                 rcpt_replies ??= rcpts.map(() => '250 ok')
-                for (const line of ['220 hi', '250 hello', '250 ok', ...rcpt_replies, '354 go']) {
+                for (const line of ['220 hi', '250 hello', '250 ok', ...rcpt_replies, data_reply]) {
                     socket.emit('line', `${line}\r\n`)
                 }
             })
@@ -1268,6 +1269,48 @@ describe('outbound/hmail', () => {
             hmail.bounce = () => (result.bounced_message = true)
             assert.deepEqual(await deliver(1, ['552 message too big'], undefined, { lmtp: false }), {
                 bounced_message: true,
+            })
+        })
+
+        it('SMTP: defers the message, and withholds its body, when DATA gets a 250', async () => {
+            let body_read = false
+            hmail.data_stream = () => {
+                body_read = true
+                return Readable.from([])
+            }
+            hmail.temp_fail = (err) => (result.temp_failed = err)
+            assert.deepEqual(await deliver(1, [], undefined, { lmtp: false, data_reply: '250 sure' }), {
+                temp_failed: 'Upstream error: 250 sure',
+            })
+            assert.equal(body_read, false)
+        })
+
+        it('SMTP: an unexpected reply to DATA defers with a 4.x.x DSN status', async () => {
+            hmail.temp_fail = () => {}
+            await deliver(1, [], undefined, { lmtp: false, data_reply: '250 2.0.0 sure' })
+            const [rcpt] = hmail.todo.rcpt_to
+            assert.equal(rcpt.dsn_action, 'delayed')
+            assert.equal(rcpt.dsn_status, '4.5.0')
+            assert.equal(rcpt.dsn_smtp_extc, '2.0.0')
+        })
+
+        it('SMTP: an unexpected reply to DATA still bounces refused recipients', async () => {
+            const rcpt_replies = ['250 ok', '550 5.1.1 no such user', '450 4.2.1 later']
+            const opts = { rcpt_replies, lmtp: false, data_reply: '250 2.0.0 sure' }
+            assert.deepEqual(await deliver(3, [], undefined, opts), {
+                deferred: ['<r2@example.com>', '<r0@example.com>'],
+                bounced: ['<r1@example.com>'],
+            })
+            const [, refused, later] = hmail.todo.rcpt_to
+            assert.equal(refused.dsn_status, '5.1.1')
+            assert.equal(later.dsn_status, '4.2.1')
+        })
+
+        it('on an unexpected reply code, keeps earlier outcomes and defers only the rest', async () => {
+            assert.deepEqual(await deliver(3, ['250 ok', '550 no such user', '351 later']), {
+                delivered: ['<r0@example.com>'],
+                bounced: ['<r1@example.com>'],
+                deferred: ['<r2@example.com>'],
             })
         })
 
