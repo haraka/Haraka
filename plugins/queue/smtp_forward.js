@@ -27,6 +27,7 @@ export function register() {
 
     this.register_hook('rcpt_ok', 'defer_split_route')
     this.register_hook('queue', 'queue_forward')
+    this.register_hook('queue_ok', 'restore_rcpts', -100)
 
     if (this.cfg.main.enable_outbound) {
         // deliver local message via smtp forward when relaying=true
@@ -89,6 +90,14 @@ export function get_config(conn, rcpt = conn.transaction?.rcpt_to[0]) {
     return this.route_for(dom) || this.cfg.main // no specific route
 }
 
+// A section without a destination uses [main]'s, along with the AUTH and TLS settings that go with it.
+export function get_route(conn, rcpt) {
+    const cfg = this.get_config(conn, rcpt)
+    const route = cfg.host || cfg.forwarding_host_pool ? { ...cfg } : { ...this.cfg.main, ...cfg }
+    if (route.host) route.port ||= this.cfg.main.port || 25
+    return route
+}
+
 // Recipients may share a backend session only when all of these match.
 function session_key(cfg) {
     return JSON.stringify([
@@ -110,11 +119,11 @@ export function defer_split_route(next, connection) {
     const start = connection.rcpt_group?.start ?? txn.rcpt_to.length - 1
     if (start < 1) return next()
 
-    const first_cfg = this.get_config(connection)
-    if (!this.forward_enabled(connection, first_cfg)) return next()
+    const first_route = this.get_route(connection, txn.rcpt_to[0])
+    if (!this.forward_enabled(connection, first_route)) return next()
 
-    const first_key = session_key(first_cfg)
-    if (txn.rcpt_to.slice(start).every((rcpt) => session_key(this.get_config(connection, rcpt)) === first_key)) {
+    const first_key = session_key(first_route)
+    if (txn.rcpt_to.slice(start).every((rcpt) => session_key(this.get_route(connection, rcpt)) === first_key)) {
         return next()
     }
 
@@ -196,6 +205,23 @@ export function set_queue(connection, queue_wanted, domain) {
     return false
 }
 
+// Outbound would send every domain to queue.next_hop. Without it, the route
+// hook picks each domain's host.
+function clear_next_hop(notes) {
+    if (notes.get('queue.wants') === 'smtp_forward') delete notes.queue.next_hop
+}
+
+// queue_forward delivers these by route
+export function can_span_routes(connection) {
+    if (!connection.relaying && !connection.rcpt_group) return false
+
+    const { notes } = connection.transaction
+    if (notes.get('queue.wants') !== 'smtp_forward') return false
+
+    clear_next_hop(notes)
+    return true
+}
+
 export function check_recipient(next, connection, params) {
     const txn = connection?.transaction
     if (!txn) return
@@ -222,7 +248,7 @@ export function check_recipient(next, connection, params) {
             txn.results.add(this, { err: 'rcpt_to.invalid_host' })
             return next(DENYSOFT, 'Routing misconfigured, retry later')
         }
-        if (this.set_queue(connection, 'smtp_forward', domain)) {
+        if (this.set_queue(connection, 'smtp_forward', domain) || this.can_span_routes(connection)) {
             txn.results.add(this, { pass: 'rcpt_to' })
             return next(OK)
         }
@@ -314,7 +340,7 @@ export function queue_forward(next, connection) {
     const sessions = new Map()
     const not_forwarded = []
     for (const rcpt of txn.rcpt_to) {
-        const cfg = this.get_config(connection, rcpt)
+        const cfg = this.get_route(connection, rcpt)
         if (!this.forward_enabled(connection, cfg)) {
             not_forwarded.push(rcpt)
             continue
@@ -326,6 +352,10 @@ export function queue_forward(next, connection) {
     if (!sessions.size) return next()
 
     const pending = [...sessions.values()]
+    if (pending.some(({ cfg }) => !cfg.host && !cfg.forwarding_host_pool)) {
+        connection.logerror(this, 'no host or forwarding_host_pool configured')
+        return next()
+    }
     let delivered = false
 
     const forward_pending = () => {
@@ -339,12 +369,14 @@ export function queue_forward(next, connection) {
             delivered = true
             if (pending.length) return forward_pending()
             if (!not_forwarded.length) return next(OK, msg)
+            txn.notes.smtp_forward_rcpts = txn.rcpt_to
             txn.rcpt_to = not_forwarded
+            clear_next_hop(txn.notes)
             next()
         }
 
         try {
-            this.forward_session(done, connection, cfg, rcpts)
+            this.forward_session(done, connection, txn, cfg, rcpts)
         } catch (err) {
             // later sessions start in a socket handler, where a throw would crash the process
             connection.logerror(this, `forwarding failed: ${err.message}`)
@@ -354,9 +386,15 @@ export function queue_forward(next, connection) {
     forward_pending()
 }
 
-export function forward_session(next, connection, cfg, rcpts) {
-    const plugin = this
+// Outbound is done with its share, so the other queue_ok hooks get every recipient.
+export function restore_rcpts(next, connection) {
     const txn = connection.transaction
+    if (txn?.notes.smtp_forward_rcpts) txn.rcpt_to = txn.notes.smtp_forward_rcpts
+    next()
+}
+
+export function forward_session(next, connection, txn, cfg, rcpts) {
+    const plugin = this
 
     smtp_client_mod.get_client_plugin(plugin, connection, cfg, (err, smtp_client) => {
         smtp_client.next = next
@@ -377,6 +415,12 @@ export function forward_session(next, connection, cfg, rcpts) {
         function dead_sender() {
             if (smtp_client.is_dead_sender(plugin, connection)) {
                 get_rs().add(plugin, { err: 'dead sender' })
+                return true
+            }
+            // the queue hook timed out, and the client has since begun another message
+            if (connection.transaction !== txn) {
+                get_rs().add(plugin, { err: 'transaction ended' })
+                smtp_client.release()
                 return true
             }
             return false

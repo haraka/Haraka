@@ -31,6 +31,17 @@ describe('delay_deny', () => {
             )
         })
 
+        it('does not delay a smtp_forward split deferral', () => {
+            const calls = []
+            plugin.hook_deny(
+                (...args) => calls.push(args),
+                conn,
+                makeParams({ code: DENYSOFT, name: 'queue/smtp_forward', hook: 'rcpt_ok' }),
+            )
+            assert.deepEqual(calls, [[]])
+            assert.equal(conn.transaction.notes.delay_deny_pre, undefined)
+        })
+
         it('stores connection-level pre-DATA deny for ehlo hook', (t, done) => {
             const params = makeParams({ hook: 'ehlo' })
             plugin.hook_deny(

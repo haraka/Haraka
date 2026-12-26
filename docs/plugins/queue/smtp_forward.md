@@ -129,4 +129,8 @@ enable_outbound can be set or unset on a per-domain level to enable or disable f
 
 When an incoming email transaction has multiple recipients with different forward routes, recipients to subsequent forward routes are deferred. Example: an incoming email transaction has recipients user@example1.com, user@example2.com, and user@example3.com. The first two recipients will be accepted (they share the same forward destination) and the latter will be deferred. It will arrive in a future delivery attempt by the remote. Recipients share a route when the host and port (or `forwarding_host_pool`), `auth_*` and TLS settings are the same.
 
-Recipients of relaying clients aren't deferred, nor are the targets of an alias that spans routes. Each route gets its own SMTP session, one after another. When one fails, its response answers the whole message, so a retry sends another copy to the backends that already accepted it.
+Recipients of relaying clients aren't deferred, nor are the targets of an alias that spans routes. Each route gets its own SMTP session, one after another. When one fails, its response answers the whole message, so a retry sends another copy to the backends that already accepted it. All of a message's sessions share the plugin's timeout, so when messages span slow backends, raise it in `config/queue/smtp_forward.timeout`.
+
+A plugin that overrides denials, such as [karma](https://github.com/haraka/haraka-plugin-karma), can override the deferral too. Each route then gets its own session. Add `queue/smtp_forward` to the `plugins` in karma's `[deny_excludes]`.
+
+A domain section without a `host` or `forwarding_host_pool` uses the main destination, and the main `auth_*` and TLS settings it doesn't set itself. A section without a `port` uses the main port, or 25.

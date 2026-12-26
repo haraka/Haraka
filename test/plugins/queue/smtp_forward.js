@@ -805,7 +805,7 @@ describe('smtp_forward split routes', () => {
         connection.relaying = false
         sessions = []
         restore = stubGetClientPlugin((plug, conn, cfg, cb) => {
-            if (!cfg.host) throw new Error('no host')
+            if (cfg.host === 'throws') throw new Error('no backend')
             const client = new MockSMTPClient()
             sessions.push({ host: cfg.host, client })
             cb(null, client)
@@ -940,25 +940,116 @@ describe('smtp_forward split routes', () => {
 
         it('defers when a later session cannot start', () => {
             set_rcpts('a.test', 'b.test')
-            delete plugin.cfg['b.test'].host
+            plugin.cfg['b.test'].host = 'throws'
             const calls = forward()
             assert.doesNotThrow(() => accept(sessions[0]))
             assert.equal(calls.length, 1)
             assert.equal(calls[0][0], DENYSOFT)
         })
 
-        it('leaves enable_outbound=false recipients to outbound', () => {
+        it('stops when the client has begun another message', () => {
+            set_rcpts('a.test', 'b.test')
+            const calls = forward()
+            const { client } = sessions[0]
+            client.emit('mail')
+            client.emit('rcpt')
+            client.emit('data')
+            connection.transaction = makeConnection({ rcptTo: ['<other@c.test>'] }).transaction
+            client.emit('dot')
+            assert.equal(sessions.length, 1)
+            assert.deepEqual(calls, [])
+            assert.ok(client.released)
+        })
+
+        it('sends an empty section to the main destination, in the same session', () => {
+            set_rcpts('x.test', 'empty.test')
+            plugin.cfg['empty.test'] = {}
+            const calls = forward()
+            accept(sessions[0])
+            assert.deepEqual(sent(), [['main', ['u@x.test', 'u@empty.test']]])
+            assert.equal(calls[0][0], OK)
+        })
+
+        it('starts no session when a route has no destination', () => {
+            set_rcpts('a.test', 'x.test')
+            delete plugin.cfg.main.host
+            assert.deepEqual(forward(), [[]])
+            assert.equal(sessions.length, 0)
+        })
+
+        it('leaves enable_outbound=false recipients to outbound, then restores the list', () => {
             set_rcpts('a.test', 'direct.test')
             plugin.cfg.main.enable_outbound = true
             connection.relaying = true
+            const { notes } = connection.transaction
+            notes.set('queue.wants', 'smtp_forward')
+            notes.set('queue.next_hop', 'smtp://a:25')
+            const addresses = () => connection.transaction.rcpt_to.map((r) => r.address)
+
             const calls = forward()
             accept(sessions[0])
             assert.deepEqual(sent(), [['a', ['u@a.test']]])
             assert.deepEqual(calls, [[]])
-            assert.deepEqual(
-                connection.transaction.rcpt_to.map((r) => r.address),
-                ['u@direct.test'],
-            )
+            assert.deepEqual(addresses(), ['u@direct.test'])
+            assert.equal(notes.get('queue.next_hop'), undefined)
+
+            plugin.restore_rcpts(() => {}, connection)
+            assert.deepEqual(addresses(), ['u@a.test', 'u@direct.test'])
+        })
+    })
+
+    describe('get_route', () => {
+        const route = (domain) => {
+            set_rcpts(domain)
+            return plugin.get_route(connection, connection.transaction.rcpt_to[0])
+        }
+
+        it('defaults the port to the main port, then 25', () => {
+            plugin.cfg['np.test'] = { host: 'np' }
+            plugin.cfg.main.port = 2525
+            assert.equal(route('np.test').port, 2525)
+            delete plugin.cfg.main.port
+            assert.equal(route('np.test').port, 25)
+        })
+
+        it('keeps the main credentials from a section with its own host', () => {
+            Object.assign(plugin.cfg.main, { auth_type: 'plain', auth_user: 'u', auth_pass: 'p' })
+            assert.equal(route('b.test').auth_user, undefined)
+        })
+
+        it('uses the main AUTH and TLS along with the main host', () => {
+            Object.assign(plugin.cfg.main, { auth_user: 'u', tls: 'verified' })
+            plugin.cfg['empty.test'] = {}
+            const { host, auth_user, tls } = route('empty.test')
+            assert.deepEqual({ host, auth_user, tls }, { host: 'main', auth_user: 'u', tls: 'verified' })
+        })
+    })
+
+    describe('check_recipient', () => {
+        const check = (domain) => {
+            let code
+            plugin.check_recipient((c) => (code = c), connection, [new Address(`<u@${domain}>`)])
+            return code
+        }
+
+        for (const [name, setup, expected] of [
+            ['defers a second route', () => {}, DENYSOFT],
+            ['accepts a second route from a relaying client', () => (connection.relaying = true), OK],
+            ['accepts an alias that spans routes', () => (connection.rcpt_group = { start: 0 }), OK],
+        ]) {
+            it(name, () => {
+                setup()
+                assert.equal(check('a.test'), OK)
+                assert.equal(check('b.test'), expected)
+                const next_hop = connection.transaction.notes.get('queue.next_hop')
+                assert.equal(next_hop, expected === OK ? undefined : 'smtp://a:25')
+            })
+        }
+
+        it('still defers a relaying client whose message has another queue', () => {
+            connection.relaying = true
+            connection.transaction.notes.set('queue.wants', 'outbound')
+            assert.equal(check('a.test'), DENYSOFT)
         })
     })
 })
