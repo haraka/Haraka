@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 - fix(smtp_client): defer on an unexpected reply code
 - fix(outbound): defer on an unexpected reply code
+- fix(outbound): release the socket after QUIT
 - fix(smtp_forward): route each rcpt by its domain
 - fix(smtp_client): one host pool per pool config
 - fix(smtp_forward): stop when the transaction ends

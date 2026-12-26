@@ -37,7 +37,7 @@ function dummy_func() {}
 
 // RFC 5321 §4.5.3.2, in seconds. The DATA termination wait is the long one:
 // giving up while the server is still accepting the message duplicates it.
-const reply_timeouts = { data: 120, dot: 600, dot_lmtp: 600 }
+const reply_timeouts = { data: 120, dot: 600, dot_lmtp: 600, quit: 30 }
 const default_reply_timeout = 300
 const data_block_timeout = 180
 
@@ -483,7 +483,7 @@ class HMailItem extends events.EventEmitter {
         })
 
         socket.on('error', (err) => {
-            if (!processing_mail) return
+            if (!processing_mail) return client_pool.release_client(socket, mx)
 
             self.logerror(`Ongoing connection failed to ${endpoint} : ${err}`)
             if (settle_lmtp(`connection failed: ${err}`)) return
@@ -505,7 +505,7 @@ class HMailItem extends events.EventEmitter {
         })
 
         socket.once('close', () => {
-            if (!processing_mail) return
+            if (!processing_mail) return client_pool.release_client(socket, mx)
 
             self.logerror(`Remote end ${endpoint} closed connection while we were processing mail`)
             if (settle_lmtp('connection closed')) return
@@ -555,7 +555,7 @@ class HMailItem extends events.EventEmitter {
                     client_pool.release_client(socket, mx)
                     return self.try_deliver()
                 }
-                return
+                return client_pool.release_client(socket, mx)
             }
             if (
                 requires_tls &&
@@ -863,9 +863,9 @@ class HMailItem extends events.EventEmitter {
 
         socket.on('line', (line) => {
             if (!processing_mail && command !== 'rset') {
-                if (command !== 'quit') {
-                    self.logprotocol(`Received data after stopping processing: ${line}`)
-                }
+                // the server may answer QUIT without closing its side
+                if (command === 'quit') return client_pool.release_client(socket, mx)
+                self.logprotocol(`Received data after stopping processing: ${line}`)
                 return
             }
             self.logprotocol(`S: ${line}`)
