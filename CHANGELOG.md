@@ -4,6 +4,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+- fix(smtp_forward): route each rcpt by its domain
+- fix(smtp_client): one host pool per pool config
 - feat: record MIME defects in results as mime
 - dep: @haraka/email-message 2.0.2
 - feat(postel): busted email keeps obs-syntax headers

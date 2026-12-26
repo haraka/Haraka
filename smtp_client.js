@@ -528,10 +528,8 @@ client_lib.get_client_plugin = (plugin, connection, c, callback) => {
         logger.error(
             `backend failure: ${new net_utils.Endpoint({ host: smtp_client.host, port: smtp_client.port })} - ${error}`,
         )
-        const { host_pool } = connection.server.notes
-        // only exists for if forwarding_host_pool is set in the config
-        if (host_pool) {
-            host_pool.failed(smtp_client.host, smtp_client.port)
+        if (c.forwarding_host_pool) {
+            get_host_pool(connection, c).failed(smtp_client.host, smtp_client.port)
         }
         smtp_client.call_next()
     })
@@ -547,19 +545,20 @@ client_lib.get_client_plugin = (plugin, connection, c, callback) => {
     callback(null, smtp_client)
 }
 
-function get_hostport(connection, cfg) {
-    const server = connection.server
-    if (cfg.forwarding_host_pool) {
-        if (!server.notes.host_pool) {
-            connection.logwarn(`creating host_pool from ${cfg.forwarding_host_pool}`)
-            server.notes.host_pool = new HostPool(
-                cfg.forwarding_host_pool, // 1.2.3.4:420, 5.6.7.8:420
-                cfg.dead_forwarding_host_retry_secs,
-                { logger },
-            )
-        }
+function get_host_pool(connection, cfg) {
+    const { notes } = connection.server
+    const hosts = cfg.forwarding_host_pool // 1.2.3.4:420, 5.6.7.8:420
+    notes.host_pools ??= new Map()
+    if (!notes.host_pools.has(hosts)) {
+        connection.logwarn(`creating host_pool from ${hosts}`)
+        notes.host_pools.set(hosts, new HostPool(hosts, cfg.dead_forwarding_host_retry_secs, { logger }))
+    }
+    return notes.host_pools.get(hosts)
+}
 
-        const host = server.notes.host_pool.get_host()
+function get_hostport(connection, cfg) {
+    if (cfg.forwarding_host_pool) {
+        const host = get_host_pool(connection, cfg).get_host()
         if (host) return host // { host: 1.2.3.4, port: 567 }
 
         logger.error('[smtp_client] no backend hosts in pool!')

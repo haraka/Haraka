@@ -787,6 +787,182 @@ describe('smtp_forward forward_enabled', () => {
 
 // ─── queue_forward ────────────────────────────────────────────────────────────
 
+describe('smtp_forward split routes', () => {
+    let plugin, connection, restore, sessions
+
+    beforeEach(() => {
+        plugin = makePlugin('queue/smtp_forward', { configDir: TEST_DIR })
+        plugin.cfg = {
+            main: { host: 'main', port: 25 },
+            'a.test': { host: 'a', port: 25 },
+            'a2.test': { host: 'a', port: 25 },
+            'a-auth.test': { host: 'a', port: 25, auth_type: 'plain', auth_user: 'u', auth_pass: 'p' },
+            'a-tls.test': { host: 'a', port: 25, tls: 'verified' },
+            'b.test': { host: 'b', port: 25 },
+            'direct.test': { enable_outbound: false },
+        }
+        connection = makeConnection({ mailFrom: '<sender@example.com>', rcptTo: [] })
+        connection.relaying = false
+        sessions = []
+        restore = stubGetClientPlugin((plug, conn, cfg, cb) => {
+            if (!cfg.host) throw new Error('no host')
+            const client = new MockSMTPClient()
+            sessions.push({ host: cfg.host, client })
+            cb(null, client)
+        })
+    })
+
+    afterEach(() => restore())
+
+    const set_rcpts = (...domains) => {
+        connection.transaction.rcpt_to = domains.map((d) => new Address(`<u@${d}>`))
+    }
+    const defer_result = () => {
+        const calls = []
+        plugin.defer_split_route((...args) => calls.push(args), connection)
+        assert.equal(calls.length, 1)
+        return calls[0][0]
+    }
+    const forward = () => {
+        const calls = []
+        plugin.queue_forward((...args) => calls.push(args), connection)
+        return calls
+    }
+    const accept = ({ client }) => {
+        client.emit('mail')
+        while (client.commands.at(-1) !== 'DATA') client.emit('rcpt')
+        client.emit('data')
+        client.emit('dot')
+    }
+    const sent = () =>
+        sessions.map(({ host, client }) => [
+            host,
+            client.commands.filter((c) => c.startsWith('RCPT')).map((c) => /<(.*)>/.exec(c)[1]),
+        ])
+
+    describe('defer_split_route', () => {
+        for (const [domains, expected] of [
+            [['a.test'], undefined],
+            [['a.test', 'a.test'], undefined],
+            [['a.test', 'a2.test'], undefined],
+            [['x.test', 'y.test'], undefined],
+            [['a.test', 'b.test'], DENYSOFT],
+            [['a.test', 'x.test'], DENYSOFT],
+            [['x.test', 'a.test'], DENYSOFT],
+            [['a.test', 'a-auth.test'], DENYSOFT],
+            [['a.test', 'a-tls.test'], DENYSOFT],
+        ]) {
+            it(`${expected ? 'defers' : 'accepts'} the last of ${domains.join(', ')}`, () => {
+                set_rcpts(...domains)
+                assert.equal(defer_result(), expected)
+            })
+        }
+
+        it('is registered, whichever plugin accepts the recipient', () => {
+            const hooks = []
+            plugin.register_hook = (...args) => hooks.push(args)
+            plugin.register()
+            assert.ok(hooks.some(([hook, method]) => hook === 'rcpt_ok' && method === 'defer_split_route'))
+        })
+
+        it('accepts a first recipient that expands to several routes', () => {
+            set_rcpts('a.test', 'b.test')
+            connection.rcpt_group = { start: 0 }
+            assert.equal(defer_result(), undefined)
+        })
+
+        it('defers a later recipient when any of its targets has another route', () => {
+            set_rcpts('a.test', 'b.test', 'a.test')
+            connection.rcpt_group = { start: 1 }
+            assert.equal(defer_result(), DENYSOFT)
+        })
+
+        it('accepts mixed routes from a relaying client', () => {
+            set_rcpts('a.test', 'b.test')
+            connection.relaying = true
+            assert.equal(defer_result(), undefined)
+        })
+
+        it('accepts mixed routes that another queue plugin will deliver', () => {
+            set_rcpts('a.test', 'b.test')
+            connection.transaction.notes.set('queue.wants', 'lmtp')
+            assert.equal(defer_result(), undefined)
+        })
+
+        it('accepts mixed recipients when the sender selects the route', () => {
+            set_rcpts('a.test', 'b.test')
+            plugin.cfg.main.domain_selector = 'mail_from'
+            assert.equal(defer_result(), undefined)
+        })
+    })
+
+    describe('queue_forward', () => {
+        it('sends each recipient only to its own backend', () => {
+            set_rcpts('a.test', 'b.test', 'a2.test', 'x.test')
+            const calls = forward()
+            for (let i = 0; i < 3; i++) {
+                assert.deepEqual(calls, [])
+                accept(sessions[i])
+            }
+            assert.deepEqual(sent(), [
+                ['a', ['u@a.test', 'u@a2.test']],
+                ['b', ['u@b.test']],
+                ['main', ['u@x.test']],
+            ])
+            assert.equal(calls.length, 1)
+            assert.equal(calls[0][0], OK)
+        })
+
+        it('reports a later refusal', () => {
+            set_rcpts('a.test', 'b.test')
+            const calls = forward()
+            accept(sessions[0])
+            sessions[1].client.emit('bad_code', '550', 'no')
+            assert.deepEqual(calls, [[DENY, 'no']])
+        })
+
+        it('stops at the first backend that refuses', () => {
+            set_rcpts('a.test', 'b.test')
+            const calls = forward()
+            sessions[0].client.emit('bad_code', '450', 'later')
+            assert.deepEqual(calls, [[DENYSOFT, 'later']])
+            assert.equal(sessions.length, 1)
+        })
+
+        it('defers when a later backend is unreachable', () => {
+            set_rcpts('a.test', 'b.test')
+            const calls = forward()
+            accept(sessions[0])
+            sessions[1].client.call_next()
+            assert.equal(calls.length, 1)
+            assert.equal(calls[0][0], DENYSOFT)
+        })
+
+        it('defers when a later session cannot start', () => {
+            set_rcpts('a.test', 'b.test')
+            delete plugin.cfg['b.test'].host
+            const calls = forward()
+            assert.doesNotThrow(() => accept(sessions[0]))
+            assert.equal(calls.length, 1)
+            assert.equal(calls[0][0], DENYSOFT)
+        })
+
+        it('leaves enable_outbound=false recipients to outbound', () => {
+            set_rcpts('a.test', 'direct.test')
+            plugin.cfg.main.enable_outbound = true
+            connection.relaying = true
+            const calls = forward()
+            accept(sessions[0])
+            assert.deepEqual(sent(), [['a', ['u@a.test']]])
+            assert.deepEqual(calls, [[]])
+            assert.deepEqual(
+                connection.transaction.rcpt_to.map((r) => r.address),
+                ['u@direct.test'],
+            )
+        })
+    })
+})
+
 describe('smtp_forward queue_forward', () => {
     let plugin, connection, restore
 
