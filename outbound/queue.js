@@ -86,12 +86,15 @@ const load_queue = new Queue(async (file) => {
 
 let in_progress = 0
 let obtls_ready = null
+const delivering = new Set()
 
 const delivery_queue = (queuelib.delivery_queue = new Queue(async (hmail) => {
     in_progress++
+    delivering.add(hmail)
     await new Promise((resolve) => {
         hmail.next_cb = () => {
             in_progress--
+            delivering.delete(hmail)
             resolve()
         }
         if (!obtls_ready && obtls.cfg) {
@@ -308,6 +311,8 @@ queuelib._list_file = async (file) => {
     }
 }
 
+const has_delivery = (file) => [...delivering, ...delivery_queue.tasks].some((hmail) => hmail.filename === file)
+
 queuelib.flush_queue = async (domain, pid) => {
     if (domain) {
         try {
@@ -315,6 +320,7 @@ queuelib.flush_queue = async (domain, pid) => {
             for (const todo of qlist) {
                 if (todo.domain.toLowerCase() !== domain.toLowerCase()) continue
                 if (pid && todo.pid !== pid) continue
+                if (has_delivery(todo.file)) continue
                 delivery_queue.push(new HMailItem(todo.file, todo.full_path))
             }
         } catch (err) {

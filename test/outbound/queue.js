@@ -115,6 +115,56 @@ describe('outbound/queue', () => {
         })
     })
 
+    describe('flush_queue', () => {
+        const [file] = fixtureFiles
+        let domain
+        let obtls_cfg
+
+        beforeEach(async () => {
+            clearTestQueue()
+            fs.copyFileSync(path.join(sourceQueueDir, file), path.join(testQueueDir, file))
+            domain = (await queue.list_queue())[0].domain
+            obtls_cfg = obtls.cfg
+            obtls.cfg = {}
+        })
+        afterEach(() => {
+            obtls.cfg = obtls_cfg
+            clearTestQueue()
+        })
+
+        it('queues a message of the domain', async () => {
+            await queue.flush_queue(domain)
+            const flushed = queue.delivery_queue.tasks.splice(0)
+            assert.deepEqual(
+                flushed.map((hmail) => hmail.filename),
+                [file],
+            )
+        })
+
+        it('skips a message waiting for delivery', async () => {
+            queue.delivery_queue.tasks.push({ filename: file })
+            await queue.flush_queue(domain)
+            assert.equal(queue.delivery_queue.tasks.splice(0).length, 1)
+        })
+
+        it('skips a message in delivery', async () => {
+            const hmail = await new Promise((resolve) => {
+                queue.delivery_queue.push({
+                    filename: file,
+                    send() {
+                        resolve(this)
+                    },
+                })
+            })
+            await queue.flush_queue(domain)
+            assert.equal(queue.delivery_queue.tasks.splice(0).length, 0)
+
+            hmail.next_cb()
+            await queue.flush_queue(domain)
+            assert.equal(queue.delivery_queue.tasks.splice(0).length, 1)
+        })
+    })
+
     describe('ensure_queue_dir', () => {
         it('creates queue dir', async () => {
             const tmpDir = path.join(os.tmpdir(), `haraka-test-queue-${Date.now()}`)
