@@ -5,6 +5,8 @@
 import { describe, it, afterEach } from 'node:test'
 import assert from 'node:assert'
 
+import DSN from '@haraka/dsn'
+
 import obc from '../../outbound/config.js'
 
 import {
@@ -73,6 +75,55 @@ const bounceCases = [
             ...MAIL_OK,
             { from: 'haraka', test: 'RCPT TO:<recipient@domain>' },
             { from: 'remote', line: '550 5.1.1 Not available and will not come back' },
+            QUIT,
+        ],
+    },
+    {
+        name: 'RCPT-TO 5XX without an enhanced code bounces with status 5.0.0',
+        statusRe: /^Status: 5\.0\.0\r$/m,
+        messageRe: /rejected by policy/,
+        conversation: [
+            ...EHLO_PREAMBLE,
+            ...MAIL_OK,
+            { from: 'haraka', test: 'RCPT TO:<recipient@domain>' },
+            { from: 'remote', line: '550 rejected by policy' },
+            QUIT,
+        ],
+    },
+    {
+        name: 'RCPT-TO 5XX with a 4.X.X enhanced code bounces with status 5.4.4',
+        statusRe: /^Status: 5\.4\.4\r$/m,
+        messageRe: /550 4\.4\.4 unable to route/,
+        conversation: [
+            ...EHLO_PREAMBLE,
+            ...MAIL_OK,
+            { from: 'haraka', test: 'RCPT TO:<recipient@domain>' },
+            { from: 'remote', line: '550 4.4.4 unable to route' },
+            QUIT,
+        ],
+    },
+    {
+        name: 'RCPT-TO 5XX with a multi-digit enhanced code bounces with status 5.7.26',
+        statusRe: /^Status: 5\.7\.26\r$/m,
+        messageRe: /^Diagnostic-Code: smtp;550 5\.7\.26 unauthenticated mail\r$/m,
+        conversation: [
+            ...EHLO_PREAMBLE,
+            ...MAIL_OK,
+            { from: 'haraka', test: 'RCPT TO:<recipient@domain>' },
+            { from: 'remote', line: '550 5.7.26 unauthenticated mail' },
+            QUIT,
+        ],
+    },
+    {
+        name: 'an enhanced code on only the first line of a reply is kept',
+        statusRe: /^Status: 5\.7\.26\r$/m,
+        messageRe: /^Diagnostic-Code: smtp;550 5\.7\.26 unauthenticated mail see the help page\r$/m,
+        conversation: [
+            ...EHLO_PREAMBLE,
+            ...MAIL_OK,
+            { from: 'haraka', test: 'RCPT TO:<recipient@domain>' },
+            { from: 'remote', line: '550-5.7.26 unauthenticated mail' },
+            { from: 'remote', line: '550 see the help page' },
             QUIT,
         ],
     },
@@ -157,6 +208,51 @@ describe('outbound_bounce_rfc3464', () => {
             )
         }
     })
+
+    it('bounces with status 5.0.0 when retries run out without an enhanced code', async () => {
+        const hmail = await mockHMailItem()
+        Object.assign(hmail.todo.rcpt_to[0], { dsn_action: 'delayed', dsn_smtp_code: '450' })
+        await intercept(
+            outbound,
+            'send_email',
+            (self, from, to, contents) => {
+                assert.match(contents, /^Action: failed\r$/m)
+                assert.match(contents, /^Status: 5\.0\.0\r$/m)
+            },
+            () => hmail.convert_temp_failed_to_bounce('Too many failures'),
+        )
+    })
+
+    for (const [stage, preamble, command] of [
+        ['MAIL', EHLO_PREAMBLE, 'MAIL FROM:<sender@domain>'],
+        ['RCPT', [...EHLO_PREAMBLE, ...MAIL_OK], 'RCPT TO:<recipient@domain>'],
+    ]) {
+        for (const [reply, status] of [
+            ['550 rejected by policy', '5.0.0'],
+            ['550 5.7.26 unauthenticated mail', '5.7.26'],
+        ]) {
+            it(`the Status of "${reply}" to ${stage} omits an earlier DNS failure`, async () => {
+                const hmail = await mockHMailItem()
+                hmail.extend_rcpt_with_dsn(hmail.todo.rcpt_to[0], DSN.addr_unspecified('DNS lookup failure'))
+                const socket = mock_sock.connect('testhost', 'testport')
+                socket.writable = true
+                let contents
+                await intercept(
+                    outbound,
+                    'send_email',
+                    (self, from, to, bounce) => (contents = bounce),
+                    (fail) =>
+                        playSmtpConversation(
+                            hmail,
+                            socket,
+                            [...preamble, { from: 'haraka', test: command }, { from: 'remote', line: reply }, QUIT],
+                            fail,
+                        ),
+                )
+                assert.equal(contents.match(/^Status: .*$/m)[0].trim(), `Status: ${status}`)
+            })
+        }
+    }
 
     describe('temporary failure (temp_fail)', () => {
         for (const { name, dsn_status, dsn_action, smtpRe, conversation } of tempFailCases) {

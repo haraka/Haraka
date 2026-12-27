@@ -66,6 +66,14 @@ function single_line(val) {
     return utils.sanitize(String(val ?? ''), { replacement: ' ' }).trim()
 }
 
+// RFC 3464 §2.3.4: Status is mandatory. Its class follows Action, so that a
+// message Haraka gave up on isn't reported as a temporary failure.
+function status_for(action, status) {
+    const status_class = { failed: 5, delayed: 4, delivered: 2 }[action]
+    if (!status_class) return status
+    return status ? `${status}`.replace(/^\d/, status_class) : `${status_class}.0.0`
+}
+
 function has_non_ascii(string) {
     return [...string].some((char) => char.charCodeAt(0) > 127)
 }
@@ -538,6 +546,7 @@ class HMailItem extends events.EventEmitter {
         })
 
         let response = []
+        let earlier_extc
 
         let recip_index = 0
         const recipients = this.todo.rcpt_to
@@ -819,19 +828,27 @@ class HMailItem extends events.EventEmitter {
             )
         }
 
+        function set_reply_dsn(rcpt, action, code, extc, reply) {
+            rcpt.dsn_action = action
+            rcpt.dsn_smtp_code = code
+            rcpt.dsn_smtp_extc = extc
+            rcpt.dsn_status = extc
+            rcpt.dsn_smtp_response = reply
+            rcpt.dsn_remote_mta = mx.exchange
+            // extend_rcpt_with_dsn() may have set these in an earlier attempt
+            rcpt.dsn_code = undefined
+            rcpt.dsn_msg = undefined
+        }
+
         // Recipients the server already refused at RCPT keep that reply, and bounce if it was a 5yz
         function defer_message(code, extc, reason) {
             const refused = new Set([...fail_recips, ...bounce_recips])
             const deferred = recipients.filter((rcpt) => !refused.has(rcpt))
             for (const rcpt of deferred) {
                 rcpt.reason = reason
-                rcpt.dsn_action = 'delayed'
-                rcpt.dsn_smtp_code = code
-                rcpt.dsn_smtp_extc = extc
+                set_reply_dsn(rcpt, 'delayed', code, extc, reason)
                 // a DSN with a 2.x.x status reports success (RFC 3463 §2)
-                rcpt.dsn_status = extc?.startsWith('2') ? '4.5.0' : extc
-                rcpt.dsn_smtp_response = reason
-                rcpt.dsn_remote_mta = mx.exchange
+                if (extc?.startsWith('2')) rcpt.dsn_status = '4.5.0'
             }
             if (bounce_recips.length) {
                 fail_recips.push(...deferred)
@@ -925,7 +942,9 @@ class HMailItem extends events.EventEmitter {
             let reason
             const code = matches[1]
             const cont = matches[2] ?? ' '
-            const extc = matches[3]
+            // RFC 2034 §4 wants the code on every line; some servers send it on the first only
+            const extc = matches[3] ?? earlier_extc
+            earlier_extc = cont === ' ' ? undefined : extc
             const rest = matches[4] ?? ''
             response.push(rest)
             if (smtp_client.is_oversized_reply(response)) {
@@ -982,12 +1001,7 @@ class HMailItem extends events.EventEmitter {
                     self.lognotice(`recipient ${last_recip} deferred: ${reason}`)
                     last_recip.reason = reason
 
-                    last_recip.dsn_action = 'delayed'
-                    last_recip.dsn_smtp_code = code
-                    last_recip.dsn_smtp_extc = extc
-                    last_recip.dsn_status = extc
-                    last_recip.dsn_smtp_response = response.join(' ')
-                    last_recip.dsn_remote_mta = mx.exchange
+                    set_reply_dsn(last_recip, 'delayed', code, extc, response.join(' '))
 
                     fail_recips.push(last_recip)
                 } else if (processing_mail) {
@@ -1014,22 +1028,12 @@ class HMailItem extends events.EventEmitter {
                     self.lognotice(`recipient ${last_recip} rejected: ${reason}`)
                     last_recip.reason = reason
 
-                    last_recip.dsn_action = 'failed'
-                    last_recip.dsn_smtp_code = code
-                    last_recip.dsn_smtp_extc = extc
-                    last_recip.dsn_status = extc
-                    last_recip.dsn_smtp_response = response.join(' ')
-                    last_recip.dsn_remote_mta = mx.exchange
+                    set_reply_dsn(last_recip, 'failed', code, extc, response.join(' '))
 
                     bounce_recips.push(last_recip)
                 } else {
                     for (const rcpt of recipients) {
-                        rcpt.dsn_action = 'failed'
-                        rcpt.dsn_smtp_code = code
-                        rcpt.dsn_smtp_extc = extc
-                        rcpt.dsn_status = extc
-                        rcpt.dsn_smtp_response = response.join(' ')
-                        rcpt.dsn_remote_mta = mx.exchange
+                        set_reply_dsn(rcpt, 'failed', code, extc, response.join(' '))
                     }
                     send_command('QUIT')
                     processing_mail = false
@@ -1393,8 +1397,8 @@ class HMailItem extends events.EventEmitter {
             if (dsn_action != null) {
                 bounce_body.push(`Action: ${single_line(dsn_action)}${CRLF}`)
             }
-            if (rcpt_to.dsn_status) {
-                let { dsn_status } = rcpt_to
+            let dsn_status = status_for(dsn_action, rcpt_to.dsn_status)
+            if (dsn_status) {
                 if (rcpt_to.dsn_code || rcpt_to.dsn_msg) {
                     dsn_status += ' ('
                     if (rcpt_to.dsn_code) {
@@ -1732,4 +1736,4 @@ export { HMailItem as 'module.exports' }
 logger.add_log_methods(HMailItem)
 
 // RFC 5321 §4.2: the text after the code is optional
-const smtp_regexp = /^([2345]\d\d)(?:([ -])#?(?:(\d\.\d\.\d)\s)?(.*)|\r?\n?$)/
+const smtp_regexp = /^([2345]\d\d)(?:([ -])#?(?:(\d\.\d{1,3}\.\d{1,3})\s)?(.*)|\r?\n?$)/
