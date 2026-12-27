@@ -138,6 +138,18 @@ describe('bounce message charset', () => {
         })
     })
 
+    it('closes multipart/related when there is no image (#3790)', async (t) => {
+        const originalGet = config.get
+        t.mock.method(config, 'get', function (name, ...args) {
+            return name === 'outbound.bounce_message_image' ? [] : originalGet.call(this, name, ...args)
+        })
+        const bounce = await bounceFor(['Subject: hello\r\n'])
+        const [, related] = bounce.match(/^Content-Type: multipart\/related; boundary="(.+)"\r$/m)
+        const close = bounce.indexOf(`\r\n--${related}--\r\n`)
+        assert.ok(close > 0, 'related is closed')
+        assert.ok(close < bounce.indexOf('Content-type: message/delivery-status'), 'before the next part')
+    })
+
     it('keeps a UTF-8 character split across queue file chunks', async () => {
         const hmail = await mockHMailItem()
         const msg = Buffer.from('Subject: café €5\r\n\r\nbody\r\n')

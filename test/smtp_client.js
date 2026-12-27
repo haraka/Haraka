@@ -1343,6 +1343,26 @@ describe('smtp_client.get_client_plugin', () => {
         assert.equal(greetingCount, 1)
     })
 
+    it('discards clear-text capabilities after TLS upgrade', async () => {
+        const client = await getClientPlugin({ host: 'relay.example.com', port: 25, enable_tls: true })
+        const written = []
+        client.socket.write = (d) => written.push(d)
+        client.response = ['AUTH PLAIN LOGIN', 'SMTPUTF8', 'STARTTLS']
+        client.emit('capabilities')
+        assert.deepEqual(client.auth_capabilities, ['plain', 'login'])
+        assert.equal(client.smtputf8, true)
+
+        client.socket.emit('secure')
+        assert.deepEqual(client.auth_capabilities, [])
+        assert.equal(client.smtputf8, false)
+
+        client.response = ['SIZE 10240000']
+        client.emit('capabilities')
+        assert.deepEqual(client.auth_capabilities, [])
+        assert.equal(client.smtputf8, false)
+        assert.ok(written.includes('EHLO relay.example.com\r\n'))
+    })
+
     it('connected + xclient: sends XCLIENT immediately', (tc, done) => {
         // Make the mock socket emit a 220 greeting synchronously during SMTPClient construction
         // so smtp_client.connected is true before get_client_plugin's check runs
