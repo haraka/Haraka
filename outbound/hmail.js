@@ -4,6 +4,7 @@ import { createReadStream } from 'node:fs'
 import dns from 'node:dns'
 import net from 'node:net'
 import path from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { StringDecoder } from 'node:string_decoder'
 
 import { Address } from '@haraka/email-address'
@@ -1702,18 +1703,29 @@ class HMailItem extends events.EventEmitter {
             await fs.rm(tmp_path, { force: true })
             throw err
         }
-        const split_mail = new HMailItem(fname, dest_path, this.notes)
-        try {
-            await new Promise((resolve, reject) => {
-                split_mail.once('ready', resolve)
-                split_mail.once('error', (err) => reject(new Error(`loading ${fname}: ${err.message ?? err}`)))
-            })
-        } catch (err) {
-            // the caller bounces these recipients, so a restart must not deliver to them
-            await fs.rm(dest_path, { force: true })
-            throw err
+        const retry_delays = [...HMailItem.split_load_retry_ms]
+        for (;;) {
+            const split_mail = new HMailItem(fname, dest_path, this.notes)
+            try {
+                await new Promise((resolve, reject) => {
+                    split_mail.once('ready', resolve)
+                    split_mail.once('error', (err) => reject(new Error(`loading ${fname}: ${err.message ?? err}`)))
+                })
+                return split_mail
+            } catch (err) {
+                // a corrupt file has been renamed to error.*, so only a read error is worth a retry
+                const intact = await fs.access(dest_path).then(
+                    () => true,
+                    () => false,
+                )
+                if (!intact || !retry_delays.length) {
+                    // the caller bounces these recipients, so a restart must not deliver to them
+                    await fs.rm(dest_path, { force: true })
+                    throw err
+                }
+                await sleep(retry_delays.shift())
+            }
         }
-        return split_mail
     }
 
     /** @param {{ err: Error, recipients: object[] }[]} failures */
@@ -1731,6 +1743,7 @@ class HMailItem extends events.EventEmitter {
 }
 
 HMailItem.obtls = obtls
+HMailItem.split_load_retry_ms = [250, 1000, 3000]
 
 export default HMailItem
 export { HMailItem as 'module.exports' }
