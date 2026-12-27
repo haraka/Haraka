@@ -274,6 +274,31 @@ describe('auth_base', () => {
                 '',
             )
         })
+
+        it('allows a new PLAIN challenge after a failed challenge response', async () => {
+            const replies = []
+            t.connection.notes.allowed_auth_methods = ['PLAIN']
+            t.connection.respond = (code, msg, cb) => {
+                replies.push(code)
+                cb()
+            }
+            const run = (params) =>
+                new Promise((resolve) => {
+                    t.plugin.hook_unrecognized_command((rc) => resolve(rc), t.connection, params)
+                })
+
+            assert.equal(await run(['AUTH', 'PLAIN']), OK)
+            assert.deepEqual(replies, [334])
+            assert.equal(t.connection.notes.auth_plain_asked_login, true)
+
+            assert.equal(await run(['AAAA']), OK)
+            assert.deepEqual(replies, [334, 504])
+            assert.equal(t.connection.notes.authenticating, false)
+
+            assert.equal(await run(['AUTH', 'PLAIN']), OK)
+            assert.deepEqual(replies, [334, 504, 334])
+            assert.equal(t.connection.notes.auth_plain_asked_login, true)
+        })
     })
 
     describe('check_user', () => {
