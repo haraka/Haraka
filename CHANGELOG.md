@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix(plugins): late cancelled callback keeps current hook #3779
 - fix(tls): drop certs removed from config/tls #3778
 - fix(auth_proxy): 454 when backend is down #3802
+- fix(outbound): add the missing Status to bounces #3773
 - fix(outbound): make queue stats idempotent #3796
 - fix: reject STARTTLS with parameters #3785
 - fix(outbound): an unloadable queue file holds no slot #3769
