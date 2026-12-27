@@ -417,6 +417,11 @@ describe('CalendarModel against the real server (JMAP Calendars on the groupware
       [fired.title, toLocal(fired.start as number), fired.allDay],
       ['Dentist', '2026-12-18T15:00:00', false],
     )
+    assert.equal(m.alertHash(fired), '#/calendar/day/2026-12-18')
+    assert.equal(
+      m.alertHash({ ...fired, alert: { ...fired.alert, accountId: 'other' } }),
+      '#/account/other/calendar/day/2026-12-18',
+    )
     const gone = await m.alert({ ...fired.alert, calendarEventId: 'gone' })
     assert.deepEqual([gone.title, gone.start], ['(No title)', null])
     assert.equal(m.state.alerts.length, 2)

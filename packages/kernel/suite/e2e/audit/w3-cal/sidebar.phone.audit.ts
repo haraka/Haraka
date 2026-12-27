@@ -99,10 +99,6 @@ test('WM-CAL-095: on a phone the drawer closes once a shared calendar is chosen'
   open,
   seed,
 }, info) => {
-  test.fail(
-    true,
-    'BUG w3-cal-40: the drawer stays open over the shared calendar the user just chose (and My calendars)',
-  )
   const name = unique('Phone drawer')
   const id = await seed.calendar(name)
   await shareCalendar(ALICE, id, BOB, 'read')

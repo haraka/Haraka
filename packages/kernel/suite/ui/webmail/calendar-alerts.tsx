@@ -23,13 +23,13 @@ export function CalendarAlerts(): JSX.Element | null {
       if (shown.current.has(a.key)) continue
       shown.current.add(a.key)
       if (!('Notification' in window) || Notification.permission !== 'granted') continue
-      // phones and home-screen apps have no Notification constructor; the worker's notificationclick opens the day
+      // phones and home-screen apps have no Notification constructor; the worker's notificationclick opens the event's day
       navigator.serviceWorker.ready
         .then((reg) =>
           reg.showNotification(a.title, {
             body: when(a),
             tag: `alert-${a.alert.calendarEventId}-${a.alert.alertId}`,
-            data: { url: linkTo('#/calendar/day') },
+            data: { url: linkTo(calendar.alertHash(a)) },
           }),
         )
         .catch(() => {})

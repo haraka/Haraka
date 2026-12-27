@@ -20,6 +20,7 @@ export const calendarText = defineNamespace('webmail-calendar', {
 
   'event.new': 'New event',
   'event.edit': 'Edit event',
+  'event.view': 'Event details',
   'event.untitled': '(No title)',
   'event.readOnly': 'You can view this calendar but not change it',
   'event.deleteConfirm': 'Delete "{title}"?',
