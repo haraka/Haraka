@@ -11,16 +11,26 @@ const add = (page: Page) => page.getByRole('region', { name: 'Suppress an addres
 const upload = (page: Page) => page.getByRole('region', { name: 'Import CSV' })
 
 async function show(page: Page, f: { tenant?: string; reason?: string; search?: string }) {
-  await filter(page).getByLabel('Tenant').fill(f.tenant ?? '')
-  await filter(page).getByRole('combobox', { name: 'Reason' }).selectOption(f.reason ?? '')
-  await filter(page).getByLabel('Address or domain contains').fill(f.search ?? '')
+  await filter(page)
+    .getByLabel('Tenant')
+    .fill(f.tenant ?? '')
+  await filter(page)
+    .getByRole('combobox', { name: 'Reason' })
+    .selectOption(f.reason ?? '')
+  await filter(page)
+    .getByLabel('Address or domain contains')
+    .fill(f.search ?? '')
   await filter(page).getByRole('button', { name: 'Show' }).click()
 }
 
 async function suppress(page: Page, target: string, reason?: string, expires?: string) {
   await add(page).getByLabel('Address or domain').fill(target)
-  await add(page).getByRole('combobox', { name: 'Reason' }).selectOption(reason ?? 'manual')
-  await add(page).getByLabel('Expires (optional)').fill(expires ?? '')
+  await add(page)
+    .getByRole('combobox', { name: 'Reason' })
+    .selectOption(reason ?? 'manual')
+  await add(page)
+    .getByLabel('Expires (optional)')
+    .fill(expires ?? '')
   await add(page).getByRole('button', { name: 'Suppress' }).click()
 }
 
@@ -32,7 +42,13 @@ test('AD-SUP-001: the page has an intro, a filter, the table and its forms', asy
   await expect(page.getByText('Mail is not sent to these addresses and domains', { exact: false })).toBeVisible()
   await expect(filter(page)).toBeVisible()
   await expect(filter(page).getByLabel('Tenant')).toHaveAttribute('placeholder', '(this server)')
-  await expect(filter(page).getByRole('combobox', { name: 'Reason' }).locator('option')).toHaveText(['Any', 'Hard bounce', 'Complaint', 'Unsubscribed', 'Added by hand'])
+  await expect(filter(page).getByRole('combobox', { name: 'Reason' }).locator('option')).toHaveText([
+    'Any',
+    'Hard bounce',
+    'Complaint',
+    'Unsubscribed',
+    'Added by hand',
+  ])
   await expect(page.getByRole('button', { name: 'Export CSV' })).toBeVisible()
   await expect(add(page)).toBeVisible()
   await expect(upload(page)).toBeVisible()
@@ -47,11 +63,16 @@ off.test('AD-SUP-001: without the suppression service the page says how to turn 
 
 test('AD-SUP-002: the search text narrows the list and More appends the next page', async ({ page }) => {
   const tenant = unique('t')
-  const lines = ['target,reason', ...Array.from({ length: 130 }, (_, i) => `user${String(i).padStart(3, '0')}@bulk${i % 2}.example,bounce`)]
+  const lines = [
+    'target,reason',
+    ...Array.from({ length: 130 }, (_, i) => `user${String(i).padStart(3, '0')}@bulk${i % 2}.example,bounce`),
+  ]
   await openView(page, suite(), 'suppression')
   await show(page, { tenant })
   await expect(page.getByText('Nothing is suppressed.')).toBeVisible()
-  await upload(page).getByLabel('CSV file').setInputFiles(csv('many.csv', lines.join('\n')))
+  await upload(page)
+    .getByLabel('CSV file')
+    .setInputFiles(csv('many.csv', lines.join('\n')))
   await upload(page).getByRole('button', { name: 'Import' }).click()
   await expect(page.getByRole('status').filter({ hasText: '130 entries added' })).toBeVisible()
   const rows = table(page).locator('tbody tr')
@@ -70,12 +91,16 @@ test('AD-SUP-002: the search text narrows the list and More appends the next pag
   await expect(table(page).getByText('user007@bulk1.example')).toHaveCount(0)
 })
 
-test('AD-SUP-003: an address or domain is suppressed in lower case with its reason, source, date and expiry', async ({ page }) => {
+test('AD-SUP-003: an address or domain is suppressed in lower case with its reason, source, date and expiry', async ({
+  page,
+}) => {
   const tenant = unique('t')
   await openView(page, suite(), 'suppression')
   await show(page, { tenant })
   await suppress(page, 'nodot')
-  await expect(add(page).getByRole('alert')).toHaveText('Enter an address (user@example.com) or a domain (example.com).')
+  await expect(add(page).getByRole('alert')).toHaveText(
+    'Enter an address (user@example.com) or a domain (example.com).',
+  )
   await suppress(page, 'Mixed.Case@Example.ORG', 'unsubscribe')
   await expect(page.getByRole('status').filter({ hasText: 'Suppressed mixed.case@example.org' })).toBeVisible()
   const row = table(page).locator('tbody tr').filter({ hasText: 'mixed.case@example.org' })
@@ -96,7 +121,13 @@ test('AD-SUP-004: an import adds the good lines and names the bad ones', async (
   const tenant = unique('t')
   await openView(page, suite(), 'suppression')
   await show(page, { tenant })
-  const text = ['target,reason', 'good@example.net,complaint', 'nodot,bounce', 'also.good@example.net,nonsense-reason', 'fine.example'].join('\n')
+  const text = [
+    'target,reason',
+    'good@example.net,complaint',
+    'nodot,bounce',
+    'also.good@example.net,nonsense-reason',
+    'fine.example',
+  ].join('\n')
   await upload(page).getByLabel('CSV file').setInputFiles(csv('mixed.csv', text))
   await upload(page).getByRole('button', { name: 'Import' }).click()
   await expect(page.getByRole('status').filter({ hasText: /^\d+ entries? added; \d+ lines? skipped$/ })).toBeVisible()
@@ -109,16 +140,21 @@ test('AD-SUP-004: an import adds the good lines and names the bad ones', async (
 })
 
 test('AD-SUP-004: an invalid line is named by its line number in the file', async ({ page }) => {
-  test.fail(true, 'BUG a4-ops-05: the line numbers of an import skip the header line, so "nodot" on line 3 is reported as line 2')
+  test.fail(
+    true,
+    'BUG a4-ops-04: the line numbers of an import skip the header line, so "nodot" on line 3 is reported as line 2',
+  )
   const tenant = unique('t')
   await openView(page, suite(), 'suppression')
   await show(page, { tenant })
-  await upload(page).getByLabel('CSV file').setInputFiles(csv('header.csv', 'target,reason\ngood@example.net,bounce\nnodot,bounce\n'))
+  await upload(page)
+    .getByLabel('CSV file')
+    .setInputFiles(csv('header.csv', 'target,reason\ngood@example.net,bounce\nnodot,bounce\n'))
   await upload(page).getByRole('button', { name: 'Import' }).click()
   await expect(add(page).getByRole('alert')).toHaveText(/^Line 3: nodot /)
 })
 
-test('AD-SUP-005: Export CSV downloads the shown tenant\'s list', async ({ page }) => {
+test("AD-SUP-005: Export CSV downloads the shown tenant's list", async ({ page }) => {
   const tenant = unique('t')
   await openView(page, suite(), 'suppression')
   await show(page, { tenant })
@@ -155,13 +191,17 @@ test('AD-SUP-006: Remove asks first and says the address gets mail again', async
   await expect(page.getByText('Nothing is suppressed.')).toBeVisible()
 })
 
-test('AD-SUP-007: submitted mail to a suppressed address is refused at RCPT and goes again after Remove', async ({ page }) => {
+test('AD-SUP-007: submitted mail to a suppressed address is refused at RCPT and goes again after Remove', async ({
+  page,
+}) => {
   const sender = await newAccount(suite().url, 'sup')
   const blocked = `${unique('blocked')}@suppressed.example`
   await openView(page, suite(), 'suppression')
   await suppress(page, blocked, 'complaint')
   await expect(table(page).getByText(blocked)).toBeVisible()
-  await expect(submit(suite(), sender, [blocked])).rejects.toThrow(/RCPT.*550 5\.7\.1 .*is on the suppression list \(complaint\)/s)
+  await expect(submit(suite(), sender, [blocked])).rejects.toThrow(
+    /RCPT.*550 5\.7\.1 .*is on the suppression list \(complaint\)/s,
+  )
   // a recipient of the whole domain
   await suppress(page, 'suppressed.example')
   await expect(submit(suite(), sender, [`other@suppressed.example`])).rejects.toThrow(/550 5\.7\.1/)
@@ -174,5 +214,7 @@ test('AD-SUP-007: submitted mail to a suppressed address is refused at RCPT and 
   }
   await expect(submit(suite(), sender, [blocked])).resolves.toMatch(/^250/)
   // mail arriving from outside is not relayed mail: the list does not apply
-  await expect(sendMail({ port: suite().smtp.mx, from: 'someone@example.org', to: [sender.name] })).resolves.toMatch(/^250/)
+  await expect(sendMail({ port: suite().smtp.mx, from: 'someone@example.org', to: [sender.name] })).resolves.toMatch(
+    /^250/,
+  )
 })

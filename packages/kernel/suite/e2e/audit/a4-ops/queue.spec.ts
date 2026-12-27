@@ -6,7 +6,10 @@ const { test, suite } = serverTest({})
 const table = (page: Page) => page.getByRole('table', { name: 'Queue items' })
 const filterForm = (page: Page) => page.getByRole('search', { name: 'Queue filter' })
 
-async function filterBy(page: Page, f: { from?: string; state?: string; cls?: string; rcpt?: string; domain?: string; older?: string }) {
+async function filterBy(
+  page: Page,
+  f: { from?: string; state?: string; cls?: string; rcpt?: string; domain?: string; older?: string },
+) {
   const form = filterForm(page)
   await form.getByLabel('Sender').fill(f.from ?? '')
   await form.getByLabel('State').selectOption(f.state ?? '')
@@ -25,14 +28,23 @@ async function expectRows(page: Page, from: string, state: string, rows: number)
   }).toPass({ timeout: 20_000 })
 }
 
-test('AD-Q-001: the queue table shows from, to, destination, state, attempts, next attempt, last error and Delete', async ({ page }) => {
+test('AD-Q-001: the queue table shows from, to, destination, state, attempts, next attempt, last error and Delete', async ({
+  page,
+}) => {
   const sender = await newAccount(suite().url, 'q1')
   const domain = `${unique('q1')}.defer.test`
   await submit(suite(), sender, [`one@${domain}`, `two@${domain}`])
   await openView(page, suite(), 'queue')
   await expectRows(page, sender.name, 'deferred', 1)
   await expect(table(page).getByRole('columnheader')).toHaveText([
-    'From', 'To', 'Destination', 'State', 'Attempts', 'Next attempt', 'Last error', 'Actions',
+    'From',
+    'To',
+    'Destination',
+    'State',
+    'Attempts',
+    'Next attempt',
+    'Last error',
+    'Actions',
   ])
   const row = table(page).locator('tbody tr')
   await expect(row.getByRole('link', { name: sender.name })).toBeVisible()
@@ -61,7 +73,11 @@ test('AD-Q-002: every filter field narrows the list on the server', async ({ pag
   const only = async (f: Parameters<typeof filterBy>[1], expected: string[]) => {
     await expect(async () => {
       await filterBy(page, { from, ...f })
-      await expect.poll(async () => (await table(page).locator('tbody tr td:nth-child(3)').allTextContents()).sort(), { timeout: 1000 }).toEqual([...expected].sort())
+      await expect
+        .poll(async () => (await table(page).locator('tbody tr td:nth-child(3)').allTextContents()).sort(), {
+          timeout: 1000,
+        })
+        .toEqual([...expected].sort())
     }).toPass({ timeout: 20_000 })
   }
   // the state filter
@@ -83,12 +99,15 @@ test('AD-Q-003: Next page and Previous page page through 50 items at a time', as
   const from = `${unique('q3')}@paging.example`
   for (let i = 0; i < 52; i += 13)
     await Promise.all(
-      Array.from({ length: 13 }, (_, k) => enqueue(suite().url, { from, rcpts: [`r${i + k}@${unique('p')}.defer.test`] })),
+      Array.from({ length: 13 }, (_, k) =>
+        enqueue(suite().url, { from, rcpts: [`r${i + k}@${unique('p')}.defer.test`] }),
+      ),
     )
   await openView(page, suite(), 'queue')
   await filterBy(page, { from })
   const rows = table(page).locator('tbody tr')
-  const ids = async () => (await rows.evaluateAll((trs) => trs.map((tr) => tr.getAttribute('data-queue-id')))) as string[]
+  const ids = async () =>
+    (await rows.evaluateAll((trs) => trs.map((tr) => tr.getAttribute('data-queue-id')))) as string[]
   await expect(rows).toHaveCount(50)
   await expect(page.getByRole('button', { name: 'Previous page' })).toHaveCount(0)
   const first = await ids()
@@ -115,7 +134,9 @@ test('AD-Q-004: Refresh reads the queue again; Retry matching now retries the de
   await expect(table(page).locator('tbody tr')).toHaveCount(2)
   await expect(async () => {
     await page.getByRole('button', { name: 'Refresh' }).click()
-    await expect(table(page).locator('tbody tr td:nth-child(4)')).toHaveText(['deferred', 'deferred'], { timeout: 1000 })
+    await expect(table(page).locator('tbody tr td:nth-child(4)')).toHaveText(['deferred', 'deferred'], {
+      timeout: 1000,
+    })
   }).toPass({ timeout: 20_000 })
   await page.getByRole('button', { name: 'Retry matching now' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Retrying 2 items now' })).toBeVisible()
@@ -153,7 +174,16 @@ test('AD-Q-006: the item page lists the message and its recipients', async ({ pa
   const message = page.getByRole('region', { name: 'Message' })
   const fields = message.locator('dl.fields')
   await expect(fields.locator('dt')).toHaveText([
-    'Queue id', 'Trace id', 'From', 'Destination', 'State', 'Size', 'Queued', 'Attempts', 'Next attempt', 'Received from',
+    'Queue id',
+    'Trace id',
+    'From',
+    'Destination',
+    'State',
+    'Size',
+    'Queued',
+    'Attempts',
+    'Next attempt',
+    'Received from',
   ])
   const value = (label: string) => fields.locator(`dt:text-is("${label}") + dd`)
   await expect(value('Queue id')).toHaveText(/^\S+$/)
@@ -225,8 +255,13 @@ test('AD-Q-008: a quarantined item shows its reason and no action releases it', 
 test('AD-Q-006: the destination names the transport and the relay of an item', async ({ page }) => {
   const from = `${unique('q6r')}@relay.example`
   const domain = `${unique('v')}.example`
-  const rcpt = { address: `a@${domain}`, destination: { class: 'remote', domain, transport: 'lmtp', relay: { host: 'smarthost.defer.test', port: 2525 } } }
+  const rcpt = {
+    address: `a@${domain}`,
+    destination: { class: 'remote', domain, transport: 'lmtp', relay: { host: 'smarthost.defer.test', port: 2525 } },
+  }
   const { ids } = await enqueue(suite().url, { from, rcpts: [rcpt], quarantine: 'kept for the page' })
   await openView(page, suite(), `queue/${ids[0]}`)
-  await expect(page.locator('dl.fields dt:text-is("Destination") + dd')).toHaveText(`remote → ${domain} (lmtp via smarthost.defer.test:2525)`)
+  await expect(page.locator('dl.fields dt:text-is("Destination") + dd')).toHaveText(
+    `remote → ${domain} (lmtp via smarthost.defer.test:2525)`,
+  )
 })

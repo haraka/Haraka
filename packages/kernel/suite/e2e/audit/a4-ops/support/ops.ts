@@ -20,7 +20,11 @@ export class PageErrors {
   readonly seen: string[] = []
   // the sign-in page asks for the session before there is one
   // Chromium reports a PUT or DELETE answered 204 (ban, unban, delete a policy) as aborted although it went through
-  #allowed: RegExp[] = [/^response: 401 GET \/auth\/session$/, /^console: .*status of 401/, /^requestfailed: (PUT|DELETE) \S*\/api\/v1\/\S+ net::ERR_ABORTED$/]
+  #allowed: RegExp[] = [
+    /^response: 401 GET \/auth\/session$/,
+    /^console: .*status of 401/,
+    /^requestfailed: (PUT|DELETE) \S*\/api\/v1\/\S+ net::ERR_ABORTED$/,
+  ]
   /** Errors matching `pattern` (the text of the console message, failed request or response) are expected. */
   allow(pattern: RegExp): void {
     this.#allowed.push(pattern)
@@ -43,7 +47,7 @@ function watch(page: Page, errors: PageErrors): void {
 
 /** Playwright's `test` with a page-error watch on every page: the test fails when an unexpected error showed up. */
 export const test = base.extend<{ errors: PageErrors }>({
-  errors: async ({}, use) => use(new PageErrors()),
+  errors: async ({ browserName: _ }, use) => use(new PageErrors()),
   page: async ({ page, errors }, use) => {
     watch(page, errors)
     await use(page)
@@ -72,7 +76,14 @@ export function serverTest(
   return { test: t, suite: () => suite as Suite }
 }
 
-export async function signIn(page: Page, base: string, username = OPERATOR.username, password = OPERATOR.password): Promise<void> {
+export async function signIn(
+  page: Page,
+  base: string,
+  browserName = 'chromium',
+  username = OPERATOR.username,
+  password = OPERATOR.password,
+): Promise<void> {
+  if (browserName === 'webkit') await carryCookie(page)
   await page.goto(`${base}/admin/`)
   await page.getByLabel('Username or email').fill(username)
   await page.getByLabel('Password').fill(password)
@@ -80,13 +91,31 @@ export async function signIn(page: Page, base: string, username = OPERATOR.usern
   await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible()
 }
 
+/** WebKit sends no Secure cookie over plain http, which these servers use: the session cookie is carried by hand. */
+async function carryCookie(page: Page): Promise<void> {
+  let session = ''
+  await page.route('**/*', async (route) => {
+    if (new URL(route.request().url()).hostname !== '127.0.0.1') return route.fallback()
+    const response = await route.fetch({ headers: { ...route.request().headers(), cookie: session } })
+    session ||= response.headers()['set-cookie']?.split(';')[0] ?? ''
+    return route.fulfill({ response })
+  })
+}
+
 /** Signs in as the operator and opens a view by its hash route. */
-export async function openView(page: Page, suite: Pick<Suite, 'url'>, route: string): Promise<void> {
-  await signIn(page, suite.url)
+export async function openView(
+  page: Page,
+  suite: Pick<Suite, 'url'>,
+  route: string,
+  browserName = 'chromium',
+): Promise<void> {
+  await signIn(page, suite.url, browserName)
   await page.goto(`${suite.url}/admin/#/${route}`)
 }
 
-export async function operatorApiAt(base: string): Promise<{ directory: DirectoryApi; api: ApiClient; auth: AuthClient }> {
+export async function operatorApiAt(
+  base: string,
+): Promise<{ directory: DirectoryApi; api: ApiClient; auth: AuthClient }> {
   const f = cookieFetch(base)
   const auth = new AuthClient(`${base}/auth`, f)
   await auth.login(OPERATOR)
@@ -95,7 +124,11 @@ export async function operatorApiAt(base: string): Promise<{ directory: Director
 }
 
 /** A fresh account in the operator's domain on the server at `base`. */
-export async function newAccount(base: string, prefix: string, password = 'user-password-1'): Promise<Principal & { password: string }> {
+export async function newAccount(
+  base: string,
+  prefix: string,
+  password = 'user-password-1',
+): Promise<Principal & { password: string }> {
   const { directory } = await operatorApiAt(base)
   const name = `${unique(prefix)}@admin.test`
   return { ...(await directory.createPrincipal({ name, emails: [name], password })), password }
@@ -121,7 +154,10 @@ export interface EnqueueSpec {
 }
 
 /** Queues mail through the test hook; answers the queue ids. */
-export async function enqueue(base: string, spec: EnqueueSpec): Promise<{ queued: number; ids: string[]; leased: number }> {
+export async function enqueue(
+  base: string,
+  spec: EnqueueSpec,
+): Promise<{ queued: number; ids: string[]; leased: number }> {
   const res = await fetch(`${base}/__test/enqueue`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -150,7 +186,11 @@ export async function submit(
 const ORIGIN = { protocol: 'admin', session: null } as const
 
 /** Runs `fn` with the open mail store of the account that owns `address` on the server `suite`. */
-export async function withStore<T>(suite: Pick<Suite, 'server'>, address: string, fn: (store: AccountStore) => Promise<T>): Promise<T> {
+export async function withStore<T>(
+  suite: Pick<Suite, 'server'>,
+  address: string,
+  fn: (store: AccountStore) => Promise<T>,
+): Promise<T> {
   const principal = await suite.server.services.get(directoryServiceRef).lookup(address)
   if (principal === null) throw new Error(`no account ${address}`)
   const service = suite.server.services.get(storeServiceRef)
@@ -165,7 +205,7 @@ export async function withStore<T>(suite: Pick<Suite, 'server'>, address: string
 
 const mailboxOf = async (store: AccountStore, name: string): Promise<MailboxId> => {
   const all = await store.mailboxes()
-  const found = all.find((m) => m.name === name || m.specialUse.includes(`\\${name}`))
+  const found = all.find((m) => m.name === name || m.specialUse.includes(`\\${name}` as never))
   if (!found) throw new Error(`no mailbox ${name} among ${all.map((m) => m.name)}`)
   return found.id
 }
@@ -178,7 +218,9 @@ export function messagesOf(suite: Pick<Suite, 'server'>, address: string, mailbo
     for await (const page of store.fetchMeta(id, { ranges: [[1, 0xffffffff]] }, ['blob', 'size'], {})) {
       for (const m of page) {
         const stream = await store.openPart({ blob: m.blob as never, start: 0, end: m.size as number })
-        out.push(Buffer.concat(await Array.fromAsync(stream)).toString())
+        const chunks: Uint8Array[] = []
+        for await (const chunk of stream) chunks.push(chunk)
+        out.push(Buffer.concat(chunks).toString())
       }
     }
     return out
@@ -195,7 +237,11 @@ export function appendMessage(
   return withStore(suite, address, async (store) => {
     const w = store.blobWriter()
     await w.write(Buffer.from(`From: old@example.org\r\nTo: ${address}\r\nSubject: ${m.subject}\r\n\r\nbody\r\n`))
-    await store.append(await mailboxOf(store, mailbox), [{ blob: await w.commit(), flags: [], internalDate: m.internalDate ?? Date.now() }], ORIGIN)
+    await store.append(
+      await mailboxOf(store, mailbox),
+      [{ blob: await w.commit(), flags: [], internalDate: m.internalDate ?? Date.now() }],
+      ORIGIN,
+    )
   })
 }
 
@@ -338,7 +384,14 @@ export function shapedServer(): { test: typeof test; suite: () => Suite; smartho
             pools: { bulk: ['ip1', { source: 'ip2', weight: 3 }], warm: ['ip3'], solo: ['ip1'] },
             default: {
               automation: [
-                { match: '^421 4\\.7\\.28 ', threshold: 1, window: '10m', action: 'throttle', max_connections: 1, duration: '1h' },
+                {
+                  match: '^421 4\\.7\\.28 ',
+                  threshold: 1,
+                  window: '10m',
+                  action: 'throttle',
+                  max_connections: 1,
+                  duration: '1h',
+                },
               ],
             },
           },

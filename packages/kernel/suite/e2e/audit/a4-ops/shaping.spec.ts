@@ -6,9 +6,24 @@ const { test, suite } = shapedServer()
 const overrides = (page: Page) => page.getByRole('table', { name: 'Live overrides' })
 const form = (page: Page) => page.getByRole('region', { name: 'Add an override' })
 
-async function add(page: Page, f: { action: string; source?: string; site?: string; connections?: string; messageRate?: string; connectionRate?: string; duration?: string; reason?: string }) {
+async function add(
+  page: Page,
+  f: {
+    action: string
+    source?: string
+    site?: string
+    connections?: string
+    messageRate?: string
+    connectionRate?: string
+    duration?: string
+    reason?: string
+  },
+) {
   await form(page).getByLabel('Override').selectOption(f.action)
-  if (f.source) await form(page).getByRole('combobox', { name: /^Source/ }).selectOption(f.source)
+  if (f.source)
+    await form(page)
+      .getByRole('combobox', { name: /^Source/ })
+      .selectOption(f.source)
   if (f.site) await form(page).getByLabel('Site', { exact: true }).fill(f.site)
   if (f.connections) await form(page).getByLabel('Max connections').fill(f.connections)
   if (f.messageRate) await form(page).getByLabel('Max message rate').fill(f.messageRate)
@@ -18,11 +33,30 @@ async function add(page: Page, f: { action: string; source?: string; site?: stri
   await form(page).getByRole('button', { name: 'Add override' }).click()
 }
 
-test('AD-SHP-001: the overrides table names the override, its scope, limits, origin, reason and end', async ({ page }) => {
+test('AD-SHP-001: the overrides table names the override, its scope, limits, origin, reason and end', async ({
+  page,
+}) => {
   await openView(page, suite(), 'shaping')
   await expect(page.getByText('No live overrides.')).toBeVisible()
-  await add(page, { action: 'throttle', source: 'ip1', site: 'yahoo', connections: '3', messageRate: '50/m', connectionRate: '5/s', duration: '1d', reason: 'Yahoo TS04' })
-  await expect(overrides(page).getByRole('columnheader')).toHaveText(['Override', 'Applies to', 'Limits', 'Origin', 'Reason', 'Ends', 'Actions'])
+  await add(page, {
+    action: 'throttle',
+    source: 'ip1',
+    site: 'yahoo',
+    connections: '3',
+    messageRate: '50/m',
+    connectionRate: '5/s',
+    duration: '1d',
+    reason: 'Yahoo TS04',
+  })
+  await expect(overrides(page).getByRole('columnheader')).toHaveText([
+    'Override',
+    'Applies to',
+    'Limits',
+    'Origin',
+    'Reason',
+    'Ends',
+    'Actions',
+  ])
   const row = overrides(page).locator('tbody tr')
   await expect(row).toHaveCount(1)
   await expect(row.locator('th')).toHaveText('Throttle path')
@@ -47,8 +81,26 @@ test('AD-SHP-002: a throttle takes the limits as typed and refuses a bad rate or
   await expect(page.getByText('No live overrides.')).toBeVisible()
   await expect(form(page).getByLabel('Site', { exact: true })).toHaveAttribute('required', '')
   const request = page.waitForRequest((r) => r.url().endsWith('/outbound/shaping/overrides') && r.method() === 'POST')
-  await add(page, { action: 'throttle', source: 'ip2', site: 'google', messageRate: '100/m', connectionRate: '10/s', connections: '2', duration: '15m', reason: 'x' })
-  expect((await request).postDataJSON()).toEqual({ action: 'throttle', duration: '15m', source: 'ip2', site: 'google', reason: 'x', max_connections: 2, max_message_rate: '100/m', max_connection_rate: '10/s' })
+  await add(page, {
+    action: 'throttle',
+    source: 'ip2',
+    site: 'google',
+    messageRate: '100/m',
+    connectionRate: '10/s',
+    connections: '2',
+    duration: '15m',
+    reason: 'x',
+  })
+  expect((await request).postDataJSON()).toEqual({
+    action: 'throttle',
+    duration: '15m',
+    source: 'ip2',
+    site: 'google',
+    reason: 'x',
+    max_connections: 2,
+    max_message_rate: '100/m',
+    max_connection_rate: '10/s',
+  })
   await expect(page.getByRole('status').filter({ hasText: /^Throttle path: ip2 → google until .* UTC$/ })).toBeVisible()
   await expect(overrides(page).locator('tbody tr')).toHaveCount(1)
   await overrides(page).getByRole('button', { name: 'Clear' }).click()
@@ -58,12 +110,24 @@ test('AD-SHP-002: a throttle takes the limits as typed and refuses a bad rate or
 
 test('AD-SHP-003: suspend path, suspend site and quarantine source send only their own fields', async ({ page }) => {
   await openView(page, suite(), 'shaping')
-  const post = () => page.waitForRequest((r) => r.url().endsWith('/outbound/shaping/overrides') && r.method() === 'POST')
-  await expect(form(page).getByLabel('Override').locator('option')).toHaveText(['Throttle path', 'Suspend path', 'Suspend site', 'Quarantine source'])
+  const post = () =>
+    page.waitForRequest((r) => r.url().endsWith('/outbound/shaping/overrides') && r.method() === 'POST')
+  await expect(form(page).getByLabel('Override').locator('option')).toHaveText([
+    'Throttle path',
+    'Suspend path',
+    'Suspend site',
+    'Quarantine source',
+  ])
 
   let request = post()
   await add(page, { action: 'suspend', source: 'ip1', site: 'microsoft', duration: '1h', reason: 'blocked' })
-  expect((await request).postDataJSON()).toEqual({ action: 'suspend', duration: '1h', source: 'ip1', site: 'microsoft', reason: 'blocked' })
+  expect((await request).postDataJSON()).toEqual({
+    action: 'suspend',
+    duration: '1h',
+    source: 'ip1',
+    site: 'microsoft',
+    reason: 'blocked',
+  })
   await expect(page.getByRole('status').filter({ hasText: /^Suspend path: ip1 → microsoft until/ })).toBeVisible()
 
   await form(page).getByLabel('Override').selectOption('suspend_site')
@@ -76,7 +140,11 @@ test('AD-SHP-003: suspend path, suspend site and quarantine source send only the
   await form(page).getByLabel('Override').selectOption('suspend_source')
   await expect(form(page).getByLabel('Site', { exact: true })).toHaveCount(0)
   // the Source select offers the configured sources and no 'every source'
-  await expect(form(page).getByRole('combobox', { name: /^Source/ }).locator('option')).toHaveText(['ip1', 'ip2', 'ip3', 'ip4'])
+  await expect(
+    form(page)
+      .getByRole('combobox', { name: /^Source/ })
+      .locator('option'),
+  ).toHaveText(['ip1', 'ip2', 'ip3', 'ip4'])
   request = post()
   await add(page, { action: 'suspend_source', source: 'ip4', duration: '7d' })
   expect((await request).postDataJSON()).toEqual({ action: 'suspend_source', duration: '7d', source: 'ip4' })
@@ -89,7 +157,11 @@ test('AD-SHP-003: suspend path, suspend site and quarantine source send only the
   await expect(rows.filter({ hasText: 'Quarantine source' }).locator('td').nth(0)).toHaveText('ip4 → every site')
   await expect(rows.filter({ hasText: 'Quarantine source' }).locator('td').nth(1)).toHaveText('—')
   // clearing each says what ended
-  for (const [kind, text] of [['Suspend path', 'Cleared suspend path for ip1 → microsoft'], ['Suspend site', 'Cleared suspend site for every source → aol'], ['Quarantine source', 'Cleared quarantine source for ip4 → every site']] as const) {
+  for (const [kind, text] of [
+    ['Suspend path', 'Cleared suspend path for ip1 → microsoft'],
+    ['Suspend site', 'Cleared suspend site for every source → aol'],
+    ['Quarantine source', 'Cleared quarantine source for ip4 → every site'],
+  ] as const) {
     const row = rows.filter({ hasText: kind })
     await row.getByRole('button', { name: 'Clear' }).click()
     await row.getByRole('button', { name: 'Confirm' }).click()
@@ -112,10 +184,13 @@ test('AD-SHP-004: Clear asks first and the row goes on Confirm only', async ({ p
   await expect(page.getByText('No live overrides.')).toBeVisible()
 })
 
-test('AD-SHP-005: an override made by a shaping rule names the rule and the operator can clear it', async ({ page }) => {
+test('AD-SHP-005: an override made by a shaping rule names the rule and the operator can clear it', async ({
+  page,
+}) => {
   const domain = `${unique('g')}.defer.test`
   // the provider answers 421 4.7.28 to both recipients: the rule `default/1` throttles the path of each source
-  for (const n of [1, 2]) await enqueue(suite().url, { from: 'rl@audit.example', pool: 'bulk', rcpts: [`slow-${n}@${domain}`] })
+  for (const n of [1, 2])
+    await enqueue(suite().url, { from: 'rl@audit.example', pool: 'bulk', rcpts: [`slow-${n}@${domain}`] })
   await openView(page, suite(), 'shaping')
   const rows = overrides(page).locator('tbody tr')
   await expect(async () => {

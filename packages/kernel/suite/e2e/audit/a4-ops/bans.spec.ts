@@ -15,7 +15,9 @@ async function ban(page: Page, target: string, duration?: string, reason?: strin
   await form.getByRole('button', { name: 'Ban' }).click()
 }
 
-test('AD-BAN-001: the table shows the address, its end in UTC with a relative time, the reason and Unban', async ({ page }) => {
+test('AD-BAN-001: the table shows the address, its end in UTC with a relative time, the reason and Unban', async ({
+  page,
+}) => {
   await openView(page, suite(), 'bans')
   await expect(page.getByText('No active bans.')).toBeVisible()
   await expect(page.getByText('Addresses are banned automatically after repeated failed sign-ins')).toBeVisible()
@@ -30,12 +32,16 @@ test('AD-BAN-001: the table shows the address, its end in UTC with a relative ti
   await expect(table(page).locator('tbody tr').filter({ hasText: 'v6' }).locator('th')).toHaveText('2001:db8:5:6::/64')
 })
 
-test('AD-BAN-002: a ban takes the durations the field names, a default reason, and refuses a bad target or duration', async ({ page }) => {
+test('AD-BAN-002: a ban takes the durations the field names, a default reason, and refuses a bad target or duration', async ({
+  page,
+}) => {
   await openView(page, suite(), 'bans')
   const form = banForm(page)
   await expect(form.getByLabel('Duration')).toHaveValue('1h')
   await ban(page, 'not-an-address')
-  await expect(form.getByRole('alert')).toHaveText('Enter an IPv4 or IPv6 address, or a CIDR range such as 192.0.2.0/24.')
+  await expect(form.getByRole('alert')).toHaveText(
+    'Enter an IPv4 or IPv6 address, or a CIDR range such as 192.0.2.0/24.',
+  )
   await ban(page, '203.0.113.0/33')
   await expect(form.getByRole('alert')).toContainText('Enter an IPv4 or IPv6 address')
   for (const bad of ['soon', '0h', '1.5h', '-5m']) {
@@ -55,13 +61,21 @@ test('AD-BAN-002: a ban takes the durations the field names, a default reason, a
   for (const [target, duration, until] of cases) {
     await ban(page, target, duration)
     await expect(page.getByRole('status').filter({ hasText: `Banned ${target}` })).toBeVisible()
-    await expect(table(page).locator('tbody tr').filter({ hasText: target }).locator('td').nth(0), `${duration}`).toHaveText(until)
+    await expect(
+      table(page).locator('tbody tr').filter({ hasText: target }).locator('td').nth(0),
+      `${duration}`,
+    ).toHaveText(until)
   }
   // the reason defaults to "admin"
-  await expect(table(page).locator('tbody tr').filter({ hasText: '203.0.113.1' }).locator('td').nth(1)).toHaveText('admin')
+  await expect(table(page).locator('tbody tr').filter({ hasText: '203.0.113.1' }).locator('td').nth(1)).toHaveText(
+    'admin',
+  )
 })
 
-test('AD-BAN-002: banning an allowlisted address (loopback) is refused with a reason a person can read', async ({ page, errors }) => {
+test('AD-BAN-002: banning an allowlisted address (loopback) is refused with a reason a person can read', async ({
+  page,
+  errors,
+}) => {
   test.fail(true, 'BUG a4-ops-03: PUT /api/v1/bans/<allowlisted address> answers 500 "internal error"')
   errors.allow(/500/)
   await openView(page, suite(), 'bans')
@@ -87,28 +101,31 @@ test('AD-BAN-003: Unban asks first and lifts the ban', async ({ page }) => {
   await expect(row).toHaveCount(0)
 })
 
-auto.test('AD-BAN-005: repeated failed sign-ins ban the address automatically and the table shows it', async ({ page }) => {
-  const user = await newAccount(auto.suite().url, 'auto')
-  const attempt = (password: string) =>
-    fetch(`${auto.suite().url}/auth/login`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ username: user.name, password }),
-    })
-  await openView(page, auto.suite(), 'bans')
-  await expect(page.getByText('No active bans.')).toBeVisible()
-  // ban.ini ip_threshold is 3 here and the allowlist is empty (loopback is allowlisted by default)
-  for (let i = 0; i < 3; i++) expect((await attempt('wrong-password')).status).toBe(401)
-  await page.reload()
-  const row = table(page).locator('tbody tr')
-  await expect(row).toHaveCount(1)
-  await expect(row.locator('th')).toHaveText('127.0.0.1')
-  await expect(row.locator('td').nth(0)).toHaveText(/\(in 1[45] min\)$/)
-  await expect(row.locator('td').nth(1)).not.toHaveText('')
-  // the banned address is refused even with the right password
-  expect((await attempt(user.password)).status).not.toBe(200)
-  await row.getByRole('button', { name: 'Unban' }).click()
-  await row.getByRole('button', { name: 'Confirm' }).click()
-  await expect(page.getByText('No active bans.')).toBeVisible()
-  expect((await attempt(user.password)).status).toBe(200)
-})
+auto.test(
+  'AD-BAN-005: repeated failed sign-ins ban the address automatically and the table shows it',
+  async ({ page }) => {
+    const user = await newAccount(auto.suite().url, 'auto')
+    const attempt = (password: string) =>
+      fetch(`${auto.suite().url}/auth/login`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ username: user.name, password }),
+      })
+    await openView(page, auto.suite(), 'bans')
+    await expect(page.getByText('No active bans.')).toBeVisible()
+    // ban.ini ip_threshold is 3 here and the allowlist is empty (loopback is allowlisted by default)
+    for (let i = 0; i < 3; i++) expect((await attempt('wrong-password')).status).toBe(401)
+    await page.reload()
+    const row = table(page).locator('tbody tr')
+    await expect(row).toHaveCount(1)
+    await expect(row.locator('th')).toHaveText('127.0.0.1')
+    await expect(row.locator('td').nth(0)).toHaveText(/\(in 1[45] min\)$/)
+    await expect(row.locator('td').nth(1)).not.toHaveText('')
+    // the banned address is refused even with the right password
+    expect((await attempt(user.password)).status).not.toBe(200)
+    await row.getByRole('button', { name: 'Unban' }).click()
+    await row.getByRole('button', { name: 'Confirm' }).click()
+    await expect(page.getByText('No active bans.')).toBeVisible()
+    expect((await attempt(user.password)).status).toBe(200)
+  },
+)

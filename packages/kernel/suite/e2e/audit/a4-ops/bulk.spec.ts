@@ -7,7 +7,10 @@ const groups = (page: Page) => page.getByRole('table', { name: 'Queue groups' })
 const filterForm = (page: Page) => page.getByRole('search', { name: 'Bulk queue filter' })
 const confirmCard = (page: Page) => page.getByRole('region', { name: 'Confirm' })
 
-async function show(page: Page, f: { by?: string; tenant?: string; campaign?: string; pool?: string; domain?: string; category?: string }) {
+async function show(
+  page: Page,
+  f: { by?: string; tenant?: string; campaign?: string; pool?: string; domain?: string; category?: string },
+) {
   const form = filterForm(page)
   await form.getByLabel('Group by').selectOption(f.by ?? 'campaign')
   await form.getByLabel('Tenant', { exact: true }).fill(f.tenant ?? '')
@@ -20,7 +23,9 @@ async function show(page: Page, f: { by?: string; tenant?: string; campaign?: st
 
 const cells = (row: Locator) => row.locator('td').allTextContents()
 
-test('AD-BULK-001: the summary groups the queue by campaign, domain, tenant, site or pool, and every filter narrows it', async ({ page }) => {
+test('AD-BULK-001: the summary groups the queue by campaign, domain, tenant, site or pool, and every filter narrows it', async ({
+  page,
+}) => {
   const tenant = unique('ten')
   const [d1, d2] = [`${unique('a')}.defer.test`, `${unique('b')}.defer.test`]
   const [promo, news] = [unique('promo'), unique('news')]
@@ -29,13 +34,27 @@ test('AD-BULK-001: the summary groups the queue by campaign, domain, tenant, sit
   await enqueue(suite().url, { tenant, campaign: news, rcpts: [`d@${d2}`], quarantine: 'held' })
   await openView(page, suite(), 'bulk')
   await expect(filterForm(page).getByLabel('Group by')).toHaveValue('campaign')
-  await expect(filterForm(page).getByLabel('Group by').locator('option')).toHaveText(['MX site', 'Domain', 'Tenant', 'Campaign', 'Egress pool'])
+  await expect(filterForm(page).getByLabel('Group by').locator('option')).toHaveText([
+    'MX site',
+    'Domain',
+    'Tenant',
+    'Campaign',
+    'Egress pool',
+  ])
   await expect(page.locator('p.muted').first()).toBeVisible()
 
   // campaign (default); the tenant filter keeps this test's groups
   await show(page, { tenant })
   await expect(groups(page).getByRole('columnheader')).toHaveText([
-    'Campaign', 'Ready', 'Deferred', 'Being delivered', 'Quarantined', 'Oldest', 'Next attempt', 'Failing with', 'Actions',
+    'Campaign',
+    'Ready',
+    'Deferred',
+    'Being delivered',
+    'Quarantined',
+    'Oldest',
+    'Next attempt',
+    'Failing with',
+    'Actions',
   ])
   const promoRow = groups(page).locator(`[data-group="${promo}"]`)
   const newsRow = groups(page).locator(`[data-group="${news}"]`)
@@ -44,7 +63,16 @@ test('AD-BULK-001: the summary groups the queue by campaign, domain, tenant, sit
     // 3 recipients in 3 items (a@d1 and b@d2 are one item with two domains: one item per domain)
     await expect(promoRow.locator('td').nth(1)).toHaveText('3', { timeout: 1000 })
   }).toPass({ timeout: 20_000 })
-  expect(await cells(promoRow)).toEqual(['0', '3', '0', '0', expect.stringMatching(/ago|now|s$/), expect.stringMatching(/^in /), 'dns 3', expect.stringContaining('Suspend')])
+  expect(await cells(promoRow)).toEqual([
+    '0',
+    '3',
+    '0',
+    '0',
+    expect.stringMatching(/ago|now|s$/),
+    expect.stringMatching(/^in /),
+    'dns 3',
+    expect.stringContaining('Suspend'),
+  ])
   expect(await cells(newsRow)).toEqual(['0', '0', '0', '1', expect.any(String), '—', '—', expect.any(String)])
   await expect(groups(page).locator('tfoot')).toContainText('4 on this page')
 
@@ -94,7 +122,12 @@ test('AD-BULK-001: more than 100 groups are paged', async ({ page }) => {
   for (let i = 0; i < 101; i += 17)
     await Promise.all(
       Array.from({ length: Math.min(17, 101 - i) }, (_, k) =>
-        enqueue(suite().url, { tenant, campaign: `camp${String(i + k).padStart(3, '0')}`, rcpts: [`a@${unique('m')}.defer.test`], quarantine: 'paging' }),
+        enqueue(suite().url, {
+          tenant,
+          campaign: `camp${String(i + k).padStart(3, '0')}`,
+          rcpts: [`a@${unique('m')}.defer.test`],
+          quarantine: 'paging',
+        }),
       ),
     )
   await openView(page, suite(), 'bulk')
@@ -112,7 +145,7 @@ test('AD-BULK-001: more than 100 groups are paged', async ({ page }) => {
   await expect(rows.first()).toHaveAttribute('data-group', 'camp000')
 })
 
-test('AD-BULK-002: Suspend holds a campaign\'s mail, Resume releases it; tenants have no Suspend', async ({ page }) => {
+test("AD-BULK-002: Suspend holds a campaign's mail, Resume releases it; tenants have no Suspend", async ({ page }) => {
   const [tenant, campaign] = [unique('ten'), unique('sus')]
   const domain = `${unique('s')}.defer.test`
   await enqueue(suite().url, { tenant, campaign, rcpts: [`a@${domain}`, `b@${domain}`] })
@@ -151,11 +184,13 @@ test('AD-BULK-002: Suspend holds a campaign\'s mail, Resume releases it; tenants
 
 const attemptsOf = async (campaign: string): Promise<number[]> => {
   const { api } = await operatorApiAt(suite().url)
-  const { items } = await api.get<{ items: { attempts: number; destination: { campaign?: string } }[] }>('/queue?limit=200')
+  const { items } = await api.get<{ items: { attempts: number; destination: { campaign?: string } }[] }>(
+    '/queue?limit=200',
+  )
   return items.filter((i) => i.destination.campaign === campaign).map((i) => i.attempts)
 }
 
-test('AD-BULK-003: Retry now makes the campaign\'s deferred items try again', async ({ page }) => {
+test("AD-BULK-003: Retry now makes the campaign's deferred items try again", async ({ page }) => {
   const [tenant, campaign] = [unique('ten'), unique('retry')]
   const domain = `${unique('r')}.defer.test`
   await enqueue(suite().url, { tenant, campaign, rcpts: [`a@${domain}`] })
@@ -185,7 +220,11 @@ test('AD-BULK-004: Move binds the items to the chosen pool', async ({ page }) =>
   await row.getByRole('button', { name: 'Move' }).click()
   // the question never names the pool chosen below
   await expect(confirmCard(page)).toContainText(`Move 1 item of campaign ${campaign} to another pool?`)
-  await expect(confirmCard(page).getByLabel('To pool').locator('option')).toHaveText(['bulk', 'default', 'Default pool selection'])
+  await expect(confirmCard(page).getByLabel('To pool').locator('option')).toHaveText([
+    'bulk',
+    'default',
+    'Default pool selection',
+  ])
   await confirmCard(page).getByLabel('To pool').selectOption('bulk')
   await confirmCard(page).getByRole('button', { name: 'Confirm' }).click()
   await expect(page.getByRole('status').filter({ hasText: `Move: 1 item of ${campaign}` })).toBeVisible()
@@ -194,7 +233,9 @@ test('AD-BULK-004: Move binds the items to the chosen pool', async ({ page }) =>
   await expect(groups(page).locator('[data-group=""]')).toHaveCount(0)
 })
 
-test('AD-BULK-005: Bounce needs a reason, removes the items and sends the sender a bounce message with it', async ({ page }) => {
+test('AD-BULK-005: Bounce needs a reason, removes the items and sends the sender a bounce message with it', async ({
+  page,
+}) => {
   const sender = await newAccount(suite().url, 'bn')
   const [d1, d2] = [`${unique('x')}.defer.test`, `${unique('y')}.defer.test`]
   // submitted mail carries its sender's login: only such mail gets a bounce message (no bounce to a forged sender)

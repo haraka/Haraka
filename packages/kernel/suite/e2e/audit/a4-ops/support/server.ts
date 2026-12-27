@@ -13,7 +13,11 @@ import {
 } from '#onboard'
 import { clockServiceRef, dnsServiceRef, type LogRecord, type Server } from 'haraka'
 import { createServer } from 'haraka-suite'
-import { type FakeRoute53, type FakeZone, startFakeRoute53 } from '../../../../../../../conformance/admin/dns/route53.ts'
+import {
+  type FakeRoute53,
+  type FakeZone,
+  startFakeRoute53,
+} from '../../../../../../../conformance/admin/dns/route53.ts'
 import { TestClock } from '../../../../test/admin-ui/support/clock.ts'
 import { Zone } from '../../../../test/admin-ui/support/zone.ts'
 
@@ -23,7 +27,7 @@ type Sections = Record<string, Record<string, unknown>>
 
 /** `extra` over `base`, section by section and file by file: `{ outbound: { relay: ... } }` keeps the suite's `outbound.main`. */
 function mergeConfig<T extends object>(base: T, extra: Sections): T {
-  const out: Record<string, unknown> = { ...base }
+  const out: Record<string, unknown> = { ...(base as Record<string, unknown>) }
   for (const [file, sections] of Object.entries(extra)) {
     const current = (out[file] ?? {}) as Record<string, unknown>
     out[file] = { ...current, ...sections }
@@ -105,73 +109,76 @@ export async function startSuite(opts: SuiteOptions = {}): Promise<Suite> {
   })
   try {
     server = await createServer({
-      config: mergeConfig({
-        services: [
-          'store',
-          'auth',
-          'autoconfig',
-          'onboard',
-          'smtp',
-          'deliver',
-          'lists',
-          'outbound',
-          ...(opts.suppression === false ? [] : ['suppression']),
-          ...(opts.testHooks ? [here('./test-hooks.ts')] : []),
-          ...(opts.jmap ? ['jmap'] : []),
-          ...(opts.webmail ? ['webmail'] : []),
-          'admin-ui',
-        ],
-        me: ME,
-        smtp: {
-          main: { early_talker_delay: '0ms' },
-          'listener:mx': { host: '127.0.0.1', port: 0, tls: 'none', auth: 'none' },
-          'listener:submission': { host: '127.0.0.1', port: 0, tls: 'none', auth: 'required' },
-        },
-        http: {
-          main: { host: '127.0.0.1', port: opts.port ?? 0 },
-          ...(opts.adminToken ? { admin: { token: opts.adminToken } } : {}),
-        },
-        store: { main: { driver: 'memory', blob: 'memory' }, search: { dir: path.join(tmp, 'search') } },
-        queue: { main: { dir: path.join(tmp, 'queue'), fsync: false } },
-        retention: { main: { enabled: opts.retention !== false }, archive: { dir: path.join(tmp, 'archive') } },
-        outbound: { main: { me: ME }, shaping: { enabled: opts.shaping !== false } },
-        // two sources from the system's address; ip2 is warming up for ten years, so its caps always show
-        shaping: {
-          version: 1,
-          sources: {
-            ip1: {},
-            ip2: {
-              warmup: {
-                start: '2026-01-01',
-                schedule: [
-                  { day: 1, per_hour: 10000, per_day: 100000 },
-                  { day: 3650, per_day: 200000 },
-                ],
+      config: mergeConfig(
+        {
+          services: [
+            'store',
+            'auth',
+            'autoconfig',
+            'onboard',
+            'smtp',
+            'deliver',
+            'lists',
+            'outbound',
+            ...(opts.suppression === false ? [] : ['suppression']),
+            ...(opts.testHooks ? [here('./test-hooks.ts')] : []),
+            ...(opts.jmap ? ['jmap'] : []),
+            ...(opts.webmail ? ['webmail'] : []),
+            'admin-ui',
+          ],
+          me: ME,
+          smtp: {
+            main: { early_talker_delay: '0ms' },
+            'listener:mx': { host: '127.0.0.1', port: 0, tls: 'none', auth: 'none' },
+            'listener:submission': { host: '127.0.0.1', port: 0, tls: 'none', auth: 'required' },
+          },
+          http: {
+            main: { host: '127.0.0.1', port: opts.port ?? 0 },
+            ...(opts.adminToken ? { admin: { token: opts.adminToken } } : {}),
+          },
+          store: { main: { driver: 'memory', blob: 'memory' }, search: { dir: path.join(tmp, 'search') } },
+          queue: { main: { dir: path.join(tmp, 'queue'), fsync: false } },
+          retention: { main: { enabled: opts.retention !== false }, archive: { dir: path.join(tmp, 'archive') } },
+          outbound: { main: { me: ME }, shaping: { enabled: opts.shaping !== false } },
+          // two sources from the system's address; ip2 is warming up for ten years, so its caps always show
+          shaping: {
+            version: 1,
+            sources: {
+              ip1: {},
+              ip2: {
+                warmup: {
+                  start: '2026-01-01',
+                  schedule: [
+                    { day: 1, per_hour: 10000, per_day: 100000 },
+                    { day: 3650, per_day: 200000 },
+                  ],
+                },
               },
             },
+            pools: { bulk: ['ip1', { source: 'ip2', weight: 3 }] },
           },
-          pools: { bulk: ['ip1', { source: 'ip2', weight: 3 }] },
+          lists: {
+            store: { path: path.join(tmp, 'lists.sqlite') },
+            // every test posts from loopback: the per-IP bound on holds would refuse posts once the tests hold enough
+            limits: { per_ip: 0 },
+          },
+          suppression: { sqlite: { path: path.join(tmp, 'suppression.sqlite') } },
+          auth: {
+            // PLAIN without TLS lets tests submit over a plain loopback socket.
+            main: { scrypt_cost: 10, scram_iterations: 4096, plaintext_without_tls: true, secret_key: 'suite-secret' },
+            directory: { path: path.join(tmp, 'directory.sqlite') },
+            bootstrap: { operator: OPERATOR.username, password: OPERATOR.password },
+          },
+          onboard: {
+            main: { ipv4: [SERVER_IP] },
+            dkim: { dir: path.join(tmp, 'dkim') },
+            publish: { dir: path.join(tmp, 'dns') },
+            doctor: { port25_probe: '' },
+          },
+          admin: { main: { title: 'Haraka Admin', ...(opts.assets ? { assets: opts.assets } : {}) } },
         },
-        lists: {
-          store: { path: path.join(tmp, 'lists.sqlite') },
-          // every test posts from loopback: the per-IP bound on holds would refuse posts once the tests hold enough
-          limits: { per_ip: 0 },
-        },
-        suppression: { sqlite: { path: path.join(tmp, 'suppression.sqlite') } },
-        auth: {
-          // PLAIN without TLS lets tests submit over a plain loopback socket.
-          main: { scrypt_cost: 10, scram_iterations: 4096, plaintext_without_tls: true, secret_key: 'suite-secret' },
-          directory: { path: path.join(tmp, 'directory.sqlite') },
-          bootstrap: { operator: OPERATOR.username, password: OPERATOR.password },
-        },
-        onboard: {
-          main: { ipv4: [SERVER_IP] },
-          dkim: { dir: path.join(tmp, 'dkim') },
-          publish: { dir: path.join(tmp, 'dns') },
-          doctor: { port25_probe: '' },
-        },
-        admin: { main: { title: 'Haraka Admin', ...(opts.assets ? { assets: opts.assets } : {}) } },
-      }, opts.config ?? {}),
+        opts.config ?? {},
+      ),
       services: [
         { ref: dnsServiceRef, impl: zone },
         { ref: clockServiceRef, impl: clock },

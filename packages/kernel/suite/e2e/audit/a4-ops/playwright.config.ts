@@ -1,7 +1,7 @@
 import { defineConfig, devices } from '@playwright/test'
 import { PHONES } from '../../webmail/phone.ts'
 
-/** The admin app's operations pages against the real suite server (see support/server.ts). `npm run e2e:audit:a4` is not wired: run it with this config. */
+/** The admin app's operations pages, each spec file on a real suite server of its own (support/server.ts). */
 export default defineConfig({
   testDir: '.',
   testMatch: '*.spec.ts',
@@ -9,7 +9,7 @@ export default defineConfig({
   fullyParallel: false,
   timeout: 90_000,
   expect: { timeout: 10_000 },
-  reporter: [['list'], ['json', { outputFile: '../../test-results/a4-ops.json' }]],
+  reporter: [['list']],
   outputDir: '../../test-results/a4-ops-artifacts',
   use: { trace: 'retain-on-failure', screenshot: 'only-on-failure' },
   projects: [

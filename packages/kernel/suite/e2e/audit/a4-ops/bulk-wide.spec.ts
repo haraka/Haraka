@@ -13,5 +13,7 @@ test('AD-BULK-001: grouping by MX site stops at 10 000 domains and says so', asy
   await form.getByLabel('Group by').selectOption('site')
   await form.getByLabel('Tenant', { exact: true }).fill(tag)
   await form.getByRole('button', { name: 'Show' }).click()
-  await expect(page.getByText(/Sites of the busiest 10.000 domains only: narrow the filter to see the rest\./)).toBeVisible({ timeout: 120_000 })
+  await expect(
+    page.getByText(/Sites of the busiest 10.000 domains only: narrow the filter to see the rest\./),
+  ).toBeVisible({ timeout: 120_000 })
 })

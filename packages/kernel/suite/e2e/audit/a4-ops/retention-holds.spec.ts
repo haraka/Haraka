@@ -1,14 +1,17 @@
 import fs from 'node:fs'
 import { expect, type Page } from '@playwright/test'
-import { appendMessage, DAY, messagesOf, newAccount, openView, serverTest, skewTime, unique, withStore } from './support/ops.ts'
+import { appendMessage, DAY, newAccount, openView, serverTest, skewTime, unique, withStore } from './support/ops.ts'
 
 const { test, suite } = serverTest({})
 test.afterEach(() => skewTime(0))
 
 const region = (page: Page, name: string) => page.getByRole('region', { name })
-const policyRows = (page: Page) => region(page, 'Policies').getByRole('table', { name: 'Retention policies' }).locator('tbody tr')
-const holdRows = (page: Page) => region(page, 'Legal holds').getByRole('table', { name: 'Legal holds' }).locator('tbody tr')
-const audit = (page: Page) => region(page, 'Audit trail').getByRole('table', { name: 'Audit trail' }).locator('tbody tr')
+const policyRows = (page: Page) =>
+  region(page, 'Policies').getByRole('table', { name: 'Retention policies' }).locator('tbody tr')
+const holdRows = (page: Page) =>
+  region(page, 'Legal holds').getByRole('table', { name: 'Legal holds' }).locator('tbody tr')
+const audit = (page: Page) =>
+  region(page, 'Audit trail').getByRole('table', { name: 'Audit trail' }).locator('tbody tr')
 
 async function place(page: Page, on: 'principal' | 'tenant', target: string, reason: string) {
   const holds = region(page, 'Legal holds')
@@ -52,7 +55,9 @@ test('AD-RET-005: a hold on a tenant and on an account is placed, shown as activ
   await openView(page, suite(), 'retention')
   const holds = region(page, 'Legal holds')
   await expect(holds.getByText('No holds.')).toBeVisible()
-  await expect(holds.getByText('While a hold is active nothing of the account or tenant is deleted', { exact: false })).toBeVisible()
+  await expect(
+    holds.getByText('While a hold is active nothing of the account or tenant is deleted', { exact: false }),
+  ).toBeVisible()
   await place(page, 'tenant', 'acme', 'case 12')
   await expect(page.getByRole('status').filter({ hasText: 'Hold placed on acme' })).toBeVisible()
   const row = holdRows(page).filter({ hasText: 'Tenant acme' })
@@ -60,7 +65,9 @@ test('AD-RET-005: a hold on a tenant and on an account is placed, shown as activ
   await expect(row.locator('td').nth(1)).toContainText('by root@admin.test')
   await expect(row.locator('td').nth(2)).toHaveText('Active')
   await row.getByRole('button', { name: 'Release' }).click()
-  await expect(row).toContainText('Release the hold on Tenant acme? Retention resumes and the kept copies are deleted at the next run.')
+  await expect(row).toContainText(
+    'Release the hold on Tenant acme? Retention resumes and the kept copies are deleted at the next run.',
+  )
   await row.getByRole('button', { name: 'Cancel' }).click()
   await expect(row.locator('td').nth(2)).toHaveText('Active')
   await row.getByRole('button', { name: 'Release' }).click()
@@ -70,7 +77,10 @@ test('AD-RET-005: a hold on a tenant and on an account is placed, shown as activ
   await expect(row.getByRole('button', { name: 'Release' })).toHaveCount(0)
 })
 
-test('AD-RET-006: a held account is skipped by a run and cannot be deleted, and what its user deletes is kept', async ({ page, errors }) => {
+test('AD-RET-006: a held account is skipped by a run and cannot be deleted, and what its user deletes is kept', async ({
+  page,
+  errors,
+}) => {
   errors.allow(/409/)
   const user = await newAccount(suite().url, 'held')
   for (const i of [0, 1]) await appendMessage(suite(), user.name, 'Trash', { subject: `old ${i}` })
@@ -100,14 +110,18 @@ test('AD-RET-006: a held account is skipped by a run and cannot be deleted, and 
   // what the user deletes meanwhile is kept hidden in the archive
   await withStore(suite(), user.name, async (s) => {
     const id = (await s.mailboxes()).find((x) => x.name === 'Trash')?.id as never
-    await s.store(id, { ranges: [[1, 1]] }, { op: 'add', flags: ['\\Deleted'] }, null, { protocol: 'imap', session: null })
+    await s.store(id, { ranges: [[1, 1]] }, { op: 'add', flags: ['\\Deleted'] }, null, {
+      protocol: 'imap',
+      session: null,
+    })
     await s.expunge(id, null, { protocol: 'imap', session: null })
   })
   expect(await trash(user.name)).toBe(1)
   await page.goto(`${suite().url}/admin/#/retention`)
   await expect(page.getByRole('heading', { level: 1, name: 'Retention' })).toBeVisible()
-  const dir = (await page.getByText(/^Archive: /).innerText()).match(/^Archive: (.+?)\. Runs/)?.[1] as string
-  const kept = () => fs.readdirSync(dir, { recursive: true, encoding: 'utf8' }).filter((f) => f.includes('held') && f.endsWith('.eml'))
+  const dir = ((await page.getByText(/^Archive: /).textContent()) ?? '').match(/^Archive: (.+?)\. Runs/)?.[1] as string
+  const kept = () =>
+    fs.readdirSync(dir, { recursive: true, encoding: 'utf8' }).filter((f) => f.includes('held') && f.endsWith('.eml'))
   expect(kept()).toHaveLength(1)
 
   // after the release the next run deletes the old mail and the kept copy
@@ -122,7 +136,10 @@ test('AD-RET-006: a held account is skipped by a run and cannot be deleted, and 
   await expect.poll(kept).toHaveLength(0)
 })
 
-test('AD-RET-007: an export lists the account\'s mail and where it is, and a refused one says why', async ({ page, errors }) => {
+test("AD-RET-007: an export lists the account's mail and where it is, and a refused one says why", async ({
+  page,
+  errors,
+}) => {
   errors.allow(/404|400/)
   const user = await newAccount(suite().url, 'exp')
   for (const i of [0, 1, 2]) await appendMessage(suite(), user.name, 'INBOX', { subject: `mail ${i}` })
@@ -140,7 +157,7 @@ test('AD-RET-007: an export lists the account\'s mail and where it is, and a ref
     await expect(row.locator('td').nth(0)).toHaveText('done', { timeout: 1000 })
   }).toPass({ timeout: 20_000 })
   await expect(row.locator('td').nth(1)).toHaveText(/^3 messages, 0 calendar and contact items, \d+ B$/)
-  const where = await row.locator('td').nth(2).innerText()
+  const where = (await row.locator('td').nth(2).textContent()) ?? ''
   expect(fs.existsSync(where.trim())).toBe(true)
   // an unknown account
   await exports.getByLabel('Account (login or address)').fill(`nobody-${unique('x')}@admin.test`)
@@ -163,7 +180,11 @@ test('AD-RET-008: the audit trail lists what the operator did, newest first', as
   const table = region(page, 'Audit trail').getByRole('table', { name: 'Audit trail' })
   await expect(table.getByRole('columnheader')).toHaveText(['When', 'Who', 'What', 'Detail'])
   const actions = await audit(page).locator('td:nth-child(3)').allTextContents()
-  expect(actions.slice(0, 3)).toEqual(['run', 'hold-release', 'hold-create'])
+  // newest first: the dry run, then the release, then the hold; the release may bring a `held-purge` entry between
+  const newest = (action: string) => actions.indexOf(action)
+  expect(newest('run')).toBeGreaterThanOrEqual(0)
+  expect(newest('run')).toBeLessThan(newest('hold-release'))
+  expect(newest('hold-release')).toBeLessThan(newest('hold-create'))
   await expect(audit(page).first().locator('td').nth(0)).toHaveText('root@admin.test')
   await expect(audit(page).first().locator('th')).toHaveText(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC$/)
   expect(await audit(page).count()).toBeLessThanOrEqual(100)
