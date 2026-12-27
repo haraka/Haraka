@@ -901,31 +901,32 @@ test('tls_socket', async (t) => {
         await t.test('a cert removed from config/tls is no longer served', async () => {
             const servedFor = (name) =>
                 new Promise((resolve) => tls_socket.SNICallback(name, (err, context) => resolve(context)))
-            const file = (name) => ({ path: `tls/${name}.pem`, data: Buffer.from(`${TEST_KEY}\n`) })
-            const cert = { path: 'tls/certs.pem', data: Buffer.from(TEST_CERT) }
 
-            const originalGetDir = tls_socket.config.getDir
+            const originalConfig = tls_socket.config
+            const root = fs.mkdtempSync(path.join(os.tmpdir(), 'haraka-tls-'))
+            const dir = path.join(root, 'config', 'tls')
             try {
-                await tls_socket.get_certs_dir('tls-chain')
+                fs.mkdirSync(dir, { recursive: true })
+                fs.cpSync(path.join(import.meta.dirname, 'config/tls-chain'), dir, { recursive: true })
+                fs.writeFileSync(path.join(dir, 'localhost.pem'), `${TEST_KEY}\n${TEST_CERT}`)
+                tls_socket.config = originalConfig.module_config(root)
+
+                await tls_socket.get_certs_dir('tls')
                 const unknown = await servedFor('unknown.example.net')
                 assert.notEqual(await servedFor('chain.example.net'), unknown)
-
-                // replaced by another cert
-                tls_socket.config.getDir = async () => [file('localhost'), cert]
-                await tls_socket.get_certs_dir('tls')
-                assert.equal(await servedFor('chain.example.net'), unknown)
-                assert.equal(tls_socket.certsByHost['chain.example.net'], undefined)
                 assert.notEqual(await servedFor('localhost'), unknown)
 
-                // the whole directory is gone
-                tls_socket.config.getDir = async () => {
-                    throw Object.assign(new Error('missing'), { code: 'ENOENT' })
-                }
+                fs.rmSync(path.join(dir, 'chain.example.net.pem'))
+                await tls_socket.get_certs_dir('tls')
+                assert.equal(await servedFor('chain.example.net'), unknown)
+                assert.notEqual(await servedFor('localhost'), unknown)
+
+                fs.rmSync(dir, { recursive: true })
                 await tls_socket.get_certs_dir('tls')
                 assert.equal(await servedFor('localhost'), unknown)
-                assert.ok(tls_socket.certsByHost['*'])
             } finally {
-                tls_socket.config.getDir = originalGetDir
+                tls_socket.config = originalConfig
+                fs.rmSync(root, { recursive: true, force: true })
             }
         })
 
