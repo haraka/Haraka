@@ -127,7 +127,9 @@ class HMailItem extends events.EventEmitter {
         } catch (err) {
             // The file is unreadable (deleted, permissions, I/O error) and this.todo
             // is still null, so there is no sender to bounce to. Release the queue slot.
-            this.logerror(`Error obtaining file size: ${err}`)
+            const errMsg = `Error obtaining file size: ${err}`
+            this.logerror(errMsg)
+            this.emit('unreadable', errMsg)
             this.next_cb()
         }
     }
@@ -168,6 +170,8 @@ class HMailItem extends events.EventEmitter {
         } catch (err) {
             const errMsg = `Error reading queue file ${this.filename}: ${err}`
             this.logerror(errMsg)
+            // the queue loader leaves the file for the next start
+            if (this.emit('unreadable', errMsg)) return
             this.temp_fail(errMsg)
         }
     }
@@ -1343,15 +1347,15 @@ class HMailItem extends events.EventEmitter {
             bounce_body.push(CRLF)
             bounce_body.push(`--${boundary}${boundary_incr}--${CRLF}`)
 
+            boundary_incr = 'a'
             if (bounce_image_lines.length > 1) {
-                boundary_incr = 'a'
                 bounce_body.push(`--${boundary}${boundary_incr}${CRLF}`)
                 for (const line of bounce_image_lines) {
                     bounce_body.push(`${line}${CRLF}`)
                 }
                 bounce_body.push(CRLF)
-                bounce_body.push(`--${boundary}${boundary_incr}--${CRLF}`)
             }
+            bounce_body.push(`--${boundary}${boundary_incr}--${CRLF}`)
         }
 
         bounce_body.push(`--${boundary}${CRLF}`)

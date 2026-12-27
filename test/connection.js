@@ -619,6 +619,22 @@ describe('connection', () => {
             assert.deepEqual(codes, [502, 500])
         })
 
+        it('504 to an AUTH mechanism no plugin handled (RFC 4954 §4)', () => {
+            const reply = (line, retval = constants.cont) => {
+                t.connection.current_line = line
+                t.connection.unrecognized_command_respond(retval)
+            }
+            reply('AUTH FOO') // AUTH was not offered
+            t.connection.notes.allowed_auth_methods = ['PLAIN']
+            reply('AUTH FOO')
+            reply('auth foo bar')
+            reply('AUTH')
+            reply('AUTHFOO')
+            reply('AUTH PLAIN abc') // offered, but the plugin threw
+            reply('AUTH FOO', constants.denysoft) // plugin timeout
+            assert.deepEqual(codes, [500, 504, 504, 500, 500, 500, 500])
+        })
+
         it('501 to VRFY with no argument; hooks get the argument (§4.1.1.6)', () => {
             const orig = plugins.run_hooks
             const hooked = []
