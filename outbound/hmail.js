@@ -546,6 +546,7 @@ class HMailItem extends events.EventEmitter {
         })
 
         let response = []
+        let earlier_extc
 
         let recip_index = 0
         const recipients = this.todo.rcpt_to
@@ -932,7 +933,9 @@ class HMailItem extends events.EventEmitter {
             let reason
             const code = matches[1]
             const cont = matches[2] ?? ' '
-            const extc = matches[3]
+            // RFC 2034 §4 wants the code on every line; some servers send it on the first only
+            const extc = matches[3] ?? earlier_extc
+            earlier_extc = cont === ' ' ? undefined : extc
             const rest = matches[4] ?? ''
             response.push(rest)
             if (smtp_client.is_oversized_reply(response)) {
@@ -1404,7 +1407,9 @@ class HMailItem extends events.EventEmitter {
             }
             let dsn_status = status_for(dsn_action, rcpt_to.dsn_status)
             if (dsn_status) {
-                if (rcpt_to.dsn_code || rcpt_to.dsn_msg) {
+                // after an SMTP reply without an enhanced code, these are from an earlier attempt
+                const is_stale = !rcpt_to.dsn_status && rcpt_to.dsn_smtp_code
+                if (!is_stale && (rcpt_to.dsn_code || rcpt_to.dsn_msg)) {
                     dsn_status += ' ('
                     if (rcpt_to.dsn_code) {
                         dsn_status += rcpt_to.dsn_code

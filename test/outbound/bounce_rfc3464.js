@@ -5,6 +5,8 @@
 import { describe, it, afterEach } from 'node:test'
 import assert from 'node:assert'
 
+import DSN from '@haraka/dsn'
+
 import obc from '../../outbound/config.js'
 
 import {
@@ -113,6 +115,19 @@ const bounceCases = [
         ],
     },
     {
+        name: 'an enhanced code on only the first line of a reply is kept',
+        statusRe: /^Status: 5\.7\.26\r$/m,
+        messageRe: /^Diagnostic-Code: smtp;550 5\.7\.26 unauthenticated mail see the help page\r$/m,
+        conversation: [
+            ...EHLO_PREAMBLE,
+            ...MAIL_OK,
+            { from: 'haraka', test: 'RCPT TO:<recipient@domain>' },
+            { from: 'remote', line: '550-5.7.26 unauthenticated mail' },
+            { from: 'remote', line: '550 see the help page' },
+            QUIT,
+        ],
+    },
+    {
         name: 'DATA 5XX triggers RFC3464 bounce with status 5.6.0',
         statusRe: /^Status: 5\.6\.0/m,
         messageRe: /I never did and will like ascii art cats/,
@@ -205,6 +220,19 @@ describe('outbound_bounce_rfc3464', () => {
                 assert.match(contents, /^Status: 5\.0\.0\r$/m)
             },
             () => hmail.convert_temp_failed_to_bounce('Too many failures'),
+        )
+    })
+
+    it('leaves an earlier DNS failure out of the Status of an SMTP rejection', async () => {
+        const hmail = await mockHMailItem()
+        const [rcpt] = hmail.todo.rcpt_to
+        hmail.extend_rcpt_with_dsn(rcpt, DSN.addr_unspecified('DNS lookup failure'))
+        Object.assign(rcpt, { dsn_action: 'failed', dsn_status: undefined, dsn_smtp_code: '550' })
+        await intercept(
+            outbound,
+            'send_email',
+            (self, from, to, contents) => assert.match(contents, /^Status: 5\.0\.0\r$/m),
+            () => hmail.bounce('550 rejected by policy'),
         )
     })
 
