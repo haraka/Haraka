@@ -217,3 +217,134 @@ export async function startStallServer(): Promise<{ port: number; close: () => P
     },
   }
 }
+
+export interface Smarthost {
+  readonly port: number
+  /** Messages accepted so far, as `rcpt` lists. */
+  readonly accepted: string[][]
+  close(): Promise<void>
+}
+
+/**
+ * A smarthost the outbound relay talks to. It accepts every message; a recipient whose local part starts `slow-`
+ * is answered `421 4.7.28` (a provider's throttling reply), `bad-` `550 5.1.1`.
+ */
+export async function startSmarthost(): Promise<Smarthost> {
+  const sockets = new Set<net.Socket>()
+  const accepted: string[][] = []
+  const server = net.createServer((s) => {
+    sockets.add(s)
+    s.on('error', () => undefined)
+    s.on('close', () => sockets.delete(s))
+    s.setEncoding('utf8')
+    let rcpts: string[] = []
+    let data = false
+    let buf = ''
+    s.write('220 smarthost.test ESMTP\r\n')
+    s.on('data', (chunk: string) => {
+      buf += chunk
+      for (;;) {
+        if (data) {
+          const end = buf.indexOf('\r\n.\r\n')
+          if (end < 0) return
+          buf = buf.slice(end + 5)
+          data = false
+          accepted.push(rcpts)
+          s.write('250 2.0.0 queued\r\n')
+          continue
+        }
+        const eol = buf.indexOf('\r\n')
+        if (eol < 0) return
+        const line = buf.slice(0, eol)
+        buf = buf.slice(eol + 2)
+        const verb = line.slice(0, 4).toUpperCase()
+        if (verb === 'EHLO' || verb === 'HELO') s.write('250-smarthost.test\r\n250 8BITMIME\r\n')
+        else if (verb === 'MAIL') {
+          rcpts = []
+          s.write('250 2.1.0 ok\r\n')
+        } else if (verb === 'RCPT') {
+          const to = /<([^>]*)>/.exec(line)?.[1] ?? ''
+          if (to.startsWith('slow-')) s.write('421 4.7.28 slow down, too many messages\r\n')
+          else if (to.startsWith('bad-')) s.write('550 5.1.1 no such user\r\n')
+          else {
+            rcpts.push(to)
+            s.write('250 2.1.5 ok\r\n')
+          }
+        } else if (verb === 'DATA') {
+          if (rcpts.length === 0) s.write('554 5.5.1 no valid recipients\r\n')
+          else {
+            data = true
+            s.write('354 go ahead\r\n')
+          }
+        } else if (verb === 'RSET') s.write('250 ok\r\n')
+        else if (verb === 'QUIT') {
+          s.write('221 bye\r\n')
+          s.end()
+        } else s.write('250 ok\r\n')
+      }
+    })
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  return {
+    port: (server.address() as net.AddressInfo).port,
+    accepted,
+    close: async () => {
+      for (const s of sockets) s.destroy()
+      await new Promise((resolve) => server.close(resolve))
+    },
+  }
+}
+
+/**
+ * A server whose outbound mail all goes to a `Smarthost` and whose shaping rules have four sources: `ip1` (plain),
+ * `ip2` (warming up for ten years), `ip3` (own address and EHLO name, one message a day) and `ip4` (disabled); pools
+ * `bulk` (ip1 ×1, ip2 ×3), `warm` (ip3) and `solo` (ip1); and one rule: a `421 4.7.28` reply throttles the path.
+ */
+export function shapedServer(): { test: typeof test; suite: () => Suite; smarthost: () => Smarthost } {
+  let smarthost: Smarthost
+  const today = new Date().toISOString().slice(0, 10)
+  const { test: t, suite } = serverTest(
+    async () => {
+      smarthost = await startSmarthost()
+      return {
+        config: {
+          outbound: { relay: { host: '127.0.0.1', port: smarthost.port } },
+          shaping: {
+            sources: {
+              ip1: {},
+              ip2: {
+                warmup: {
+                  start: '2026-01-01',
+                  schedule: [
+                    { day: 1, per_hour: 10000, per_day: 100000 },
+                    { day: 3650, per_day: 200000 },
+                  ],
+                },
+              },
+              ip3: {
+                address: '127.0.0.1',
+                ehlo: 'mx3.audit.test',
+                warmup: {
+                  start: today,
+                  schedule: [
+                    { day: 1, per_day: 1 },
+                    { day: 30, per_day: 5 },
+                  ],
+                },
+              },
+              ip4: { enabled: false },
+            },
+            pools: { bulk: ['ip1', { source: 'ip2', weight: 3 }], warm: ['ip3'], solo: ['ip1'] },
+            default: {
+              automation: [
+                { match: '^421 4\\.7\\.28 ', threshold: 1, window: '10m', action: 'throttle', max_connections: 1, duration: '1h' },
+              ],
+            },
+          },
+        },
+      }
+    },
+    () => smarthost.close(),
+  )
+  return { test: t, suite, smarthost: () => smarthost }
+}
