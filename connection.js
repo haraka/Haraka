@@ -911,6 +911,11 @@ class Connection {
         this.set('remote', 'info', this.remote.info || this.remote.host)
         plugins.run_hooks('connect', this)
     }
+    is_unknown_auth_mechanism() {
+        const offered = this.notes.allowed_auth_methods
+        const mechanism = /^AUTH +(\S+)/i.exec(this.current_line ?? '')?.[1].toUpperCase()
+        return Boolean(offered && mechanism && !offered.includes(mechanism))
+    }
     unrecognized_command_respond(retval, msg) {
         switch (retval) {
             case constants.ok:
@@ -933,6 +938,10 @@ class Connection {
                 // RFC 5321 §3.5.2: EXPN is a known command Haraka doesn't implement
                 if (/^EXPN\b/i.test(this.current_line ?? '')) {
                     return this.respond(502, msg || 'Command not implemented')
+                }
+                // RFC 4954 §4. Here, not in auth_base, so any plugin can provide a mechanism
+                if (retval === constants.cont && this.is_unknown_auth_mechanism()) {
+                    return this.respond(504, msg || '5.5.4 Unrecognized authentication type')
                 }
                 this.respond(500, msg || 'Unrecognized command')
         }
