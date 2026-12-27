@@ -1,0 +1,219 @@
+import net from 'node:net'
+import { expect, type Page, test as base } from '@playwright/test'
+import { ApiClient } from '../../../../src/admin-ui/api.ts'
+import { AuthClient } from '../../../../src/admin-ui/auth.ts'
+import { DirectoryApi, type Principal } from '../../../../src/admin-ui/directory.ts'
+import { cookieFetch } from '../../../../test/admin-ui/support/http.ts'
+import { seed } from '../../../../test/admin-ui/support/seed.ts'
+import { sendMail } from '../../../../test/admin-ui/support/smtp.ts'
+import { directoryServiceRef } from '#auth'
+import { type AccountStore, storeServiceRef } from '#store'
+import type { AccountId, MailboxId } from 'haraka/core'
+import { OPERATOR, type Suite, type SuiteOptions, startSuite } from './server.ts'
+
+export { OPERATOR, sendMail }
+
+export const unique = (p: string) => `${p}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`
+
+/** What a page must not do: throw, log an error, fail a request or get a 5xx. A test lists what it provokes on purpose. */
+export class PageErrors {
+  readonly seen: string[] = []
+  // the sign-in page asks for the session before there is one
+  #allowed: RegExp[] = [/^response: 401 GET \/auth\/session$/, /^console: .*status of 401/]
+  /** Errors matching `pattern` (the text of the console message, failed request or response) are expected. */
+  allow(pattern: RegExp): void {
+    this.#allowed.push(pattern)
+  }
+  add(text: string): void {
+    if (!this.#allowed.some((p) => p.test(text))) this.seen.push(text)
+  }
+}
+
+function watch(page: Page, errors: PageErrors): void {
+  page.on('pageerror', (e) => errors.add(`pageerror: ${e.message}`))
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.add(`console: ${m.text()}`)
+  })
+  page.on('requestfailed', (r) => errors.add(`requestfailed: ${r.method()} ${r.url()} ${r.failure()?.errorText}`))
+  page.on('response', (r) => {
+    if (r.status() >= 400) errors.add(`response: ${r.status()} ${r.request().method()} ${new URL(r.url()).pathname}`)
+  })
+}
+
+/** Playwright's `test` with a page-error watch on every page: the test fails when an unexpected error showed up. */
+export const test = base.extend<{ errors: PageErrors }>({
+  errors: async ({}, use) => use(new PageErrors()),
+  page: async ({ page, errors }, use) => {
+    watch(page, errors)
+    await use(page)
+    expect(errors.seen, 'errors and failed requests on the page').toEqual([])
+  },
+})
+
+/** `test` plus a server of its own (shaping off, no retention, ...), started for the file and closed after it. */
+export function serverTest(
+  options: SuiteOptions | (() => Promise<SuiteOptions>),
+  /** Runs before the server closes. */
+  cleanup?: () => Promise<void>,
+): { test: typeof test; suite: () => Suite } {
+  let suite: Suite | undefined
+  const t = test
+  t.beforeAll(async () => {
+    const opts = typeof options === 'function' ? await options() : options
+    suite = await startSuite({ port: 0, testHooks: true, webmail: true, ...opts })
+    await seed(suite.url)
+  })
+  t.afterAll(async () => {
+    await cleanup?.()
+    await suite?.close()
+    suite = undefined
+  })
+  return { test: t, suite: () => suite as Suite }
+}
+
+export async function signIn(page: Page, base: string, username = OPERATOR.username, password = OPERATOR.password): Promise<void> {
+  await page.goto(`${base}/admin/`)
+  await page.getByLabel('Username or email').fill(username)
+  await page.getByLabel('Password').fill(password)
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible()
+}
+
+/** Signs in as the operator and opens a view by its hash route. */
+export async function openView(page: Page, suite: Pick<Suite, 'url'>, route: string): Promise<void> {
+  await signIn(page, suite.url)
+  await page.goto(`${suite.url}/admin/#/${route}`)
+}
+
+export async function operatorApiAt(base: string): Promise<{ directory: DirectoryApi; api: ApiClient; auth: AuthClient }> {
+  const f = cookieFetch(base)
+  const auth = new AuthClient(`${base}/auth`, f)
+  await auth.login(OPERATOR)
+  const api = new ApiClient({ base: `${base}/api/v1`, csrf: auth.csrf, fetch: f })
+  return { directory: new DirectoryApi(api), api, auth }
+}
+
+/** A fresh account in the operator's domain on the server at `base`. */
+export async function newAccount(base: string, prefix: string, password = 'user-password-1'): Promise<Principal & { password: string }> {
+  const { directory } = await operatorApiAt(base)
+  const name = `${unique(prefix)}@admin.test`
+  return { ...(await directory.createPrincipal({ name, emails: [name], password })), password }
+}
+
+export type Rcpt = string | { readonly address: string; readonly destination: Record<string, unknown> }
+
+/** A destination of another traffic class than `remote` (`dsn`, `report`, `local`). */
+export const toClass = (address: string, cls: string): Rcpt => ({
+  address,
+  destination: { class: cls, domain: address.slice(address.lastIndexOf('@') + 1), transport: 'smtp', relay: null },
+})
+
+export interface EnqueueSpec {
+  readonly rcpts: readonly Rcpt[]
+  readonly from?: string
+  readonly tenant?: string
+  readonly campaign?: string
+  readonly pool?: string
+  readonly quarantine?: string
+  readonly leaseMs?: number
+  readonly ageMs?: number
+}
+
+/** Queues mail through the test hook; answers the queue ids. */
+export async function enqueue(base: string, spec: EnqueueSpec): Promise<{ queued: number; ids: string[]; leased: number }> {
+  const res = await fetch(`${base}/__test/enqueue`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(spec),
+  })
+  expect(res.ok, `enqueue: ${res.status}`).toBe(true)
+  return (await res.json()) as { queued: number; ids: string[]; leased: number }
+}
+
+/** Mail through the authenticated submission port of the server `suite` (queues it for outbound). */
+export async function submit(
+  suite: Pick<Suite, 'smtp'>,
+  from: { name: string; password: string },
+  to: readonly string[],
+  extra: { subject?: string } = {},
+): Promise<string> {
+  return sendMail({
+    port: suite.smtp.submission,
+    from: from.name,
+    to,
+    auth: { username: from.name, password: from.password },
+    ...extra,
+  })
+}
+
+const ORIGIN = { protocol: 'admin', session: null } as const
+
+/** Runs `fn` with the open mail store of the account that owns `address` on the server `suite`. */
+export async function withStore<T>(suite: Pick<Suite, 'server'>, address: string, fn: (store: AccountStore) => Promise<T>): Promise<T> {
+  const principal = await suite.server.services.get(directoryServiceRef).lookup(address)
+  if (principal === null) throw new Error(`no account ${address}`)
+  const service = suite.server.services.get(storeServiceRef)
+  await service.ensureAccount(principal.account as AccountId)
+  const store = await service.open(principal.account as AccountId)
+  try {
+    return await fn(store)
+  } finally {
+    await store.close()
+  }
+}
+
+const mailboxOf = async (store: AccountStore, name: string): Promise<MailboxId> => {
+  const all = await store.mailboxes()
+  const found = all.find((m) => m.name === name || m.specialUse.includes(`\\${name}`))
+  if (!found) throw new Error(`no mailbox ${name} among ${all.map((m) => m.name)}`)
+  return found.id
+}
+
+/** The raw text of every message in a mailbox (name or special use, e.g. `INBOX`, `Trash`) of the account. */
+export function messagesOf(suite: Pick<Suite, 'server'>, address: string, mailbox = 'INBOX'): Promise<string[]> {
+  return withStore(suite, address, async (store) => {
+    const id = await mailboxOf(store, mailbox)
+    const out: string[] = []
+    for await (const page of store.fetchMeta(id, { ranges: [[1, 0xffffffff]] }, ['blob', 'size'], {})) {
+      for (const m of page) {
+        const stream = await store.openPart({ blob: m.blob as never, start: 0, end: m.size as number })
+        out.push(Buffer.concat(await Array.fromAsync(stream)).toString())
+      }
+    }
+    return out
+  })
+}
+
+/** Appends a message dated `internalDate` to a mailbox of the account; the retention clock goes by that date. */
+export function appendMessage(
+  suite: Pick<Suite, 'server'>,
+  address: string,
+  mailbox: string,
+  m: { subject: string; internalDate: number },
+): Promise<void> {
+  return withStore(suite, address, async (store) => {
+    const w = store.blobWriter()
+    await w.write(Buffer.from(`From: old@example.org\r\nTo: ${address}\r\nSubject: ${m.subject}\r\n\r\nbody\r\n`))
+    await store.append(await mailboxOf(store, mailbox), [{ blob: await w.commit(), flags: [], internalDate: m.internalDate }], ORIGIN)
+  })
+}
+
+export const DAY = 86_400_000
+
+/** A smarthost that accepts the connection and never speaks: the mail sent to it stays under delivery. */
+export async function startStallServer(): Promise<{ port: number; close: () => Promise<void> }> {
+  const sockets = new Set<net.Socket>()
+  const server = net.createServer((s) => {
+    sockets.add(s)
+    s.on('error', () => undefined)
+    s.on('close', () => sockets.delete(s))
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  return {
+    port: (server.address() as net.AddressInfo).port,
+    close: async () => {
+      for (const s of sockets) s.destroy()
+      await new Promise((resolve) => server.close(resolve))
+    },
+  }
+}
