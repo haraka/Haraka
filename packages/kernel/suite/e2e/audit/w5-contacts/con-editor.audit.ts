@@ -248,20 +248,12 @@ test('WM-CON-020: Remove photo deletes the photo on save', async ({ page, signIn
 })
 
 test('WM-CON-020: the photo link reads "Add a photo" when there is none', async ({ page, signIn }) => {
-  test.fail(
-    true,
-    'BUG w5-contacts-02: a new contact\'s photo link reads "Choose a photo"; "Add a photo" shows only after Remove photo',
-  )
   await open(page, signIn, 'con020b')
   const form = await newContact(page)
   await bugShot(page, 'w5-contacts-02', () => expect(form.getByText('Add a photo')).toBeVisible({ timeout: 3000 }))
 })
 
 test("WM-CON-019: the photo field shows one link, not the browser's raw file control", async ({ page, signIn }) => {
-  test.fail(
-    true,
-    'BUG w5-contacts-05: the editor shows the native Choose File / No file chosen control under the photo link (no .file-pick style)',
-  )
   await open(page, signIn, 'con019b')
   const form = await newContact(page)
   await bugShot(page, 'w5-contacts-05', () =>

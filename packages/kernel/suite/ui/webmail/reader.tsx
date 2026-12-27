@@ -361,6 +361,7 @@ function MessageView({
   const ctx = useApp()
   const { model, contacts, compose, editDraft, navigate, masked } = ctx
   const identities = useStore(model.store, (s) => s.identities)
+  const rights = useStore(model.store, () => model.rights)
   useStore(masked.store, (s) => s.list)
   const maskedTo = masked.of(email.keywords)
   const mailboxes = useStore(model.store, (s) => s.mailboxes)
@@ -390,12 +391,12 @@ function MessageView({
         run: () => compose(responseDraft(ctx, email, 'forward')),
       },
       '-',
-      {
+      rights.maySetSeen && {
         label: t('action.markUnread'),
         icon: 'unread',
         run: () => report(model.setKeyword([email.id], '$seen', false, { thread: false })),
       },
-      {
+      rights.maySetKeywords && {
         label: flagged ? t('action.unflag') : t('action.flag'),
         icon: 'flag',
         run: () => report(model.setKeyword([email.id], '$flagged', !flagged, { thread: false })),
@@ -451,15 +452,17 @@ function MessageView({
         </button>
         {expanded && email.bodyValues !== undefined ? (
           <span class="card-tools">
-            <button
-              type="button"
-              class={`icon-btn${flagged ? ' on' : ''}`}
-              aria-pressed={flagged}
-              title={flagged ? t('message.unflagThis') : t('message.flagThis')}
-              onClick={() => report(model.setKeyword([email.id], '$flagged', !flagged, { thread: false }))}
-            >
-              <Icon name="flag" label={t('action.flag')} />
-            </button>
+            {rights.maySetKeywords ? (
+              <button
+                type="button"
+                class={`icon-btn${flagged ? ' on' : ''}`}
+                aria-pressed={flagged}
+                title={flagged ? t('message.unflagThis') : t('message.flagThis')}
+                onClick={() => report(model.setKeyword([email.id], '$flagged', !flagged, { thread: false }))}
+              >
+                <Icon name="flag" label={t('action.flag')} />
+              </button>
+            ) : null}
             {isDraft ? (
               <button type="button" class="tool" onClick={() => editDraft(email.id)}>
                 <Icon name="drafts" /> {t('action.editDraft')}

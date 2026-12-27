@@ -16,7 +16,7 @@ import {
 import { ComposeController } from '../../src/webmail/state/compose.ts'
 import { ContactsModel } from '../../src/webmail/state/contacts.ts'
 import { MailModel } from '../../src/webmail/state/mail.ts'
-import { ownerLabel, SharingModel } from '../../src/webmail/state/sharing.ts'
+import { emptyGrant, ownerLabel, SharingModel } from '../../src/webmail/state/sharing.ts'
 import { ALICE, startSuite } from './support/suite-server.ts'
 
 const BOB = { username: 'bob@suite.test', password: 'bob-dev-password' }
@@ -52,6 +52,15 @@ async function admin(method: string, path: string, body?: unknown): Promise<Reco
   assert.ok(res.ok, `${method} ${path}: ${res.status} ${await res.clone().text()}`)
   return res.status === 204 ? {} : ((await res.json()) as Record<string, unknown>)
 }
+
+describe('an empty delegation', () => {
+  it('has no rights and no send right', () => {
+    assert.equal(emptyGrant({}, null), true)
+    assert.equal(emptyGrant({ mailbox: undefined, calendar: '' }, null), true)
+    assert.equal(emptyGrant({ mailbox: 'lrs' }, null), false)
+    assert.equal(emptyGrant({}, 'as'), false)
+  })
+})
 
 describe('sharing levels', () => {
   it('maps plain-word levels to JMAP rights and back, for every kind', () => {

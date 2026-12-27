@@ -7,7 +7,6 @@ import {
   type Kind,
   newPerson,
   principalOf,
-  bug,
   test,
 } from './shr-support.ts'
 import { evidence } from './shr-support.ts'
@@ -50,7 +49,6 @@ test('WM-SHR-016: the bell is hidden without notices, counts them and opens Shar
 })
 
 test('WM-SHR-016: the bell button is named once, "Sharing notifications: N"', async ({ open }) => {
-  bug('w5-contacts-SHR-02: the bell reads its count twice ("Sharing notifications: 1 1")')
   const owner = await newUser('shr016n')
   const sharee = await newUser('shr016m')
   const [j, js] = [await Jmap.as(owner), await Jmap.as(sharee)]

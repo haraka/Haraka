@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { createCalendar, createFolder, evidence, FULL, newPerson, principalOf, bug, test } from './shr-support.ts'
+import { createCalendar, createFolder, evidence, FULL, newPerson, principalOf, test } from './shr-support.ts'
 import { expect, Jmap, newUser, unique, type User } from './support.ts'
 
 const FILE_RIGHTS = {
@@ -143,7 +143,6 @@ async function ownAccessDialog(open: (u: User, hash?: string) => Promise<Page>, 
 }
 
 test('WM-SHR-012: Cancel leaves the rights as they were and the select shows them again', async ({ open }) => {
-  bug('w5-contacts-SHR-03: after Cancel on the own-access question the level select keeps the rejected level')
   const { page, rightsOf, select, ask } = await ownAccessDialog(open, 'shr012c')
   await expect(select).toHaveValue('manage')
   await select.selectOption({ label: 'Can view' })
@@ -190,9 +189,6 @@ test('WM-SHR-012: removing your own access to a files folder asks first; Continu
 test('WM-SHR-011: a bookmarked files folder says it is not available once the owner stopped sharing it', async ({
   open,
 }) => {
-  bug(
-    'w5-contacts-SHR-05: reloading a files folder that is no longer shared shows "no FileNode/query response for call c1"',
-  )
   const { page, bob, rightsOf, dialog, ask } = await ownAccessDialog(open, 'shr011f')
   await dialog.getByRole('button', { name: `Remove ${bob.username}` }).click()
   await ask.getByRole('button', { name: 'Continue' }).click()
@@ -204,7 +200,6 @@ test('WM-SHR-011: a bookmarked files folder says it is not available once the ow
 })
 
 test('WM-SHR-012: after lowering your own access the dialog does not claim Only you.', async ({ open }) => {
-  bug('w5-contacts-SHR-04: after a sharee lowers their own files access the share dialog reads "Only you."')
   const { page, select, ask, dialog } = await ownAccessDialog(open, 'shr012n')
   await select.selectOption({ label: 'Can edit' })
   await ask.getByRole('button', { name: 'Continue' }).click()

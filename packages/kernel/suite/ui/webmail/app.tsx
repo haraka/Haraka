@@ -242,8 +242,11 @@ export function App({
       composeSeq += 1
       composeKeys.set(c, composeSeq)
       setCompose(c)
+      // Only the mail screens render the compose pane.
+      if (parseRoute(location.hash).kind !== 'mail')
+        navigate(formatRoute({ kind: 'mail', mailboxId: model.state.view.mailboxId, search: '', thread: null }))
     },
-    [compose, model, config, smime],
+    [compose, model, config, smime, navigate],
   )
 
   // The pane closes at once; the toast of the pending send carries the undo window and any failure.

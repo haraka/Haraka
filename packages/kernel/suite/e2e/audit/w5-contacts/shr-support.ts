@@ -166,11 +166,6 @@ export const FULL: Record<Kind, Record<string, Record<string, boolean>>> = {
   },
 }
 
-/** Marks the test as a known product bug: it must fail until the product is fixed. `SHR_RAW=1` runs it as a plain test to see how it fails. */
-export function bug(description: string): void {
-  test.fail(process.env.SHR_RAW === undefined, `BUG ${description}`)
-}
-
 const DELEGATION = 'https://harakamail.com/jmap/delegation'
 
 /** A `Delegation/*` call as the user (the shared `Jmap` helper does not declare the delegation capability). */

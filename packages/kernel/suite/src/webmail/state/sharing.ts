@@ -40,6 +40,10 @@ export interface Delegation {
   readonly send: SendRight | null
 }
 
+/** A delegation with no rights and no send right grants nothing, and the server holds none. */
+export const emptyGrant = (rights: Delegation['rights'], send: SendRight | null): boolean =>
+  Object.values(rights).every((r) => !r) && send === null
+
 export interface SharingState {
   readonly status: 'idle' | 'loading' | 'ready' | 'error'
   readonly accounts: readonly SharedAccount[]
@@ -301,7 +305,7 @@ export class SharingModel {
   /** Creates or replaces the account share of `principalId`; no rights and no send right removes it. */
   async setDelegation(principalId: Id, rights: Delegation['rights'], send: SendRight | null): Promise<void> {
     const existing = (await this.delegations()).find((d) => d.principalId === principalId)
-    const empty = Object.values(rights).every((r) => !r) && send === null
+    const empty = emptyGrant(rights, send)
     const accountId = this.client.ownAccountId
     const args =
       existing === undefined

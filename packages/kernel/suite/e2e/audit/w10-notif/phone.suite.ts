@@ -57,7 +57,6 @@ test('WM-DLG-011: on a phone a delegate is added in a dialog that fits and the r
 })
 
 test('WM-DLG-001: on a phone a page load on the Delegation tab lists the delegates', async ({ page, browserName }) => {
-  test.fail(true, 'BUG w10-notif-04: a page load on the Delegation tab shows "connect() first" and Loading… for good')
   const { owner, other } = await people()
   await delegate(owner, other, { mailbox: 'lrs' }, 'as')
   await suiteLogin(page, browserName, owner, '#/settings/delegation')

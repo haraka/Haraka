@@ -63,10 +63,6 @@ test('WM-CON-028: the email on the card is a "Write to" button that opens Compos
   page,
   signIn,
 }) => {
-  test.fail(
-    true,
-    "BUG w5-contacts-03: Write, the email link and the row menu's Write to open no compose window on the Contacts screen",
-  )
   await seeded(page, signIn, 'con028')
   const card = page.getByRole('article', { name: 'Zoe Tester' })
   const button = card.getByRole('button', { name: 'zoe@example.org' })
@@ -79,10 +75,6 @@ test('WM-CON-028: the email on the card is a "Write to" button that opens Compos
 })
 
 test('WM-CON-029: Write opens Compose to the first email', async ({ page, signIn }) => {
-  test.fail(
-    true,
-    "BUG w5-contacts-03: Write, the email link and the row menu's Write to open no compose window on the Contacts screen",
-  )
   await seeded(page, signIn, 'con029')
   await page.getByRole('article', { name: 'Zoe Tester' }).getByRole('button', { name: 'Write', exact: true }).click()
   await bugShot(page, 'w5-contacts-03', () =>

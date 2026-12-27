@@ -90,6 +90,7 @@ export const sharingText = defineNamespace('webmail-sharing', {
   'delegate.removeAccess': 'Remove access',
   'delegate.saved': 'Saved {name}',
   'delegate.removed': 'Removed {name}',
+  'delegate.empty': 'Choose an access level or a way to send.',
 } as const)
 
 registerCatalog('webmail-sharing', 'fr-CA', () => import('./sharing.fr-CA.ts'))
