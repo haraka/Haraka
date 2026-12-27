@@ -718,7 +718,7 @@ export class FilesModel {
     if (place.kind === 'shared') return
     const key = this.#key
     try {
-      await this.#resync(place)
+      await this.#resync(place, key)
     } catch (err) {
       if (!isLost(err)) throw err
       // an answer for a screen the user has left says nothing about the one on show
@@ -726,9 +726,9 @@ export class FilesModel {
     }
   }
 
-  async #resync(place: Exclude<Place, { kind: 'shared' }>): Promise<void> {
+  async #resync(place: Exclude<Place, { kind: 'shared' }>, key: number): Promise<void> {
     if (this.#nodeState !== null && !(await this.#nodeChanges())) return
-    const key = this.#key
+    if (key !== this.#key) return
     if (this.state.trashId === null) await this.#findTrash()
     if (!(await this.#loadPath(place, key))) return
     if (this.state.status === 'gone') this.store.set({ status: 'ready' })

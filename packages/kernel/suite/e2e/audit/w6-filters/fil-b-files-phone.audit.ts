@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { Api, openFiles, READ, rowNamed, sandbox } from '../../webmail/files-support.ts'
-import { evidence, freshUser, knownBug, watch } from './fil-b-support.ts'
+import { evidence, freshUser, watch } from './fil-b-support.ts'
 
 test.use({ serviceWorkers: 'block' })
 
@@ -85,7 +85,6 @@ test('WM-FIL-087: the top-bar New menu has Upload files and New folder, and make
 })
 
 test('WM-FIL-087: the top-bar New button is disabled in a folder shared as Can view', async ({ page, browserName }) => {
-  knownBug('B03', 'the New button (sidebar, and top bar on a phone) is enabled in a folder shared as Can view')
   const owner = await freshUser()
   const sharee = await freshUser()
   const [o, s] = await Promise.all([Api.as(owner), Api.as(sharee)])

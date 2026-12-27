@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { ALICE, Api, BOB, EDIT, openFiles, rowNamed, sandbox } from '../../webmail/files-support.ts'
-import { evidence, freshUser, knownBug, toast, watch } from './fil-b-support.ts'
+import { evidence, freshUser, toast, watch } from './fil-b-support.ts'
 
 test.use({ serviceWorkers: 'block' })
 
@@ -306,7 +306,6 @@ test('WM-FIL-054: opening the Trash right after a delete shows the Trash, whenev
   page,
   browserName,
 }) => {
-  knownBug('B06', 'the list changes of an earlier delete put the old folder back in the breadcrumb of the Trash')
   const user = await freshUser()
   const a = await Api.as(user)
   const box = await sandbox(a, 'trashrace')
