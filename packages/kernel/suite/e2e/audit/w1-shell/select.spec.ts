@@ -151,7 +151,6 @@ test('WM-SEL-006: a selected conversation that another window archives is droppe
   request,
   context,
 }) => {
-  test.fail(true, 'BUG w1-shell-61: a conversation that leaves the list by a push stays counted in the selection')
   await threeSelected(page, request)
   const other = await context.newPage()
   await other.goto('/webmail/')

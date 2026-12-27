@@ -332,6 +332,16 @@ export function App({
     return () => removeEventListener('hashchange', onHash)
   }, [])
 
+  // An app the server does not offer is a link to nowhere; mail is where an unknown hash lands too.
+  useEffect(() => {
+    if (status !== 'ready') return
+    const offered = { calendar: calendar.available, contacts: contacts.available, files: files.available }
+    if (route.kind !== 'calendar' && route.kind !== 'contacts' && route.kind !== 'files') return
+    if (offered[route.kind]) return
+    history.replaceState(null, '', '#/')
+    setRoute(parseRoute('#/'))
+  }, [status, route, calendar, contacts, files])
+
   // Start, then follow pushes until sign-out.
   useEffect(() => {
     const ac = new AbortController()
@@ -560,7 +570,8 @@ export function App({
         route.account !== undefined &&
         mode === 'mail' &&
         !GLOBAL_COMMANDS.includes(command) &&
-        command !== 'markAllRead'
+        command !== 'markAllRead' &&
+        !(compose !== null && (command === 'back' || command === 'send'))
       )
         return
       if (mode !== 'mail') {

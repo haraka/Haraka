@@ -120,10 +120,10 @@ export function rowMenu(ctx: AppContext, row: Row, showSource: () => void): Menu
         run: () => act(model.archive(targets)),
       },
     rights.mayRemoveItems && {
-      label: role === 'trash' ? mail.t('action.deleteForever') : mail.t('action.delete'),
+      label: model.removeDestroys ? mail.t('action.deleteForever') : mail.t('action.delete'),
       icon: 'trash',
       hint: '#',
-      danger: role === 'trash',
+      danger: model.removeDestroys,
       run: () => act(model.remove(targets)),
     },
     rights.mayRemoveItems && { label: mail.t('action.moveTo'), icon: 'move', items: moveItems(ctx, targets) },

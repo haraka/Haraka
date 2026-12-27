@@ -145,7 +145,6 @@ test('WM-THM-004: every Settings tab and the open menus meet WCAG AA contrast in
 })
 
 test('WM-THM-004: the initial on the account button stays readable under the pointer', async ({ page }) => {
-  test.fail(true, 'BUG w1-shell-02: the account avatar initial turns near-black on dark blue (2.7:1) on hover')
   await suiteSignIn(page)
   for (const scheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: scheme })

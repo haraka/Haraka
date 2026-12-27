@@ -95,7 +95,6 @@ test('WM-SET-005: the tab strip lists every tab in order, then the way back to m
 })
 
 test('WM-SET-005: the current tab is exposed to assistive technology, not only drawn differently', async ({ page }) => {
-  test.fail(true, 'BUG w9-settings-03: the current Settings tab has only a CSS class; no aria-current or aria-selected')
   await signIn(page, ALICE, '#/settings/vacation')
   await evidence(page, 'w9-settings-03')
   const marked = current(page)

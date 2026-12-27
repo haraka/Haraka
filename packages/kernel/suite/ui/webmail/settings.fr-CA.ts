@@ -16,6 +16,7 @@ const fr: Translation<typeof settingsText.en> = {
   'tab.smime': 'S/MIME',
   'tab.shortcuts': 'Raccourcis clavier',
   settings: 'Paramètres',
+  tabs: 'Sections des paramètres',
   back: '← Retour à Courriel',
   'signout.title': 'Se déconnecter partout?',
   'signout.message': 'Vous devrez vous reconnecter sur chaque appareil.',

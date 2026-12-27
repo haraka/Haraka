@@ -1081,11 +1081,16 @@ export class MailModel {
     await this.move(reps, archive.id, mailModel.t('toast.archived', { count: reps.length }))
   }
 
-  /** Moves to Trash; in Trash or Junk, destroys for good. */
+  /** True where `remove` destroys for good: in Trash and Junk, or with no Trash to move to. */
+  get removeDestroys(): boolean {
+    const role = this.state.mailboxes.find((m) => m.id === this.state.view.mailboxId)?.role
+    return this.mailbox('trash') === undefined || role === 'trash' || role === 'junk'
+  }
+
+  /** Moves to Trash; where `removeDestroys`, destroys for good. */
   async remove(reps = this.targets()): Promise<void> {
     const trash = this.mailbox('trash')
-    const here = this.state.mailboxes.find((m) => m.id === this.state.view.mailboxId)
-    if (trash !== undefined && here?.role !== 'trash' && here?.role !== 'junk') {
+    if (trash !== undefined && !this.removeDestroys) {
       await this.move(reps, trash.id, mailModel.t('toast.deleted', { count: reps.length }))
       return
     }
@@ -1266,8 +1271,11 @@ export class MailModel {
     if (next === undefined) return this.#reload()
     const missing = res.added.map((a) => a.id).filter((id) => !this.emails.has(id))
     if (missing.length) await this.#fetchRows(missing)
+    const kept = new Set(next)
     this.store.set((s) => ({
       list: { ...s.list, ids: next, total: next.length, queryState: res.newQueryState },
+      selected: new Set([...s.selected].filter((x) => kept.has(x))),
+      rangeBase: new Set([...s.rangeBase].filter((x) => kept.has(x))),
       version: s.version + 1,
     }))
     this.#repage()

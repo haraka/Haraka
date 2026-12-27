@@ -15,6 +15,7 @@ export const settingsText = defineNamespace('webmail-settings', {
   'tab.smime': 'S/MIME',
   'tab.shortcuts': 'Keyboard shortcuts',
   settings: 'Settings',
+  tabs: 'Settings sections',
   back: '← Back to mail',
   'signout.title': 'Sign out everywhere?',
   'signout.message': 'You will need to sign in again on every device.',

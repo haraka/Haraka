@@ -14,10 +14,6 @@ test('WM-SEC-001: the sign-in form fits the phone, light and dark, with no field
 })
 
 test('WM-SEC-001: the Sign in button is at least 44 px high on a phone', async ({ page }) => {
-  test.fail(
-    true,
-    'BUG w9-settings-02: the Sign in button is 36 px high on a phone, under the 44 px the other phone screens keep',
-  )
   await page.goto('/webmail/')
   const button = page.getByRole('button', { name: 'Sign in', exact: true })
   await expect(button).toBeVisible()

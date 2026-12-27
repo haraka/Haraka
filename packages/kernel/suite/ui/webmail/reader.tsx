@@ -87,6 +87,7 @@ function ActionButtons({ onMove, more }: { onMove: () => void; more?: readonly M
   }
   const anyUnread = model.targets().some((id) => model.row(model.indexOf(id))?.unread)
   const spam = rights.mayRemoveItems && role !== 'junk'
+  const destroys = useStore(model.store, () => model.removeDestroys)
   const markSpam = act(() => model.markSpam())
   const flag = act(() => model.toggleFlag())
   return (
@@ -96,7 +97,12 @@ function ActionButtons({ onMove, more }: { onMove: () => void; more?: readonly M
           {role !== 'archive' ? (
             <ToolButton icon="archive" label={t('action.archive')} keys="e" onClick={act(() => model.archive())} />
           ) : null}
-          <ToolButton icon="trash" label={t('action.delete')} keys="#" onClick={act(() => model.remove())} />
+          <ToolButton
+            icon="trash"
+            label={destroys ? t('action.deleteForever') : t('action.delete')}
+            keys="#"
+            onClick={act(() => model.remove())}
+          />
           {spam ? <ToolButton extra icon="spam" label={t('action.spam')} keys="!" onClick={markSpam} /> : null}
           <button
             type="button"

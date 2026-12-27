@@ -1,5 +1,5 @@
 import type { JSX } from 'preact'
-import { useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { type AuthClient, AuthError } from '../../src/webmail/auth.ts'
 import { signin } from '../../src/webmail/auth.i18n.ts'
 import { useT } from './i18n.tsx'
@@ -9,6 +9,11 @@ export function Login({ auth, title, onDone }: { auth: AuthClient; title: string
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [needCode, setNeedCode] = useState(false)
+  const codeField = useRef<HTMLInputElement>(null)
+  // autofocus only applies at page load; the field appears after the first submit
+  useEffect(() => {
+    if (needCode) codeField.current?.focus()
+  }, [needCode])
   const submit = async (e: Event): Promise<void> => {
     e.preventDefault()
     const form = new FormData(e.currentTarget as HTMLFormElement)
@@ -49,7 +54,14 @@ export function Login({ auth, title, onDone }: { auth: AuthClient; title: string
         {needCode ? (
           <label>
             {t('login.code')}
-            <input name="totp" inputMode="numeric" autocomplete="one-time-code" pattern="[0-9]*" required autofocus />
+            <input
+              ref={codeField}
+              name="totp"
+              inputMode="numeric"
+              autocomplete="one-time-code"
+              pattern="[0-9]*"
+              required
+            />
           </label>
         ) : null}
         <label class="login-remember">

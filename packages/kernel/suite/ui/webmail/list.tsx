@@ -44,6 +44,7 @@ export function MessageList(): JSX.Element {
   const role = useStore(model.store, (s) =>
     s.view.search === '' ? (s.mailboxes.find((m) => m.id === s.view.mailboxId)?.role ?? null) : null,
   )
+  const destroys = useStore(model.store, () => model.removeDestroys)
   const frame = useRef(0)
   // Selection mode on a phone: entered by a long press, it lasts while anything is selected, and a tap toggles.
   const touchSelecting = useRef(false)
@@ -220,8 +221,8 @@ export function MessageList(): JSX.Element {
               type="button"
               class="icon-btn row-act"
               tabIndex={-1}
-              title={t('action.delete')}
-              aria-label={t('action.delete')}
+              title={destroys ? t('action.deleteForever') : t('action.delete')}
+              aria-label={destroys ? t('action.deleteForever') : t('action.delete')}
               onClick={(e) => {
                 e.stopPropagation()
                 model.remove([id]).catch(() => {})

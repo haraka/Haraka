@@ -60,7 +60,6 @@ for (const [app, hash, urn] of [
   test(`WM-SHL-002: a link to #/${hash} on a server without ${app} does not open the ${app} screen`, async ({
     page,
   }) => {
-    test.fail(true, 'BUG w1-shell-30: a link to an app the server does not offer opens its screen')
     if (urn !== null) await withoutCapabilities(page, [urn])
     await fakeLogin(page)
     await page.goto(`/webmail/#/${hash}`)
