@@ -2725,6 +2725,29 @@ describe('connection', () => {
             })
         }
 
+        for (const line of ['NOOP\r\n', 'RSET\r\n', 'HELP\r\n']) {
+            it(`hands ${line.trim()} during an AUTH challenge to unrecognized_command (RFC 4954 §4)`, (tc) => {
+                const seen = recordVerdicts(tc)
+                t.connection.state = CMD
+                t.connection.notes.authenticating = true
+                t.connection.notes.auth_method = 'PLAIN'
+                t.connection.process_line(Buffer.from(line))
+                assert.deepEqual(seen.hooks, ['unrecognized_command'])
+                assert.deepEqual(seen.params, [[line.trim(), '']])
+                assert.deepEqual(seen.codes, [])
+            })
+        }
+
+        it('still allows QUIT during an AUTH challenge', () => {
+            const conn = t.connection
+            let quit = false
+            conn.state = CMD
+            conn.notes.authenticating = true
+            conn.cmd_quit = () => (quit = true)
+            conn.process_line(Buffer.from('QUIT\r\n'))
+            assert.equal(quit, true)
+        })
+
         it('drops a line while a hook runs', (tc) => {
             const seen = recordVerdicts(tc)
             t.connection.state = PAUSE_SMTP

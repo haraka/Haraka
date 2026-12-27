@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 #### Fixed
 
+- fix(auth): hand challenge lines to SASL #3783
 - fix(auth): 504 to an unknown AUTH mechanism #3784
 - fix(plugins): late cancelled callback keeps current hook #3779
 - fix(tls): drop certs removed from config/tls #3778
@@ -13,13 +14,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix(outbound): make queue stats idempotent #3796
 - fix: reject STARTTLS with parameters #3785
 - fix(outbound): an unloadable queue file holds no slot #3769
+- fix(smtp_client): ignore extensions in a 4xx EHLO #3776
 - fix(outbound): flush delivers each message once #3777
 - fix(outbound): close multipart/related in a bounce without an image #3790
 - fix: keep teardown state on late responses #3795
 - fix(outbound): bounce refused rcpts on a 4xx to DATA
 - fix(smtp_client): discard clear-text capabilities after TLS upgrade #3788
 - fix(outbound): log a failed queue file removal #3772
-- fix(smtp_client): ignore extensions in a 4xx EHLO #3776
+- fix(outbound): defer when a queue file rename fails #3801
 
 ### [3.6.0] - 2026-12-26
 
