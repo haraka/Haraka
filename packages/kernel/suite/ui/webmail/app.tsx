@@ -199,15 +199,21 @@ export function App({
   const reopen = useRef<(c: ComposeController) => void>(() => {})
   const pending = useMemo(() => new PendingSends({ reopen: (c) => reopen.current(c) }), [])
 
-  // A link followed from the open drawer replaces its history entry: Back must not return to a closed drawer.
-  const navigate = useCallback((hash: string) => {
-    if (location.hash === hash) setRoute(parseRoute(hash))
-    else if (drawerEntry.current) {
-      drawerEntry.current = false
-      history.replaceState(null, '', hash)
-      setRoute(parseRoute(hash))
-    } else location.hash = hash
-  }, [])
+  // A link followed from the open drawer closes it and replaces its history entry: Back must not return to a closed drawer.
+  const navigate = useCallback(
+    (hash: string) => {
+      if (location.hash === hash) {
+        setRoute(parseRoute(hash))
+        closeFolders()
+      } else if (drawerEntry.current) {
+        drawerEntry.current = false
+        setNavOpen(false)
+        history.replaceState(null, '', hash)
+        setRoute(parseRoute(hash))
+      } else location.hash = hash
+    },
+    [closeFolders],
+  )
 
   const openCompose = useCallback(
     (draft: Draft, savedId: string | null = null) => {
@@ -279,6 +285,7 @@ export function App({
       account: null,
       own: model,
       mailOf: (accountId: Id) => scopedFor(accountId).mail,
+      filesOf: (accountId: Id) => scopedFor(accountId).files,
       sharing,
       images,
       masked,

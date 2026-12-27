@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { expect, type Page, test } from '@playwright/test'
 import { Api, EDIT, openFiles, READ, rowNamed, sandbox } from '../../webmail/files-support.ts'
-import { evidence, freshUser, knownBug, toast, watch } from './fil-b-support.ts'
+import { evidence, freshUser, toast, watch } from './fil-b-support.ts'
 
 test.use({ serviceWorkers: 'block', permissions: ['clipboard-read', 'clipboard-write'] })
 
@@ -135,7 +135,6 @@ test('WM-FIL-066: the Trash row menu offers Restore and Delete forever, and noth
   page,
   browserName,
 }) => {
-  knownBug('B01', 'the menu of a trashed file offers "Share folder…" and opens the share dialog of the Trash')
   const user = await freshUser()
   const a = await Api.as(user)
   const trash = (await a.children(null)).find((n) => n.name === 'Trash')?.id as string

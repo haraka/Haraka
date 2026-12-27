@@ -399,10 +399,21 @@ export function createListEngine(o: ListEngineOptions): ListEngine {
     raw: Uint8Array,
     author: string,
     msg: ListMessage,
+    vouched: boolean,
     signal?: Cancellable,
   ): Promise<RecipientOutcome> {
-    // a hold mails every moderator: a stranger's flood counts against the request limits
-    if (o.limiter && !(await o.limiter.admit({ ip: d.item.origin.remoteIp, address: author }, signal, d.log)))
+    // a hold mails every moderator: only a stranger's flood counts against the request limits
+    const answerable =
+      d.item.origin.auth !== null ||
+      (vouched &&
+        (s.owners.includes(author) ||
+          s.moderators.includes(author) ||
+          (await roster(d.list, d.members, signal)).includes(author)))
+    if (
+      !answerable &&
+      o.limiter &&
+      !(await o.limiter.admit({ ip: d.item.origin.remoteIp, address: author }, signal, d.log))
+    )
       return discarded('request limit')
     await o.store.expireHeld(d.list.id, now() - heldTtl, signal)
     if ((await o.store.heldIn(d.list.id, signal)) >= maxHeld) {
@@ -518,7 +529,7 @@ export function createListEngine(o: ListEngineOptions): ListEngine {
       s.post === 'anyone' ||
       (known && (s.owners.includes(author) || s.moderators.includes(author))) ||
       (known && s.post === 'members' && (await roster(d.list, d.members, signal)).includes(author))
-    if (!allowed) return hold(d, s, raw, author, msg, signal)
+    if (!allowed) return hold(d, s, raw, author, msg, known, signal)
     return { outcome: 'forwarded', queueIds: await distribute(d.list, s, raw, d.item, d.members, d.log, signal) }
   }
 

@@ -177,10 +177,6 @@ test('WM-CAL-118: the offline failure in the dialog reads like the same failure 
   open,
   watch,
 }) => {
-  test.fail(
-    true,
-    'BUG w3-cal-60: the event dialog shows the browser text "Failed to fetch" when offline, not the app sentence',
-  )
   watch.allow(/requestfailed|ERR_INTERNET_DISCONNECTED/)
   await open('#/calendar/week/2030-02-12')
   await expect(status(page)).toHaveAttribute('data-status', 'ready')

@@ -338,6 +338,7 @@ export function AccountDetail({ id }: { id: string }): JSX.Element {
   const save = useAction()
   const del = useAction()
   const signOut = useAction()
+  const [signOuts, setSignOuts] = useState(0)
   const [formError, setFormError] = useState<string | null>(null)
   if (p.data === undefined)
     return (
@@ -443,7 +444,7 @@ export function AccountDetail({ id }: { id: string }): JSX.Element {
       {principal.account !== null ? <UsageCard principal={principal} /> : null}
       {principal.account !== null ? <AccountSharingCard owner={principal} /> : null}
       {principal.account !== null ? <MaskedCard principal={principal} /> : null}
-      {principal.kind === 'shared' ? null : <AccountCredentials principal={principal} />}
+      {principal.kind === 'shared' ? null : <AccountCredentials principal={principal} reloadKey={signOuts} />}
       {access.operator ? (
         <ConnectedApps
           list={() => session.directory.grants(principal.id)}
@@ -459,6 +460,7 @@ export function AccountDetail({ id }: { id: string }): JSX.Element {
           onConfirm={() =>
             signOut.run(async () => {
               await session.directory.signOutEverywhere(principal.id)
+              setSignOuts((n) => n + 1)
               notify(t('signout.done', { name: principal.name }))
             })
           }
@@ -505,11 +507,12 @@ function UsageCard({ principal }: { principal: Principal }): JSX.Element {
   )
 }
 
-function AccountCredentials({ principal }: { principal: Principal }): JSX.Element {
+/** `reloadKey` changes when the page revokes credentials outside this card (Sign out everywhere). */
+function AccountCredentials({ principal, reloadKey }: { principal: Principal; reloadKey: number }): JSX.Element {
   const { session } = useApp()
   // the server asks for a recent sign-in when the account is the admin's own
   const { guard, prompt } = useRecentSignIn()
-  const creds = useLoad(() => session.directory.credentials(principal.id), [principal.id])
+  const creds = useLoad(() => session.directory.credentials(principal.id), [principal.id, reloadKey])
   return (
     <>
       {prompt}

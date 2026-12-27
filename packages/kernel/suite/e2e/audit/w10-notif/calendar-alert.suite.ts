@@ -62,7 +62,6 @@ test('WM-NTF-038: an alert that falls due while the page is open shows in the pa
 })
 
 test("WM-NTF-038: the page's own notification for an alert opens the event's day", async ({ page }) => {
-  test.fail(true, 'BUG w10-notif-02: the in-page alert notification opens today, not the day of the event')
   const { worker, day, tag } = await alertSoon(page)
   await expect.poll(async () => (await worker.shown()).find((n) => n.tag === tag), { timeout: 30_000 }).toBeTruthy()
   const notice = (await worker.shown()).find((n) => n.tag === tag)

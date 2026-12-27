@@ -53,10 +53,6 @@ test('WM-CAL-004: an unknown view falls back to the week; a date that is not a d
 })
 
 test('WM-CAL-004: an impossible date such as 2027-13-45 falls back to today', async ({ page, open }) => {
-  test.fail(
-    true,
-    'BUG w3-cal-01: #/calendar/week/2027-13-45 shows 14 – 20 Feb 2028 (the date rolls over) instead of today',
-  )
   await page.clock.setFixedTime(TODAY)
   await open('#/calendar/week/2027-13-45')
   await ready(page)

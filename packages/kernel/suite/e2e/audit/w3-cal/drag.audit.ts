@@ -61,10 +61,6 @@ test('WM-CAL-054: dragging an event one column right moves it to the next day at
 })
 
 test('WM-CAL-054: one drag across several columns moves the event that many days', async ({ page, open, seed }) => {
-  test.fail(
-    true,
-    'BUG w3-cal-21: a drag over two or more columns stalls after the first (the box is re-created in the next column and loses the pointer)',
-  )
   const title = unique('Drag far')
   await seed.event({ title, start: '2028-03-09T10:00' })
   await open('#/calendar/week/2028-03-06')

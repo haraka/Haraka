@@ -1,5 +1,5 @@
 import type { JSX } from 'preact'
-import { useEffect, useRef } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { ApiError } from '../../src/admin-ui/api.ts'
 import { formatTime } from '../../src/admin-ui/format.ts'
 import {
@@ -30,7 +30,11 @@ export function MailingList({ id, showHeld }: { id: string; showHeld: boolean })
       throw err
     }
   }, [id])
-  const action = useAction()
+  const listAction = useAction()
+  const heldAction = useAction()
+  const subscriberAction = useAction()
+  const settingsAction = useAction()
+  const [addressProblem, setAddressProblem] = useState<string | null>(null)
   const queue = useRef<HTMLDivElement>(null)
   const ready = loaded.data !== undefined
   useEffect(() => {
@@ -40,7 +44,7 @@ export function MailingList({ id, showHeld }: { id: string; showHeld: boolean })
     return () => cancelAnimationFrame(frame)
   }, [showHeld, ready])
   // a decision on a held post, or the end of the list, changes the shell's to-do count
-  const run = (message: string, fn: () => Promise<unknown>) =>
+  const run = (action: ReturnType<typeof useAction>, message: string, fn: () => Promise<unknown>) =>
     action.run(async () => {
       await fn()
       notify(message)
@@ -61,19 +65,25 @@ export function MailingList({ id, showHeld }: { id: string; showHeld: boolean })
     return (
       <Card title={t('card.list')}>
         <p class="muted">{t('plain.intro')}</p>
-        <ErrorText error={action.error} />
-        <button type="button" class="primary" onClick={() => run(t('plain.on'), () => session.lists.put(id, {}))}>
+        <ErrorText error={listAction.error} />
+        <button
+          type="button"
+          class="primary"
+          onClick={() => run(listAction, t('plain.on'), () => session.lists.put(id, {}))}
+        >
           {t('plain.make')}
         </button>
       </Card>
     )
   const { settings, members, subscribers, held, homepage } = loaded.data
-  const save = (e: Event) => void run(t('saved'), () => session.lists.put(id, settingsFromForm(formValues(e))))
+  const save = (e: Event) =>
+    void run(settingsAction, t('saved'), () => session.lists.put(id, settingsFromForm(formValues(e))))
   const add = (e: Event) => {
     const form = e.currentTarget as HTMLFormElement
     const address = emailAddress(formValues(e).address ?? '')
+    setAddressProblem(address === null ? t('subscribers.problem.address') : null)
     if (address === null) return
-    void run(t('subscribers.subscribed', { address }), async () => {
+    void run(subscriberAction, t('subscribers.subscribed', { address }), async () => {
       await session.lists.setSubscriber(id, address, 'active')
       form.reset()
     })
@@ -89,17 +99,18 @@ export function MailingList({ id, showHeld }: { id: string; showHeld: boolean })
               list={id}
               held={held}
               decide={(h, verb) =>
-                run(t(verb === 'approve' ? 'held.approved' : 'held.rejected'), () =>
+                run(heldAction, t(verb === 'approve' ? 'held.approved' : 'held.rejected'), () =>
                   session.lists.decide(id, h.id, verb),
                 )
               }
             />
           )}
+          <ErrorText error={heldAction.error} />
         </Card>
       </div>
       <Card title={t('subscribers.title')}>
         <p class="muted">{t('subscribers.intro', { count: members.length })}</p>
-        <ErrorText error={action.error} />
+        <ErrorText error={addressProblem ?? subscriberAction.error} />
         {subscribers.length === 0 ? null : (
           <Table label={t('subscribers.title')}>
             <thead>
@@ -127,7 +138,7 @@ export function MailingList({ id, showHeld }: { id: string; showHeld: boolean })
                           type="button"
                           class="small"
                           onClick={() =>
-                            run(t('subscribers.subscribed', { address: s.address }), () =>
+                            run(subscriberAction, t('subscribers.subscribed', { address: s.address }), () =>
                               session.lists.setSubscriber(id, s.address, 'active'),
                             )
                           }
@@ -140,7 +151,7 @@ export function MailingList({ id, showHeld }: { id: string; showHeld: boolean })
                         class="small"
                         aria-label={t('subscribers.removeLabel', { address: s.address })}
                         onClick={() =>
-                          run(t('subscribers.removed', { address: s.address }), () =>
+                          run(subscriberAction, t('subscribers.removed', { address: s.address }), () =>
                             session.lists.removeSubscriber(id, s.address),
                           )
                         }
@@ -157,9 +168,9 @@ export function MailingList({ id, showHeld }: { id: string; showHeld: boolean })
         <form class="inline" onSubmit={add}>
           <label>
             {t('field.address')}
-            <input name="address" type="email" required autocomplete="off" />
+            <input name="address" type="email" required autocomplete="off" onInput={() => setAddressProblem(null)} />
           </label>
-          <button type="submit" disabled={action.busy}>
+          <button type="submit" disabled={subscriberAction.busy}>
             {t('subscribers.subscribe')}
           </button>
         </form>
@@ -180,14 +191,21 @@ export function MailingList({ id, showHeld }: { id: string; showHeld: boolean })
             />
           </p>
         )}
-        <SettingsForm key={JSON.stringify(settings)} settings={settings} onSubmit={save} busy={action.busy} />
+        <SettingsForm
+          key={JSON.stringify(settings)}
+          settings={settings}
+          onSubmit={save}
+          busy={settingsAction.busy}
+          error={settingsAction.error}
+        />
       </Card>
       <Card title={t('stop.title')}>
         <ConfirmButton
           label={t('stop.button')}
           confirm={t('stop.confirm')}
-          onConfirm={() => run(t('plain.off'), () => session.lists.remove(id))}
+          onConfirm={() => run(listAction, t('plain.off'), () => session.lists.remove(id))}
         />
+        <ErrorText error={listAction.error} />
       </Card>
     </>
   )
@@ -379,10 +397,12 @@ function SettingsForm({
   settings: s,
   onSubmit,
   busy,
+  error,
 }: {
   settings: MailingListSettings
   onSubmit: (e: Event) => void
   busy: boolean
+  error: string | null
 }): JSX.Element {
   const t = useT(adminMailingList)
   return (
@@ -474,6 +494,7 @@ function SettingsForm({
           </option>
         </select>
       </label>
+      <ErrorText error={error} />
       <button class="primary" type="submit" disabled={busy}>
         {t('settings.save')}
       </button>

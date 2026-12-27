@@ -193,10 +193,6 @@ test('AD-DASH-008: the health card lists every check with its state', async ({ p
 })
 
 test('AD-DASH-008: a server that is not ready shows which check fails', async ({ page }) => {
-  test.fail(
-    true,
-    'BUG a1-shell-04: the 503 report is replaced by one "server: not ready" row; the failing check is never named',
-  )
   await page.route('**/api/v1/readyz', (route) =>
     route.fulfill({
       status: 503,

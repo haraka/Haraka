@@ -23,7 +23,6 @@ test('AD-EGR-001: the sources table shows address, EHLO name, state, warm-up, al
     'Quarantine',
     'Actions',
   ])
-  // reading the table is what makes outbound take a first allowance of a warm-up source (see the bug test)
   await expect(async () => {
     await page.getByRole('button', { name: 'Refresh' }).click()
     await expect(cell(page, 'ip2', 2)).toHaveText('Sending', { timeout: 1000 })

@@ -53,7 +53,7 @@ export function PublishCard({
   const data = info.data
   if (data === undefined)
     return (
-      <Card title={t('title')}>
+      <Card id="card-publish-dns-records" title={t('title')}>
         <ErrorText error={info.error} />
         {info.error ? null : <Loading message={t('loading.host')} />}
       </Card>
@@ -77,7 +77,7 @@ export function PublishCard({
       setWaiting({ changes: written(result.changes, accepted), report: result.report })
     })
   return (
-    <Card title={t('title')}>
+    <Card id="card-publish-dns-records" title={t('title')}>
       {waiting ? (
         <PublishWait
           domain={domain}

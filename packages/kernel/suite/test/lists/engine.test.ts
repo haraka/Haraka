@@ -650,6 +650,20 @@ describe('list request limits by mail', () => {
     assert.equal(s.sent.length, 1)
   })
 
+  it('does not count the held posts of a login or a vouched member against the limits', async () => {
+    const s = await open({ post: 'moderated' }, {}, { perIp: 1, perAddress: 1, global: 1 })
+    const asOwner = authenticated(OWNER.id)
+    const twice = async (from: string, received?: Received) => {
+      for (const n of [1, 2]) {
+        const out = await s.deliver(mail({ From: from }), null, from, undefined, undefined, received)
+        assert.equal(out.reason, 'held for moderation', `${from} post ${n}`)
+      }
+    }
+    await twice('writer@else.test', asOwner)
+    await twice('alice@example.com')
+    assert.equal((await s.store.held(LIST.id)).length, 4)
+  })
+
   it('needs no budget for mail that is not answered: tokens, owner mail, posts', async () => {
     const s = await open({}, {}, { perIp: 1, perAddress: 1, global: 1 })
     await s.deliver(mail({ From: 'x@y.test' }), `unsubscribe-${mac('unsubscribe', LIST.id, 'bob@remote.test')}`)

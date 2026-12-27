@@ -6,7 +6,7 @@ import { emptyDraft } from '../../src/webmail/compose.ts'
 import { formatRoute, type Route } from '../../src/webmail/routes.ts'
 import { byRole } from '../../src/webmail/state/mailboxes.ts'
 import { calendarQuery } from './calendar.tsx'
-import { useApp, useStore } from './hooks.ts'
+import { useApp, useShownFiles, useStore } from './hooks.ts'
 import { pickFiles } from './files-ui.ts'
 import { Icon } from './icons.tsx'
 import { mailIndicator } from './mail-indicator.ts'
@@ -142,8 +142,8 @@ const PLACEHOLDER = {
 } as const satisfies Readonly<Record<Section, string>>
 
 /** New in Files, for phones: the sidebar's New button is in the closed drawer there. */
-function NewButton(): JSX.Element | null {
-  const { files } = useApp()
+function NewButton({ account }: { account: Route['account'] }): JSX.Element | null {
+  const files = useShownFiles(account)
   const t = useT(shell)
   const place = useStore(files.store, (s) => s.place)
   const folder = useStore(files.store, (s) => s.folder)
@@ -251,7 +251,7 @@ export function TopBar({
       </button>
       <SearchBox route={route} section={section} input={search} contacts={contactsStore} />
       {section === 'mail' ? <ComposeButton /> : null}
-      {section === 'files' ? <NewButton /> : null}
+      {section === 'files' ? <NewButton account={route.account} /> : null}
       <div class="top-actions">
         <button type="button" class="icon-btn" title={t('help.title', { key: '?' })} onClick={onHelp}>
           <Icon name="help" label={t('help.label')} />
@@ -319,7 +319,8 @@ function SearchBox({
   input: RefObject<HTMLInputElement | null>
   contacts: { search: string; show: (q: string) => void }
 }): JSX.Element {
-  const { model, files } = useApp()
+  const { model } = useApp()
+  const files = useShownFiles(route.account)
   const t = useT(shell)
   const view = useStore(model.store, (s) => s.view)
   const calendarQ = useStore(calendarQuery, (s) => s.q)

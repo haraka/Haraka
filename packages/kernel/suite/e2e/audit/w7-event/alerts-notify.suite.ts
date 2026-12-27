@@ -54,7 +54,7 @@ test('WM-ALR-007: with notification permission an alert in the open page also sh
     const note = (await notifications(page)).find((n) => n.tag === tag)
     expect(note?.title).toBe('ALR-007 notice')
     expect(note?.body).toMatch(/^[A-Z][a-z]{2},? \d{1,2} [A-Z][a-z]{2},? \d{1,2}:\d{2}$/)
-    expect(note?.url).toMatch(/\/webmail\/#\/calendar\/day$/)
+    expect(note?.url).toMatch(/\/webmail\/#\/calendar\/day\/\d{4}-\d{2}-\d{2}$/)
     await expect(page.getByRole('alert', { name: 'Calendar alerts' })).toContainText('ALR-007 notice')
     // dismissing the page's entry does not show the notification again
     await page.locator('.cal-alert', { hasText: 'ALR-007 notice' }).getByRole('button', { name: 'Dismiss' }).click()

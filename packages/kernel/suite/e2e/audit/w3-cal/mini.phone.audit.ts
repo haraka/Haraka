@@ -6,7 +6,6 @@ test('WM-CAL-093: on a phone a day of the mini month in the drawer shows that da
   page,
   open,
 }) => {
-  test.fail(true, 'BUG w3-cal-40: the drawer stays open over the calendar after a day of the mini month is chosen')
   await open('#/calendar/week/2027-05-12')
   await expect(page.locator('.calendar[data-status=ready]')).toBeVisible()
   await page.getByRole('banner').getByRole('button', { name: 'Folders' }).click()

@@ -76,8 +76,7 @@ test('AD-BAN-002: banning an allowlisted address (loopback) is refused with a re
   page,
   errors,
 }) => {
-  test.fail(true, 'BUG a4-ops-03: PUT /api/v1/bans/<allowlisted address> answers 500 "internal error"')
-  errors.allow(/500/)
+  errors.allow(/400/)
   await openView(page, suite(), 'bans')
   await ban(page, '127.0.0.1')
   const alert = banForm(page).getByRole('alert')

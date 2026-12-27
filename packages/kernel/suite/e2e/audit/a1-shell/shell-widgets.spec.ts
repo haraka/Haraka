@@ -43,10 +43,6 @@ test('AD-SHELL-019: the Queue of a person who lost the operator role says the op
   page,
   watch,
 }) => {
-  test.fail(
-    true,
-    'BUG a1-shell-03: the core answers 403 "operator role required", which the UI shows raw and in English',
-  )
   watch.allow(/status of 403/)
   await demotedOperator(page)
   await page.goto('/admin/#/queue')
@@ -59,7 +55,6 @@ test('AD-SHELL-019: the Dashboard Refresh of a person who lost the operator role
   page,
   watch,
 }) => {
-  test.fail(true, 'BUG a1-shell-02: Refresh reads a /readyz without checks and the dashboard throws a TypeError')
   watch.allow(/status of 403/)
   await demotedOperator(page)
   await page.getByRole('button', { name: 'Refresh' }).click()

@@ -255,7 +255,6 @@ test.describe('repeat', () => {
   test('WM-EVT-025: the weekday ticked at first is the weekday of Starts, also when Starts is changed after the dialog opened', async ({
     page,
   }) => {
-    test.fail(true, 'BUG w7-event-01: Custom repeat ticks the weekday of the day the dialog opened, not of Starts')
     // opened on a Sunday, the event is on a Monday
     await page.clock.setFixedTime(new Date('2029-06-03T12:00:00+01:00'))
     await login(page, '#/calendar/week/2029-06-04')

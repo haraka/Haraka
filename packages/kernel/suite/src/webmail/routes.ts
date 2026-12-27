@@ -37,13 +37,21 @@ function parseParts(parts: readonly string[]): Route {
   if (parts[0] === 'scheduled') return { kind: 'scheduled' }
   if (parts[0] === 'calendar') {
     const view = VIEWS.find((v) => v === parts[1]) ?? 'week'
-    return { kind: 'calendar', view, date: /^\d{4}-\d{2}-\d{2}$/.test(parts[2] ?? '') ? (parts[2] as string) : '' }
+    return { kind: 'calendar', view, date: isRealDate(parts[2] ?? '') ? (parts[2] as string) : '' }
   }
   if (parts[0] === 'contacts') return { kind: 'contacts', card: parts[1] || null }
   if (parts[0] === 'files') return filesRoute(parts.slice(1))
   if (parts[0] === 'search') return { kind: 'mail', mailboxId: null, search: parts[1] ?? '', thread }
   if (parts[0] === 'mailbox') return { kind: 'mail', mailboxId: parts[1] || null, search: '', thread }
   return { kind: 'mail', mailboxId: null, search: '', thread: null }
+}
+
+/** `Date.UTC` rolls `2027-13-45` over into 2028, so the date must survive a round trip. */
+function isRealDate(s: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false
+  const [year, month, day] = s.split('-').map(Number) as [number, number, number]
+  const date = new Date(Date.UTC(year, month - 1, day))
+  return date.getUTCMonth() === month - 1 && date.getUTCDate() === day
 }
 
 function filesRoute(parts: readonly string[]): Route {

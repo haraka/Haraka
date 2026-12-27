@@ -820,6 +820,31 @@ test('readyz while not ready answers the report; other errors propagate', async 
     ready: false,
     checks: [{ name: 'server', ok: false, detail: 'booting' }],
   })
+  const report = {
+    live: true,
+    ready: false,
+    checks: [
+      { name: 'store', ok: false, detail: 'disk full' },
+      { name: 'smtp', ok: true },
+    ],
+  }
+  const named = new AdminSession({ authUrl: '/auth', apiUrl: 'http://x/api/v1' }, async () =>
+    Response.json(report, { status: 503 }),
+  )
+  assert.deepEqual(await named.server.readyz(), report, 'the 503 report names the failing check')
+  const probe = new AdminSession({ authUrl: '/auth', apiUrl: 'http://x/api/v1' }, async () =>
+    Response.json({ ready: true }),
+  )
+  await assert.rejects(
+    probe.server.readyz(),
+    (e: ApiError) => e.type === OPERATOR_REQUIRED,
+    'no checks: not an operator',
+  )
+  const refused = new AdminSession(
+    { authUrl: '/auth', apiUrl: 'http://x/api/v1' },
+    async () => new Response('operator role required\n', { status: 403 }),
+  )
+  await assert.rejects(refused.server.queue(), (e: ApiError) => e.type === OPERATOR_REQUIRED && e.status === 403)
   const broken = new AdminSession(
     { authUrl: '/auth', apiUrl: 'http://x/api/v1' },
     async () => new Response('boom', { status: 500 }),

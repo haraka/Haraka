@@ -3358,6 +3358,10 @@ button.pending-action:focus-visible {
   gap: 12px;
 }
 
+.event-form .event-fields {
+  display: contents;
+}
+
 .event-form fieldset {
   display: flex;
   flex-direction: column;
@@ -3407,7 +3411,7 @@ button.pending-action:focus-visible {
   position: fixed;
   /* the right edge of the shell, which is centred on screens wider than --shell-max */
   right: max(16px, (100vw - var(--shell-max)) / 2 + 16px);
-  top: 60px;
+  bottom: calc(16px + env(safe-area-inset-bottom) + var(--sends-h, -16px) + 16px);
   z-index: 35;
   display: flex;
   flex-direction: column;

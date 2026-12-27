@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, test } from 'node:test'
 import { AdminApi, type BanAdmin, SessionStore, SqlKeyValueStore, WebAuth } from '#auth'
-import type { AccountId, DomainName, PrincipalId, TenantId } from 'haraka/core'
+import { type AccountId, type DomainName, HarakaError, type PrincipalId, type TenantId } from 'haraka/core'
 import { createInProcessNotifier, createMemoryBlobStore, createMemoryDriver, createStoreService } from '#store'
 import { createLanguageOf } from '../../src/i18n-server.ts'
 import { CAST } from '../../../../../conformance/sharing/principals.ts'
@@ -15,7 +15,10 @@ let api: AdminApi
 let sessions: SessionStore
 const bans = new Map<string, { until: number; reason: string }>()
 const banAdmin: BanAdmin = {
-  ban: async (t, ms, reason) => void bans.set(t, { until: ms, reason }),
+  ban: async (t, ms, reason) => {
+    if (t === '127.0.0.1') throw new HarakaError('BAN_TARGET', 'ban: 127.0.0.1 is allowlisted')
+    bans.set(t, { until: ms, reason })
+  },
   unban: async (t) => bans.delete(t),
   unlock: async (u) => u === 'locked',
   list: async () => [...bans].map(([target, b]) => ({ target, ...b })),
@@ -318,6 +321,9 @@ describe('operator', () => {
   test('bans', async () => {
     assert.equal((await call('root', 'PUT', 'bans/192.0.2.0%2F24', { seconds: 60, reason: 'scanner' })).status, 204)
     assert.equal((await call('root', 'PUT', 'bans/192.0.2.9', { seconds: 0 })).status, 400)
+    const refused = await call('root', 'PUT', 'bans/127.0.0.1', { seconds: 5 })
+    assert.equal(refused.status, 400)
+    assert.match(String(refused.json?.detail), /allowlisted/)
     assert.equal((await call('root', 'PUT', 'bans/192.0.2.9', { seconds: 5 })).status, 204)
     assert.deepEqual((await call('root', 'GET', 'bans')).json?.items, [
       { target: '192.0.2.0/24', until: 60_000, reason: 'scanner' },

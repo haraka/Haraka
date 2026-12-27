@@ -78,17 +78,20 @@ export function suppressionAdminHandler(list: SuppressionList) {
     if (sub === '/export' && method === 'GET') return exportCsv(list, tenant)
     if (sub === '/import' && method === 'POST') {
       const rows = parseCsv(await request.text())
-      if (rows[0]?.[0]?.trim().toLowerCase() === 'target') rows.shift()
+      if (rows[0]?.fields[0]?.trim().toLowerCase() === 'target') rows.shift()
       if (rows.length > MAX_IMPORT_ROWS) throw new BadRequest(`at most ${MAX_IMPORT_ROWS} rows per import`)
       let added = 0
       const invalid: { line: number; error: string }[] = []
-      for (const [i, [target, reason, source, expires]] of rows.entries()) {
+      for (const {
+        line,
+        fields: [target, reason, source, expires],
+      } of rows) {
         try {
           await add(tenant, target?.trim(), reason?.trim(), source?.trim() || 'import', expires?.trim())
           added++
         } catch (err) {
           if (!(err instanceof BadRequest || err instanceof HarakaError)) throw err
-          if (invalid.length < 100) invalid.push({ line: i + 1, error: err.message })
+          if (invalid.length < 100) invalid.push({ line, error: err.message })
         }
       }
       return json({ added, invalid })
