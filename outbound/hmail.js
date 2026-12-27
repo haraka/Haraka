@@ -642,9 +642,10 @@ class HMailItem extends events.EventEmitter {
 
         function get_reverse_path_with_params() {
             const rp = self.todo.mail_from.format(!smtp_properties.smtputf8)
-            let rp_params = ''
-            if (smtp_properties.smtputf8 && has_non_ascii(rp)) rp_params += ' SMTPUTF8'
-            return `FROM:${rp}${rp_params}`
+            // RFC 6531 §3.4: a non-ASCII RCPT TO needs the parameter too
+            const needs_smtputf8 = () =>
+                has_non_ascii(rp) || recipients.some((rcpt) => has_non_ascii(rcpt.format(false)))
+            return `FROM:${rp}${smtp_properties.smtputf8 && needs_smtputf8() ? ' SMTPUTF8' : ''}`
         }
 
         function abandon_mx(reason) {

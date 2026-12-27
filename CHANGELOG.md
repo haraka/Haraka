@@ -21,6 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix(outbound): drop Message-Id from envelope ID #3789
 - fix: keep teardown state on late responses #3795
 - fix(outbound): bounce refused rcpts on a 4xx to DATA
+- fix(outbound): declare SMTPUTF8 for recipients #3787
 - fix(smtp_client): discard clear-text capabilities after TLS upgrade #3788
 - fix(outbound): log a failed queue file removal #3772
 - fix(outbound): defer when a queue file rename fails #3801
