@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 #### Fixed
 
 - fix(outbound): make queue stats idempotent #3796
+- fix(tls): stop serving certs that were removed from config/tls #3778
 
 ### [3.6.0] - 2026-12-26
 

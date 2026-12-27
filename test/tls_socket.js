@@ -898,6 +898,37 @@ test('tls_socket', async (t) => {
             assert.equal(peer.issuerCertificate?.subject.CN, 'Haraka Test Intermediate')
         })
 
+        await t.test('a cert removed from config/tls is no longer served', async () => {
+            const servedFor = (name) =>
+                new Promise((resolve) => tls_socket.SNICallback(name, (err, context) => resolve(context)))
+            const file = (name) => ({ path: `tls/${name}.pem`, data: Buffer.from(`${TEST_KEY}\n`) })
+            const cert = { path: 'tls/certs.pem', data: Buffer.from(TEST_CERT) }
+
+            const originalGetDir = tls_socket.config.getDir
+            try {
+                await tls_socket.get_certs_dir('tls-chain')
+                const unknown = await servedFor('unknown.example.net')
+                assert.notEqual(await servedFor('chain.example.net'), unknown)
+
+                // replaced by another cert
+                tls_socket.config.getDir = async () => [file('localhost'), cert]
+                await tls_socket.get_certs_dir('tls')
+                assert.equal(await servedFor('chain.example.net'), unknown)
+                assert.equal(tls_socket.certsByHost['chain.example.net'], undefined)
+                assert.notEqual(await servedFor('localhost'), unknown)
+
+                // the whole directory is gone
+                tls_socket.config.getDir = async () => {
+                    throw Object.assign(new Error('missing'), { code: 'ENOENT' })
+                }
+                await tls_socket.get_certs_dir('tls')
+                assert.equal(await servedFor('localhost'), unknown)
+                assert.ok(tls_socket.certsByHost['*'])
+            } finally {
+                tls_socket.config.getDir = originalGetDir
+            }
+        })
+
         // the server's cert is self-signed: only a client that trusts it gets secured
         for (const [name, options, expected] of [
             ['rejectUnauthorized=true still verifies', { rejectUnauthorized: true }, 'rejected'],
