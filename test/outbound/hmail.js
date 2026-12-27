@@ -1717,6 +1717,22 @@ describe('outbound/hmail.HMailItem — queue file loading', () => {
             })
         }
 
+        for (const [verdict, sent] of [
+            ['denysoft', true],
+            ['deny', false],
+            ['ok', false],
+        ]) {
+            it(`${sent ? 'sends' : 'suppresses'} the bounce when a bounce hook answers ${verdict}`, async (tc) => {
+                h.bounce_error = new Error('550 no such user')
+                const outcome = await new Promise((resolve) => {
+                    tc.mock.method(outbound, 'send_email', () => resolve('sent'))
+                    h.discard = () => resolve('suppressed')
+                    h.bounce_respond(constants[verdict])
+                })
+                assert.equal(outcome, sent ? 'sent' : 'suppressed')
+            })
+        }
+
         it('rejects when the queue file cannot be written', async () => {
             const orig = queuelib.queue_dir
             queuelib.queue_dir = path.resolve('test', 'no-such-queue-dir')

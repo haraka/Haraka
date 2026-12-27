@@ -6,6 +6,7 @@ import { Address } from '@haraka/email-address'
 import { makeConnection, makePlugin } from '@haraka/test-fixtures'
 import * as utils from '@haraka/utils'
 import connection from '../../../connection.js'
+import plugins from '../../../plugins.js'
 
 const t = {}
 
@@ -314,6 +315,45 @@ describe('auth_base', () => {
             assert.equal(await checkUser(['test', 'testpass']), OK)
             assert.ok(t.connection.relaying)
             assert.equal(t.connection.notes.auth_custom_note, 'custom_note')
+        })
+    })
+
+    describe('a backend that answers after the hook timed out', () => {
+        beforeEach(_set_up_2)
+
+        const auth_with_backend = async (tc, valid, { answer_after, timeout }) => {
+            tc.mock.timers.enable({ apis: ['setTimeout'] })
+            const { connection: conn, plugin } = t
+            const replies = []
+            plugin.timeout = timeout
+            plugin.check_plain_passwd = (c, user, passwd, cb) => setTimeout(() => cb(valid), answer_after * 1000)
+            conn.notes.allowed_auth_methods = ['PLAIN']
+            conn.respond = (code, msg, cb) => {
+                replies.push(code)
+                cb?.()
+            }
+            conn.unrecognized_command_respond = (rc) => replies.push(rc)
+            conn.hooks_to_run = [[plugin, 'hook_unrecognized_command']]
+            plugins.run_next_hook('unrecognized_command', conn, ['AUTH', `PLAIN ${utils.base64('\0test\0testpass')}`])
+            for (let s = 0; s < 10; s++) tc.mock.timers.tick(1000)
+            return replies
+        }
+
+        it('grants nothing and sends no second reply', async (tc) => {
+            assert.deepEqual(await auth_with_backend(tc, true, { answer_after: 3, timeout: 2 }), [DENYSOFT])
+            assert.ok(!t.connection.relaying)
+            assert.equal(t.connection.notes.auth_user, undefined)
+            assert.equal(t.connection.results.get('auth'), undefined)
+        })
+
+        it('sends no second reply when the failure delay outlasts the hook', async (tc) => {
+            t.connection.notes.auth_fails = 1
+            assert.deepEqual(await auth_with_backend(tc, false, { answer_after: 3, timeout: 4 }), [DENYSOFT])
+        })
+
+        it('still accepts an answer in time', async (tc) => {
+            assert.deepEqual(await auth_with_backend(tc, true, { answer_after: 1, timeout: 2 }), [235, OK])
+            assert.ok(t.connection.relaying)
         })
     })
 

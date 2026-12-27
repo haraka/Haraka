@@ -150,7 +150,7 @@ Fired on permanent failure (5xx). Not called for temp-fails. `error` may carry:
 - `deferred_rcpt` — recipients that eventually bounced after deferrals
 - `bounced_rcpt` — recipients that bounced outright
 
-Return `OK` to suppress the DSN to the original sender.
+Return `OK` or `DENY` to suppress the DSN to the original sender. After `DENYSOFT`, or a plugin timeout, the DSN is still sent.
 
 ### delivered
 
