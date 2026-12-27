@@ -353,8 +353,11 @@ export function createSharingService(opts: SharingServiceOptions): SharingServic
     },
 
     async setAccountSettings(actor, account, settings, signal) {
-      await manage(actor, account, signal)
+      const ctx = await manage(actor, account, signal)
       await (await core.sharing(account, signal)).setSettings({ seen: settings.seen }, signal)
+      // sessions that opened the account hold its old read/unread mode; the access channel tells them to look again
+      const grantees = new Set((await core.index.entriesOf(account, signal)).map((e) => e.grantee))
+      for (const grantee of grantees) await core.publishAccess(grantee, ctx.owner.tenant)
     },
 
     async resolveGrantee(actor, text, signal) {

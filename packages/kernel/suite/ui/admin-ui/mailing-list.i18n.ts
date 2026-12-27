@@ -38,6 +38,7 @@ export const adminMailingList = defineNamespace('admin-mailing-list', {
   'subscribers.remove': 'Remove',
   'subscribers.removeLabel': 'Remove {address}',
   'subscribers.removed': 'Removed {address}',
+  'subscribers.problem.address': 'The address is not a valid email address.',
   'settings.title': 'Mailing list settings',
   'settings.homepage': 'Public homepage: {link}',
   'settings.post': 'Who may post',

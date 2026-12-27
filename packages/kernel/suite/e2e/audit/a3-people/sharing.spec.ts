@@ -411,7 +411,6 @@ test.describe('sharing', () => {
   test('AD-SHR-007 (switched after use): changing the read/unread mode of a mailbox already in use applies', async ({
     page,
   }) => {
-    test.fail(true, 'BUG a3-people-01: a read/unread mode saved after the mailbox was first opened is not applied')
     const box = await sharedMailbox('seen-late')
     const { sharing } = await operatorApi()
     const dee = await person('late-dee')
