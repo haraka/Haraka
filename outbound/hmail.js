@@ -66,7 +66,8 @@ function single_line(val) {
     return utils.sanitize(String(val ?? ''), { replacement: ' ' }).trim()
 }
 
-// RFC 3464 §2.3.4: Status is mandatory. Its class has to agree with Action.
+// RFC 3464 §2.3.4: Status is mandatory. Its class follows Action, so that a
+// message Haraka gave up on isn't reported as a temporary failure.
 function status_for(action, status) {
     const status_class = { failed: 5, delayed: 4, delivered: 2 }[action]
     if (!status_class) return status
