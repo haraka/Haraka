@@ -99,11 +99,13 @@ export function hook_unrecognized_command(next, connection, params) {
                     }
                     break
                 case 'destport':
-                    if (/^\d{1,5}$/.test(match[2]) && Number(match[2]) <= 65535) {
+                    if (/^\d{1,5}$/.test(match[2]) && Number(match[2]) > 0 && Number(match[2]) <= 65535) {
                         // a number, for the 587/465 auth-required gate in connection.cmd_mail
                         xclient[match[1]] = Number(match[2])
                     } else if (!/\[(UNAVAILABLE|TEMPUNAVAIL)\]/i.test(match[2])) {
                         connection.logwarn(this, `ignoring invalid destport: ${printable(match[2])}`)
+                        // unset, it would lift the auth requirement of a 587/465 listener
+                        xclient[match[1]] = connection.local.port
                     }
                     break
                 case 'port':

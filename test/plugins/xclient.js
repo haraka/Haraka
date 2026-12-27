@@ -232,8 +232,9 @@ describe('xclient', () => {
             assert.equal(typeof t.connection.local.port, 'number')
         })
 
-        for (const port of ['abc', '25x', '65536', '-1']) {
-            it(`ignores DESTPORT=${port}`, async () => {
+        for (const port of ['abc', '587x', '65536', '-1', '0']) {
+            it(`DESTPORT=${port} keeps the listener's port`, async () => {
+                t.connection.local.port = 587
                 t.connection.remote.ip = '127.0.0.1'
                 await new Promise((resolve) => {
                     t.plugin.hook_unrecognized_command(() => resolve(), t.connection, [
@@ -241,7 +242,7 @@ describe('xclient', () => {
                         `ADDR=1.2.3.4 DESTPORT=${port}`,
                     ])
                 })
-                assert.equal(t.connection.local.port, undefined)
+                assert.equal(t.connection.local.port, 587)
             })
         }
     })

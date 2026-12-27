@@ -1565,6 +1565,7 @@ class Connection {
         this.reset_transaction(() => {
             this.set('hello', 'verb', verb)
             this.set('hello', 'host', host)
+            if (verb === 'HELO') this.esmtp = false
             this.results.add({ name: 'helo' }, this.hello)
             plugins.run_hooks(verb.toLowerCase(), this, host)
         })
