@@ -19,7 +19,8 @@ export const unique = (p: string) => `${p}${Date.now().toString(36)}${Math.rando
 export class PageErrors {
   readonly seen: string[] = []
   // the sign-in page asks for the session before there is one
-  #allowed: RegExp[] = [/^response: 401 GET \/auth\/session$/, /^console: .*status of 401/]
+  // Chromium reports a PUT or DELETE answered 204 (ban, unban) as aborted although it went through
+  #allowed: RegExp[] = [/^response: 401 GET \/auth\/session$/, /^console: .*status of 401/, /^requestfailed: (PUT|DELETE) .*\/api\/v1\/bans\/.* net::ERR_ABORTED$/]
   /** Errors matching `pattern` (the text of the console message, failed request or response) are expected. */
   allow(pattern: RegExp): void {
     this.#allowed.push(pattern)

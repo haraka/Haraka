@@ -53,3 +53,15 @@ test('AD-BULK-001: the Being delivered column counts the items under delivery', 
   await expect(row.locator('td').nth(0)).toHaveText('0')
   await expect(row.locator('td').nth(2)).toHaveText('1')
 })
+
+test('AD-EGR-006: Busy sites lists the site of a connection that is open, with its domains', async ({ page }) => {
+  await underDelivery(page, 'e6')
+  await page.goto(`${suite().url}/admin/#/egress`)
+  const sites = page.getByRole('table', { name: 'Busy sites' })
+  await expect(sites.getByRole('columnheader')).toHaveText(['Site', 'Connections', 'Domains'])
+  const row = sites.locator('tbody tr').filter({ hasText: `relay:127.0.0.1:${stall.port}` })
+  await expect(row.locator('th')).toHaveText(`relay:127.0.0.1:${stall.port}`)
+  await expect(row.locator('td').nth(0)).toHaveText('1')
+  // a smarthost is one site of its own; the domains behind it are listed for MX sites only
+  await expect(row.locator('td').nth(1)).toHaveText('—')
+})
