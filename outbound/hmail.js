@@ -137,7 +137,7 @@ class HMailItem extends events.EventEmitter {
             // is still null, so there is no sender to bounce to. Release the queue slot.
             const errMsg = `Error obtaining file size: ${err}`
             this.logerror(errMsg)
-            this.emit('unreadable', errMsg)
+            this.emit('unreadable', errMsg, err)
             this.next_cb()
         }
     }
@@ -170,18 +170,23 @@ class HMailItem extends events.EventEmitter {
                 this.emit('error', `invalid todo header end char: ${last_char} at pos ${todo_len} of ${this.filename}`)
                 return
             }
-            this.todo = JSON.parse(todo_json)
-            this.todo.mail_from = new Address(this.todo.mail_from)
-            this.todo.rcpt_to = this.todo.rcpt_to.map((a) => new Address(a))
-            this.todo.notes = new Notes(this.todo.notes)
+            this.set_todo(todo_json)
             this.emit('ready')
         } catch (err) {
             const errMsg = `Error reading queue file ${this.filename}: ${err}`
             this.logerror(errMsg)
             // the queue loader leaves the file for the next start
-            if (this.emit('unreadable', errMsg)) return
+            if (this.emit('unreadable', errMsg, err)) return
             this.temp_fail(errMsg)
         }
+    }
+
+    set_todo(json) {
+        const todo = JSON.parse(json)
+        todo.mail_from = new Address(todo.mail_from)
+        todo.rcpt_to = todo.rcpt_to.map((a) => new Address(a))
+        todo.notes = new Notes(todo.notes)
+        this.todo = todo
     }
 
     _stream_bytes_from(file_path, opts) {
@@ -1667,6 +1672,9 @@ class HMailItem extends events.EventEmitter {
         }
         const fname = _qfile.name()
         this.logdebug(`${reason}: requeueing ${recipients.length} recipients as ${fname}`)
+        const new_todo = JSON.parse(JSON.stringify(this.todo))
+        new_todo.rcpt_to = recipients
+        const todo_json = JSON.stringify(new_todo)
         const tmp_path = path.join(queuelib.queue_dir, `${_qfile.platformDOT}${fname}`)
         const ws = new FsyncWriteStream(tmp_path, {
             flags: constants.WRITE_EXCL,
@@ -1678,8 +1686,6 @@ class HMailItem extends events.EventEmitter {
                 reject(new Error(`queue file writer (${fname}): ${err.message ?? err}`))
             })
 
-            const new_todo = JSON.parse(JSON.stringify(this.todo))
-            new_todo.rcpt_to = recipients
             outbound
                 .build_todo(new_todo, ws)
                 .then(() => {
@@ -1709,7 +1715,17 @@ class HMailItem extends events.EventEmitter {
         const split_mail = new HMailItem(fname, dest_path, this.notes)
         await new Promise((resolve, reject) => {
             split_mail.once('ready', resolve)
-            split_mail.once('error', (err) => reject(new Error(`loading ${fname}: ${err.message ?? err}`)))
+            const failed = (err) => reject(new Error(`loading ${fname}: ${err.message ?? err}`))
+            split_mail.once('error', failed)
+            split_mail.once('unreadable', (msg, err) => {
+                if (err.code === 'ENOENT') return failed(msg)
+                // The file is complete, so a transient read error (EMFILE, EIO) must not
+                // bounce the mail: a restart would deliver the file as well.
+                split_mail.set_todo(todo_json)
+                split_mail.file_size = ws.bytesWritten
+                split_mail.data_start = ws.bytesWritten - (this.file_size - this.data_start)
+                resolve()
+            })
         })
         return split_mail
     }

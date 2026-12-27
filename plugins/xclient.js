@@ -40,6 +40,18 @@ export const hook_capabilities = (next, connection) => {
     next()
 }
 
+// the relay's own AUTH says nothing about the client it forwards
+function forget_auth(connection) {
+    const { notes, results } = connection
+    connection.authheader = undefined
+    delete notes.auth_user
+    delete notes.auth_passwd
+    delete results.store.auth
+    if (notes.authentication_results) {
+        notes.authentication_results = notes.authentication_results.filter((r) => !r.startsWith('auth='))
+    }
+}
+
 export function hook_unrecognized_command(next, connection, params) {
     if (params[0] !== 'XCLIENT') return next()
 
@@ -139,6 +151,7 @@ export function hook_unrecognized_command(next, connection, params) {
     connection.uuid = new_uuid
     connection.reset_transaction()
     connection.relaying = false
+    forget_auth(connection)
     connection.set('remote.ip', xclient.addr)
     connection.set('remote.host', xclient.name ? xclient.name : undefined)
     connection.set('remote.login', xclient.login ? xclient.login : undefined)

@@ -1662,6 +1662,39 @@ describe('outbound/hmail.HMailItem — queue file loading', () => {
             assert.match(added[0], /^error\./)
         })
 
+        for (const [step, method] of [
+            ['stat', (tc, fail) => tc.mock.method(fs.promises, 'stat', fail)],
+            ['read', (tc, fail) => tc.mock.method(Hmail.prototype, '_stream_bytes_from', fail)],
+        ]) {
+            const failWith = (tc, code) =>
+                method(tc, async () => {
+                    throw Object.assign(new Error(`${code}: ${step}`), { code })
+                })
+
+            it(`queues the copy when its ${step} fails with a transient error`, async (tc) => {
+                const mocked = failWith(tc, 'EMFILE')
+                const split = await h.split_to_new_recipients([first], 'test')
+                created.push(split.path)
+                mocked.mock.restore()
+
+                const loaded = new Hmail(split.filename, split.path, {})
+                await onEvent(loaded, 'ready')
+                assert.deepEqual(split.todo.rcpt_to.map(String), [String(first)])
+                assert.equal(JSON.stringify(split.todo), JSON.stringify(loaded.todo))
+                assert.equal(split.data_start, loaded.data_start)
+                assert.equal(split.file_size, loaded.file_size)
+                assert.equal(await body(split), await body(h))
+            })
+
+            it(`rejects when the copy is gone at its ${step}`, async (tc) => {
+                const before = new Set(fs.readdirSync(queuelib.queue_dir))
+                failWith(tc, 'ENOENT')
+                await assert.rejects(h.split_to_new_recipients([first], 'test'), /loading .*ENOENT/)
+                const added = fs.readdirSync(queuelib.queue_dir).filter((f) => !before.has(f))
+                created.push(...added.map((f) => path.join(queuelib.queue_dir, f)))
+            })
+        }
+
         it('rejects when the queue file cannot be written', async () => {
             const orig = queuelib.queue_dir
             queuelib.queue_dir = path.resolve('test', 'no-such-queue-dir')
