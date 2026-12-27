@@ -66,6 +66,13 @@ function single_line(val) {
     return utils.sanitize(String(val ?? ''), { replacement: ' ' }).trim()
 }
 
+// RFC 3464 §2.3.4: Status is mandatory. Its class has to agree with Action.
+function status_for(action, status) {
+    const status_class = { failed: 5, delayed: 4, delivered: 2 }[action]
+    if (!status_class) return status
+    return status ? `${status}`.replace(/^\d/, status_class) : `${status_class}.0.0`
+}
+
 function has_non_ascii(string) {
     return [...string].some((char) => char.charCodeAt(0) > 127)
 }
@@ -1394,8 +1401,8 @@ class HMailItem extends events.EventEmitter {
             if (dsn_action != null) {
                 bounce_body.push(`Action: ${single_line(dsn_action)}${CRLF}`)
             }
-            if (rcpt_to.dsn_status) {
-                let { dsn_status } = rcpt_to
+            let dsn_status = status_for(dsn_action, rcpt_to.dsn_status)
+            if (dsn_status) {
                 if (rcpt_to.dsn_code || rcpt_to.dsn_msg) {
                     dsn_status += ' ('
                     if (rcpt_to.dsn_code) {
@@ -1732,4 +1739,4 @@ export { HMailItem as 'module.exports' }
 logger.add_log_methods(HMailItem)
 
 // RFC 5321 §4.2: the text after the code is optional
-const smtp_regexp = /^([2345]\d\d)(?:([ -])#?(?:(\d\.\d\.\d)\s)?(.*)|\r?\n?$)/
+const smtp_regexp = /^([2345]\d\d)(?:([ -])#?(?:(\d\.\d{1,3}\.\d{1,3})\s)?(.*)|\r?\n?$)/

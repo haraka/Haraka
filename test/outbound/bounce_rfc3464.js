@@ -77,6 +77,42 @@ const bounceCases = [
         ],
     },
     {
+        name: 'RCPT-TO 5XX without an enhanced code bounces with status 5.0.0',
+        statusRe: /^Status: 5\.0\.0\r$/m,
+        messageRe: /rejected by policy/,
+        conversation: [
+            ...EHLO_PREAMBLE,
+            ...MAIL_OK,
+            { from: 'haraka', test: 'RCPT TO:<recipient@domain>' },
+            { from: 'remote', line: '550 rejected by policy' },
+            QUIT,
+        ],
+    },
+    {
+        name: 'RCPT-TO 5XX with a 4.X.X enhanced code bounces with status 5.4.4',
+        statusRe: /^Status: 5\.4\.4\r$/m,
+        messageRe: /550 4\.4\.4 unable to route/,
+        conversation: [
+            ...EHLO_PREAMBLE,
+            ...MAIL_OK,
+            { from: 'haraka', test: 'RCPT TO:<recipient@domain>' },
+            { from: 'remote', line: '550 4.4.4 unable to route' },
+            QUIT,
+        ],
+    },
+    {
+        name: 'RCPT-TO 5XX with a multi-digit enhanced code bounces with status 5.7.26',
+        statusRe: /^Status: 5\.7\.26\r$/m,
+        messageRe: /^Diagnostic-Code: smtp;550 5\.7\.26 unauthenticated mail\r$/m,
+        conversation: [
+            ...EHLO_PREAMBLE,
+            ...MAIL_OK,
+            { from: 'haraka', test: 'RCPT TO:<recipient@domain>' },
+            { from: 'remote', line: '550 5.7.26 unauthenticated mail' },
+            QUIT,
+        ],
+    },
+    {
         name: 'DATA 5XX triggers RFC3464 bounce with status 5.6.0',
         statusRe: /^Status: 5\.6\.0/m,
         messageRe: /I never did and will like ascii art cats/,
@@ -156,6 +192,20 @@ describe('outbound_bounce_rfc3464', () => {
                 ),
             )
         }
+    })
+
+    it('bounces with status 5.0.0 when retries run out without an enhanced code', async () => {
+        const hmail = await mockHMailItem()
+        Object.assign(hmail.todo.rcpt_to[0], { dsn_action: 'delayed', dsn_smtp_code: '450' })
+        await intercept(
+            outbound,
+            'send_email',
+            (self, from, to, contents) => {
+                assert.match(contents, /^Action: failed\r$/m)
+                assert.match(contents, /^Status: 5\.0\.0\r$/m)
+            },
+            () => hmail.convert_temp_failed_to_bounce('Too many failures'),
+        )
     })
 
     describe('temporary failure (temp_fail)', () => {
