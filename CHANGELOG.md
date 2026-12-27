@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 #### Fixed
 
+- fix(plugins): late cancelled callback keeps current hook #3779
 - fix(outbound): make queue stats idempotent #3796
 
 ### [3.6.0] - 2026-12-26
