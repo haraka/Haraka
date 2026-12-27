@@ -10,6 +10,9 @@ const { is_oversized_reply } = smtp_client
 
 const smtp_regexp = /^(\d{3})([ -])(.*)/
 
+// RFC 4954 §6: an unavailable backend is a temporary failure, not a wrong password
+const BACKEND_DOWN = { code: 454, message: '4.7.0 Temporary authentication failure' }
+
 export function register() {
     this.inherits('auth/auth_base')
 }
@@ -46,9 +49,9 @@ export function check_plain_passwd(connection, user, passwd, cb) {
 
 export const connect_backend = (options) => tls_socket.connect(options)
 
-export function try_auth_proxy(connection, hosts, user, passwd, cb) {
+export function try_auth_proxy(connection, hosts, user, passwd, cb, temporary = false) {
     if (typeof hosts === 'string') hosts = [hosts]
-    if (!hosts?.length) return cb(false)
+    if (!hosts?.length) return temporary ? cb(false, BACKEND_DOWN) : cb(false)
 
     const self = this
     // Take the head without mutating the caller's array: hosts may be the cached
@@ -59,12 +62,13 @@ export function try_auth_proxy(connection, hosts, user, passwd, cb) {
         ep = net_utils.Endpoint.parse(current, 25)
     } catch (err) {
         connection.logerror(this, `invalid host: ${err.message}`)
-        return this.try_auth_proxy(connection, remaining, user, passwd, cb)
+        return this.try_auth_proxy(connection, remaining, user, passwd, cb, temporary)
     }
     const { host, port } = ep
     let methods = []
     let auth_complete = false
     let auth_success = false
+    let unreachable = temporary
     let command = 'connect'
     let response = []
     let secure = false
@@ -79,16 +83,18 @@ export function try_auth_proxy(connection, hosts, user, passwd, cb) {
     socket.on('close', () => {
         if (!auth_complete) {
             // Try next host
-            return this.try_auth_proxy(connection, remaining, user, passwd, cb)
+            return this.try_auth_proxy(connection, remaining, user, passwd, cb, unreachable)
         }
         connection.loginfo(this, `AUTH user="${user}" host="${host}" success=${auth_success}`)
         cb(auth_success)
     })
     socket.on('timeout', () => {
+        unreachable = true
         connection.logerror(this, 'connection timed out')
         socket.destroy()
     })
     socket.on('error', (err) => {
+        unreachable = true
         connection.logerror(this, `connection failed to host ${host}: ${err}`)
         socket.end()
     })
@@ -176,6 +182,12 @@ export function try_auth_proxy(connection, hosts, user, passwd, cb) {
             } else if (code.startsWith('3') && response[0] === 'UGFzc3dvcmQ6') {
                 this.write(`${utils.base64(passwd)}\r\n`)
                 response = []
+                return
+            }
+            if (code.startsWith('4')) {
+                unreachable = true
+                connection.logerror(self, `temporary AUTH failure: ${line.trimEnd()}`)
+                socket.send_command('QUIT')
                 return
             }
             if (code.startsWith('5')) {
