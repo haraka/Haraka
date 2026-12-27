@@ -768,6 +768,13 @@ time,
   display: inline-flex;
 }
 
+/* A touch screen has no hover and no right-click: Share is the one row action it shows. */
+@media (hover: none) {
+  .folder-delete.folder-share {
+    display: inline-flex;
+  }
+}
+
 .new-folder {
   display: flex;
   justify-content: flex-start;
@@ -3569,6 +3576,23 @@ button.pending-action:focus-visible {
   align-items: center;
 }
 
+.file-pick {
+  position: relative;
+  cursor: pointer;
+}
+
+.file-pick input {
+  position: absolute;
+  width: 0;
+  height: 0;
+  opacity: 0;
+}
+
+.file-pick:focus-within .link {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
 .address-form {
   display: flex;
   flex-direction: column;
@@ -3750,6 +3774,8 @@ a.button.join-call {
 .share-dialog .share-list select,
 .share-dialog .share-add select {
   width: auto;
+  min-width: 0;
+  max-width: 55%;
 }
 
 .share-add {
@@ -3976,11 +4002,13 @@ a.button.join-call {
     box-shadow: none;
   }
 
-  .has-open .reader-col {
+  .has-open .reader-col,
+  .app:has(> .contact-pane > .card-editor) .reader-col {
     display: block;
   }
 
-  .has-open .list-col {
+  .has-open .list-col,
+  .app:has(> .contact-pane > .card-editor) .list-col {
     display: none;
   }
 
@@ -4138,11 +4166,13 @@ a.button.join-call {
   }
 
   /* Reading and writing take the whole screen; their bars have Back and Close. */
-  .app.has-open:has(> .reader-col) {
+  .app.has-open:has(> .reader-col),
+  .app:has(> .contact-pane > .card-editor) {
     grid-template-rows: 0 1fr;
   }
 
-  .app.has-open:has(> .reader-col) > .topbar {
+  .app.has-open:has(> .reader-col) > .topbar,
+  .app:has(> .contact-pane > .card-editor) > .topbar {
     display: none;
   }
 

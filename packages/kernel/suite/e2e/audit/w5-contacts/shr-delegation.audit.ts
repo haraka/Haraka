@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { bug, delegationCall, evidence, fromAndSender, newGroup, newPerson, principalOf, test } from './shr-support.ts'
+import { delegationCall, evidence, fromAndSender, newGroup, newPerson, principalOf, test } from './shr-support.ts'
 import { expect, Jmap, newUser, unique } from './support.ts'
 
 const table = (page: Page) => page.getByRole('table', { name: 'Delegates' })
@@ -167,9 +167,6 @@ test('WM-SHR-029: Save waits for a person, Cancel closes, Mail starts at Can vie
 })
 
 test('WM-SHR-029: saving a delegate with no access and no sending does not say Saved', async ({ page, signIn }) => {
-  bug(
-    'w5-contacts-SHR-06: the Delegation dialog says "Saved <name>" when nothing was saved (every level No access, Cannot send for me)',
-  )
   const owner = await newUser('shr029n')
   const bob = await newPerson('nothing', 'Nada Person')
   const j = await Jmap.as(owner)
@@ -183,7 +180,7 @@ test('WM-SHR-029: saving a delegate with no access and no sending does not say S
   await dlg.getByLabel('Mail').selectOption({ label: 'No access' })
   await dlg.getByRole('button', { name: 'Save' }).click()
   expect(await delegations(j)).toEqual([])
-  await expect(page.getByText(/^Saved /)).toBeVisible()
+  await expect(dlg.getByRole('alert')).toHaveText('Choose an access level or a way to send.')
   await evidence(page, 'w5-contacts-SHR-06')
   await expect(page.getByText(/^Saved /)).toHaveCount(0)
 })
@@ -252,7 +249,6 @@ test('WM-SHR-032: a delegation to everyone is not listed', async ({ page, signIn
 })
 
 test('WM-SHR-027: the Delegation tab opened by its link shows the list', async ({ page, signIn }) => {
-  bug('w5-contacts-SHR-07: opening or reloading #/settings/delegation shows "connect() first" and Loading… for good')
   const owner = await newUser('shr027d')
   await signIn(owner, '#/settings/delegation')
   await expect(page.getByRole('alert').or(none(page))).toBeVisible()

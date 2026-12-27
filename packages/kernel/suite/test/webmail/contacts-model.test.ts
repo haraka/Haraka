@@ -38,6 +38,7 @@ test('names, sorting, initials and photos of cards', () => {
   assert.equal(displayName(card({})), '(No name)')
   assert.equal(initialsOf(card({ name: { full: 'Cher' } })), 'C')
   assert.equal(initialsOf(card({ name: { full: '!!' } })), '?')
+  assert.equal(initialsOf(card({})), '?')
   assert.equal(photoOf(card({})), null)
   assert.deepEqual(
     photoOf(

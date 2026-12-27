@@ -14,7 +14,6 @@ import {
   searchFor,
   shareDialog,
   shareWithOf,
-  bug,
   test,
 } from './shr-support.ts'
 import { expect, Jmap, newUser, unique } from './support.ts'
@@ -258,7 +257,6 @@ test('WM-SHR-006: OBSERVATION an empty field lists the first 20 principals befor
 })
 
 test('WM-SHR-006: a failed search tells the person', async ({ page, signIn, noise }) => {
-  bug('w5-contacts-SHR-01: a failed principal search leaves the share dialog silent')
   noise.allow(/Principal|500|failed/)
   const owner = await newUser('shr006f')
   const j = await Jmap.as(owner)
@@ -528,9 +526,14 @@ test('WM-SHR-011: Remove takes the person off the list, brings back Only you. an
     await o.open()
     const dialog = shareDialog(page, NOUN[o.kind], o.name)
     await dialog.getByRole('button', { name: `Remove Goner Person <${bob.username}>` }).click()
-    await expect(dialog.getByRole('listitem').filter({ hasText: bob.username })).toHaveCount(0)
+    await expect(
+      dialog.getByRole('list', { name: 'People with access' }).getByRole('listitem').filter({ hasText: bob.username }),
+    ).toHaveCount(0)
     // a calendar starts shared with Everyone for free/busy: only Everyone is left on it
-    if (o.kind === 'Calendar') await expect(dialog.getByRole('listitem')).toHaveText(/Everyone/)
+    if (o.kind === 'Calendar')
+      await expect(dialog.getByRole('list', { name: 'People with access' }).getByRole('listitem')).toHaveText(
+        /Everyone/,
+      )
     else await expect(dialog.getByText('Only you.')).toBeVisible()
     expect(Object.keys(await shareWithOf(j, o.kind, o.id))).toEqual(o.kind === 'Calendar' ? ['anyone'] : [])
     await closeDialog(page)

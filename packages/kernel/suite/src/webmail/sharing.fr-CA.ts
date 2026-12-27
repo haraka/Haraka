@@ -91,5 +91,6 @@ const fr: Translation<typeof sharingText.en> = {
   'delegate.removeAccess': 'Retirer l’accès',
   'delegate.saved': 'Accès enregistré pour {name}',
   'delegate.removed': 'Accès retiré pour {name}',
+  'delegate.empty': 'Choisissez un niveau d’accès ou une façon d’envoyer.',
 }
 export default fr

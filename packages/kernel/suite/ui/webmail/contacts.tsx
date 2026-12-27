@@ -338,6 +338,7 @@ function CardPane({
     return (
       <CardEditor
         initial={cardForm(card)}
+        hasPhoto={photoOf(card) !== null}
         onCancel={() => onEdit(false)}
         onSave={async (f) => {
           await contacts.save(id, f)
@@ -472,10 +473,12 @@ function CardPane({
 
 function CardEditor({
   initial,
+  hasPhoto = false,
   onSave,
   onCancel,
 }: {
   initial: CardForm
+  hasPhoto?: boolean
   onSave: (f: CardForm) => Promise<void>
   onCancel: () => void
 }): JSX.Element {
@@ -565,7 +568,9 @@ function CardEditor({
         <div class="photo-row">
           {preview ? <img class="avatar photo" src={preview} alt="" width={48} height={48} /> : null}
           <label class="file-pick">
-            <span class="link">{f.photo === null ? t('editor.photo.add') : t('editor.photo.change')}</span>
+            <span class="link">
+              {(f.photo === undefined ? hasPhoto : f.photo !== null) ? t('editor.photo.change') : t('editor.photo.add')}
+            </span>
             <input
               type="file"
               accept="image/*"

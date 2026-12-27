@@ -105,7 +105,6 @@ test('WM-DLG-003: the tab says Loading… while the list loads, and shows the er
 test('WM-DLG-001: opening the Delegation tab by a page load (reload, bookmark) lists the delegates', async ({
   page,
 }) => {
-  test.fail(true, 'BUG w10-notif-04: a page load on the Delegation tab shows "connect() first" and Loading… for good')
   const { owner, other } = await people()
   await delegate(owner, other, { mailbox: 'lrs' }, 'as')
   await openTab(page, owner)
@@ -316,16 +315,14 @@ test('WM-DLG-015: Remove access empties the list, says "Removed" and takes the F
 })
 
 test('WM-DLG-016: a delegation with no rights at all is refused, not "Saved"', async ({ page }) => {
-  test.fail(true, 'BUG w10-notif-03: a delegation with no access and no sending says "Saved" but creates nothing')
   const { owner, other } = await people()
   await openTab(page, owner)
   const dlg = await pick(page, other)
   await dlg.getByLabel('Mail').selectOption({ label: 'No access' })
   await dlg.getByRole('button', { name: 'Save' }).click()
-  await expect(dlg).toHaveCount(0)
+  await expect(dlg.getByRole('alert')).toHaveText('Choose an access level or a way to send.')
   expect(await delegations(owner)).toEqual([])
   await shot(page, 'w10-notif-03')
-  // either a row appears, or the page tells the person nothing was saved: it must not claim "Saved"
   await expect(tab(page).getByText(`Saved ${other.username}`)).toHaveCount(0)
 })
 
@@ -500,10 +497,6 @@ test('WM-DLG-021: a delegate who can only view is not offered Flag on a message 
   browser,
   baseURL,
 }) => {
-  test.fail(
-    true,
-    'BUG w10-notif-05: the Flag button on a message card shows for a view-only delegate and answers "Flagged 1 conversation; 1 not updated"',
-  )
   const { owner, other } = await people()
   const id = await putMail(owner, 'Owner mail two')
   await delegate(owner, other, { mailbox: 'lrs' })

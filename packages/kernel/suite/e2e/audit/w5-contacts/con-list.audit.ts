@@ -135,10 +135,6 @@ test('WM-CON-005: a row names the contact by full name, given+surname, organisat
 })
 
 test('WM-CON-005: a contact with nothing to name shows "?" in its avatar', async ({ page, signIn }) => {
-  test.fail(
-    true,
-    'BUG w5-contacts-01: the avatar of a card with no name shows "NN" (initials of "(No name)"), never "?"',
-  )
   const user = await newUser('con005b')
   await (await Jmap.as(user)).createCard({})
   await signIn(user, '#/contacts')

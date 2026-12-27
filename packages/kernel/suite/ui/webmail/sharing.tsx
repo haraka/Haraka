@@ -19,7 +19,7 @@ import {
   type ShareNotification,
 } from '../../src/webmail/sharing.ts'
 import { errorText } from '../../src/webmail/state/mail.ts'
-import { type Delegation, ownerLabel, type SharedAccount } from '../../src/webmail/state/sharing.ts'
+import { type Delegation, emptyGrant, ownerLabel, type SharedAccount } from '../../src/webmail/state/sharing.ts'
 import { askConfirm, Dialog } from './dialogs.tsx'
 import { useApp, useStore } from './hooks.ts'
 import { Icon, roleIcon } from './icons.tsx'
@@ -48,6 +48,7 @@ export function ShareDialog({ target, onClose }: { target: ShareTarget; onClose:
   const t = useT(sharingText)
   const [entries, setEntries] = useState<readonly ShareEntry[] | null>(null)
   const [error, setError] = useState('')
+  const [searchError, setSearchError] = useState('')
   const [query, setQuery] = useState('')
   const [found, setFound] = useState<readonly Principal[]>([])
   const [level, setLevel] = useState(SHARE_LEVELS[target.kind][target.kind === 'calendar' ? 1 : 0]?.id ?? 'read')
@@ -62,15 +63,26 @@ export function ShareDialog({ target, onClose }: { target: ShareTarget; onClose:
   }, [target.id])
   useEffect(() => {
     const t = setTimeout(() => {
-      sharing.findPrincipals(query).then(setFound, () => setFound([]))
+      sharing.findPrincipals(query).then(
+        (people) => {
+          setFound(people)
+          setSearchError('')
+        },
+        (err) => {
+          setFound([])
+          setSearchError(errorText(err))
+        },
+      )
     }, 150)
     return () => clearTimeout(t)
   }, [query])
-  const run = async (work: () => Promise<void>): Promise<void> => {
+  // `closes`: the person lost the right to share, so the server no longer shows who has access
+  const run = async (work: () => Promise<void>, closes = false): Promise<void> => {
     setBusy(true)
     setError('')
     try {
       await work()
+      if (closes) return onClose()
       await reload()
     } catch (err) {
       setError(errorText(err))
@@ -114,21 +126,21 @@ export function ShareDialog({ target, onClose }: { target: ShareTarget; onClose:
                 <span class="name">{e.label}</span>
                 <select
                   aria-label={t('share.accessFor', { name: e.label })}
+                  value={e.level.id}
                   disabled={busy}
                   onChange={async (ev) => {
                     const rights = rightsOf(ev.currentTarget.value)
                     if (rights && (await mayLoseAccess(e.principalId)))
-                      void run(() => sharing.share(target.kind, target.accountId, target.id, e.principalId, rights))
+                      void run(
+                        () => sharing.share(target.kind, target.accountId, target.id, e.principalId, rights),
+                        target.kind === 'files' && e.principalId === sharing.currentUserPrincipalId && !rights.mayShare,
+                      )
                     else void reload()
                   }}
                 >
-                  {e.level.id === 'custom' ? (
-                    <option value="custom" selected>
-                      {e.level.label}
-                    </option>
-                  ) : null}
+                  {e.level.id === 'custom' ? <option value="custom">{e.level.label}</option> : null}
                   {SHARE_LEVELS[target.kind].map((l) => (
-                    <option key={l.id} value={l.id} selected={l.id === e.level.id}>
+                    <option key={l.id} value={l.id}>
                       {l.label}
                     </option>
                   ))}
@@ -140,7 +152,10 @@ export function ShareDialog({ target, onClose }: { target: ShareTarget; onClose:
                   disabled={busy}
                   onClick={async () => {
                     if (await mayLoseAccess(e.principalId))
-                      await run(() => sharing.share(target.kind, target.accountId, target.id, e.principalId, null))
+                      await run(
+                        () => sharing.share(target.kind, target.accountId, target.id, e.principalId, null),
+                        target.kind === 'files' && e.principalId === sharing.currentUserPrincipalId,
+                      )
                   }}
                 >
                   {t('remove')}
@@ -177,9 +192,9 @@ export function ShareDialog({ target, onClose }: { target: ShareTarget; onClose:
               </li>
             ))}
         </ul>
-        {error ? (
+        {error || searchError ? (
           <p class="error" role="alert">
-            {error}
+            {error || searchError}
           </p>
         ) : null}
         <div class="form-foot">
@@ -214,7 +229,7 @@ export function ShareButton({ target }: { target: ShareTarget }): JSX.Element {
     <>
       <button
         type="button"
-        class="icon-btn folder-delete"
+        class="icon-btn folder-delete folder-share"
         title={t('share.button', { name: target.name })}
         onClick={() => setOpen(true)}
       >
@@ -461,7 +476,9 @@ export function ShareNotifications(): JSX.Element | null {
         onClick={() => setOpen(!open)}
       >
         <Icon name="bell" label={t('bell.label', { count: notifications.length })} />
-        <span class="count">{notifications.length}</span>
+        <span class="count" aria-hidden="true">
+          {notifications.length}
+        </span>
       </button>
       {open ? (
         <Dialog title={t('notes.title')} onClose={() => setOpen(false)}>
@@ -503,8 +520,10 @@ const KINDS = [
 
 /** Settings > Delegation: who may use the user's mail, calendars and contacts, and send for them. */
 export function DelegationSettings(): JSX.Element {
-  const { sharing } = useApp()
+  const { sharing, model } = useApp()
   const t = useT(sharingText)
+  // the session (and with it `mayDelegate` and the own account) is known once the mail model has started
+  const started = useStore(model.store, (s) => s.status === 'ready')
   const [list, setList] = useState<readonly (Delegation & { label: string })[] | null>(null)
   const [error, setError] = useState('')
   const [status, setStatus] = useState('')
@@ -515,8 +534,9 @@ export function DelegationSettings(): JSX.Element {
     setList(ds.map((d) => ({ ...d, label: principalLabel(names.get(d.principalId), d.principalId) })))
   }
   useEffect(() => {
-    load().catch((err) => setError(errorText(err)))
-  }, [])
+    if (started) load().catch((err) => setError(errorText(err)))
+  }, [started])
+  if (!started) return <p class="muted">{t('loading')}</p>
   if (!sharing.mayDelegate) return <p>{t('delegation.unavailable')}</p>
   return (
     <div class="delegation">
@@ -618,14 +638,21 @@ function DelegateDialog({
     if (who !== null) return
     const t = setTimeout(() => {
       sharing.findPrincipals(query).then(
-        (ps) => setFound(ps.filter((p) => p.type === 'individual')),
-        () => setFound([]),
+        (ps) => {
+          setFound(ps.filter((p) => p.type === 'individual'))
+          setError('')
+        },
+        (err) => {
+          setFound([])
+          setError(errorText(err))
+        },
       )
     }, 150)
     return () => clearTimeout(t)
   }, [query, who])
   const save = async (remove = false): Promise<void> => {
     if (who === null) return
+    if (!remove && initial.d === null && emptyGrant(rights, send)) return setError(t('delegate.empty'))
     setError('')
     try {
       await sharing.setDelegation(who.id, remove ? {} : rights, remove ? null : send)

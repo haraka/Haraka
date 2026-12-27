@@ -103,15 +103,16 @@ const part = (c: Card, kind: string): string =>
     .map((p) => p.value)
     .join(' ')
 
+const nameOf = (c: Card): string =>
+  c.name?.full?.trim() ||
+  [part(c, 'given'), part(c, 'surname')].filter(Boolean).join(' ') ||
+  Object.values(c.organizations ?? {})[0]?.name ||
+  Object.values(c.emails ?? {})[0]?.address ||
+  ''
+
 /** The name a list shows: the full name, given + surname, the organisation, or the first address. */
 export function displayName(c: Card): string {
-  return (
-    c.name?.full?.trim() ||
-    [part(c, 'given'), part(c, 'surname')].filter(Boolean).join(' ') ||
-    Object.values(c.organizations ?? {})[0]?.name ||
-    Object.values(c.emails ?? {})[0]?.address ||
-    contactText.t('card.noName')
-  )
+  return nameOf(c) || contactText.t('card.noName')
 }
 
 /** The key cards sort by: surname first when there is one, case-folded. */
@@ -143,7 +144,7 @@ export function groupByInitial(cards: readonly Card[], locale: DisplayLocale): [
 }
 
 export function initialsOf(c: Card): string {
-  const words = displayName(c)
+  const words = nameOf(c)
     .replace(/[^\p{L}\p{N} ]/gu, '')
     .split(/\s+/)
     .filter(Boolean)

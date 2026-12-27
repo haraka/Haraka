@@ -256,6 +256,13 @@ describe('FilesModel when things go wrong', () => {
     assert.equal(m.state.status, 'gone')
   })
 
+  test('a shared account that is gone on the first load is gone, not a protocol error', async () => {
+    const lost = new FilesModel(f.client.forAccount('no-such-account'))
+    await lost.start()
+    assert.equal(lost.state.status, 'gone')
+    assert.equal(lost.state.error, null)
+  })
+
   test('a refusal that arrives after the user has moved on does not mark the new screen gone', async () => {
     const call = f.client.call.bind(f.client)
     const gate = Promise.withResolvers<void>()

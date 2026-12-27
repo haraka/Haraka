@@ -259,7 +259,7 @@ export class FilesModel {
       await this.#findTrash(true)
       await this.show(place, details)
     } catch (err) {
-      this.store.set({ status: 'error', error: errorText(err) })
+      this.store.set(isLost(err) ? { status: 'gone' } : { status: 'error', error: errorText(err) })
     }
   }
 
@@ -275,6 +275,8 @@ export class FilesModel {
     await b.send()
     // a meter that cannot be read is no reason not to show the files
     if (quota !== undefined) this.store.set({ quota: fileQuota((await quota.result.catch(() => ({ list: [] }))).list) })
+    // the query's own error (an account that is gone) is the one to report, not the reference it breaks in `g`
+    await q.result
     const trash = (await g.result).list[0]
     if (trash === undefined) {
       this.store.set({ trashId: null })

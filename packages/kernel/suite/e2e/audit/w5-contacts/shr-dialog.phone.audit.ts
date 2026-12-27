@@ -1,16 +1,6 @@
 import type { Page } from '@playwright/test'
 import { fitsPhone } from '../../webmail/phone.ts'
-import {
-  bug,
-  createCalendar,
-  createFolder,
-  evidence,
-  FULL,
-  newPerson,
-  principalOf,
-  searchFor,
-  test,
-} from './shr-support.ts'
+import { createCalendar, createFolder, evidence, FULL, newPerson, principalOf, searchFor, test } from './shr-support.ts'
 import { expect, Jmap, newUser, unique } from './support.ts'
 
 test.use({ serviceWorkers: 'block' })
@@ -97,9 +87,6 @@ test('WM-SHR-015: the share dialog and the notices fit a phone in French', async
 })
 
 test('WM-SHR-015: the Share icon of a folder is on screen on a phone without a hover', async ({ page, signIn }) => {
-  bug(
-    'w5-contacts-SHR-08: on a phone the Share icon of a mail folder, calendar or address book exists only after a touch on the row (hover or focus)',
-  )
   const owner = await newUser('shr001p')
   const j = await Jmap.as(owner)
   const folder = unique('Phone only ')
@@ -115,10 +102,6 @@ test('WM-SHR-015: the calendar share dialog keeps its search field and Remove in
   page,
   signIn,
 }, info) => {
-  if (info.project.name === 'android')
-    bug(
-      'w5-contacts-SHR-09: on a 360 px Android phone the calendar share dialog squeezes the search field to 22 px and cuts off Remove',
-    )
   const owner = await newUser('shr015t')
   const j = await Jmap.as(owner)
   const calendar = unique('Tap calendar ')

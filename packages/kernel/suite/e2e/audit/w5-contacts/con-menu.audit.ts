@@ -106,10 +106,6 @@ test('WM-CON-048: Copy address copies the address; Write to and Copy address are
 })
 
 test('WM-CON-048: Write to opens Compose with the address', async ({ page, signIn }) => {
-  test.fail(
-    true,
-    "BUG w5-contacts-03: Write, the email link and the row menu's Write to open no compose window on the Contacts screen",
-  )
   await listWith(page, signIn, 'con048b', [person('Mail Person', 'mp@example.org')])
   await rowOf(page, 'Mail Person').click({ button: 'right' })
   await item(page, 'Write to').click()

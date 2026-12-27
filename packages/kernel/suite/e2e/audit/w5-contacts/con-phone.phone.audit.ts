@@ -16,10 +16,6 @@ const person = (name: string, extra: Json = {}): Json => ({
 })
 
 test('WM-CON-072: New contact opens the editor on a phone', async ({ page, signIn }) => {
-  test.fail(
-    true,
-    'BUG w5-contacts-04: on a phone New contact opens an editor in the hidden reader column: nothing appears',
-  )
   await signIn(await newUser('con072'), '#/contacts')
   await contactsReady(page)
   await page.getByRole('button', { name: 'New contact' }).tap()
@@ -116,10 +112,6 @@ test('WM-CON-073: the list, the card and the editor fit a phone in light and dar
 })
 
 test('WM-CON-029: on a phone Write opens Compose', async ({ page, signIn }) => {
-  test.fail(
-    true,
-    "BUG w5-contacts-03: Write, the email link and the row menu's Write to open no compose window on the Contacts screen",
-  )
   const user = await newUser('con029p')
   const id = await (await Jmap.as(user)).createCard(person('Write Phone'))
   await signIn(user, `#/contacts/${id}`)
