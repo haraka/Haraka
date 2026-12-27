@@ -10,6 +10,9 @@ const { is_oversized_reply } = smtp_client
 
 const smtp_regexp = /^(\d{3})([ -])(.*)/
 
+// RFC 4954 §6: a backend that never judged the password is a temporary failure
+const BACKEND_DOWN = { code: 454, message: '4.7.0 Temporary authentication failure' }
+
 export function register() {
     this.inherits('auth/auth_base')
 }
@@ -46,9 +49,10 @@ export function check_plain_passwd(connection, user, passwd, cb) {
 
 export const connect_backend = (options) => tls_socket.connect(options)
 
-export function try_auth_proxy(connection, hosts, user, passwd, cb) {
+// rejected: did any host tried so far refuse the credentials? undefined before the first
+export function try_auth_proxy(connection, hosts, user, passwd, cb, rejected) {
     if (typeof hosts === 'string') hosts = [hosts]
-    if (!hosts?.length) return cb(false)
+    if (!hosts?.length) return rejected === false ? cb(false, BACKEND_DOWN) : cb(false)
 
     const self = this
     // Take the head without mutating the caller's array: hosts may be the cached
@@ -59,12 +63,13 @@ export function try_auth_proxy(connection, hosts, user, passwd, cb) {
         ep = net_utils.Endpoint.parse(current, 25)
     } catch (err) {
         connection.logerror(this, `invalid host: ${err.message}`)
-        return this.try_auth_proxy(connection, remaining, user, passwd, cb)
+        return this.try_auth_proxy(connection, remaining, user, passwd, cb, rejected ?? false)
     }
     const { host, port } = ep
     let methods = []
     let auth_complete = false
     let auth_success = false
+    let refused = false
     let command = 'connect'
     let response = []
     let secure = false
@@ -79,7 +84,7 @@ export function try_auth_proxy(connection, hosts, user, passwd, cb) {
     socket.on('close', () => {
         if (!auth_complete) {
             // Try next host
-            return this.try_auth_proxy(connection, remaining, user, passwd, cb)
+            return this.try_auth_proxy(connection, remaining, user, passwd, cb, rejected || refused)
         }
         connection.loginfo(this, `AUTH user="${user}" host="${host}" success=${auth_success}`)
         cb(auth_success)
@@ -178,7 +183,13 @@ export function try_auth_proxy(connection, hosts, user, passwd, cb) {
                 response = []
                 return
             }
+            if (code.startsWith('4')) {
+                connection.logerror(self, `temporary AUTH failure: ${line.trimEnd()}`)
+                socket.send_command('QUIT')
+                return
+            }
             if (code.startsWith('5')) {
+                refused = true
                 // Initial attempt failed; strip domain and retry.
                 const u = /^([^@]+)@.+$/.exec(user)
                 if (u) {
