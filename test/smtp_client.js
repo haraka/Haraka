@@ -1087,6 +1087,23 @@ describe('smtp_client.get_client_plugin', () => {
         })
     }
 
+    for (const [tls, reply] of [
+        ['opportunistic', '450 STARTTLS'],
+        ['none', '450 XCLIENT'],
+        ['required', '450 4.7.0 Please try again later'],
+    ]) {
+        it(`tls=${tls}: a refused EHLO is only a bad_code: ${reply}`, async () => {
+            const client = await getClientPlugin({ host: 'relay.example.com', port: 25, tls })
+            const written = []
+            const bad = []
+            client.socket.write = (data) => written.push(data.trim().split(' ')[0])
+            client.on('bad_code', (code, msg) => bad.push(`${code} ${msg}`))
+            for (const line of ['220 hi', reply]) client.socket.emit('line', `${line}\r\n`)
+            assert.deepEqual(bad, [reply])
+            assert.deepEqual(written, ['EHLO'])
+        })
+    }
+
     it('greeting handler sends EHLO with local.host (no xclient)', async () => {
         const client = await getClientPlugin()
         const written = []

@@ -119,9 +119,10 @@ class SMTPClient extends events.EventEmitter {
                     client.emit('greeting', 'HELO')
                     return
                 }
-                client.emit('capabilities')
-                if (client.command !== 'ehlo') {
-                    return
+                // a refused EHLO lists no extensions: its text is for bad_code
+                if (code[0] === '2') {
+                    client.emit('capabilities')
+                    if (client.command !== 'ehlo') return
                 }
             }
 

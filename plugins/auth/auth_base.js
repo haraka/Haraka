@@ -208,6 +208,7 @@ export function auth_plain(next, connection, params) {
     //...
     //    <param>
     if (params[0]) {
+        connection.notes.auth_plain_asked_login = false
         const credentials = utils.unbase64(params[0]).split(/\0/)
         credentials.shift() // Discard authid
         this.check_user(next, connection, credentials, AUTH_METHOD_PLAIN)
