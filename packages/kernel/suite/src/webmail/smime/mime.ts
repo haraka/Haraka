@@ -5,6 +5,8 @@
  * as a binary string (one char per byte) so slicing it never shifts a byte.
  */
 
+import { htmlToText } from '../format.ts'
+
 const CRLF = '\r\n'
 
 /** Bytes as a binary string: one char per byte, so lengths and offsets match the bytes. */
@@ -273,6 +275,9 @@ export function readable(root: Part): Readable {
   const text = bodyOf(root, 'text', html === null ? attachments : null).join('\n')
   return { html, text, attachments }
 }
+
+/** The text a reply quotes: the plain text, else the HTML as text (as `bodyText` does for an unencrypted message). */
+export const quotable = (r: Readable): string => r.text || (r.html === null ? '' : htmlToText(r.html))
 
 function bodyOf(p: Part, mode: 'html' | 'text', attachments: Part[] | null): string[] {
   if (p.type === 'multipart/alternative' && p.parts.length > 0) {

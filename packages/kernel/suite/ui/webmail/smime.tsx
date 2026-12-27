@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { dateFormatter, formatSize, fullDate } from '../../src/webmail/format.ts'
 import type { Email } from '../../src/webmail/jmap/types.ts'
 import { inertType } from '../../src/webmail/preview.ts'
-import { parseEntity, type Part, readable } from '../../src/webmail/smime/mime.ts'
+import { parseEntity, type Part, quotable, readable } from '../../src/webmail/smime/mime.ts'
 import { smime as ns } from '../../src/webmail/smime/smime.i18n.ts'
 import { type CertView, isSmimePart, LockedError, SmimeModel, type SmimeState } from '../../src/webmail/state/smime.ts'
 import { Store } from '../../src/webmail/state/store.ts'
@@ -280,7 +280,7 @@ const blobOf = (p: Part): Blob => new Blob([p.body as Uint8Array<ArrayBuffer>], 
 export function replySource(email: Email, result: Opened | null): Email {
   const attachments = (email.attachments ?? []).filter((a) => !isSmimePart(a.type, a.name))
   if (result?.content === null || result?.content === undefined) return { ...email, attachments }
-  const text = readable(parseEntity(result.content)).text
+  const text = quotable(readable(parseEntity(result.content)))
   return {
     ...email,
     attachments,

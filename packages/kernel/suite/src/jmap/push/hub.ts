@@ -22,6 +22,9 @@ const OBJECT_TYPES = [
 /** States the server adds to an account's push states (ShareNotification in the user's own account). */
 export type ExtraStates = (account: JmapAccount) => Promise<TypeState>
 
+/** Calls `changed` when something outside the mail store, groupware and files moves one of the account's states. */
+export type ExtraWatch = (account: JmapAccount, changed: () => void) => () => void
+
 /** Every pushable type's current state for the account as its user sees it (RFC 8620 §7.1). */
 export async function accountStates(account: JmapAccount, extra?: ExtraStates): Promise<TypeState> {
   const out: TypeState = {}
@@ -75,6 +78,7 @@ export class PushHub {
   readonly #open: (user: JmapPrincipal, account: AccountId) => Promise<JmapAccount>
   readonly #log: Logger
   readonly #extra: ExtraStates | undefined
+  readonly #extraWatch: ExtraWatch | undefined
   readonly #listeners = new Set<Listener>()
   readonly #watches = new Map<string, { stop: () => void; timer: NodeJS.Timeout | null }>()
   readonly #debounceMs: number
@@ -84,11 +88,13 @@ export class PushHub {
     log: Logger,
     debounceMs = 20,
     extra?: ExtraStates,
+    extraWatch?: ExtraWatch,
   ) {
     this.#open = open
     this.#log = log
     this.#debounceMs = debounceMs
     this.#extra = extra
+    this.#extraWatch = extraWatch
   }
 
   /**
@@ -145,8 +151,10 @@ export class PushHub {
     const unwatch = account.hasMail ? account.store.watch({ type: 'account' }, changed) : () => {}
     const unwatchGroupware = groupwareOf(account)?.watch(account, changed)
     const unwatchFiles = account.watchFiles(changed, (err) => this.#log.warn(`files watch for ${id} failed`, err))
+    const unwatchExtra = this.#extraWatch?.(account, changed)
     entry.stop = () => {
       unwatch()
+      unwatchExtra?.()
       unwatchGroupware?.()
       unwatchFiles()
       if (entry.timer) clearTimeout(entry.timer)

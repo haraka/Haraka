@@ -392,7 +392,6 @@ test('WM-PUB-045: an archive that is off, or a list that does not exist, is the 
 export type { Page }
 
 test('WM-PUB-045: an error page of the archive is titled by its heading', async ({ page }) => {
-  test.fail(true, 'BUG w11-public-02: the title of an archive error page has " archive" appended: "Not found archive"')
   await page.goto(`/lists/${w().lists.hidden.address}/archive/`)
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Not found')
   await evidence(page, 'w11-public-02')

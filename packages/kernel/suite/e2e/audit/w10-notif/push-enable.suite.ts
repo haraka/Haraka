@@ -278,7 +278,6 @@ test('WM-NTF-012: on every load the device keeps one subscription with the curre
   page,
   context,
 }) => {
-  test.fail(true, 'BUG w10-notif-01: refreshPush runs before the JMAP session is loaded, so a page load syncs nothing')
   const { user, keys, mine, set } = await enabledDevice(page, context, 'sync-load')
   expect((await set({ update: { [mine.id]: { types: ['Email'] } } }))[0]?.updated).toBeTruthy()
   await set({

@@ -335,7 +335,10 @@ export function App({
   // Start, then follow pushes until sign-out.
   useEffect(() => {
     const ac = new AbortController()
+    let stopPush = (): void => {}
     model.start().then(() => {
+      // needs the session: its VAPID key says whether this server has push at all
+      if (!ac.signal.aborted) stopPush = refreshPush(model.client)
       sharing.load().catch((err) => model.notify(shell.t('error.shared', { error: errorText(err) }), true))
       images.load().catch((err) => model.notify(shell.t('error.settings', { error: errorText(err) }), true))
       masked.load().catch((err) => model.notify(shell.t('error.masked', { error: errorText(err) }), true))
@@ -396,10 +399,9 @@ export function App({
     return () => {
       ac.abort()
       stop()
+      stopPush()
     }
   }, [model, calendar, contacts, files, uploads, sharing, images, masked, booking, smime, scoped])
-
-  useEffect(() => refreshPush(model.client), [model])
 
   // Subscribing to a shared account brings it into the session, and with a send right its addresses.
   useEffect(() => {

@@ -83,6 +83,7 @@ export interface SqlMaskedEmailsOptions {
  */
 export class SqlMaskedEmails implements MaskedEmailStore {
   readonly #o: SqlMaskedEmailsOptions
+  readonly #watchers = new Map<PrincipalId, Set<() => void>>()
 
   constructor(options: SqlMaskedEmailsOptions) {
     this.#o = options
@@ -90,6 +91,20 @@ export class SqlMaskedEmails implements MaskedEmailStore {
 
   get #db() {
     return this.#o.db
+  }
+
+  watch(principal: PrincipalId, changed: () => void): () => void {
+    const set = this.#watchers.get(principal) ?? new Set()
+    set.add(changed)
+    this.#watchers.set(principal, set)
+    return () => {
+      set.delete(changed)
+      if (!set.size && this.#watchers.get(principal) === set) this.#watchers.delete(principal)
+    }
+  }
+
+  #changed(principal: PrincipalId): void {
+    for (const fn of this.#watchers.get(principal) ?? []) fn()
   }
 
   /** Delivery's view of `address`: a destroyed or expired one reads as `deleted`. */
@@ -133,6 +148,7 @@ export class SqlMaskedEmails implements MaskedEmailStore {
         signal,
       )
     }, signal)
+    this.#changed(principal)
   }
 
   async list(principal: PrincipalId, signal?: Cancellable): Promise<readonly MaskedEmail[]> {
@@ -198,7 +214,7 @@ export class SqlMaskedEmails implements MaskedEmailStore {
     const problem = maskedFieldProblem(input, true)
     if (problem) throw new DirectoryError('DIRECTORY_INVALID', problem.message)
     const now = this.#o.now()
-    return this.#db.transaction(async (tx) => {
+    const made = await this.#db.transaction(async (tx) => {
       const owner = await this.#o.principal(principal, signal, tx)
       if (!owner || owner.account === null)
         throw new DirectoryError('DIRECTORY_NOT_FOUND', `no account for principal ${principal}`)
@@ -237,6 +253,8 @@ export class SqlMaskedEmails implements MaskedEmailStore {
       )
       return fromRow((await tx.all('SELECT * FROM masked_emails WHERE id = $1', [id], signal))[0] as SqlRow)
     }, signal)
+    this.#changed(principal)
+    return made
   }
 
   /**
@@ -292,7 +310,7 @@ export class SqlMaskedEmails implements MaskedEmailStore {
     const problem = maskedFieldProblem(patch, false)
     if (problem) throw new DirectoryError('DIRECTORY_INVALID', problem.message)
     await this.#sweep(principal, signal)
-    return this.#db.transaction(async (tx) => {
+    const updated = await this.#db.transaction(async (tx) => {
       const current = await this.#live(tx, principal, id, signal)
       if (patch.state === 'pending' && current.state !== 'pending')
         throw new DirectoryError('DIRECTORY_INVALID', 'state cannot go back to pending')
@@ -305,6 +323,8 @@ export class SqlMaskedEmails implements MaskedEmailStore {
       )
       return next
     }, signal)
+    this.#changed(principal)
+    return updated
   }
 
   async #live(tx: SqlDb, principal: PrincipalId, id: string, signal?: Cancellable): Promise<MaskedEmail> {
@@ -328,19 +348,23 @@ export class SqlMaskedEmails implements MaskedEmailStore {
         signal,
       )
     }, signal)
+    this.#changed(principal)
   }
 
   async received(id: string, at: number, signal?: Cancellable): Promise<void> {
-    await this.#db.transaction(async (tx) => {
+    const principal = await this.#db.transaction(async (tx) => {
       const row = (await tx.all('SELECT principal FROM masked_emails WHERE id = $1 AND destroyed = 0', [id], signal))[0]
-      if (!row) return
-      const modseq = await this.#bump(tx, String(row.principal) as PrincipalId, signal)
+      if (!row) return null
+      const owner = String(row.principal) as PrincipalId
+      const modseq = await this.#bump(tx, owner, signal)
       await tx.run(
         `UPDATE masked_emails SET last_message_at = $1, modseq = $2,
          state = CASE WHEN state = 'pending' THEN 'enabled' ELSE state END WHERE id = $3`,
         [at, modseq, id],
         signal,
       )
+      return owner
     }, signal)
+    if (principal !== null) this.#changed(principal)
   }
 }

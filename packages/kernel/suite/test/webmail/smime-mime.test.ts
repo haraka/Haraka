@@ -13,6 +13,7 @@ import {
   parseEntity,
   parseParams,
   parts,
+  quotable,
   readable,
   split,
 } from '../../src/webmail/smime/mime.ts'
@@ -169,6 +170,13 @@ test('readable: plain only; no HTML; an attachment-disposition text part stays a
   assert.equal(r.html, null)
   assert.equal(r.text, 'default type')
   assert.equal(r.attachments[0]?.name, 'notes.txt')
+})
+
+test('quotable: the plain text, else an HTML-only message as text', () => {
+  const html = readable(parseEntity(entity(['Content-Type: text/html', '', '<p>The plan is to meet at noon</p>'])))
+  assert.equal(html.text, '')
+  assert.match(quotable(html), /^\s*The plan is to meet at noon\s*$/)
+  assert.equal(quotable(readable(parseEntity(entity(['Content-Type: text/plain', '', 'plain'])))), 'plain')
 })
 
 test('nesting past the limit is a leaf, not a stack overflow', () => {
