@@ -19,6 +19,7 @@ class Queue {
     constructor(worker) {
         this.worker = worker
         this.tasks = []
+        this.active = new Set()
         this.running = 0
         this._scheduled = false
     }
@@ -44,12 +45,15 @@ class Queue {
     _process() {
         while (this.running < obc.cfg.concurrency_max && this.tasks.length > 0) {
             this.running++
+            const task = this.tasks.shift()
+            this.active.add(task)
 
-            this.worker(this.tasks.shift())
+            this.worker(task)
                 .catch((err) => {
                     logger.error(queuelib, `Queue worker error: ${err}`)
                 })
                 .finally(() => {
+                    this.active.delete(task)
                     this.running--
                     this._schedule()
                 })
@@ -83,7 +87,7 @@ const load_queue = new Queue(async (file) => {
         hmail.once('unreadable', onError)
     })
     // an item that failed to load would hold a delivery slot forever
-    queuelib._add_hmail(hmail)
+    delivery_queue.push(hmail)
 })
 
 let in_progress = 0
@@ -310,15 +314,30 @@ queuelib._list_file = async (file) => {
     }
 }
 
+const queued_files = () =>
+    new Set([
+        ...load_queue.active,
+        ...load_queue.tasks,
+        ...[...delivery_queue.active, ...delivery_queue.tasks].map((hmail) => hmail.filename),
+    ])
+
 queuelib.flush_queue = async (domain, pid) => {
     if (domain) {
         try {
             const qlist = await queuelib.list_queue()
+            const queued = queued_files()
+            const timers = new Map(temp_fail_queue.queue.map((timer) => [timer.id, timer]))
+            const retry_now = new Set()
             for (const todo of qlist) {
                 if (todo.domain.toLowerCase() !== domain.toLowerCase()) continue
                 if (pid && todo.pid !== pid) continue
-                delivery_queue.push(new HMailItem(todo.file, todo.full_path))
+                if (queued.has(todo.file)) continue
+                // a second HMailItem for a deferred file would deliver the message twice
+                if (timers.has(todo.file)) retry_now.add(timers.get(todo.file))
+                else delivery_queue.push(new HMailItem(todo.file, todo.full_path))
             }
+            temp_fail_queue.queue = temp_fail_queue.queue.filter((timer) => !retry_now.has(timer))
+            for (const timer of retry_now) timer.cb()
         } catch (err) {
             logger.error(queuelib, `Failed to load queue: ${err.message}`)
         }
@@ -374,18 +393,6 @@ queuelib.delete_dot_files = async (pid) => {
         }
     } catch (err) {
         logger.error(queuelib, `Error deleting dot files: ${err}`)
-    }
-}
-
-queuelib._add_hmail = (hmail) => {
-    // Runs when temp_fail_queue timers fire, long after the startup scan set cur_time
-    const now = Date.now()
-    if (hmail.next_process <= now) {
-        delivery_queue.push(hmail)
-    } else {
-        temp_fail_queue.add(hmail.filename, hmail.next_process - now, () => {
-            delivery_queue.push(hmail)
-        })
     }
 }
 

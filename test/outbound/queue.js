@@ -117,6 +117,100 @@ describe('outbound/queue', () => {
         })
     })
 
+    describe('flush_queue', () => {
+        const [file] = fixtureFiles
+        let domain
+        let obtls_cfg
+
+        beforeEach(async () => {
+            clearTestQueue()
+            fs.copyFileSync(path.join(sourceQueueDir, file), path.join(testQueueDir, file))
+            domain = (await queue.list_queue())[0].domain
+            obtls_cfg = obtls.cfg
+            obtls.cfg = {}
+        })
+        afterEach(() => {
+            obtls.cfg = obtls_cfg
+            clearTestQueue()
+        })
+
+        it('queues a message of the domain', async () => {
+            await queue.flush_queue(domain)
+            const flushed = queue.delivery_queue.tasks.splice(0)
+            assert.deepEqual(
+                flushed.map((hmail) => hmail.filename),
+                [file],
+            )
+        })
+
+        it('skips a message waiting for delivery', async () => {
+            queue.delivery_queue.tasks.push({ filename: file })
+            await queue.flush_queue(domain)
+            assert.equal(queue.delivery_queue.tasks.splice(0).length, 1)
+        })
+
+        it('skips a message in delivery', async () => {
+            const hmail = await new Promise((resolve) => {
+                queue.delivery_queue.push({
+                    filename: file,
+                    send() {
+                        resolve(this)
+                    },
+                })
+            })
+            await queue.flush_queue(domain)
+            assert.equal(queue.delivery_queue.tasks.splice(0).length, 0)
+
+            hmail.next_cb()
+            await queue.flush_queue(domain)
+            assert.equal(queue.delivery_queue.tasks.splice(0).length, 1)
+        })
+
+        it('retries a deferred message now, and only once', async () => {
+            const deferred = { filename: file }
+            queue.temp_fail_queue.add('other', 60000, () => {})
+            queue.temp_fail_queue.add(file, 60000, () => queue.delivery_queue.push(deferred))
+            await queue.flush_queue(domain)
+            assert.deepEqual(queue.delivery_queue.tasks.splice(0), [deferred])
+            assert.deepEqual(
+                queue.temp_fail_queue.queue.splice(0).map((timer) => timer.id),
+                ['other'],
+            )
+        })
+
+        it('sends a message that was deferred before a restart', async (t) => {
+            const parts = qfile.parts(file)
+            const later = qfile.name({ ...parts, next_attempt: Date.now() + 60000 })
+            fs.renameSync(path.join(testQueueDir, file), path.join(testQueueDir, later))
+            queue.cur_time = new Date()
+            await queue._add_file(later)
+            assert.equal(queue.temp_fail_queue.length(), 1)
+
+            const sent = new Promise((resolve) => {
+                t.mock.method(HMailItem.prototype, 'send', function () {
+                    resolve(this.filename)
+                    this.next_cb()
+                })
+            })
+            await queue.flush_queue(domain)
+            assert.equal(await sent, later)
+            assert.equal(queue.temp_fail_queue.length(), 0)
+        })
+
+        it('skips a message that is still loading', async (t) => {
+            let loading
+            t.mock.method(HMailItem.prototype, 'size_file', function () {
+                loading ??= this
+            })
+            queue.cur_time = new Date()
+            await queue._add_file(file)
+            await queue.flush_queue(domain)
+            assert.ok(loading)
+            assert.deepEqual(queue.delivery_queue.tasks.splice(0), [])
+            loading.emit('error', 'done')
+        })
+    })
+
     describe('ensure_queue_dir', () => {
         it('creates queue dir', async () => {
             const tmpDir = path.join(os.tmpdir(), `haraka-test-queue-${Date.now()}`)
@@ -278,57 +372,6 @@ describe('outbound/queue', () => {
             } finally {
                 queue.queue_dir = originalQueueDir
                 fs.rmSync(tmpDir, { recursive: true, force: true })
-            }
-        })
-
-        it('_add_hmail pushes immediate items and schedules delayed ones', () => {
-            const originalPush = queue.delivery_queue.push
-            const originalAdd = queue.temp_fail_queue.add
-            const pushed = []
-            const delayed = []
-            let delayedCb
-
-            queue.delivery_queue.push = (item) => pushed.push(item)
-            queue.temp_fail_queue.add = (id, ms, cb) => {
-                delayed.push([id, ms])
-                delayedCb = cb
-            }
-            const immediate = { filename: 'a', next_process: Date.now() - 1 }
-            const future = { filename: 'b', next_process: Date.now() + 1000 }
-
-            try {
-                queue._add_hmail(immediate)
-                queue._add_hmail(future)
-                assert.equal(pushed.length, 1)
-                assert.equal(delayed.length, 1)
-                assert.equal(delayed[0][0], 'b')
-                delayedCb()
-                assert.equal(pushed.length, 2)
-            } finally {
-                queue.delivery_queue.push = originalPush
-                queue.temp_fail_queue.add = originalAdd
-            }
-        })
-
-        it('_add_hmail delivers a due item despite a stale cur_time (#3628)', () => {
-            const originalPush = queue.delivery_queue.push
-            const originalAdd = queue.temp_fail_queue.add
-            const originalCurTime = queue.cur_time
-            const pushed = []
-            const delayed = []
-
-            queue.delivery_queue.push = (item) => pushed.push(item)
-            queue.temp_fail_queue.add = (id, ms) => delayed.push([id, ms])
-            queue.cur_time = new Date(Date.now() - 60_000)
-
-            try {
-                queue._add_hmail({ filename: 'due', next_process: Date.now() - 1 })
-                assert.equal(pushed.length, 1)
-                assert.equal(delayed.length, 0)
-            } finally {
-                queue.delivery_queue.push = originalPush
-                queue.temp_fail_queue.add = originalAdd
-                queue.cur_time = originalCurTime
             }
         })
 
