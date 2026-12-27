@@ -127,7 +127,9 @@ class HMailItem extends events.EventEmitter {
         } catch (err) {
             // The file is unreadable (deleted, permissions, I/O error) and this.todo
             // is still null, so there is no sender to bounce to. Release the queue slot.
-            this.logerror(`Error obtaining file size: ${err}`)
+            const errMsg = `Error obtaining file size: ${err}`
+            this.logerror(errMsg)
+            this.emit('unreadable', errMsg)
             this.next_cb()
         }
     }
@@ -168,6 +170,8 @@ class HMailItem extends events.EventEmitter {
         } catch (err) {
             const errMsg = `Error reading queue file ${this.filename}: ${err}`
             this.logerror(errMsg)
+            // the queue loader leaves the file for the next start
+            if (this.emit('unreadable', errMsg)) return
             this.temp_fail(errMsg)
         }
     }

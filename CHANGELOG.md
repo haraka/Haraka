@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix(tls): drop certs removed from config/tls #3778
 - fix(outbound): make queue stats idempotent #3796
 - fix: reject STARTTLS with parameters #3785
+- fix(outbound): an unloadable queue file holds no slot #3769
 - fix(outbound): close multipart/related in a bounce without an image #3790
 - fix: keep teardown state on late responses #3795
 - fix(outbound): bounce refused rcpts on a 4xx to DATA

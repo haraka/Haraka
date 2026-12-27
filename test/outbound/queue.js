@@ -5,6 +5,8 @@ import path from 'node:path'
 import os from 'node:os'
 
 import queue from '../../outbound/queue.js'
+import obc from '../../outbound/config.js'
+import HMailItem from '../../outbound/hmail.js'
 import qfile from '../../outbound/qfile.js'
 import obtls from '../../outbound/tls.js'
 
@@ -327,6 +329,47 @@ describe('outbound/queue', () => {
                 queue.delivery_queue.push = originalPush
                 queue.temp_fail_queue.add = originalAdd
                 queue.cur_time = originalCurTime
+            }
+        })
+
+        describe('a queue file that cannot be loaded (#3769)', () => {
+            const [bad, good] = fixtureFiles
+            const saved = {}
+
+            beforeEach(() => {
+                populateTestQueue()
+                Object.assign(saved, { max: obc.cfg.concurrency_max, cur_time: queue.cur_time, tls: obtls.cfg })
+                obc.cfg.concurrency_max = 1
+                queue.cur_time = new Date()
+                obtls.cfg = {}
+            })
+            afterEach(() => {
+                obc.cfg.concurrency_max = saved.max
+                queue.cur_time = saved.cur_time
+                obtls.cfg = saved.tls
+                clearTestQueue()
+            })
+
+            for (const [name, spoil] of [
+                ['is missing', (file) => fs.unlinkSync(file)],
+                ['is empty', (file) => fs.truncateSync(file)],
+                ['has a corrupt todo', (file) => fs.writeFileSync(file, '\0\0\0\x03{x}')],
+                ['is not a queue file', (file) => fs.writeFileSync(file, '\0\0\0\x02{}')],
+            ]) {
+                it(`${name}: the next message still loads and is delivered`, async (t) => {
+                    spoil(path.join(testQueueDir, bad))
+                    const sent = new Promise((resolve) => {
+                        t.mock.method(HMailItem.prototype, 'send', function () {
+                            resolve(this)
+                            this.next_cb()
+                        })
+                    })
+                    queue._add_file(bad)
+                    queue._add_file(good)
+                    const hmail = await sent
+                    assert.equal(hmail.filename, good)
+                    assert.ok(hmail.todo)
+                })
             }
         })
 
