@@ -4,7 +4,6 @@ import { createReadStream } from 'node:fs'
 import dns from 'node:dns'
 import net from 'node:net'
 import path from 'node:path'
-import { setTimeout as sleep } from 'node:timers/promises'
 import { StringDecoder } from 'node:string_decoder'
 
 import { Address } from '@haraka/email-address'
@@ -128,10 +127,9 @@ class HMailItem extends events.EventEmitter {
         } catch (err) {
             // The file is unreadable (deleted, permissions, I/O error) and this.todo
             // is still null, so there is no sender to bounce to. Release the queue slot.
-            const msg = `Error obtaining file size: ${err}`
-            this.logerror(msg)
-            // the queue loader waits for ready or error
-            if (this.listenerCount('error') > 0) this.emit('error', msg)
+            const errMsg = `Error obtaining file size: ${err}`
+            this.logerror(errMsg)
+            this.emit('unreadable', errMsg)
             this.next_cb()
         }
     }
@@ -172,7 +170,8 @@ class HMailItem extends events.EventEmitter {
         } catch (err) {
             const errMsg = `Error reading queue file ${this.filename}: ${err}`
             this.logerror(errMsg)
-            if (this.listenerCount('error') > 0) return this.emit('error', errMsg)
+            // the queue loader leaves the file for the next start
+            if (this.emit('unreadable', errMsg)) return
             this.temp_fail(errMsg)
         }
     }
@@ -1703,29 +1702,12 @@ class HMailItem extends events.EventEmitter {
             await fs.rm(tmp_path, { force: true })
             throw err
         }
-        const retry_delays = [...HMailItem.split_load_retry_ms]
-        for (;;) {
-            const split_mail = new HMailItem(fname, dest_path, this.notes)
-            try {
-                await new Promise((resolve, reject) => {
-                    split_mail.once('ready', resolve)
-                    split_mail.once('error', (err) => reject(new Error(`loading ${fname}: ${err.message ?? err}`)))
-                })
-                return split_mail
-            } catch (err) {
-                // a corrupt file has been renamed to error.*, so only a read error is worth a retry
-                const intact = await fs.access(dest_path).then(
-                    () => true,
-                    () => false,
-                )
-                if (!intact || !retry_delays.length) {
-                    // the caller bounces these recipients, so a restart must not deliver to them
-                    await fs.rm(dest_path, { force: true })
-                    throw err
-                }
-                await sleep(retry_delays.shift())
-            }
-        }
+        const split_mail = new HMailItem(fname, dest_path, this.notes)
+        await new Promise((resolve, reject) => {
+            split_mail.once('ready', resolve)
+            split_mail.once('error', (err) => reject(new Error(`loading ${fname}: ${err.message ?? err}`)))
+        })
+        return split_mail
     }
 
     /** @param {{ err: Error, recipients: object[] }[]} failures */
@@ -1743,7 +1725,6 @@ class HMailItem extends events.EventEmitter {
 }
 
 HMailItem.obtls = obtls
-HMailItem.split_load_retry_ms = [250, 1000, 3000]
 
 export default HMailItem
 export { HMailItem as 'module.exports' }

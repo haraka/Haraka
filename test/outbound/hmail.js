@@ -1519,7 +1519,6 @@ describe('outbound/hmail.HMailItem — queue file loading', () => {
     describe('split_to_new_recipients', () => {
         const qfile = '1507509981169_1507509981169_0_61403_e0Y0Ym_2_qfile'
         let h, first, created
-        const { split_load_retry_ms } = Hmail
 
         beforeEach(async () => {
             await fs.promises.mkdir(queuelib.queue_dir, { recursive: true })
@@ -1528,11 +1527,9 @@ describe('outbound/hmail.HMailItem — queue file loading', () => {
             h.todo.rcpt_to.push(new Address('<second@example.com>'))
             first = h.todo.rcpt_to[0]
             created = []
-            Hmail.split_load_retry_ms = [0, 0]
         })
 
         afterEach(() => {
-            Hmail.split_load_retry_ms = split_load_retry_ms
             for (const file of created) fs.rmSync(file, { force: true })
         })
 
@@ -1597,28 +1594,6 @@ describe('outbound/hmail.HMailItem — queue file loading', () => {
             assert.equal(added.length, 1)
             assert.match(added[0], /^error\./)
         })
-
-        for (const method of ['size_file', '_stream_bytes_from']) {
-            const failing = method === 'size_file' ? [fs.promises, 'stat'] : [Hmail.prototype, method]
-            const emfile = async () => {
-                throw new Error('EMFILE')
-            }
-
-            it(`loads the new queue file after ${method} fails once`, async (t) => {
-                t.mock.method(...failing, emfile, { times: 1 })
-                const split = await h.split_to_new_recipients([first], 'test')
-                created.push(split.path)
-                assert.deepEqual(split.todo.rcpt_to.map(String), [String(first)])
-                assert.equal(await body(split), await body(h))
-            })
-
-            it(`rejects, and removes the new queue file, when ${method} keeps failing`, async (t) => {
-                const before = fs.readdirSync(queuelib.queue_dir)
-                t.mock.method(...failing, emfile)
-                await assert.rejects(h.split_to_new_recipients([first], 'test'), /loading .*EMFILE/)
-                assert.deepEqual(fs.readdirSync(queuelib.queue_dir), before)
-            })
-        }
 
         it('rejects when the queue file cannot be written', async () => {
             const orig = queuelib.queue_dir

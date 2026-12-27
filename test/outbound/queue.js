@@ -353,6 +353,7 @@ describe('outbound/queue', () => {
             for (const [name, spoil] of [
                 ['is missing', (file) => fs.unlinkSync(file)],
                 ['is empty', (file) => fs.truncateSync(file)],
+                ['has a corrupt todo', (file) => fs.writeFileSync(file, '\0\0\0\x03{x}')],
                 ['is not a queue file', (file) => fs.writeFileSync(file, '\0\0\0\x02{}')],
             ]) {
                 it(`${name}: the next message still loads and is delivered`, async (t) => {

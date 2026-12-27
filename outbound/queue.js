@@ -80,6 +80,7 @@ const load_queue = new Queue(async (file) => {
         }
         hmail.once('ready', onReady)
         hmail.once('error', onError)
+        hmail.once('unreadable', onError)
     })
     // an item that failed to load would hold a delivery slot forever
     queuelib._add_hmail(hmail)
