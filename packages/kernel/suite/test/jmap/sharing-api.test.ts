@@ -405,6 +405,23 @@ describe('JMAP sharing surface (RFC 9670, mail sharing, Delegation)', () => {
     void D
   })
 
+  it('applies a read/unread mode saved after a sharee already opened the account', async () => {
+    const { o, account, mailbox } = await owner()
+    const carol = CAST.carol
+    one(await share(o, account, mailbox, { mayReadItems: true, maySetSeen: true }))
+    one(await share(o, account, mailbox, { mayReadItems: true, maySetSeen: true }, carol))
+    const query = async (who: Principal) =>
+      one(await w.call(who, [['Email/query', { accountId: account, filter: { inMailbox: mailbox } }, 'q']])).ids[0]
+    const id = await query(bob)
+    await query(carol)
+    await w.sharing.setAccountSettings(await w.sharing.actor(o.id), account, { seen: 'shared' })
+    one(await w.call(bob, [['Email/set', { accountId: account, update: { [id]: { 'keywords/$seen': true } } }, 's']]))
+    const keywords = async (who: Principal) =>
+      one(await w.call(who, [['Email/get', { accountId: account, ids: [id], properties: ['keywords'] }, 'g']])).list[0]
+        .keywords
+    await waitFor(async () => (await keywords(carol)).$seen === true, 'carol sees what bob read')
+  })
+
   it('keeps \\Seen and calendar alerts per user and colours per user (draft-35 §4.3)', async () => {
     const { o, account, mailbox } = await owner()
     one(await share(o, account, mailbox, { mayReadItems: true, maySetSeen: true }))

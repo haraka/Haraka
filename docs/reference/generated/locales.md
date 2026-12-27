@@ -32,7 +32,7 @@ The locales with a catalog. Any `fr` or `fr-*` tag resolves to `fr-CA`; any othe
 
 ## Namespaces
 
-62 namespaces and 2,966 keys in English. A namespace is `agent` until people of the community review its French and record it in `docs/l10n/fr-CA/review.json` ([how to review](../../dev/localization.md#review-a-translation)).
+62 namespaces and 2,967 keys in English. A namespace is `agent` until people of the community review its French and record it in `docs/l10n/fr-CA/review.json` ([how to review](../../dev/localization.md#review-a-translation)).
 
 | Namespace | Keys | fr-CA review | Module |
 | --- | --- | --- | --- |
@@ -50,7 +50,7 @@ The locales with a catalog. Any `fr` or `fr-*` tag resolves to `fr-CA`; any othe
 | `admin-egress` | 79 | agent | [suite/src/admin-ui/outbound.i18n.ts](../../../packages/kernel/suite/src/admin-ui/outbound.i18n.ts) |
 | `admin-errors` | 42 | agent | [suite/src/admin-ui/errors.i18n.ts](../../../packages/kernel/suite/src/admin-ui/errors.i18n.ts) |
 | `admin-format` | 18 | agent | [suite/src/admin-ui/format.i18n.ts](../../../packages/kernel/suite/src/admin-ui/format.i18n.ts) |
-| `admin-mailing-list` | 76 | agent | [suite/ui/admin-ui/mailing-list.i18n.ts](../../../packages/kernel/suite/ui/admin-ui/mailing-list.i18n.ts) |
+| `admin-mailing-list` | 77 | agent | [suite/ui/admin-ui/mailing-list.i18n.ts](../../../packages/kernel/suite/ui/admin-ui/mailing-list.i18n.ts) |
 | `admin-me` | 57 | agent | [suite/ui/admin-ui/me.i18n.ts](../../../packages/kernel/suite/ui/admin-ui/me.i18n.ts) |
 | `admin-nav` | 25 | agent | [suite/src/admin-ui/nav.i18n.ts](../../../packages/kernel/suite/src/admin-ui/nav.i18n.ts) |
 | `admin-onboard` | 105 | agent | [suite/src/admin-ui/onboard.i18n.ts](../../../packages/kernel/suite/src/admin-ui/onboard.i18n.ts) |
