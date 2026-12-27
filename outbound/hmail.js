@@ -171,6 +171,7 @@ class HMailItem extends events.EventEmitter {
         } catch (err) {
             const errMsg = `Error reading queue file ${this.filename}: ${err}`
             this.logerror(errMsg)
+            if (this.listenerCount('error') > 0) return this.emit('error', errMsg)
             this.temp_fail(errMsg)
         }
     }

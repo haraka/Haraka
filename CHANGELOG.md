@@ -12,7 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix: keep teardown state on late responses #3795
 - fix(outbound): bounce refused rcpts on a 4xx to DATA
 - fix(outbound): log a failed queue file removal #3772
-- fix(outbound): release the loader slot on a stat error #3769
+- fix(outbound): an unloadable queue file holds no slot #3769
 
 ### [3.6.0] - 2026-12-26
 

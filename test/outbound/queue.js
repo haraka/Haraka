@@ -6,6 +6,7 @@ import os from 'node:os'
 
 import queue from '../../outbound/queue.js'
 import obc from '../../outbound/config.js'
+import HMailItem from '../../outbound/hmail.js'
 import qfile from '../../outbound/qfile.js'
 import obtls from '../../outbound/tls.js'
 
@@ -331,33 +332,43 @@ describe('outbound/queue', () => {
             }
         })
 
-        it('keeps loading when a queue file cannot be read (#3769)', async () => {
-            const originalPush = queue.delivery_queue.push
-            const originalCurTime = queue.cur_time
-            const originalMax = obc.cfg.concurrency_max
-            const [missing, present] = fixtureFiles
-            populateTestQueue()
-            fs.unlinkSync(path.join(testQueueDir, missing))
+        describe('a queue file that cannot be loaded (#3769)', () => {
+            const [bad, good] = fixtureFiles
+            const saved = {}
 
-            obc.cfg.concurrency_max = 1
-            queue.cur_time = new Date()
-            let timer
-            try {
-                const loaded = await new Promise((resolve, reject) => {
-                    timer = setTimeout(() => reject(new Error('the loader is stuck')), 2000)
-                    queue.delivery_queue.push = (hmail) => {
-                        if (hmail.filename === present) hmail.once('ready', () => resolve(hmail.filename))
-                    }
-                    queue._add_file(missing)
-                    queue._add_file(present)
-                })
-                assert.equal(loaded, present)
-            } finally {
-                clearTimeout(timer)
-                queue.delivery_queue.push = originalPush
-                queue.cur_time = originalCurTime
-                obc.cfg.concurrency_max = originalMax
+            beforeEach(() => {
+                populateTestQueue()
+                Object.assign(saved, { max: obc.cfg.concurrency_max, cur_time: queue.cur_time, tls: obtls.cfg })
+                obc.cfg.concurrency_max = 1
+                queue.cur_time = new Date()
+                obtls.cfg = {}
+            })
+            afterEach(() => {
+                obc.cfg.concurrency_max = saved.max
+                queue.cur_time = saved.cur_time
+                obtls.cfg = saved.tls
                 clearTestQueue()
+            })
+
+            for (const [name, spoil] of [
+                ['is missing', (file) => fs.unlinkSync(file)],
+                ['is empty', (file) => fs.truncateSync(file)],
+                ['is not a queue file', (file) => fs.writeFileSync(file, '\0\0\0\x02{}')],
+            ]) {
+                it(`${name}: the next message still loads and is delivered`, async (t) => {
+                    spoil(path.join(testQueueDir, bad))
+                    const sent = new Promise((resolve) => {
+                        t.mock.method(HMailItem.prototype, 'send', function () {
+                            resolve(this)
+                            this.next_cb()
+                        })
+                    })
+                    queue._add_file(bad)
+                    queue._add_file(good)
+                    const hmail = await sent
+                    assert.equal(hmail.filename, good)
+                    assert.ok(hmail.todo)
+                })
             }
         })
 

@@ -69,7 +69,6 @@ if (config.get('queue_dir')) {
 
 const load_queue = new Queue(async (file) => {
     const hmail = new HMailItem(file, path.join(queuelib.queue_dir, file))
-    queuelib._add_hmail(hmail)
     await new Promise((resolve, reject) => {
         const onReady = () => {
             hmail.off('error', onError)
@@ -82,6 +81,8 @@ const load_queue = new Queue(async (file) => {
         hmail.once('ready', onReady)
         hmail.once('error', onError)
     })
+    // an item that failed to load would hold a delivery slot forever
+    queuelib._add_hmail(hmail)
 })
 
 let in_progress = 0
