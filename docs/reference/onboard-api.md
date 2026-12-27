@@ -7,7 +7,8 @@ itself, like `haraka-suite/auth`'s `/api/v1/directory`). JSON in and out; errors
 ## Who may call
 
 - A request verified by `haraka-suite/auth`'s `webAuthServiceRef.verifyRequest` (cookie + `X-CSRF-Token` on unsafe methods, or
-  Bearer) whose principal has the `operator` role: every route.
+  Bearer) whose principal has the `operator` role: every route; a `/domains/:domain/...` route (but `dns-host`) answers 404 for a domain
+  that is not in the directory.
 - A `tenant-admin`: the `GET` routes and the `publish` routes for domains of its own tenant (directory
   `domain(name).tenant`; the credentials used are that tenant's); others 404. `dns-status` lists only its tenant's
   domains.

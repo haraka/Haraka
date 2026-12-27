@@ -94,6 +94,11 @@ const WARMUP_SHARE = 100
 const WARMUP_BLOCK = 100
 const MAX_IDLE_PATHS = 10_000
 
+const periodOf = (caps: { perHour: number | null }, now: number) => {
+  const { hour, day } = warmupPeriods(now)
+  return caps.perHour === null ? `d${day}` : `h${hour}`
+}
+
 const pathKey = (source: string, site: string) => `${source}\0${site}`
 
 /**
@@ -288,25 +293,38 @@ export class TrafficShaper implements EgressShaping {
     )
   }
 
-  /** Ms until `source` may send to `site` again: 0 now, Infinity when only a config change helps. */
-  #blocked(source: EgressSource, site: string, now: number): { ms: number; reason: string } | null {
+  /**
+   * Ms until `source` may send to `site` again: 0 now, Infinity when only a config change helps. `view`: for the admin
+   * API, which reports a warm-up cap only once the backend has refused, and never asks for sends.
+   */
+  #blocked(source: EgressSource, site: string, now: number, view = false): { ms: number; reason: string } | null {
     if (!source.enabled) return { ms: Number.POSITIVE_INFINITY, reason: 'disabled' }
     let until = 0
     for (const key of [`${source.name}\0*`, `*\0${site}`, pathKey(source.name, site)]) {
       until = Math.max(until, this.#suspended.get(key) ?? 0)
     }
     if (until > now) return { ms: until - now, reason: 'suspended' }
+    if (view) {
+      const refused = this.#held(source, now)
+      return refused?.left === 0 && refused.until > now ? { ms: refused.until - now, reason: 'warmup' } : null
+    }
     const a = this.#allowance(source, now)
     if (a?.left === 0) return { ms: a.until > now ? a.until - now : BUSY_RETRY_MS, reason: 'warmup' }
     return null
+  }
+
+  /** What this process holds of `source`'s warm-up sends in the current period, without asking the backend. */
+  #held(source: EgressSource, now: number): Allowance | null {
+    const caps = warmupCaps(source, now)
+    const a = this.#allowances.get(source.name)
+    return caps && a?.period === periodOf(caps, now) ? a : null
   }
 
   /** The warm-up sends this process holds for `source`, asking the backend for more when none; null: no warm-up. */
   #allowance(source: EgressSource, now: number): Allowance | null {
     const caps = warmupCaps(source, now)
     if (!caps) return null
-    const { hour, day } = warmupPeriods(now)
-    const period = caps.perHour === null ? `d${day}` : `h${hour}`
+    const period = periodOf(caps, now)
     let a = this.#allowances.get(source.name)
     if (!a) {
       a = { period, left: 0, until: 0, asking: false, sent: { hour: 0, day: 0 } }
@@ -600,7 +618,13 @@ export class TrafficShaper implements EgressShaping {
     return {
       workers: this.#workers,
       sources: [...this.#shaping.sources.values()].map((s) => {
-        const sent = this.#allowances.get(s.name)?.sent ?? { hour: 0, day: 0 }
+        const held = this.#allowances.get(s.name)
+        // the backend counts a grant as sent when made: what this process holds unused has not gone out
+        const unused = held?.left ?? 0
+        const sent = {
+          hour: Math.max(0, (held?.sent.hour ?? 0) - unused),
+          day: Math.max(0, (held?.sent.day ?? 0) - unused),
+        }
         const stage = warmupStage(s, now)
         const left = (cap: number | null, n: number) => (cap === null ? null : Math.max(0, cap - n))
         const quarantine = live
@@ -611,7 +635,7 @@ export class TrafficShaper implements EgressShaping {
           address: s.address,
           ehlo: s.ehlo,
           enabled: s.enabled,
-          blocked: this.#blocked(s, '', now)?.reason ?? null,
+          blocked: this.#blocked(s, '', now, true)?.reason ?? null,
           quarantined: quarantine
             ? { id: quarantine.id, rule: quarantine.rule, reason: quarantine.reason, until: quarantine.expiresAt }
             : null,

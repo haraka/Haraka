@@ -149,7 +149,6 @@ test('AD-SHELL-005: the brand link goes to the home view of the role', async ({ 
 })
 
 test('AD-SHELL-011: Skip to content moves focus to the main area and keeps the view', async ({ page }) => {
-  test.fail(true, 'BUG a1-shell-01: the skip link (href="#main") is read as an unknown route and opens the home view')
   await signIn(page, OPERATOR.username, OPERATOR.password)
   await page.goto('/admin/#/accounts')
   await expect(h1(page, 'Accounts')).toBeVisible()
@@ -159,9 +158,9 @@ test('AD-SHELL-011: Skip to content moves focus to the main area and keeps the v
   await page.keyboard.press('Enter')
   await page.waitForLoadState('networkidle')
   await evidence(page, 'a1-shell-01')
-  await expect(page).toHaveURL(/#main$/)
+  await expect(page).toHaveURL(/#\/accounts$/)
   await expect(h1(page, 'Accounts')).toBeVisible({ timeout: 2000 })
-  await expect(page.getByRole('main')).toBeVisible()
+  await expect(page.getByRole('main')).toBeFocused()
 })
 
 test('AD-SHELL-003: boot shows Loading, then sign-in; a broken config.json says the UI could not start', async ({

@@ -211,7 +211,6 @@ test('AD-ROLE-006: after the tenant-admin role is removed the menu stays until r
 test('AD-ROLE-002: after Sign out everywhere the account page no longer lists the revoked app passwords', async ({
   page,
 }) => {
-  test.fail(true, 'BUG a1-shell-05: the App passwords list keeps the revoked entries until the page is reloaded')
   const op = await clientsOf(OPERATOR)
   const name = `${unique('stale')}@${TENANT.domain}`
   const person = await op.directory.createPrincipal({

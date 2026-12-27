@@ -1,14 +1,24 @@
-/** RFC 4180 CSV: one record per line, `"` quotes a field, `""` is a quote inside it. */
-export function parseCsv(text: string): string[][] {
-  const rows: string[][] = []
+/** A record and the line of the file it starts on (a quoted field may run over several). */
+export interface CsvRow {
+  readonly line: number
+  readonly fields: string[]
+}
+
+/** RFC 4180 CSV: one record per line, `"` quotes a field, `""` is a quote inside it. Blank records are dropped. */
+export function parseCsv(text: string): CsvRow[] {
+  const rows: CsvRow[] = []
   let row: string[] = []
   let field = ''
   let quoted = false
+  let line = 1
+  let start = 1
   for (let i = 0; i < text.length; i++) {
     const c = text[i] as string
     if (quoted) {
-      if (c !== '"') field += c
-      else if (text[i + 1] === '"') {
+      if (c !== '"') {
+        field += c
+        if (c === '\n' || (c === '\r' && text[i + 1] !== '\n')) line++
+      } else if (text[i + 1] === '"') {
         field += '"'
         i++
       } else quoted = false
@@ -19,13 +29,14 @@ export function parseCsv(text: string): string[][] {
     } else if (c === '\n' || c === '\r') {
       if (c === '\r' && text[i + 1] === '\n') i++
       row.push(field)
-      rows.push(row)
+      rows.push({ line: start, fields: row })
       row = []
       field = ''
+      start = ++line
     } else field += c
   }
-  if (field !== '' || row.length > 0) rows.push([...row, field])
-  return rows.filter((r) => r.some((f) => f.trim() !== ''))
+  if (field !== '' || row.length > 0) rows.push({ line: start, fields: [...row, field] })
+  return rows.filter((r) => r.fields.some((f) => f.trim() !== ''))
 }
 
 /**

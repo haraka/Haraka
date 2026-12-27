@@ -291,6 +291,10 @@ export function onboardMount(opts: OnboardRoutesOptions): HttpMount {
             return problem(404, 'not-found')
         }
         if (params.domain !== undefined && !DNS_NAME.test(params.domain)) return problem(400, 'invalid-domain')
+        // dns-host also answers for a host name below a zone; tenant admins already pass `mayRead` above
+        if (caller.operator && params.domain !== undefined && opts.directory && !path.endsWith('/dns-host')) {
+          if ((await opts.directory.domain(params.domain, signal)) === null) return problem(404, 'not-found')
+        }
         const response = await run(r, request, params, caller, signal)
         if (r.method !== 'GET')
           opts.log?.info(`admin ${caller.name} ${r.method} ${new URL(request.url).pathname} -> ${response.status}`)
