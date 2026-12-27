@@ -6,8 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 #### Fixed
 
+- fix(plugins): late cancelled callback keeps current hook #3779
 - fix(outbound): make queue stats idempotent #3796
 - fix: keep teardown state on late responses #3795
+- fix(outbound): bounce refused rcpts on a 4xx to DATA
+- fix(outbound): log a failed queue file removal #3772
 
 ### [3.6.0] - 2026-12-26
 
