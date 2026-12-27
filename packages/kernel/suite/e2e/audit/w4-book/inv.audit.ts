@@ -14,6 +14,7 @@ import {
   suiteLogin,
   test,
   type User,
+  withoutCapability,
 } from './support.ts'
 
 test.use({ serviceWorkers: 'block', timezoneId: 'Europe/London', locale: 'en-GB' })
@@ -91,12 +92,7 @@ test('WM-INV-002: one card per calendar part, and none without the calendars:par
 
   // a server without the capability: the same message shows no card
   const bare = await page.context().newPage()
-  await bare.route(/\/(?:\.well-known\/jmap|jmap\/session)$/, async (route) => {
-    const res = await route.fetch()
-    const session = (await res.json()) as { capabilities: Record<string, unknown> }
-    delete session.capabilities[CAP.parse]
-    await route.fulfill({ response: res, json: session })
-  })
+  await withoutCapability(bare, CAP.parse)
   await bare.goto(`/webmail/#/search/${encodeURIComponent(`subject:"${subject}"`)}`)
   await bare.locator('.row', { hasText: subject }).click()
   await expect(bare.locator('.message.expanded')).toBeVisible()

@@ -19,6 +19,7 @@ import {
   type User,
   visitorApi,
   visitorPage,
+  withoutCapability,
 } from './support.ts'
 
 test.use({ serviceWorkers: 'block', timezoneId: 'Europe/Berlin', locale: 'en-GB' })
@@ -80,12 +81,7 @@ test('WM-BKO-001: the Booking pages tab of Settings starts empty', async ({ page
 
 test('WM-BKO-002: a server without booking pages says so and nothing else', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'the session is answered through page.route')
-  await page.route(/\/(?:\.well-known\/jmap|jmap\/session)$/, async (route) => {
-    const res = await route.fetch()
-    const session = (await res.json()) as { capabilities: Record<string, unknown> }
-    delete session.capabilities[CAP.booking]
-    await route.fulfill({ response: res, json: session })
-  })
+  await withoutCapability(page, CAP.booking)
   const user = await newUser('bko')
   await suiteLogin(page, browserName, user, '#/settings/booking')
   await expect(page.getByText('This server does not offer booking pages.')).toBeVisible()

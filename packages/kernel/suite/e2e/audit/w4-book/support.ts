@@ -520,3 +520,14 @@ export async function reachDomain(context: BrowserContext, domain: string, serve
   })
   return origin
 }
+
+/** Answers the JMAP session without `capability`, as a server that does not offer it would (chromium: needs `page.route`). */
+export async function withoutCapability(context: BrowserContext | Page, capability: string): Promise<void> {
+  await context.route(/\/(?:\.well-known\/jmap|jmap\/session)$/, async (route) => {
+    const res = await route.fetch()
+    const session = (await res.json()) as { capabilities: Record<string, unknown> }
+    delete session.capabilities[capability]
+    const { 'content-length': _length, 'content-encoding': _encoding, ...headers } = res.headers()
+    await route.fulfill({ status: res.status(), headers, json: session })
+  })
+}
