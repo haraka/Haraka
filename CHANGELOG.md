@@ -6,8 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 #### Fixed
 
-- fix(auth): reset PLAIN challenge after a failed response #3767
+- fix(auth): hand challenge lines to SASL #3783
 - fix(auth): 504 to an unknown AUTH mechanism #3784
+- fix(auth): reset PLAIN challenge after a failed response #3767
 - fix(plugins): late cancelled callback keeps current hook #3779
 - fix(tls): drop certs removed from config/tls #3778
 - fix(auth_proxy): 454 when backend is down #3802
@@ -20,6 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix(outbound): bounce refused rcpts on a 4xx to DATA
 - fix(smtp_client): discard clear-text capabilities after TLS upgrade #3788
 - fix(outbound): log a failed queue file removal #3772
+- fix(outbound): defer when a queue file rename fails #3801
 
 ### [3.6.0] - 2026-12-26
 
