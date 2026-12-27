@@ -171,13 +171,54 @@ describe('xclient', () => {
             const warnings = []
             t.connection.logwarn = (plugin, msg) => warnings.push(msg)
             await applyXclient('ADDR=1.2.3.4 NAME=example.com FOO=\x1b[2j')
-            assert.deepEqual(warnings, ['unknown argument: "foo=?[2j"'])
+            assert.deepEqual(warnings, ['unknown argument: "FOO=?[2j"'])
         })
 
-        it('strips them from LOGIN before it becomes remote.login', async () => {
+        it('ignores a LOGIN that has them', async () => {
             await applyXclient('ADDR=1.2.3.4 NAME=example.com LOGIN=evil\rinjected')
-            assert.equal(t.connection.remote.login, 'evilinjected')
+            assert.equal(t.connection.remote.login, undefined)
         })
+
+        it('keeps the case of HELO and LOGIN, but not of NAME', async () => {
+            await applyXclient('addr=1.2.3.4 name=Client.Example.com helo=CaSeHost.test login=Admin@Case.Test')
+            assert.equal(t.connection.remote.host, 'client.example.com')
+            assert.equal(t.connection.hello.host, 'CaSeHost.test')
+            assert.equal(t.connection.remote.login, 'Admin@Case.Test')
+        })
+
+        it('lowercases IPv6 addresses', async () => {
+            await applyXclient('ADDR=IPV6:2001:DB8::1 NAME=example.com DESTADDR=IPV6:2001:DB8::2')
+            assert.equal(t.connection.remote.ip, '2001:db8::1')
+            assert.equal(t.connection.local.ip, '2001:db8::2')
+        })
+
+        for (const [xtext, login] of [
+            ['User+40Example.com', 'User@Example.com'],
+            ['a+2Bb+3Dc', 'a+b=c'],
+            ['caf+C3+A9', 'café'],
+            ['user+tag', 'user+tag'],
+            ['caf+E9', undefined],
+            ['admin+00', undefined],
+            ['a+0D+0AQUIT', undefined],
+        ]) {
+            it(`decodes LOGIN=${xtext}`, async () => {
+                await applyXclient(`ADDR=1.2.3.4 NAME=example.com LOGIN=${xtext}`)
+                assert.equal(t.connection.remote.login, login)
+            })
+        }
+
+        for (const [proto, esmtp] of [
+            ['PROTO=ESMTP', true],
+            ['PROTO=SMTP', false],
+            ['PROTO=smtpish', false],
+            ['', false],
+        ]) {
+            it(`${proto || 'no PROTO'} sets esmtp ${esmtp}`, async () => {
+                t.connection.esmtp = !esmtp
+                await applyXclient(`ADDR=1.2.3.4 NAME=example.com ${proto}`.trim())
+                assert.equal(t.connection.esmtp, esmtp)
+            })
+        }
     })
 
     describe('DESTPORT type', () => {
@@ -192,5 +233,19 @@ describe('xclient', () => {
             assert.strictEqual(t.connection.local.port, 587)
             assert.equal(typeof t.connection.local.port, 'number')
         })
+
+        for (const port of ['abc', '587x', '587+FF', '65536', '-1', '0']) {
+            it(`DESTPORT=${port} keeps the listener's port`, async () => {
+                t.connection.local.port = 587
+                t.connection.remote.ip = '127.0.0.1'
+                await new Promise((resolve) => {
+                    t.plugin.hook_unrecognized_command(() => resolve(), t.connection, [
+                        'XCLIENT',
+                        `ADDR=1.2.3.4 DESTPORT=${port}`,
+                    ])
+                })
+                assert.equal(t.connection.local.port, 587)
+            })
+        }
     })
 })

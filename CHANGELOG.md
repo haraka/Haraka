@@ -26,6 +26,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix(smtp_client): discard clear-text capabilities after TLS upgrade #3788
 - fix(outbound): log a failed queue file removal #3772
 - fix(outbound): defer when a queue file rename fails #3801
+- fix(xclient): keep case and decode xtext #3786
 
 ### [3.6.0] - 2026-12-26
 
