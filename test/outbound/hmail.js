@@ -121,6 +121,27 @@ describe('outbound/hmail', () => {
             assert.equal(writes.at(-1), `AUTH PLAIN ${Buffer.from('\0u\0p').toString('base64')}\r\n`)
         })
 
+        for (const [desc, from, to, ehlo, params] of [
+            ['a non-ASCII recipient', 'a@example.com', 'jösé@example.com', 'SMTPUTF8', ' SMTPUTF8'],
+            ['a non-ASCII sender', 'jösé@example.com', 'b@example.com', 'SMTPUTF8', ' SMTPUTF8'],
+            ['ASCII addresses', 'a@example.com', 'b@example.com', 'SMTPUTF8', ''],
+            ['a server without SMTPUTF8', 'a@example.com', 'b@exämple.com', '8BITMIME', ''],
+        ]) {
+            it(`MAIL FROM ${params ? 'declares' : 'omits'} SMTPUTF8 for ${desc}`, () => {
+                const writes = []
+                const socket = makeSocket()
+                socket.write = (line) => writes.push(line)
+                hmail.todo = {
+                    rcpt_to: [new Address('<c@example.com>'), new Address(`<${to}>`)],
+                    mail_from: new Address(`<${from}>`),
+                    domain: 'example.com',
+                }
+                hmail.try_deliver_host_on_socket({ ...mx, tls: 'none' }, '127.0.0.1', 25, socket)
+                for (const line of ['220 hi', '250-relay', `250 ${ehlo}`]) socket.emit('line', `${line}\r\n`)
+                assert.equal(writes.at(-1), `MAIL FROM:<${from}>${params}\r\n`)
+            })
+        }
+
         for (const [auth_type, steps, expected] of [
             ['plain', [], ['C: AUTH PLAIN [redacted]']],
             ['login', ['334 VXNlcm5hbWU6', '334 UGFzc3dvcmQ6'], ['C: AUTH LOGIN', 'C: [redacted]', 'C: [redacted]']],
