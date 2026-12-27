@@ -1695,6 +1695,28 @@ describe('outbound/hmail.HMailItem — queue file loading', () => {
             })
         }
 
+        for (const [code, sent] of [
+            ['EMFILE', true],
+            ['ENOENT', false],
+        ]) {
+            it(`${sent ? 'sends' : 'does not send'} a bounce when reading the message fails with ${code}`, async (tc) => {
+                h.data_stream = () =>
+                    new Readable({
+                        read() {
+                            this.destroy(Object.assign(new Error(`${code}: read`), { code }))
+                        },
+                    })
+                h.bounce_error = new Error('550 no such user')
+                const outcome = await new Promise((resolve) => {
+                    tc.mock.method(outbound, 'send_email', (from, to, contents) => resolve(contents))
+                    h.double_bounce = () => resolve(null)
+                    h.bounce_respond(constants.cont)
+                })
+                if (sent) assert.match(outcome, /^Final-Recipient: rfc822;/m)
+                else assert.equal(outcome, null)
+            })
+        }
+
         it('rejects when the queue file cannot be written', async () => {
             const orig = queuelib.queue_dir
             queuelib.queue_dir = path.resolve('test', 'no-such-queue-dir')

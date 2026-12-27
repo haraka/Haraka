@@ -29,6 +29,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix(xclient): keep case and decode xtext #3786
 - fix(xclient): forget the relay's AUTH
 - fix(outbound): a split survives a failed read of its queue file
+- fix(outbound): bounce even when the original headers can't be read
 
 ### [3.6.0] - 2026-12-26
 

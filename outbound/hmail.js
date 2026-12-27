@@ -1211,7 +1211,12 @@ class HMailItem extends events.EventEmitter {
                 }
             })
             data_stream.on('end', resolve)
-            data_stream.on('error', reject)
+            data_stream.on('error', (err) => {
+                if (err.code === 'ENOENT') return reject(err)
+                // a rejected bounce would delete the mail without telling its sender
+                this.logerror(`Bouncing without all of the original headers: ${err.message}`)
+                resolve()
+            })
         })
 
         if (original_header_lines.length > 0) header.parse(original_header_lines)
