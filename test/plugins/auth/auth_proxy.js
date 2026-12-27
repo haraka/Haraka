@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
+import net from 'node:net'
 import { describe, it, beforeEach } from 'node:test'
 
 import { makeConnection, makePlugin } from '@haraka/test-fixtures'
-import { try_auth_proxy } from '../../../plugins/auth/auth_proxy.js'
+import { connect_backend, try_auth_proxy } from '../../../plugins/auth/auth_proxy.js'
 import line_socket from '../../fixtures/line_socket.js'
 
 describe('auth/auth_proxy', () => {
@@ -403,6 +404,50 @@ describe('auth/auth_proxy', () => {
                 opts: { code: 454, message: '4.7.0 Temporary authentication failure' },
             })
         })
+
+        const TEMPORARY = { code: 454, message: '4.7.0 Temporary authentication failure' }
+        const refuse_then_drop = (socket) => {
+            let sent = 0
+            socket.write('220 hi\r\n')
+            socket.on('data', () => {
+                if (sent++ === 0) socket.write('250-x\r\n250 AUTH PLAIN\r\n')
+                else socket.end('535 5.7.8 bad\r\n')
+            })
+        }
+        for (const [name, backends, opts] of [
+            ['421 greeting', [(s) => s.end('421 busy\r\n')], TEMPORARY],
+            ['421 to EHLO', [(s) => s.write('220 hi\r\n') && s.once('data', () => s.end('421 busy\r\n'))], TEMPORARY],
+            ['no greeting', [(s) => s.end()], TEMPORARY],
+            ['535, then a dropped connection', [refuse_then_drop], undefined],
+            ['535 from one host, no greeting from the next', [refuse_then_drop, (s) => s.end()], undefined],
+        ]) {
+            it(`${opts ? 454 : 535} after ${name}`, async () => {
+                tls_none()
+                plugin.connect_backend = connect_backend
+                const servers = await Promise.all(
+                    backends.map(
+                        (backend) =>
+                            new Promise((resolve) => {
+                                const server = net.createServer((socket) => {
+                                    socket.on('error', () => {})
+                                    backend(socket)
+                                })
+                                server.listen(0, '127.0.0.1', () => resolve(server))
+                            }),
+                    ),
+                )
+                try {
+                    const hosts = servers.map((server) => `127.0.0.1:${server.address().port}`)
+                    const result = await new Promise((resolve) =>
+                        plugin.try_auth_proxy(connection, hosts, 'matt@test.com', 'pw', (...args) => resolve(args)),
+                    )
+                    assert.equal(result[0], false)
+                    assert.deepEqual(result[1], opts)
+                } finally {
+                    for (const server of servers) server.close()
+                }
+            })
+        }
 
         it('keeps a 535 backend AUTH rejection permanent', async () => {
             tls_none()
