@@ -1,4 +1,4 @@
-import { fakeTest as test, evidence, expect, knownBug } from './fixtures.ts'
+import { fakeTest as test, expect } from './fixtures.ts'
 import { login, reset } from '../../webmail/support.ts'
 import type { Page } from '@playwright/test'
 
@@ -91,21 +91,13 @@ test('WM-APR-005: the account menu has Appearance with Light, Dark and Match the
 })
 
 test('WM-APR-006: the radios follow a theme chosen in the account menu while the tab is open', async ({ page }) => {
-  knownBug(
-    'BUG w2-read-06: the Appearance radios read the theme once, so a change from the account menu leaves them stale',
-  )
   await page.emulateMedia({ colorScheme: 'light' })
   await login(page)
   await page.goto(TAB)
   await expect(page.getByRole('radio', { name: 'Match the system' })).toBeChecked()
   await accountTheme(page, 'Dark')
   await expect(html(page)).toHaveAttribute('data-theme', 'dark')
-  try {
-    await expect(page.getByRole('radio', { name: 'Dark', exact: true })).toBeChecked({ timeout: 2000 })
-  } catch (err) {
-    await evidence(page, 'w2-read-06')
-    throw err
-  }
+  await expect(page.getByRole('radio', { name: 'Dark', exact: true })).toBeChecked()
 })
 
 test('WM-APR-007: the theme belongs to the device: a second browser context is not dark', async ({

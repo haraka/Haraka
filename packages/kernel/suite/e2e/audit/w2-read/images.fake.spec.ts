@@ -1,4 +1,4 @@
-import { fakeTest as test, evidence, expect, knownBug } from './fixtures.ts'
+import { fakeTest as test, expect } from './fixtures.ts'
 import { login, reset, rows, serverState } from '../../webmail/support.ts'
 import { openTab } from './suite.ts'
 import type { APIRequestContext, Page } from '@playwright/test'
@@ -145,7 +145,6 @@ test('WM-IMG-011: after Remove the sender asks again', async ({ page, request, b
 })
 
 test('WM-IMG-013: a setting the server will not save says why and the radio stays where it was', async ({ page }) => {
-  knownBug('BUG w2-read-05: after a refused save the radio shows the new choice, which was not saved')
   await login(page)
   await page.evaluate(() => {
     location.hash = '#/settings/images'
@@ -176,11 +175,6 @@ test('WM-IMG-013: a setting the server will not save says why and the radio stay
   })
   await page.getByRole('radio', { name: 'Always', exact: true }).click()
   await expect(page.locator('.toast.error')).toContainText('Settings are read-only today')
-  try {
-    await expect(page.getByRole('radio', { name: 'Ask', exact: true })).toBeChecked({ timeout: 2000 })
-    await expect(page.getByRole('radio', { name: 'Always', exact: true })).not.toBeChecked({ timeout: 2000 })
-  } catch (err) {
-    await evidence(page, 'w2-read-05')
-    throw err
-  }
+  await expect(page.getByRole('radio', { name: 'Ask', exact: true })).toBeChecked()
+  await expect(page.getByRole('radio', { name: 'Always', exact: true })).not.toBeChecked()
 })

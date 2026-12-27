@@ -25,7 +25,7 @@ import { SmimeSettings } from './smime.tsx'
 import { useT } from './i18n.tsx'
 import { settingsText } from './settings.i18n.ts'
 import { DelegationSettings } from './sharing.tsx'
-import { getTheme, setTheme, type Theme } from './theme.ts'
+import { getTheme, setTheme, type Theme, watchTheme } from './theme.ts'
 
 const TABS = [
   ['identities', 'tab.identities'],
@@ -265,6 +265,7 @@ const THEME_CHOICES = [
 function Appearance(): JSX.Element {
   const t = useT(settingsText)
   const [theme, set] = useState<Theme>(getTheme())
+  useEffect(() => watchTheme(() => set(getTheme())), [])
   return (
     <div class="card">
       <h2>{t('tab.appearance')}</h2>
@@ -276,10 +277,7 @@ function Appearance(): JSX.Element {
             name="theme"
             value={choice}
             checked={theme === choice}
-            onChange={() => {
-              setTheme(choice)
-              set(choice)
-            }}
+            onChange={() => setTheme(choice)}
           />{' '}
           {t(label)}
         </label>
@@ -298,9 +296,14 @@ function RemoteImagesSettings(): JSX.Element {
   const { images, model } = useApp()
   const t = useT(settingsText)
   const settings = useStore(images.store, (s) => s.settings)
+  const [, redraw] = useState(0)
   if (!images.supported) return <p>{t('images.unsupported')}</p>
   const save = (patch: Partial<WebmailSettings>): void => {
-    images.save(patch).catch((err) => model.notify(errorText(err), true))
+    images.save(patch).catch((err) => {
+      model.notify(errorText(err), true)
+      // the browser already checked the clicked radio; a render puts the checked state back to the saved value
+      redraw((n) => n + 1)
+    })
   }
   return (
     <div class="card">

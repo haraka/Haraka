@@ -19,7 +19,6 @@ async function setVacation(
   await page.goto('/webmail/#/settings/vacation')
   const form = page.getByRole('form', { name: 'Vacation response' })
   await form.getByLabel('Send an automatic reply').check()
-  // every field is filled: the server refuses a null (BUG w2-read-02)
   await form.getByLabel('Subject').fill(fields.subject)
   await form.getByLabel('Message').fill(fields.body ?? 'I am away.')
   await form.getByLabel('From').fill(fields.from ?? local(-1))
@@ -62,7 +61,6 @@ test.describe('a server that answers any sender', () => {
   })
 
   test('WM-VAC-010: with no subject the reply is "Auto: " and the original subject (RFC 5230 §4.3); with no message nothing is sent', async () => {
-    // the form cannot save an empty subject or message (BUG w2-read-02): the settings are made as a client that sends nothing else would
     const id = await accountId(send.base, BOB)
     const update = async (patch: Record<string, unknown>) => {
       const [[, res]] = await jmap(send.base, BOB, [
@@ -71,7 +69,7 @@ test.describe('a server that answers any sender', () => {
       expect(res.notUpdated).toBeNull()
     }
     const silent = `no-message-${run}@example.net`
-    await update({ isEnabled: true })
+    await update({ isEnabled: true, subject: null, textBody: null })
     await smtpDeliver(send.smtp, { from: silent, to: BOB.username, subject: 'Anybody there', body: 'hello' })
     await expect
       .poll(async () => (await findEmails(send.base, BOB, 'Anybody there')).length, { timeout: 30_000 })

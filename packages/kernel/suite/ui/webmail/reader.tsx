@@ -870,7 +870,9 @@ function ImagePreview({ blobId, name, type }: { blobId: string; name: string; ty
         // biome-ignore lint/a11y/useKeyWithClickEvents: Escape closes a modal dialog natively
         <dialog
           class="dialog lightbox"
-          open
+          ref={(d) => {
+            if (d !== null && !d.open) d.showModal()
+          }}
           aria-label={name}
           onClick={() => setBig(false)}
           onClose={() => setBig(false)}

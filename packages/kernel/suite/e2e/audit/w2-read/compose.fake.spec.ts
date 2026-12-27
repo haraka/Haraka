@@ -1,4 +1,4 @@
-import { fakeTest as test, knownBug, evidence, expect } from './fixtures.ts'
+import { fakeTest as test, expect } from './fixtures.ts'
 import { login, reset, rows, serverState } from '../../webmail/support.ts'
 import type { Page } from '@playwright/test'
 
@@ -326,7 +326,6 @@ test('WM-RCH-001: the formatting toolbar acts on the selection and shows what is
 })
 
 test('WM-RCH-001: the toolbar buttons work from the keyboard', async ({ page }) => {
-  knownBug('BUG w2-read-03: the rich-text toolbar buttons only react to the mouse (onMouseDown), not to Enter or Space')
   await login(page)
   await page.keyboard.press('c')
   const compose = pane(page)
@@ -337,11 +336,7 @@ test('WM-RCH-001: the toolbar buttons work from the keyboard', async ({ page }) 
   await page.keyboard.press('ControlOrMeta+A')
   await compose.getByRole('button', { name: 'Bold (Ctrl+B)' }).focus()
   await page.keyboard.press('Enter')
-  try {
-    await expect(editor.locator('b, strong')).toHaveText('word', { timeout: 2000 })
-  } finally {
-    await evidence(page, 'w2-read-03')
-  }
+  await expect(editor.locator('b, strong')).toHaveText('word')
 })
 
 test('WM-RCH-002: Link asks for an address in the app dialog; only http(s) and mailto are accepted', async ({

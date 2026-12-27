@@ -80,7 +80,7 @@ test('WM-IDN-003 and WM-IDN-004 and WM-IDN-005 and WM-IDN-006: name, Reply-To (o
   const withReplyTo = unique('Identity reply-to')
   await page.keyboard.press('c')
   const compose = page.getByRole('region', { name: 'Compose' })
-  // which identity a new message starts from is the server's order (BUG w2-read-04): this one is chosen
+  // the signature of the chosen identity, not the default one
   await compose.getByLabel('From').selectOption({ value: primary.id })
   await expect(compose.getByLabel('Message')).toHaveValue('\n\n-- \nAlice\nWonderland Ltd')
   await compose.getByRole('button', { name: 'Close' }).click()
