@@ -19,6 +19,7 @@ class Queue {
     constructor(worker) {
         this.worker = worker
         this.tasks = []
+        this.active = new Set()
         this.running = 0
         this._scheduled = false
     }
@@ -44,12 +45,15 @@ class Queue {
     _process() {
         while (this.running < obc.cfg.concurrency_max && this.tasks.length > 0) {
             this.running++
+            const task = this.tasks.shift()
+            this.active.add(task)
 
-            this.worker(this.tasks.shift())
+            this.worker(task)
                 .catch((err) => {
                     logger.error(queuelib, `Queue worker error: ${err}`)
                 })
                 .finally(() => {
+                    this.active.delete(task)
                     this.running--
                     this._schedule()
                 })
@@ -86,15 +90,12 @@ const load_queue = new Queue(async (file) => {
 
 let in_progress = 0
 let obtls_ready = null
-const delivering = new Set()
 
 const delivery_queue = (queuelib.delivery_queue = new Queue(async (hmail) => {
     in_progress++
-    delivering.add(hmail)
     await new Promise((resolve) => {
         hmail.next_cb = () => {
             in_progress--
-            delivering.delete(hmail)
             resolve()
         }
         if (!obtls_ready && obtls.cfg) {
@@ -311,7 +312,19 @@ queuelib._list_file = async (file) => {
     }
 }
 
-const has_delivery = (file) => [...delivering, ...delivery_queue.tasks].some((hmail) => hmail.filename === file)
+const is_queued = (file) =>
+    load_queue.active.has(file) ||
+    load_queue.tasks.includes(file) ||
+    [...delivery_queue.active, ...delivery_queue.tasks].some((hmail) => hmail.filename === file)
+
+// A second HMailItem for the file would deliver the message twice, so retry the one we have
+function retry_now(file) {
+    const { queue } = temp_fail_queue
+    const i = queue.findIndex((timer) => timer.id === file)
+    if (i === -1) return false
+    queue.splice(i, 1)[0].cb()
+    return true
+}
 
 queuelib.flush_queue = async (domain, pid) => {
     if (domain) {
@@ -320,7 +333,7 @@ queuelib.flush_queue = async (domain, pid) => {
             for (const todo of qlist) {
                 if (todo.domain.toLowerCase() !== domain.toLowerCase()) continue
                 if (pid && todo.pid !== pid) continue
-                if (has_delivery(todo.file)) continue
+                if (is_queued(todo.file) || retry_now(todo.file)) continue
                 delivery_queue.push(new HMailItem(todo.file, todo.full_path))
             }
         } catch (err) {

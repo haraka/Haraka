@@ -163,6 +163,27 @@ describe('outbound/queue', () => {
             await queue.flush_queue(domain)
             assert.equal(queue.delivery_queue.tasks.splice(0).length, 1)
         })
+
+        it('retries a deferred message now, and only once', async () => {
+            const deferred = { filename: file, next_process: Date.now() + 60000 }
+            queue._add_hmail(deferred)
+            await queue.flush_queue(domain)
+            assert.deepEqual(queue.delivery_queue.tasks.splice(0), [deferred])
+            assert.equal(queue.temp_fail_queue.length(), 0)
+        })
+
+        it('skips a message that is still loading', async (t) => {
+            let loading
+            t.mock.method(HMailItem.prototype, 'size_file', function () {
+                loading ??= this
+            })
+            queue.cur_time = new Date()
+            await queue._add_file(file)
+            await queue.flush_queue(domain)
+            assert.ok(loading)
+            assert.deepEqual(queue.delivery_queue.tasks.splice(0), [])
+            loading.emit('error', 'done')
+        })
     })
 
     describe('ensure_queue_dir', () => {

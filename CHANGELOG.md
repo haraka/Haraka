@@ -10,7 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix(outbound): make queue stats idempotent #3796
 - fix: reject STARTTLS with parameters #3785
 - fix: keep teardown state on late responses #3795
-- fix(outbound): flush skips mail in delivery #3777
+- fix(outbound): flush delivers each message once #3777
 - fix(outbound): bounce refused rcpts on a 4xx to DATA
 - fix(outbound): log a failed queue file removal #3772
 
