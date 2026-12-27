@@ -70,7 +70,6 @@ test('WM-LGN-004: the code field is focused when it appears, so the code can be 
   page,
   problems,
 }) => {
-  test.fail(true, 'BUG w1-shell-03: the authentication code field is not focused when the sign-in asks for the code')
   problems.allow.push(/\/auth\/login/, /console: Failed to load resource.*40[13]/)
   await page.goto('/webmail/')
   await page.getByLabel('Email address').fill('carol@example.org')

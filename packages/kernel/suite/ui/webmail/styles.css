@@ -610,6 +610,7 @@ time,
 
 .account:hover {
   background: var(--accent-hover);
+  color: var(--accent-fg);
 }
 
 /* something waits in the admin panel: a dot on the avatar, the count on the menu's Admin panel entry */
@@ -3935,7 +3936,8 @@ a.button.join-call {
   }
 
   /* Phones: 44px touch targets (WCAG 2.5.5) */
-  .app {
+  .app,
+  .login-card {
     --h-md: 44px;
     --h-lg: 44px;
   }

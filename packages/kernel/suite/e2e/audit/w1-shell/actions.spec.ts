@@ -144,10 +144,6 @@ test('WM-ACT-003: Delete in Junk also destroys for good, without confirmation an
 })
 
 test('WM-ACT-003: in Junk the Delete that destroys for good is named as it is in Trash', async ({ page, request }) => {
-  test.fail(
-    true,
-    'BUG w1-shell-60: in Junk, Delete destroys mail for good but is not labelled Delete forever, as in Trash',
-  )
   await four(page, request)
   await page.keyboard.press('j')
   await page.keyboard.press('!')

@@ -246,7 +246,6 @@ test('WM-A11-006: toasts are polite status messages, the send countdown stays ou
 })
 
 test('WM-A11-003: closing the shortcut help or the move dialog puts focus back where it was', async ({ page }) => {
-  test.fail(true, 'BUG w1-shell-31: closing the shortcut help or the move dialog leaves the focus on the page body')
   await fakeLogin(page)
   const help = page.getByRole('button', { name: 'Keyboard shortcuts' })
   await help.focus()

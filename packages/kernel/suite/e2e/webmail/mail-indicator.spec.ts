@@ -28,13 +28,13 @@ async function showsNothing(page: Page): Promise<void> {
   await expect(pill(page)).toHaveCount(0)
 }
 
-test('in Calendar the Mail icon shows the unread conversations of the Inbox', async ({ page }) => {
+test('in Contacts the Mail icon shows the unread conversations of the Inbox', async ({ page }) => {
   await login(page)
   const unread = await sidebarCount(page)
   expect(unread).toBeGreaterThan(0)
   await showsNothing(page)
-  await goTo(page, '#/calendar')
-  await expect(page.getByRole('searchbox', { name: 'Search calendar' })).toBeVisible()
+  await goTo(page, '#/contacts')
+  await expect(page.getByRole('searchbox', { name: 'Search contacts' })).toBeVisible()
   await shows(page, unread)
 })
 
@@ -47,19 +47,19 @@ test('Contacts and Files show it too', async ({ page }) => {
   await shows(page, unread)
 })
 
-test('a message delivered while in Calendar raises it', async ({ page, request }) => {
+test('a message delivered while in Contacts raises it', async ({ page, request }) => {
   await login(page)
   const unread = await sidebarCount(page)
-  await goTo(page, '#/calendar')
+  await goTo(page, '#/contacts')
   await shows(page, unread)
   await expect.poll(async () => (await serverState(request)).pushStreams).toBeGreaterThan(0)
-  await request.post('/__test/deliver', { data: { subject: 'Arrived while in Calendar' } })
+  await request.post('/__test/deliver', { data: { subject: 'Arrived while in Contacts' } })
   await shows(page, unread + 1)
 })
 
 test('opening Mail hides it', async ({ page }) => {
   await login(page)
-  await goTo(page, '#/calendar')
+  await goTo(page, '#/contacts')
   await expect(pill(page)).toHaveCount(1)
   await goTo(page, '#/')
   await showsNothing(page)
@@ -67,7 +67,7 @@ test('opening Mail hides it', async ({ page }) => {
 
 test('reading everything elsewhere hides it', async ({ page, request, browser, baseURL }) => {
   await login(page)
-  await goTo(page, '#/calendar')
+  await goTo(page, '#/contacts')
   await expect(pill(page)).toHaveCount(1)
   await expect.poll(async () => (await serverState(request)).pushStreams).toBeGreaterThan(0)
   const window = await browser.newContext({ baseURL })
@@ -85,8 +85,8 @@ test('with nothing unread it shows nothing', async ({ page, request }) => {
   await page.getByLabel('Password').fill('alice-password')
   await page.getByRole('button', { name: 'Sign in' }).click()
   await expect(page.locator('.app[data-status=ready]')).toBeAttached()
-  await goTo(page, '#/calendar')
-  await expect(page.getByRole('searchbox', { name: 'Search calendar' })).toBeVisible()
+  await goTo(page, '#/contacts')
+  await expect(page.getByRole('searchbox', { name: 'Search contacts' })).toBeVisible()
   await showsNothing(page)
 })
 
@@ -97,7 +97,7 @@ test('above 99 it reads 99+', async ({ page, request }) => {
   await login(page)
   const unread = await sidebarCount(page)
   expect(unread).toBeGreaterThan(99)
-  await goTo(page, '#/calendar')
+  await goTo(page, '#/contacts')
   await shows(page, unread, '99+')
 })
 
@@ -106,7 +106,7 @@ test('on a phone the Folders button, which opens the drawer with the apps, carri
   await login(page)
   const unread = await sidebarCount(page)
   await expect(folders(page)).toHaveAccessibleName('Folders')
-  await goTo(page, '#/calendar')
+  await goTo(page, '#/contacts')
   await expect(folders(page)).toHaveAccessibleName(`Folders, ${unread} unread in Mail`)
   await folders(page).click()
   await expect(mailTab(page)).toBeInViewport()

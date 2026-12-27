@@ -30,7 +30,12 @@ export function Dialog({
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const d = ref.current
+    const opener = document.activeElement
     if (d !== null && !d.open) d.showModal()
+    // The dialog leaves the page with its state, not through close(), so the browser never returns the focus.
+    return () => {
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus()
+    }
   }, [])
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: the backdrop click's keyboard equivalent is Escape, which a modal dialog handles natively

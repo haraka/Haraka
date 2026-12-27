@@ -160,7 +160,6 @@ test("WM-ACC-005: settings and scheduled ignore the account prefix and open bob'
 })
 
 test('WM-ACC-003: Escape closes a compose opened while a shared account is on screen', async ({ page }) => {
-  test.fail(true, 'BUG w1-shell-01: Esc and Ctrl+Enter do nothing in compose while a shared account is on screen')
   await suiteSignIn(page, BOB)
   await shared(page).locator('[data-shared=Inbox] .folder-link').click()
   await expect(listRows(page).first()).toBeVisible()
@@ -172,7 +171,6 @@ test('WM-ACC-003: Escape closes a compose opened while a shared account is on sc
 })
 
 test('WM-ACC-003: Ctrl+Enter sends a compose opened while a shared account is on screen', async ({ page }) => {
-  test.fail(true, 'BUG w1-shell-01: Esc and Ctrl+Enter do nothing in compose while a shared account is on screen')
   await suiteSignIn(page, BOB)
   await shared(page).locator('[data-shared=Inbox] .folder-link').click()
   await page.getByRole('button', { name: 'Compose' }).click()

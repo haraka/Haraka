@@ -60,12 +60,13 @@ export function Settings({ tab }: { tab: string }): JSX.Element {
   const current = tabs.find(([id]) => id === tab)?.[0] ?? 'identities'
   return (
     <section class="settings" aria-label={t('settings')}>
-      <nav class="settings-tabs">
+      <nav class="settings-tabs" aria-label={t('tabs')}>
         {tabs.map(([id, label]) => (
           <button
             key={id}
             type="button"
             class={id === current ? 'current' : ''}
+            aria-current={id === current ? 'page' : undefined}
             onClick={() => navigate(`#/settings/${id}`)}
           >
             {t(label)}

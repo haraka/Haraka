@@ -151,7 +151,6 @@ test('WM-SEC-007: on the real server an account with two-step sign-in is asked f
 })
 
 test('WM-SEC-007: the code field takes the focus when it appears', async ({ page, watch }) => {
-  test.fail(true, 'BUG w9-settings-01: the Authentication code field has autofocus but is not focused when it appears')
   watch.allow(/auth\/login 40[13]/)
   const user = await newUser('sec')
   await enrolTotp(user)

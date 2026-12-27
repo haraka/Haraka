@@ -329,6 +329,26 @@ describe('MailModel', () => {
     assert.ok(box('junk') in (f.fake.account().emails.get(next)?.mailboxIds ?? {}))
   })
 
+  test('Delete means Delete forever in Trash and Junk only', async () => {
+    assert.equal(m.removeDestroys, false)
+    await m.setView({ mailboxId: box('trash'), search: '' })
+    assert.equal(m.removeDestroys, true)
+    await m.setView({ mailboxId: box('junk'), search: '' })
+    assert.equal(m.removeDestroys, true)
+  })
+
+  test('a push that removes a selected conversation drops it from the selection', async () => {
+    const ids = m.state.list.ids as string[]
+    m.select('toggle', ids[1] as string)
+    m.select('toggle', ids[2] as string)
+    m.select('toggle', ids[3] as string)
+    for (const id of m.threadEmails([ids[2] as string], true)) f.fake.account().destroyEmail(id)
+    await m.resync()
+    assert.equal(m.state.list.ids.includes(ids[2]), false)
+    assert.deepEqual([...m.state.selected].sort(), [ids[1], ids[3]].sort())
+    assert.deepEqual([...m.state.rangeBase].sort(), [ids[1], ids[3]].sort())
+  })
+
   test('moving the only/last row clears the cursor; moving to the same folder does nothing', async () => {
     await m.setView({ mailboxId: box('inbox'), search: 'subject:"Invoice"' })
     const reps = m.state.list.ids as string[]

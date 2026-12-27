@@ -117,7 +117,7 @@ test('WM-LST-018: in Junk the menu offers Not spam, which moves the mail to the 
   await expect(listRows(page).first().locator('.subject')).toHaveText(subject)
   await listRows(page).first().click({ button: 'right' })
   await expect(item(page, 'Report spam')).toHaveCount(0)
-  await expect(item(page, 'Delete')).toBeVisible()
+  await expect(item(page, 'Delete forever')).toBeVisible()
   await item(page, 'Not spam').click()
   await expect(toast(page)).toContainText('Moved 1 conversation to Inbox')
   expect((await stored(request)).find((e) => e.subject === subject)?.mailboxes).toEqual(['Inbox'])
