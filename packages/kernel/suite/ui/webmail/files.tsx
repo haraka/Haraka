@@ -353,12 +353,13 @@ export function FilesScreen({ route }: { route: FilesRoute }): JSX.Element {
       newTab: (node) => openInNewTab(route(node)),
       shareTarget: (node) => {
         if (node['@type'] === 'Directory') return node
+        if (place.kind === 'trash') return null
         const open = path.at(-1)
         const dir = open?.id == null ? undefined : files.nodes.get(open.id)
         return dir ?? null
       },
     }
-  }, [files, go, config.auth, account, path, t])
+  }, [files, go, config.auth, account, path, place.kind, t])
 
   useEffect(() => {
     setPicker(() => input.current?.click())
