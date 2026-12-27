@@ -27,14 +27,10 @@ describe('bounce message injection', () => {
         assert.ok(!/^X-Injected:/m.test(headerBlockOf(bounce)), 'no injected header')
     })
 
-    it('keeps Original-Envelope-Id on a single line', async () => {
-        const bounce = await bounceFor([
-            'Message-Id: <a@example.com>\r\n',
-            'Message-Id: X-Injected: yes\r\n',
-            'Subject: hi\r\n',
-        ])
-        assert.match(bounce, /^Original-Envelope-Id: .*<a@example\.com>/m)
-        assert.ok(!/^X-Injected: yes\r?$/m.test(bounce), 'attacker text never starts a line')
+    it('does not report the Message-Id as Original-Envelope-Id', async () => {
+        const bounce = await bounceFor(['Message-Id: <a@example.com>\r\n', 'Subject: hi\r\n'])
+        assert.doesNotMatch(bounce, /^Original-Envelope-Id:/im)
+        assert.match(bounce, /^References: <a@example\.com>/m)
     })
 
     it('cannot inject via repeated Subject fields', async () => {
