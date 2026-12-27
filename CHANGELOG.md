@@ -7,12 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 #### Fixed
 
 - fix(plugins): late cancelled callback keeps current hook #3779
+- fix(tls): drop certs removed from config/tls #3778
 - fix(outbound): make queue stats idempotent #3796
 - fix: reject STARTTLS with parameters #3785
+- fix(outbound): an unloadable queue file holds no slot #3769
+- fix(outbound): close multipart/related in a bounce without an image #3790
 - fix: keep teardown state on late responses #3795
 - fix(outbound): bounce refused rcpts on a 4xx to DATA
+- fix(smtp_client): discard clear-text capabilities after TLS upgrade #3788
 - fix(outbound): log a failed queue file removal #3772
-- fix(outbound): an unloadable queue file holds no slot #3769
 
 ### [3.6.0] - 2026-12-26
 
