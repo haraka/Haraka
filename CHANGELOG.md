@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 - fix(auth): hand challenge lines to SASL #3783
 - fix(auth): 504 to an unknown AUTH mechanism #3784
+- fix(auth): reset PLAIN challenge after a failed response #3767
 - fix(plugins): late cancelled callback keeps current hook #3779
 - fix(tls): drop certs removed from config/tls #3778
 - fix(auth_proxy): 454 when backend is down #3802
