@@ -448,6 +448,25 @@ describe('connection', () => {
             assert.equal(t.connection.respond(550, 'you are jacked'), undefined)
         })
 
+        it('ignores late responses while disconnecting', () => {
+            const conn = t.connection
+            const { CMD, DISCONNECTING } = constants.connection.state
+            let writes = 0
+            let callback_calls = 0
+            conn.state = DISCONNECTING
+            conn.client.write = (buf) => {
+                writes += buf.length
+            }
+            assert.equal(
+                conn.respond(250, 'late response', () => callback_calls++),
+                undefined,
+            )
+            assert.equal(conn.state, DISCONNECTING)
+            assert.equal(writes, 0)
+            assert.equal(callback_calls, 1)
+            conn.state = CMD
+        })
+
         it('formats a simple 200 response', () => {
             assert.equal(t.connection.respond(200, 'you may pass Go'), '200 you may pass Go\r\n')
         })
