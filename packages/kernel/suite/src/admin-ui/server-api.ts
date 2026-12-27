@@ -119,19 +119,28 @@ export interface Explanation {
 }
 
 /**
- * These routes are an `operator` mount: the http.ini admin token, a loopback peer when no token is set, or an s-auth
- * session with the operator role. A 401 here is `operator-required` (the session is not an operator's), not a sign-out.
+ * These routes are an `operator` mount: the http.ini admin token, or an s-auth session with the operator role. Its 401
+ * (no credentials) and its plain-text 403 (a signed-in person without the role) are `operator-required`, not a
+ * sign-out. The s-auth problems (`csrf`, `forbidden`, ...) carry a type of their own and pass through.
  */
 export const OPERATOR_REQUIRED = 'operator-required'
 
-/** Runs a call to an operator route: its 401 becomes `operator-required`. */
+/** Runs a call to an operator route: the mount's refusal becomes `operator-required`. */
 export async function operatorCall<T>(run: () => Promise<T>): Promise<T> {
   try {
     return await run()
   } catch (err) {
-    if (err instanceof ApiError && err.status === 401) throw new ApiError(401, OPERATOR_REQUIRED, err.detail)
+    if (err instanceof ApiError && (err.status === 401 || (err.status === 403 && err.type === 'http-403')))
+      throw new ApiError(err.status, OPERATOR_REQUIRED, err.detail)
     throw err
   }
+}
+
+/** The core answers a probe to anyone, but only an operator's answer lists the checks. */
+function healthReport(body: unknown): HealthReport {
+  const report = body as Partial<HealthReport> | null
+  if (!Array.isArray(report?.checks)) throw new ApiError(403, OPERATOR_REQUIRED)
+  return report as HealthReport
 }
 
 export class ServerApi {
@@ -146,9 +155,10 @@ export class ServerApi {
   readyz = (): Promise<HealthReport> =>
     this.#call(async () => {
       try {
-        return await this.#api.get<HealthReport>('/readyz')
+        return healthReport(await this.#api.get('/readyz'))
       } catch (err) {
         if (err instanceof ApiError && err.status === 503 && err.type === 'http-503') {
+          if (err.body !== undefined) return healthReport(err.body)
           return {
             live: true,
             ready: false,

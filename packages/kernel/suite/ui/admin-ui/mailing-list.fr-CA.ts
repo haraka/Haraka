@@ -39,6 +39,7 @@ const fr: Translation<typeof adminMailingList.en> = {
   'subscribers.remove': 'Retirer',
   'subscribers.removeLabel': 'Retirer {address}',
   'subscribers.removed': 'Adresse retirée\u00a0: {address}',
+  'subscribers.problem.address': 'L’adresse n’est pas une adresse courriel valide.',
   'settings.title': 'Paramètres de la liste de diffusion',
   'settings.homepage': 'Page d’accueil publique\u00a0: {link}',
   'settings.post': 'Qui peut envoyer des messages',

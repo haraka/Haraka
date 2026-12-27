@@ -21,6 +21,7 @@ const fr: Translation<typeof calendarText.en> = {
 
   'event.new': 'Nouvel événement',
   'event.edit': 'Modifier l’événement',
+  'event.view': 'Détails de l’événement',
   'event.untitled': '(Sans titre)',
   'event.readOnly': 'Vous pouvez consulter ce calendrier, mais pas le modifier',
   'event.deleteConfirm': 'Supprimer l’événement «\u00a0{title}\u00a0»?',

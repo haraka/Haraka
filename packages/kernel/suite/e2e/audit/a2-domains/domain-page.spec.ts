@@ -47,7 +47,6 @@ test('AD-DOM-007: the header names the domain, its kind and tenant, the way back
 })
 
 test('AD-DOM-007: the catch-all is shown as the address a person knows', async ({ page, operator }) => {
-  test.fail(true, 'BUG a2-domains-01: the domain page shows the catch-all principal id, not its address')
   const domain = `${unique('catch')}.test`
   await operator.directory.putDomain({ name: domain, tenant: null, kind: 'local' })
   const who = await operator.directory.createPrincipal({

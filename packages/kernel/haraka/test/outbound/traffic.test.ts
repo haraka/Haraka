@@ -529,7 +529,7 @@ describe('TrafficShaper', () => {
     await new Promise((r) => setImmediate(r))
     const i = item()
     reserved(s.reserve(site, i, 'default'))
-    // its one granted send is used: it waits for the next grant
+    // its one granted send is used: the next send asks for more
     const snap = s.snapshot()
     assert.deepEqual(snap.sources, [
       {
@@ -537,7 +537,7 @@ describe('TrafficShaper', () => {
         address: '192.0.2.1',
         ehlo: null,
         enabled: true,
-        blocked: 'warmup',
+        blocked: null,
         quarantined: null,
         warmup: { day: 1, lastDay: 1, perHour: null, perDay: 9 },
         sent: { hour: 1, day: 1 },
@@ -558,6 +558,37 @@ describe('TrafficShaper', () => {
     assert.equal(s.reservation(i)?.pool, 'default')
     assert.equal(s.pool(i, null), 'default')
     assert.equal(s.shaping.sources.size, 1)
+    s.close()
+  })
+
+  it('shows an unused warm-up source as sending, with nothing sent, and a refused one as capped', async () => {
+    const now = { t: Date.parse('2026-12-01T10:30:00Z') }
+    const backend = new MemoryShapingCoordinator(() => now.t)
+    const s = shaper(
+      { sources: { b: { warmup: { start: '2026-12-01', schedule: [{ day: 1, per_day: 1 }] } } } },
+      { now, backend },
+    )
+    const view = () => s.snapshot().sources[0]
+    assert.equal(view()?.blocked, null, 'reading reserves nothing')
+    assert.deepEqual(view()?.sent, { hour: 0, day: 0 })
+    s.reserve(site, item(), 'default')
+    await new Promise((r) => setImmediate(r))
+    assert.deepEqual(
+      [view()?.blocked, view()?.sent, view()?.allowance],
+      [null, { hour: 0, day: 0 }, { hour: null, day: 1 }],
+    )
+    reserved(s.reserve(site, item(), 'default'))
+    assert.deepEqual(
+      [view()?.sent, view()?.allowance],
+      [
+        { hour: 1, day: 1 },
+        { hour: null, day: 0 },
+      ],
+    )
+    s.release(item())
+    s.reserve(site, item(), 'default')
+    await new Promise((r) => setImmediate(r))
+    assert.equal(view()?.blocked, 'warmup', 'the backend has refused')
     s.close()
   })
 

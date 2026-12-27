@@ -122,8 +122,8 @@ describe('suppression HTTP', () => {
     assert.deepEqual(await res.json(), {
       added: 3,
       invalid: [
-        { line: 4, error: 'not a target is neither an address nor a domain' },
-        { line: 5, error: 'reason must be one of bounce, complaint, unsubscribe, manual' },
+        { line: 5, error: 'not a target is neither an address nor a domain' },
+        { line: 6, error: 'reason must be one of bounce, complaint, unsubscribe, manual' },
       ],
     })
     await b.list.add({

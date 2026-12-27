@@ -1,4 +1,11 @@
-import type { Cancellable, DomainName, Logger, PrincipalId, TenantId } from 'haraka/core'
+import {
+  type Cancellable,
+  type DomainName,
+  HarakaError,
+  type Logger,
+  type PrincipalId,
+  type TenantId,
+} from 'haraka/core'
 import type { SharingService, StoreService } from '#store'
 import type {
   AliasInfo,
@@ -529,11 +536,17 @@ export class AdminApi {
         if (typeof seconds !== 'number' || !Number.isSafeInteger(seconds) || seconds <= 0) {
           throw new HttpError(400, 'invalid-request', 'seconds must be a positive integer')
         }
-        await this.#banService().ban(
-          ctx.params.target as string,
-          seconds * 1000,
-          optionalString(b.reason, 'reason') ?? 'admin',
-        )
+        try {
+          await this.#banService().ban(
+            ctx.params.target as string,
+            seconds * 1000,
+            optionalString(b.reason, 'reason') ?? 'admin',
+          )
+        } catch (err) {
+          if (err instanceof HarakaError && err.code === 'BAN_TARGET')
+            throw new HttpError(400, 'invalid-request', err.message)
+          throw err
+        }
         return noContent()
       }),
       route('DELETE', 'bans/accounts/:username', 'operator', async (ctx) =>

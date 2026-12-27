@@ -61,7 +61,6 @@ test('AD-SHELL-010: the menu opens and closes by button, link, Escape and the ba
 })
 
 test('AD-SHELL-010: the top bar controls are big enough to tap', async ({ page }) => {
-  test.fail(true, 'BUG a1-shell-06: the top bar buttons are 32 px tall on a phone, under the 44 px tap target')
   await signIn(page, OPERATOR.username, OPERATOR.password)
   const sizes = await page.evaluate(() =>
     [...document.querySelectorAll<HTMLElement>('.topbar button, .topbar a.button')]

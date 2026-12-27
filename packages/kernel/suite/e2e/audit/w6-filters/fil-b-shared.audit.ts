@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { Api, EDIT, openFiles, READ, rowNamed, sandbox } from '../../webmail/files-support.ts'
-import { evidence, freshUser, knownBug, watch } from './fil-b-support.ts'
+import { evidence, freshUser, watch } from './fil-b-support.ts'
 
 test.use({ serviceWorkers: 'block', permissions: ['clipboard-read', 'clipboard-write'] })
 
@@ -100,7 +100,6 @@ test('WM-FIL-074: the sidebar New menu makes a folder in a shared folder the sha
   page,
   browserName,
 }) => {
-  knownBug('B02', 'New → New folder in the sidebar does nothing inside a shared folder')
   const w = await share('new folder', EDIT)
   await openFiles(page, browserName, w.hash, w.sharee)
   await expect(rowNamed(page, 'plan.txt')).toBeVisible()
@@ -116,7 +115,6 @@ test('WM-FIL-074: the sidebar New menu makes a folder in a shared folder the sha
 })
 
 test('WM-FIL-074: the sidebar New button is disabled in a folder shared as Can view', async ({ page, browserName }) => {
-  knownBug('B03', 'the sidebar New button is enabled in a folder shared as Can view')
   const w = await share('new view only', READ)
   await openFiles(page, browserName, w.hash, w.sharee)
   await expect(rowNamed(page, 'plan.txt')).toBeVisible()
@@ -131,7 +129,6 @@ test('WM-FIL-073: inside a shared folder the sidebar does not show My files as t
   page,
   browserName,
 }) => {
-  knownBug('B04', 'the sidebar marks My files as the current place while a shared folder is open')
   const w = await share('place mark', EDIT)
   await openFiles(page, browserName, w.hash, w.sharee)
   await expect(rowNamed(page, 'plan.txt')).toBeVisible()
@@ -143,7 +140,6 @@ test('WM-FIL-073: inside a shared folder the sidebar does not show My files as t
 })
 
 test('WM-FIL-073: the Search files box filters a shared folder as it does your own', async ({ page, browserName }) => {
-  knownBug('B05', 'the Search files box does nothing inside a shared folder')
   const w = await share('filter shared', EDIT)
   await w.o.put(w.box.id, 'banana.txt', 'x')
   await openFiles(page, browserName, w.hash, w.sharee)
