@@ -203,6 +203,14 @@ describe('outbound/queue', () => {
             assert.ok('queue_dir' in stats)
             assert.ok(stats.queue_count >= 1)
         })
+
+        it('counts the same queue without accumulating across calls', async () => {
+            const first = await queue.stat_queue()
+            const second = await queue.stat_queue()
+
+            assert.equal(first.queue_count, fixtureFiles.length)
+            assert.equal(second.queue_count, fixtureFiles.length)
+        })
     })
 
     describe('load_pid_queue', () => {
