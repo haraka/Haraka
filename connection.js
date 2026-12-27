@@ -428,7 +428,10 @@ class Connection {
             const cmd = matches[1]
             const method = `cmd_${cmd.toLowerCase()}`
             const remaining = matches[3] || ''
-            if (this[method]) {
+            // RFC 4954 §4: during an AUTH challenge every line except QUIT is
+            // SASL continuation data, even when it starts with a command verb.
+            const isCommand = this[method] && !(this.notes.authenticating && method !== 'cmd_quit')
+            if (isCommand) {
                 try {
                     this[method](remaining)
                 } catch (err) {
