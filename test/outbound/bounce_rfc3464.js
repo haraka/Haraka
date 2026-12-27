@@ -223,18 +223,36 @@ describe('outbound_bounce_rfc3464', () => {
         )
     })
 
-    it('leaves an earlier DNS failure out of the Status of an SMTP rejection', async () => {
-        const hmail = await mockHMailItem()
-        const [rcpt] = hmail.todo.rcpt_to
-        hmail.extend_rcpt_with_dsn(rcpt, DSN.addr_unspecified('DNS lookup failure'))
-        Object.assign(rcpt, { dsn_action: 'failed', dsn_status: undefined, dsn_smtp_code: '550' })
-        await intercept(
-            outbound,
-            'send_email',
-            (self, from, to, contents) => assert.match(contents, /^Status: 5\.0\.0\r$/m),
-            () => hmail.bounce('550 rejected by policy'),
-        )
-    })
+    for (const [stage, preamble, command] of [
+        ['MAIL', EHLO_PREAMBLE, 'MAIL FROM:<sender@domain>'],
+        ['RCPT', [...EHLO_PREAMBLE, ...MAIL_OK], 'RCPT TO:<recipient@domain>'],
+    ]) {
+        for (const [reply, status] of [
+            ['550 rejected by policy', '5.0.0'],
+            ['550 5.7.26 unauthenticated mail', '5.7.26'],
+        ]) {
+            it(`the Status of "${reply}" to ${stage} omits an earlier DNS failure`, async () => {
+                const hmail = await mockHMailItem()
+                hmail.extend_rcpt_with_dsn(hmail.todo.rcpt_to[0], DSN.addr_unspecified('DNS lookup failure'))
+                const socket = mock_sock.connect('testhost', 'testport')
+                socket.writable = true
+                let contents
+                await intercept(
+                    outbound,
+                    'send_email',
+                    (self, from, to, bounce) => (contents = bounce),
+                    (fail) =>
+                        playSmtpConversation(
+                            hmail,
+                            socket,
+                            [...preamble, { from: 'haraka', test: command }, { from: 'remote', line: reply }, QUIT],
+                            fail,
+                        ),
+                )
+                assert.equal(contents.match(/^Status: .*$/m)[0].trim(), `Status: ${status}`)
+            })
+        }
+    }
 
     describe('temporary failure (temp_fail)', () => {
         for (const { name, dsn_status, dsn_action, smtpRe, conversation } of tempFailCases) {
