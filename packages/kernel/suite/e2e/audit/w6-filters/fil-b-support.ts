@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 import { mkdir } from 'node:fs/promises'
 import { type User, baseUrl, rowNamed } from '../../webmail/files-support.ts'
 
@@ -16,7 +16,7 @@ export async function freshUser(storage: number | null = null): Promise<User> {
   })
   const { csrfToken } = (await login.json()) as { csrfToken: string }
   const cookie = (login.headers.get('set-cookie') ?? '').split(';')[0] as string
-  const username = `filb${Date.now().toString(36)}${++counter}@suite.test`
+  const username = `filb${Date.now().toString(36)}${process.pid.toString(36)}${++counter}@suite.test`
   const password = 'plain-user-password-1'
   const res = await fetch(`${baseUrl()}/api/v1/directory/principals`, {
     method: 'POST',
@@ -81,12 +81,4 @@ export async function dragRow(
   await rowNamed(page, name).dispatchEvent('dragstart', { dataTransfer })
   await target.dispatchEvent('dragover', { dataTransfer, altKey: options.alt === true })
   if (options.drop !== false) await target.dispatchEvent('drop', { dataTransfer, altKey: options.alt === true })
-}
-
-/**
- * Marks the test as a known product bug: it keeps asserting the correct behaviour and is expected to fail.
- * `FIL_B_BUGS=off` runs it as a plain test, to read the failure.
- */
-export function knownBug(id: string, text: string): void {
-  test.fail(process.env.FIL_B_BUGS !== 'off', `BUG w6-filters-${id}: ${text}`)
 }

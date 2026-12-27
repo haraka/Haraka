@@ -282,6 +282,7 @@ export function App({
       account: null,
       own: model,
       mailOf: (accountId: Id) => scopedFor(accountId).mail,
+      filesOf: (accountId: Id) => scopedFor(accountId).files,
       sharing,
       images,
       masked,

@@ -431,6 +431,25 @@ describe('FilesModel', () => {
     assert.equal(m.state.status, 'ready')
   })
 
+  test('a resync that is still waiting for the changes does not put its folder back after the user went to the Trash', async () => {
+    await m.start()
+    await m.show({ kind: 'folder', id: idOf('Photos') })
+    const call = f.client.call.bind(f.client)
+    const gate = Promise.withResolvers<void>()
+    f.client.call = (async (method: string, args?: Record<string, unknown>) => {
+      if (method === 'FileNode/changes') await gate.promise
+      return call(method, args)
+    }) as typeof f.client.call
+    const late = m.resync()
+    await m.show({ kind: 'trash' })
+    gate.resolve()
+    await late
+    assert.deepEqual(
+      m.state.path.map((c) => c.name),
+      ['Trash'],
+    )
+  })
+
   test('resync re-finds the Trash id and refreshes the node in the details pane', async () => {
     await m.start()
     const id = idOf('readme.md')

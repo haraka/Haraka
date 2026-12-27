@@ -11,6 +11,7 @@ import type { QueueStore } from 'haraka/queue'
 import type { DkimKeyStore } from 'haraka/outbound'
 import {
   type AccessibleAccount,
+  type AccountSharingSettings,
   type Actor,
   type PrincipalResolver,
   type SharingPrincipal,
@@ -350,6 +351,8 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
   const accounts = new Map<string, JmapAccount>()
   const opening = new Map<string, Promise<JmapAccount>>()
   const lookingForMail = new Map<string, Promise<void>>()
+  /** The access generation and read/unread mode a shared account's mail view was opened with. */
+  const mailOpened = new WeakMap<JmapAccount, { generation: number; seen: AccountSharingSettings['seen'] }>()
   const inFlight = new Map<string, number>()
   const uploadsInFlight = new Map<string, number>()
   const pushInFlight = new Map<string, number>()
@@ -540,15 +543,33 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
     const found = accounts.get(key)
     if (found) {
       found.lastUsed = now()
-      // a mailbox may have been shared since the account opened without mail: ask again, once for all callers meanwhile
-      if (!found.hasMail && !found.isOwn) {
+      // a mailbox may have been shared since the account opened without mail, or its read/unread mode changed: ask
+      // again, once for all callers meanwhile
+      if (
+        !found.isOwn &&
+        (!found.hasMail || mailOpened.get(found)?.generation !== (await userState(principal)).generation)
+      ) {
         let again = lookingForMail.get(key)
         if (!again) {
           again = (async () => {
-            const { actor } = await userState(principal)
+            const state = await userState(principal)
+            const { generation } = state
+            const mail = await openMailOf(state.actor, id)
+            if (!mail) return
+            const before = mailOpened.get(found)
+            if (found.hasMail && mail.settings.seen === before?.seen) {
+              await mail.close()
+              mailOpened.set(found, { generation, seen: mail.settings.seen })
+              return
+            }
             // the uploads, files and push watches of the account stay: only its mail store is new
-            const mail = await openMailOf(actor, id)
-            if (mail) found.attachMail(mail)
+            const old = found.hasMail ? found.store : null
+            found.attachMail(mail)
+            mailOpened.set(found, { generation, seen: mail.settings.seen })
+            if (old) {
+              hub.rewatch(principal, id, found)
+              old.close().catch((err) => opts.log.warn(`closing stale view of ${id} failed`, err as Error))
+            }
           })().finally(() => lookingForMail.delete(key))
           lookingForMail.set(key, again)
         }
@@ -561,7 +582,8 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
       pending = (async () => {
         const own = id === principal.accountId
         if (own) await opts.store.ensureAccount(id)
-        const { actor } = await userState(principal)
+        const state = await userState(principal)
+        const { actor, generation } = state
         const listed = (await accessible(principal)).find((a) => a.account === id)
         if (!listed) throw new MethodError('accountNotFound', `no account ${id}`)
         const mail = await openMailOf(actor, id)
@@ -579,6 +601,7 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
           },
           id,
         )
+        if (mail) mailOpened.set(account, { generation, seen: mail.settings.seen })
         groupware?.attach(account)
         accounts.set(key, account)
         if (own) webPush.refresh(account).catch((err) => opts.log.warn(`web push for ${id} failed`, err as Error))
