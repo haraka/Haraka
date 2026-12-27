@@ -18,6 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix(smtp_client): ignore extensions in a 4xx EHLO #3776
 - fix(outbound): flush delivers each message once #3777
 - fix(outbound): close multipart/related in a bounce without an image #3790
+- fix(outbound): drop Message-Id from envelope ID #3789
 - fix: keep teardown state on late responses #3795
 - fix(outbound): bounce refused rcpts on a 4xx to DATA
 - fix(smtp_client): discard clear-text capabilities after TLS upgrade #3788

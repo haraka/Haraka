@@ -1361,9 +1361,7 @@ class HMailItem extends events.EventEmitter {
         bounce_body.push(`--${boundary}${CRLF}`)
         bounce_body.push(`Content-type: message/delivery-status${CRLF}`)
         bounce_body.push(CRLF)
-        if (originalMessageId != '') {
-            bounce_body.push(`Original-Envelope-Id: ${originalMessageId}${CRLF}`)
-        }
+        // No Original-Envelope-Id: RFC 3464 §2.2.1 reserves it for the ENVID of MAIL FROM
         bounce_body.push(`Reporting-MTA: dns;${net_utils.get_primary_host_name()}${CRLF}`)
         if (this.todo.queue_time) {
             bounce_body.push(`Arrival-Date: ${utils.date_to_str(new Date(this.todo.queue_time))}${CRLF}`)
