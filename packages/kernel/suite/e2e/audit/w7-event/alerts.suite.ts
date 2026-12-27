@@ -196,10 +196,6 @@ test('WM-ALR-017: the list of alerts is kept in memory only: a reload empties it
 })
 
 test('WM-ALR-001: the alert box does not cover the Options button while it shows', async ({ page }) => {
-  test.fail(
-    true,
-    'BUG w7-event-03: the alert box sits over the Options button, which cannot be clicked until the alert is dismissed',
-  )
   await openReady(page)
   await fireIn(ALICE, 4, { title: 'ALR-001 over the toolbar' })
   await expect(alertsBox(page)).toBeVisible(wait)

@@ -16,10 +16,6 @@ import {
 test.use({ timezoneId: 'America/New_York', locale: 'en-GB' })
 
 test('WM-ALR-015: an alert of an event on a shared calendar names the event', async ({ page }) => {
-  test.fail(
-    true,
-    'BUG w7-event-02: the page looks the alerting event up in alice\'s own account, so a shared calendar\'s alert reads "(No title)" with no time',
-  )
   const bobAccount = await accountOf(BOB)
   const shared = await sharedCalendar(BOB, ALICE, 'ALR-015 shared', {
     mayReadItems: true,

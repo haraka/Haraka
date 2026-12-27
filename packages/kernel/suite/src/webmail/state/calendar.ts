@@ -12,7 +12,7 @@ import {
 import { endBefore, shiftOverrides, splitOverrides } from '../cal/recurrence.ts'
 import { fromOrganizer, type InviteSender } from '../cal/invite.ts'
 import { inviteState, myParticipant, type Partstat } from '../cal/rsvp.ts'
-import { DAY_MS, localMs, localZone, startOfDay, toLocal, toUtcDate, utcOf, wallOf } from '../cal/time.ts'
+import { DAY_MS, localMs, localZone, startOfDay, toDate, toLocal, toUtcDate, utcOf, wallOf } from '../cal/time.ts'
 import type { Calendar, CalendarAlert, CalendarEvent, ParticipantIdentity, RecurrenceRule } from '../cal/types.ts'
 import { type JmapClient, JmapError, setResponseError } from '../jmap/client.ts'
 import {
@@ -24,6 +24,7 @@ import {
   type SetResponse,
   type StateChange,
 } from '../jmap/types.ts'
+import { formatRoute } from '../routes.ts'
 import { Store } from './store.ts'
 
 /** Which occurrences a change to one occurrence of a series applies to. */
@@ -600,6 +601,7 @@ export class CalendarModel {
   async alert(alert: CalendarAlert): Promise<FiredAlert> {
     const e = (
       await this.client.call<GetResponse<CalendarEvent>>('CalendarEvent/get', {
+        accountId: alert.accountId,
         ids: [alert.calendarEventId],
         properties: ['title', 'start', 'timeZone', 'showWithoutTime'],
       })
@@ -623,6 +625,16 @@ export class CalendarModel {
     return fired
   }
 
+  /** Where the alert's notification leads: the day of the event, in the account that holds it. */
+  alertHash(fired: FiredAlert): string {
+    return formatRoute({
+      kind: 'calendar',
+      view: 'day',
+      date: fired.start === null ? '' : toDate(fired.start),
+      ...(fired.alert.accountId === this.client.accountId ? {} : { account: fired.alert.accountId }),
+    })
+  }
+
   /** Dismisses an alert and records it as acknowledged (draft-35 §6.2), so other clients stop showing it. */
   async dismissAlert(key: string): Promise<void> {
     const fired = this.state.alerts.find((a) => a.key === key)
@@ -630,6 +642,7 @@ export class CalendarModel {
     if (fired === undefined) return
     await this.#set(
       {
+        accountId: fired.alert.accountId,
         update: {
           [fired.alert.calendarEventId]: { [`alerts/${fired.alert.alertId}/acknowledged`]: toUtcDate(this.#now()) },
         },
