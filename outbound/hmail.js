@@ -1605,15 +1605,16 @@ class HMailItem extends events.EventEmitter {
             await fs.rename(this.path, path.join(queuelib.queue_dir, new_filename))
             this.path = path.join(queuelib.queue_dir, new_filename)
             this.filename = new_filename
-
-            this.next_cb()
-
-            queuelib.temp_fail_queue.add(this.filename, delay, () => {
-                queuelib.delivery_queue.push(this)
-            })
         } catch (err) {
-            return this.bounce(`Error re-queueing email: ${err}`)
+            if (err.code === 'ENOENT') return this.bounce(`Error re-queueing email: ${err}`)
+            this.logerror(`Can't rename ${this.path}, so a restart will retry it early: ${err.message}`)
         }
+
+        this.next_cb()
+
+        queuelib.temp_fail_queue.add(this.filename, delay, () => {
+            queuelib.delivery_queue.push(this)
+        })
     }
 
     // The following handler impacts outgoing mail. It removes the queue file.
