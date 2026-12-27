@@ -172,6 +172,14 @@ export class PushHub {
     }
   }
 
+  /** Moves the watch of an open channel to the account's new mail store. */
+  rewatch(user: JmapPrincipal, id: AccountId, account: JmapAccount): void {
+    const key = viewKey(user, id)
+    this.#watches.get(key)?.stop()
+    this.#watches.delete(key)
+    this.#watch(user, id, account)
+  }
+
   /** Whether any channel listens to the user's view of the account (`viewKey`). */
   watching(key: string): boolean {
     return this.#watches.has(key)
