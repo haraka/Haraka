@@ -1030,6 +1030,7 @@ class Connection {
                 })
                 break
             default:
+                this.esmtp = false
                 // RFC5321 section 4.1.1.1
                 // Hostname/domain should appear after 250
                 this.respond(250, `${this.local.host} Hello ${this.get_remote('host')}, ${cfg.message.helo}`)
@@ -1565,7 +1566,6 @@ class Connection {
         this.reset_transaction(() => {
             this.set('hello', 'verb', verb)
             this.set('hello', 'host', host)
-            if (verb === 'HELO') this.esmtp = false
             this.results.add({ name: 'helo' }, this.hello)
             plugins.run_hooks(verb.toLowerCase(), this, host)
         })

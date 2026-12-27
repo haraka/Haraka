@@ -2497,7 +2497,7 @@ describe('connection', () => {
 
         it('HELO after EHLO ends the ESMTP session', () => {
             t.connection.esmtp = true
-            t.connection.cmd_helo('client.example.com')
+            t.connection.helo_respond(constants.cont)
             assert.equal(t.connection.esmtp, false)
         })
 

@@ -174,9 +174,9 @@ describe('xclient', () => {
             assert.deepEqual(warnings, ['unknown argument: "FOO=?[2j"'])
         })
 
-        it('strips them from LOGIN before it becomes remote.login', async () => {
+        it('ignores a LOGIN that has them', async () => {
             await applyXclient('ADDR=1.2.3.4 NAME=example.com LOGIN=evil\rinjected')
-            assert.equal(t.connection.remote.login, 'evilinjected')
+            assert.equal(t.connection.remote.login, undefined)
         })
 
         it('keeps the case of HELO and LOGIN, but not of NAME', async () => {
@@ -197,7 +197,9 @@ describe('xclient', () => {
             ['a+2Bb+3Dc', 'a+b=c'],
             ['caf+C3+A9', 'café'],
             ['user+tag', 'user+tag'],
-            ['a+0D+0AQUIT', 'aQUIT'],
+            ['caf+E9', 'caf+E9'],
+            ['admin+00', undefined],
+            ['a+0D+0AQUIT', undefined],
         ]) {
             it(`decodes LOGIN=${xtext}`, async () => {
                 await applyXclient(`ADDR=1.2.3.4 NAME=example.com LOGIN=${xtext}`)

@@ -12,9 +12,18 @@ const { is_hostname_or_ip } = connection_lib
 
 const printable = (str) => `"${utils.sanitize(str, { replacement: '?' })}"`
 
+const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
+
 // RFC 1891 §5: "+" and two upper-case hex digits stand for one octet
-const from_xtext = (str) =>
-    str.replace(/(?:\+[0-9A-F]{2})+/g, (octets) => Buffer.from(octets.replaceAll('+', ''), 'hex').toString())
+function from_xtext(str) {
+    try {
+        return str.replace(/(?:\+[0-9A-F]{2})+/g, (octets) =>
+            utf8.decode(Buffer.from(octets.replaceAll('+', ''), 'hex')),
+        )
+    } catch {
+        return str // replacement characters would make different logins equal
+    }
+}
 
 let allowed_hosts = new Set()
 
@@ -108,11 +117,16 @@ export function hook_unrecognized_command(next, connection, params) {
                         xclient[match[1]] = connection.local.port
                     }
                     break
-                case 'port':
                 case 'login':
-                    if (!/\[(UNAVAILABLE|TEMPUNAVAIL)\]/i.test(match[2])) {
-                        xclient[match[1]] = utils.sanitize(match[2])
+                    if (/\[(UNAVAILABLE|TEMPUNAVAIL)\]/i.test(match[2])) break
+                    // stripping control characters could turn it into another user's login
+                    if (utils.sanitize(match[2]) === match[2]) {
+                        xclient[match[1]] = match[2]
+                    } else {
+                        connection.logwarn(this, `ignoring invalid login: ${printable(match[2])}`)
                     }
+                    break
+                case 'port':
                     break
                 default:
                     connection.logwarn(this, `unknown argument: ${printable(arg)}`)
