@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 #### Fixed
 
 - fix(outbound): make queue stats idempotent #3796
+- fix: reject STARTTLS with parameters #3785
 
 ### [3.6.0] - 2026-12-26
 
