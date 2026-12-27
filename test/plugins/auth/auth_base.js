@@ -159,38 +159,28 @@ describe('auth_base', () => {
     describe('select_auth_method', () => {
         beforeEach(_set_up)
 
-        it('no auth methods yields 504', (tc, done) => {
-            t.connection.respond = (code, msg, cb) => {
-                assert.equal(code, 504)
-                assert.equal(msg, 'Unrecognized authentication type')
-                cb()
-            }
+        it('no auth methods yield no result', (tc, done) => {
             t.plugin.select_auth_method(
                 (code) => {
-                    assert.equal(code, OK)
+                    assert.equal(code, null)
                     assert.equal(false, t.connection.relaying)
                     done()
                 },
                 t.connection,
-                'PLAIN',
+                'AUTH PLAIN',
             )
         })
 
-        it('invalid AUTH method yields 504', (tc, done) => {
+        it('invalid AUTH method, no result', (tc, done) => {
             t.connection.notes.allowed_auth_methods = ['PLAIN', 'LOGIN', 'CRAM-MD5']
-            t.connection.respond = (code, msg, cb) => {
-                assert.equal(code, 504)
-                assert.equal(msg, 'Unrecognized authentication type')
-                cb()
-            }
             t.plugin.select_auth_method(
                 (code) => {
-                    assert.equal(code, OK)
+                    assert.equal(code, null)
                     assert.equal(false, t.connection.relaying)
                     done()
                 },
                 t.connection,
-                'FOO',
+                'AUTH FOO',
             )
         })
 
@@ -437,16 +427,10 @@ describe('auth_base', () => {
 
         it('AUTH type FOO', (tc, done) => {
             const params = ['AUTH', 'FOO']
-            const replies = []
             t.connection.notes.allowed_auth_methods = ['PLAIN', 'LOGIN']
-            t.connection.respond = (code, msg, cb) => {
-                replies.push(code)
-                cb()
-            }
             t.plugin.hook_unrecognized_command(
                 (code) => {
-                    assert.equal(code, OK)
-                    assert.deepEqual(replies, [504])
+                    assert.equal(code, null)
                     assert.equal(t.connection.relaying, false)
                     done()
                 },
@@ -671,10 +655,8 @@ describe('auth_base', () => {
             assert.deepEqual(steps, [['AUTH', '']])
         })
 
-        it('rejects an unsupported mechanism with 504', async () => {
-            assert.deepEqual(await auth_plain(t.connection, 'FOO'), { rc: OK, replies: [504] })
-            assert.equal(t.connection.notes.authenticating, undefined)
-            assert.equal(t.connection.notes.auth_method, undefined)
+        it('leaves an unsupported mechanism to the core otherwise', async () => {
+            assert.deepEqual(await auth_plain(t.connection, 'FOO'), { rc: undefined, replies: [] })
         })
 
         it('rejects AUTH during a mail transaction', async () => {

@@ -934,6 +934,10 @@ class Connection {
                 if (/^EXPN\b/i.test(this.current_line ?? '')) {
                     return this.respond(502, msg || 'Command not implemented')
                 }
+                // RFC 4954 §4. Here, not in auth_base, so any plugin can provide a mechanism
+                if (this.notes.allowed_auth_methods && /^AUTH +\S/i.test(this.current_line ?? '')) {
+                    return this.respond(504, msg || '5.5.4 Unrecognized authentication type')
+                }
                 this.respond(500, msg || 'Unrecognized command')
         }
     }

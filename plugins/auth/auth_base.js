@@ -179,6 +179,7 @@ export function select_auth_method(next, connection, method) {
     if (!connection.tls.enabled) {
         return connection.respond(530, '5.7.0 Must issue a STARTTLS command first', () => next(OK))
     }
+    if (!connection.notes.allowed_auth_methods) return next()
 
     // RFC 4954 §4: 503 whatever the mechanism, so check before the method
     if (connection.notes.auth_user) {
@@ -188,10 +189,7 @@ export function select_auth_method(next, connection, method) {
         return connection.respond(503, '5.5.1 AUTH not permitted during a mail transaction', () => next(OK))
     }
 
-    if (!method) return next()
-    if (!connection.notes.allowed_auth_methods?.includes(method)) {
-        return connection.respond(504, 'Unrecognized authentication type', () => next(OK))
-    }
+    if (!connection.notes.allowed_auth_methods.includes(method)) return next()
 
     if (connection.notes.authenticating) return next(DENYDISCONNECT, 'bad protocol')
 

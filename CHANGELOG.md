@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 #### Fixed
 
-- fix(auth_base): 504 unknown AUTH method #3784
+- fix(auth): 504 to an unknown AUTH mechanism #3784
 - fix(plugins): late cancelled callback keeps current hook #3779
 - fix(outbound): make queue stats idempotent #3796
 - fix: reject STARTTLS with parameters #3785
