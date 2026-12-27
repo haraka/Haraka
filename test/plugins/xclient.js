@@ -171,13 +171,46 @@ describe('xclient', () => {
             const warnings = []
             t.connection.logwarn = (plugin, msg) => warnings.push(msg)
             await applyXclient('ADDR=1.2.3.4 NAME=example.com FOO=\x1b[2j')
-            assert.deepEqual(warnings, ['unknown argument: "foo=?[2j"'])
+            assert.deepEqual(warnings, ['unknown argument: "FOO=?[2j"'])
         })
 
         it('strips them from LOGIN before it becomes remote.login', async () => {
             await applyXclient('ADDR=1.2.3.4 NAME=example.com LOGIN=evil\rinjected')
             assert.equal(t.connection.remote.login, 'evilinjected')
         })
+
+        it('keeps the case of NAME, HELO and LOGIN', async () => {
+            await applyXclient('addr=1.2.3.4 name=Client.Example.com helo=CaSeHost.test login=Admin@Case.Test')
+            assert.equal(t.connection.remote.host, 'Client.Example.com')
+            assert.equal(t.connection.hello.host, 'CaSeHost.test')
+            assert.equal(t.connection.remote.login, 'Admin@Case.Test')
+        })
+
+        for (const [xtext, login] of [
+            ['User+40Example.com', 'User@Example.com'],
+            ['a+2Bb+3Dc', 'a+b=c'],
+            ['caf+C3+A9', 'café'],
+            ['user+tag', 'user+tag'],
+            ['a+0D+0AQUIT', 'aQUIT'],
+        ]) {
+            it(`decodes LOGIN=${xtext}`, async () => {
+                await applyXclient(`ADDR=1.2.3.4 NAME=example.com LOGIN=${xtext}`)
+                assert.equal(t.connection.remote.login, login)
+            })
+        }
+
+        for (const [proto, esmtp] of [
+            ['PROTO=ESMTP', true],
+            ['PROTO=SMTP', false],
+            ['PROTO=smtpish', 'unchanged'],
+            ['', 'unchanged'],
+        ]) {
+            it(`${proto || 'no PROTO'} leaves esmtp ${esmtp}`, async () => {
+                t.connection.esmtp = 'unchanged'
+                await applyXclient(`ADDR=1.2.3.4 NAME=example.com ${proto}`.trim())
+                assert.equal(t.connection.esmtp, esmtp)
+            })
+        }
     })
 
     describe('DESTPORT type', () => {
@@ -192,5 +225,18 @@ describe('xclient', () => {
             assert.strictEqual(t.connection.local.port, 587)
             assert.equal(typeof t.connection.local.port, 'number')
         })
+
+        for (const port of ['abc', '25x', '65536', '-1']) {
+            it(`ignores DESTPORT=${port}`, async () => {
+                t.connection.remote.ip = '127.0.0.1'
+                await new Promise((resolve) => {
+                    t.plugin.hook_unrecognized_command(() => resolve(), t.connection, [
+                        'XCLIENT',
+                        `ADDR=1.2.3.4 DESTPORT=${port}`,
+                    ])
+                })
+                assert.equal(t.connection.local.port, undefined)
+            })
+        }
     })
 })
