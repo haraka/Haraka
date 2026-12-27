@@ -184,7 +184,6 @@ export function try_auth_proxy(connection, hosts, user, passwd, cb, rejected) {
                 return
             }
             if (code.startsWith('4')) {
-                refused = false
                 connection.logerror(self, `temporary AUTH failure: ${line.trimEnd()}`)
                 socket.send_command('QUIT')
                 return

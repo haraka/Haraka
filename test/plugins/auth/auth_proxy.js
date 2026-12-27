@@ -406,20 +406,21 @@ describe('auth/auth_proxy', () => {
         })
 
         const TEMPORARY = { code: 454, message: '4.7.0 Temporary authentication failure' }
-        const refuse_then_drop = (socket) => {
+        const refuse_then = (after) => (socket) => {
             let sent = 0
             socket.write('220 hi\r\n')
             socket.on('data', () => {
                 if (sent++ === 0) socket.write('250-x\r\n250 AUTH PLAIN\r\n')
-                else socket.end('535 5.7.8 bad\r\n')
+                else socket.end(`535 5.7.8 bad\r\n${after}`)
             })
         }
         for (const [name, backends, opts] of [
             ['421 greeting', [(s) => s.end('421 busy\r\n')], TEMPORARY],
             ['421 to EHLO', [(s) => s.write('220 hi\r\n') && s.once('data', () => s.end('421 busy\r\n'))], TEMPORARY],
             ['no greeting', [(s) => s.end()], TEMPORARY],
-            ['535, then a dropped connection', [refuse_then_drop], undefined],
-            ['535 from one host, no greeting from the next', [refuse_then_drop, (s) => s.end()], undefined],
+            ['535, then a dropped connection', [refuse_then('')], undefined],
+            ['535, then 421', [refuse_then('421 4.7.0 too many errors\r\n')], undefined],
+            ['535 from one host, no greeting from the next', [refuse_then(''), (s) => s.end()], undefined],
         ]) {
             it(`${opts ? 454 : 535} after ${name}`, async () => {
                 tls_none()
