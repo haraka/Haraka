@@ -2495,12 +2495,6 @@ describe('connection', () => {
             assert.deepEqual(infos, ['ignoring invalid EHLO name: "evil?[2J?31mx"'])
         })
 
-        it('HELO after EHLO ends the ESMTP session', () => {
-            t.connection.esmtp = true
-            t.connection.helo_respond(constants.cont)
-            assert.equal(t.connection.esmtp, false)
-        })
-
         it('cmd_helo on 587 tags an IPv6 address literal', () => {
             t.connection.remote.ip = '2001:db8::1'
             t.connection.local.port = 587

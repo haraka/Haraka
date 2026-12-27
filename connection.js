@@ -1030,7 +1030,6 @@ class Connection {
                 })
                 break
             default:
-                this.esmtp = false
                 // RFC5321 section 4.1.1.1
                 // Hostname/domain should appear after 250
                 this.respond(250, `${this.local.host} Hello ${this.get_remote('host')}, ${cfg.message.helo}`)

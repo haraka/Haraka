@@ -197,7 +197,7 @@ describe('xclient', () => {
             ['a+2Bb+3Dc', 'a+b=c'],
             ['caf+C3+A9', 'café'],
             ['user+tag', 'user+tag'],
-            ['caf+E9', 'caf+E9'],
+            ['caf+E9', undefined],
             ['admin+00', undefined],
             ['a+0D+0AQUIT', undefined],
         ]) {
@@ -210,11 +210,11 @@ describe('xclient', () => {
         for (const [proto, esmtp] of [
             ['PROTO=ESMTP', true],
             ['PROTO=SMTP', false],
-            ['PROTO=smtpish', 'unchanged'],
-            ['', 'unchanged'],
+            ['PROTO=smtpish', false],
+            ['', false],
         ]) {
-            it(`${proto || 'no PROTO'} leaves esmtp ${esmtp}`, async () => {
-                t.connection.esmtp = 'unchanged'
+            it(`${proto || 'no PROTO'} sets esmtp ${esmtp}`, async () => {
+                t.connection.esmtp = !esmtp
                 await applyXclient(`ADDR=1.2.3.4 NAME=example.com ${proto}`.trim())
                 assert.equal(t.connection.esmtp, esmtp)
             })
@@ -234,7 +234,7 @@ describe('xclient', () => {
             assert.equal(typeof t.connection.local.port, 'number')
         })
 
-        for (const port of ['abc', '587x', '65536', '-1', '0']) {
+        for (const port of ['abc', '587x', '587+FF', '65536', '-1', '0']) {
             it(`DESTPORT=${port} keeps the listener's port`, async () => {
                 t.connection.local.port = 587
                 t.connection.remote.ip = '127.0.0.1'

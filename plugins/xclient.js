@@ -12,18 +12,9 @@ const { is_hostname_or_ip } = connection_lib
 
 const printable = (str) => `"${utils.sanitize(str, { replacement: '?' })}"`
 
-const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
-
 // RFC 1891 §5: "+" and two upper-case hex digits stand for one octet
-function from_xtext(str) {
-    try {
-        return str.replace(/(?:\+[0-9A-F]{2})+/g, (octets) =>
-            utf8.decode(Buffer.from(octets.replaceAll('+', ''), 'hex')),
-        )
-    } catch {
-        return str // replacement characters would make different logins equal
-    }
-}
+const from_xtext = (str) =>
+    str.replace(/(?:\+[0-9A-F]{2})+/g, (octets) => Buffer.from(octets.replaceAll('+', ''), 'hex').toString())
 
 let allowed_hosts = new Set()
 
@@ -119,8 +110,9 @@ export function hook_unrecognized_command(next, connection, params) {
                     break
                 case 'login':
                     if (/\[(UNAVAILABLE|TEMPUNAVAIL)\]/i.test(match[2])) break
-                    // stripping control characters could turn it into another user's login
-                    if (utils.sanitize(match[2]) === match[2]) {
+                    // without its control characters, or with U+FFFD for bytes that aren't
+                    // UTF-8, it could equal another user's login
+                    if (utils.sanitize(match[2]) === match[2] && !match[2].includes('\uFFFD')) {
                         xclient[match[1]] = match[2]
                     } else {
                         connection.logwarn(this, `ignoring invalid login: ${printable(match[2])}`)
@@ -155,8 +147,8 @@ export function hook_unrecognized_command(next, connection, params) {
     connection.set('local.port', xclient.destport ? xclient.destport : undefined)
     if (xclient.proto) {
         connection.set('hello', 'verb', xclient.proto === 'esmtp' ? 'EHLO' : 'HELO')
-        connection.esmtp = xclient.proto === 'esmtp'
     }
+    connection.esmtp = xclient.proto === 'esmtp'
     connection.xclient = true
     if (!xclient.name) return next(NEXT_HOOK, 'lookup_rdns')
 
