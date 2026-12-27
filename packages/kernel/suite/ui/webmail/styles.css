@@ -4303,6 +4303,10 @@ a.button.join-call {
   border-bottom: 1px solid var(--line);
 }
 
+.cert-row > .danger {
+  flex-shrink: 0;
+}
+
 @media (max-width: 700px) {
   .smime-banner {
     margin-left: 12px;

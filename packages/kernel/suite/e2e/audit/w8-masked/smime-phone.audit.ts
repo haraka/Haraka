@@ -46,7 +46,6 @@ test('WM-SMI-037: compose options and reader banner fit a phone', async ({ page,
 })
 
 test('WM-SMI-037: the S/MIME settings fit a phone, in English and in French', async ({ page, browserName }, info) => {
-  test.fail(true, 'BUG w8-masked-04: the Remove button of a certificate row is narrower than its text on a phone')
   const name = info.project.name === 'iphone' ? 's35' : 's36'
   await signIn(page, browserName, userOf(name), '#/settings/smime')
   await importOwn(page, name)

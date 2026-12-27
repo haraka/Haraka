@@ -169,6 +169,26 @@ describe('MaskedEmail', () => {
     )
   })
 
+  it('pushes MaskedEmail and Identity when an address changes, with no mail arriving', async () => {
+    const res = await h.fetch('/jmap/eventsource?types=MaskedEmail,Identity&closeafter=state&ping=0')
+    const reader = (res.body as ReadableStream<Uint8Array>).getReader()
+    const text = new TextDecoder()
+    let seen = ''
+    const reading = (async () => {
+      while (!/^event: state$/m.test(seen)) {
+        const { done, value } = await reader.read()
+        if (done) break
+        seen += text.decode(value)
+      }
+    })()
+    while (!seen) await new Promise((r) => setTimeout(r, 5))
+    await create({ state: 'enabled' })
+    await reading
+    await reader.cancel()
+    const data = JSON.parse(/^data: (.*)$/m.exec(seen)?.[1] ?? 'null')
+    assert.deepEqual(Object.keys(data.changed[A]).sort(), ['Identity', 'MaskedEmail'])
+  })
+
   it('rateLimit past the hourly limit', async () => {
     const create = Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`k${i}`, {}]))
     const r = only(await call([['MaskedEmail/set', { accountId: A, create }, 's']]))

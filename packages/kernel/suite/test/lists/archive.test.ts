@@ -11,7 +11,7 @@ import {
 } from '#store'
 import { ArchiveMailbox } from '../../src/lists/archive.ts'
 import { mboxEntry } from '../../src/lists/archive-http.ts'
-import { obscure } from '../../src/lists/archive-render.ts'
+import { obscure, threadList } from '../../src/lists/archive-render.ts'
 import { listSettings, type ListSettings } from '../../src/lists/settings.ts'
 import { listsPublicHandler } from '../../src/lists/web.ts'
 import { archiveFixture } from './archive-fixture.ts'
@@ -150,6 +150,27 @@ describe('web archive links', () => {
   })
 })
 
+describe('web archive thread list', () => {
+  it('stops indenting after eight levels of replies, so a long thread fits a phone', () => {
+    const post = (n: number) => ({
+      uid: n as never,
+      messageId: `m${n}@example.com`,
+      subject: `Post ${n}`,
+      from: { name: null, address: 'a@example.com' },
+      date: DEC,
+    })
+    const chain = (n: number, last: number): { message: ReturnType<typeof post>; children: unknown[] } => ({
+      message: post(n),
+      children: n === last ? [] : [chain(n + 1, last)],
+    })
+    const f = { locale: 'en-US' as never, title: 'Team', base: '/lists/team@example.com/archive/' }
+    const html = threadList(f, [chain(0, 12)] as never)
+    assert.equal(html.match(/<ul>/g)?.length, 8)
+    assert.equal(html.match(/<ul class="flat">/g)?.length, 4)
+    assert.equal(html.match(/<ul class="threads">/g)?.length, 1)
+  })
+})
+
 describe('web archive months', () => {
   it('counts the posts per month once per mailbox change, not on every request', async () => {
     const a = await setup()
@@ -180,6 +201,8 @@ describe('web archive access', () => {
     assert.equal(empty.res.status, 200)
     assert.match(empty.text, /No posts yet/)
     assert.equal((await a.get('/lists/nobody@example.com/archive/')).res.status, 404)
+    assert.match((await a.get('/lists/nobody@example.com/archive/')).text, /<title>Not found<\/title>/)
+    assert.match(empty.text, /<title>Team archive<\/title>/)
     assert.equal((await a.get('/lists/%E0%A4%A/archive/')).res.status, 404)
     assert.equal(a.viewers.length, 0)
   })
@@ -189,6 +212,7 @@ describe('web archive access', () => {
     await a.post(ROOT, DEC)
     const signedOut = await a.get('/lists/team@example.com/archive/2026-12')
     assert.equal(signedOut.res.status, 403)
+    assert.match(signedOut.text, /<title>Members only<\/title>/)
     assert.match(signedOut.text, /<a href="\/webmail\/">Sign in<\/a>/)
     assert.doesNotMatch(signedOut.text, /Plans/)
     a.setViewer(['zed@example.com'])

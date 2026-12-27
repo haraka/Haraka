@@ -31,8 +31,10 @@ export const test = base.extend<{ watch: Watch }>({
         // the session probe before sign-in
         /Failed to load resource: the server responded with a status of 401/,
         /\/auth\/session/,
-        // every HTML message logs it: see BUG w8-masked-02
+        // Playwright's trace snapshots inject script into the sandboxed message frame
         /Blocked script execution in 'about:srcdoc'/,
+        // WebKit reports a fetch that a navigation cut off as a page error
+        /pageerror: .*\/jmap\/api due to access control checks/,
         // WebKit's sign-in helper aborts the endless push stream
         /eventsource.*Blocked by Web Inspector/,
       ]
@@ -41,8 +43,8 @@ export const test = base.extend<{ watch: Watch }>({
         if (m.type() === 'error') seen.push(`console: ${m.text()} ${m.location().url}`)
       })
       page.on('requestfailed', (r) => {
-        // a navigation or a closed page cancels the push stream and pending fetches
-        if (r.failure()?.errorText !== 'net::ERR_ABORTED')
+        // a navigation or a closed page cancels the push stream and pending fetches (WebKit says 'cancelled')
+        if (!['net::ERR_ABORTED', 'cancelled'].includes(r.failure()?.errorText ?? ''))
           seen.push(`requestfailed: ${r.url()} ${r.failure()?.errorText}`)
       })
       page.on('response', (r) => {

@@ -1290,7 +1290,6 @@ test.describe('AD-ML-006 and AD-ML-009 defects', () => {
   })
 
   test('AD-ML-009: the archive page of a list without a web archive has a title that says so', async () => {
-    test.fail(true, 'BUG a3-people-05: the 404 page of a missing archive is titled "Not found archive"')
     const list = await makeList({ settings: {} })
     const res = await publicGet(`/lists/${list.name}/archive/`)
     expect(res.status).toBe(404)

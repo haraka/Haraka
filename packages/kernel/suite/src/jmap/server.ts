@@ -367,6 +367,10 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
     opts.log,
     20,
     async (account) => ({ ...(await shareNotificationStates(account, sharing)), ...(await maskedStates(account)) }),
+    (account, changed) => {
+      const found = maskedOf(masked(), account)
+      return found?.store.watch?.(found.principal, changed) ?? (() => {})
+    },
   )
   /** MaskedEmail's state, and Identity's as `Identity/get` gives it with the masked addresses' identities. */
   async function maskedStates(account: JmapAccount): Promise<TypeState> {

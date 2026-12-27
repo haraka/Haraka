@@ -137,10 +137,6 @@ test('WM-PUB-041: without scripts an HTML post shows its text version', async ({
 })
 
 test('WM-PUB-039: a deep thread still fits the screen, and its month page too @phone', async ({ page }, info) => {
-  test.fail(
-    true,
-    'BUG w11-public-01: the nested thread list indents each reply level without a limit and scrolls the page sideways',
-  )
   const big = w().lists.big.address
   for (const path of [
     `${archive(big)}thread/b0@suite.test`,

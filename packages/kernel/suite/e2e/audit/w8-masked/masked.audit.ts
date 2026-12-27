@@ -228,7 +228,6 @@ test.describe('Settings → Masked addresses', () => {
 
   test('WM-MSK-014: a change from another browser shows without a reload', async ({ page, browser, browserName }) => {
     test.skip(browserName !== 'chromium', 'WebKit runs without the push stream')
-    test.fail(true, 'BUG w8-masked-01: the server pushes no MaskedEmail state change until unrelated mail arrives')
     const user = userOf('m12')
     await openMasked(page, browserName, user)
     const row = await create(page, 'Two browsers')

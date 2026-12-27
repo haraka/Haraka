@@ -100,6 +100,9 @@ export function monthName(month: string, locale: DisplayLocale): string {
 export const author = (m: ArchivedMessage, locale: DisplayLocale) =>
   obscure(m.from.name ?? m.from.address ?? textIn(locale)('message.author.unknown'))
 
+/** Levels of reply indent; deeper replies line up with the last level so a long thread fits a phone. */
+const MAX_INDENT = 8
+
 const CSS = `
 :root{color-scheme:light dark;--fg:#1d1d1f;--muted:#5f6368;--bg:#fff;--line:#d8dadf;--link:#0b57d0;--quote:#6b5f00;--soft:#f4f5f7}
 @media (prefers-color-scheme:dark){:root{--fg:#e8e8ea;--muted:#a0a4ab;--bg:#17181a;--line:#383a3f;--link:#8ab4f8;--quote:#d6c56b;--soft:#222326}}
@@ -121,6 +124,7 @@ td,th{text-align:left;padding:.45rem .5rem;border-bottom:1px solid var(--line)}
 td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 ul.threads,ul.threads ul{list-style:none;margin:0;padding:0}
 ul.threads ul{margin-left:1.1rem;padding-left:.7rem;border-left:2px solid var(--line)}
+ul.threads ul.flat{margin-left:0;padding-left:0;border-left:0}
 ul.threads li{margin:.35rem 0}
 ul.threads>li{padding:.5rem 0;border-bottom:1px solid var(--line)}
 article{border-bottom:1px solid var(--line);padding:1rem 0}
@@ -158,12 +162,13 @@ const nav = (f: Frame) => {
   )
 }
 
-export function page(
-  f: Frame,
-  heading: string,
-  body: string,
-  title = heading === f.title ? textIn(f.locale)('archive.name', { title: f.title }) : `${heading} · ${f.title}`,
-): string {
+/** An error page (no `base`) is titled by its heading; the archive's front page by the archive's name. */
+function titleOf(f: Frame, heading: string): string {
+  if (!f.base) return heading
+  return heading === f.title ? textIn(f.locale)('archive.name', { title: f.title }) : `${heading} · ${f.title}`
+}
+
+export function page(f: Frame, heading: string, body: string, title = titleOf(f, heading)): string {
   const footer = f.wide ? '' : sayIn(f.locale)('archive.footer')
   return (
     `<!doctype html><html lang="${intlTag(f.locale)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">` +
@@ -188,12 +193,13 @@ function entry(f: Frame, m: ArchivedMessage): string {
 }
 
 /** Nested lists of a thread tree; a missing parent shows as such. */
-export function threadList(f: Frame, threads: readonly ArchiveThread[], cls = ' class="threads"'): string {
+export function threadList(f: Frame, threads: readonly ArchiveThread[], depth = 0): string {
   if (threads.length === 0) return ''
+  const cls = depth === 0 ? ' class="threads"' : depth > MAX_INDENT ? ' class="flat"' : ''
   return `<ul${cls}>${threads
     .map(
       (t) =>
-        `<li>${t.message ? entry(f, t.message) : `<span class="muted">${sayIn(f.locale)('message.earlier')}</span>`}${threadList(f, t.children, '')}</li>`,
+        `<li>${t.message ? entry(f, t.message) : `<span class="muted">${sayIn(f.locale)('message.earlier')}</span>`}${threadList(f, t.children, depth + 1)}</li>`,
     )
     .join('')}</ul>`
 }
@@ -209,7 +215,7 @@ export function article(f: Frame, m: ArchivedMessage, body: string, depth = 0, h
   const from = m.from.name && m.from.address ? `${m.from.name} <${m.from.address}>` : author(m, f.locale)
   const permalink = href ? link(href, sayIn(f.locale)('message.permalink')) : ''
   return (
-    `<article${depth ? ` class="reply" style="--depth:${Math.min(depth, 8)}"` : ''}>` +
+    `<article${depth ? ` class="reply" style="--depth:${Math.min(depth, MAX_INDENT)}"` : ''}>` +
     (heading ? `<h2>${html(subjectOf(m, f.locale))}</h2>` : '') +
     `<div class="meta">${html(obscure(from))} · ${html(when(m.date, f.locale))}` +
     (permalink ? ` · ${permalink}` : '') +

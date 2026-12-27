@@ -123,6 +123,8 @@ export interface MaskedEmailStore {
   destroy(principal: PrincipalId, id: string, signal?: Cancellable): Promise<void>
   /** A message was taken for it: a pending address becomes enabled, `lastMessageAt` moves. */
   received(id: string, at: number, signal?: Cancellable): Promise<void>
+  /** Calls `changed` after each write to the principal's addresses made through this store; returns the stop. */
+  watch?(principal: PrincipalId, changed: () => void): () => void
 }
 
 /** How an address resolves at RCPT time and in the delivery step (07 §4.2). */
