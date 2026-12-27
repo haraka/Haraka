@@ -13,6 +13,7 @@ import {
   agendaDays,
   type CalendarView,
   inAllDayRow,
+  isCancelled,
   layoutDay,
   layoutRow,
   type Occurrence,
@@ -604,7 +605,7 @@ function TimeGrid({
           <button
             key={r.occ.id}
             type="button"
-            class="event-bar"
+            class={`event-bar${isCancelled(r.occ) ? ' cancelled' : ''}`}
             style={{ gridColumn: `${r.first + 2} / span ${r.span}`, gridRow: r.lane + 1, '--c': colour(r.occ) }}
             aria-label={occurrenceLabel(r.occ)}
             onClick={(e) => onOpen(r.occ, e.currentTarget)}
@@ -643,7 +644,7 @@ function TimeGrid({
                     <button
                       key={b.occ.id}
                       type="button"
-                      class={`event-box${b.height < 45 ? ' short' : ''}${drag?.occ.id === o.id && drag.moved ? ' dragging' : ''}`}
+                      class={`event-box${b.height < 45 ? ' short' : ''}${isCancelled(o) ? ' cancelled' : ''}${drag?.occ.id === o.id && drag.moved ? ' dragging' : ''}`}
                       data-event={o.event.title}
                       style={{
                         top: `${b.top * PX_PER_MIN}px`,
@@ -720,7 +721,8 @@ function EventPopover({
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null)
   const e = occ.event
   const location = Object.values(e.locations ?? {})[0]?.name
-  const join = joinCall(e)
+  const cancelled = isCancelled(occ)
+  const join = cancelled ? null : joinCall(e)
   const people = Object.values(e.participants ?? {})
   const [answer, setAnswer] = useState(me?.[1].participationStatus)
   useLayoutEffect(() => {
@@ -772,6 +774,7 @@ function EventPopover({
       </div>
       <h3>{titled(e.title)}</h3>
       <p class="popover-when">{whenWords(occ)}</p>
+      {cancelled ? <p class="muted">{t('popover.cancelled')}</p> : null}
       {location ? (
         <p class="muted popover-location">
           <LinkedText text={location} />
@@ -791,7 +794,7 @@ function EventPopover({
           ))}
         </ul>
       ) : null}
-      {me !== null ? (
+      {me !== null && !cancelled ? (
         <fieldset class="rsvp" aria-label={t('rsvp.question')}>
           <span>{t('rsvp.question')}</span>
           {rsvpChoices().map(([status, label]) => (
@@ -940,7 +943,7 @@ function MonthGrid({
               <button
                 key={o.id}
                 type="button"
-                class={`month-event${inAllDayRow(o) ? ' allday' : ''}`}
+                class={`month-event${inAllDayRow(o) ? ' allday' : ''}${isCancelled(o) ? ' cancelled' : ''}`}
                 style={{ '--c': colour(o) }}
                 aria-label={occurrenceLabel(o)}
                 onClick={(e) => onOpen(o, e.currentTarget)}
@@ -983,7 +986,7 @@ function SearchResults({
           <li key={o.id}>
             <button
               type="button"
-              class="agenda-event"
+              class={`agenda-event${isCancelled(o) ? ' cancelled' : ''}`}
               style={{ '--c': colour(o) }}
               onClick={(e) => onOpen(o, e.currentTarget)}
               onContextMenu={onMenu(o)}
@@ -1034,7 +1037,7 @@ function Agenda({
               <li key={o.id}>
                 <button
                   type="button"
-                  class="agenda-event"
+                  class={`agenda-event${isCancelled(o) ? ' cancelled' : ''}`}
                   style={{ '--c': colour(o) }}
                   onClick={(e) => onOpen(o, e.currentTarget)}
                   onContextMenu={onMenu(o)}

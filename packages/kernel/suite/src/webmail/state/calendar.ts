@@ -96,6 +96,9 @@ const NOT_PER_OCCURRENCE = ['calendarIds', 'recurrenceRule', 'recurrenceOverride
 const without = (o: object, keys: readonly string[]): Record<string, unknown> =>
   Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k)))
 
+/** The uid of the copy kept for an invitation of this uid from a sender who may not change the stored event. */
+const copyUid = (uid: string, sender: InviteSender): string => `${uid}+${sender.from}`
+
 /** The scopes the dialog offers for a change: a new calendar or rule cannot apply to one occurrence. */
 export function scopesFor(changes: Readonly<Record<string, unknown>>): Scope[] {
   return Object.keys(changes).some((k) => NOT_PER_OCCURRENCE.includes(k))
@@ -513,7 +516,7 @@ export class CalendarModel {
   /**
    * Adds a parsed invitation's event to a calendar as it is (organizer and participants kept); no scheduling message
    * is sent. An event with the same uid already there is updated instead when its organizer sent the invitation; an
-   * invitation from anyone else is added beside it under a uid of its own.
+   * invitation from anyone else is added beside it, under a uid of its own that the same sender's later ones reuse.
    */
   async addParsed(event: CalendarEvent, sender: InviteSender, calendarId?: Id): Promise<Id> {
     if (calendarId === undefined && this.state.calendars.length === 0) await this.loadCalendars()
@@ -529,7 +532,14 @@ export class CalendarModel {
         await this.#after(this.#set({ update: { [existing]: rest } }, false))
         return existing
       }
-      props.uid = crypto.randomUUID()
+      const uid = copyUid(event.uid as string, sender)
+      props.uid = uid
+      const copy = await this.findUid(uid)
+      if (copy !== null) {
+        const { uid: _u, ...rest } = props
+        await this.#after(this.#set({ update: { [copy]: rest } }, false))
+        return copy
+      }
     }
     const target = calendarId ?? this.defaultCalendar()?.id ?? ''
     const res = await this.#after(this.#set({ create: { e: { ...props, calendarIds: { [target]: true } } } }, false))
@@ -554,7 +564,8 @@ export class CalendarModel {
 
   /**
    * The copy in the calendar of a parsed invitation, if any, and how the invitation compares to it. An update or a
-   * cancel its organizer did not send is shown as an invitation of its own, never against the stored event.
+   * cancel its organizer did not send is shown as an invitation of its own, never against the stored event; an update
+   * already added beside it is its copy.
    */
   async invitation(
     parsed: CalendarEvent,
@@ -563,8 +574,11 @@ export class CalendarModel {
     const id = parsed.uid === undefined ? null : await this.findUid(parsed.uid)
     const stored = id === null ? null : await this.event(id)
     const state = inviteState(parsed, stored)
-    if (stored !== null && (state === 'updated' || state === 'cancelled') && !fromOrganizer(stored, sender))
-      return { stored: null, state: inviteState(parsed, null) }
+    if (stored !== null && (state === 'updated' || state === 'cancelled') && !fromOrganizer(stored, sender)) {
+      const copyId = state === 'updated' ? await this.findUid(copyUid(stored.uid as string, sender)) : null
+      const copy = copyId === null ? null : await this.event(copyId)
+      return { stored: copy, state: inviteState(parsed, copy) }
+    }
     return { stored, state }
   }
 

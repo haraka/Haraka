@@ -1,6 +1,6 @@
 import { AUTH_RESULTS } from '../cal/invite.ts'
 import { LIST_UNSUBSCRIBE } from '../compose.ts'
-import { type JmapClient, JmapError } from '../jmap/client.ts'
+import { DescribedError, type JmapClient, JmapError } from '../jmap/client.ts'
 import {
   CAPABILITY,
   type ChangesResponse,
@@ -1344,7 +1344,7 @@ const sentenceFor = (type: string): (typeof ERROR_SENTENCES)[keyof typeof ERROR_
  */
 export function errorText(err: unknown): string {
   if (err instanceof Written || err instanceof WrittenError) return err.message
-  const sentence = err instanceof JmapError ? sentenceFor(err.type) : undefined
+  const sentence = err instanceof JmapError && !(err instanceof DescribedError) ? sentenceFor(err.type) : undefined
   if (sentence !== undefined) return mailModel.t(sentence)
   return mailModel.t('error.unmapped', { detail: err instanceof Error ? err.message : String(err) })
 }

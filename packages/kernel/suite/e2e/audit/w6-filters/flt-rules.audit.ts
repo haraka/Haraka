@@ -309,10 +309,6 @@ test('WM-FLT-032: a script over the size limit is refused by the real server wit
 })
 
 test('WM-FLT-032: with the most scripts the server allows, a save says why', async ({ page, browserName }) => {
-  test.fail(
-    true,
-    'BUG w6-filters-01: the refusal for too many scripts (overQuota) reads "Not enough storage. Delete messages or empty the Trash."',
-  )
   for (let i = 0; i < 64; i++) await putScript(`s${i}`, 'keep;\n', false)
   await openFilters(page, browserName)
   await rulesForm(page).getByRole('button', { name: 'Add rule' }).click()

@@ -392,6 +392,11 @@ describe('CalendarModel against the real server (JMAP Calendars on the groupware
     const copy = await m.answer(update, 'declined', { from: 'mallory@x.test', authenticated: true })
     assert.notEqual(copy, id)
     assert.equal(myParticipant(await m.event(id), await m.identities())?.[1].participationStatus, 'accepted')
+    const mallory = { from: 'mallory@x.test', authenticated: true }
+    assert.equal((await m.invitation(update, mallory)).stored?.id, copy)
+    assert.equal((await m.invitation(update, mallory)).state, 'current')
+    assert.equal(await m.answer(update, 'accepted', mallory), copy)
+    assert.equal(myParticipant(await m.event(copy), await m.identities())?.[1].participationStatus, 'accepted')
     await m.removeCancelled(copy)
     assert.equal((await m.invitation(update, olga)).state, 'updated')
     assert.equal(await m.answer(update, 'declined', olga), id)

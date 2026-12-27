@@ -52,6 +52,7 @@ const fr: Translation<typeof calendarText.en> = {
 
   'occurrence.allDay': '{title}, toute la journée',
   'occurrence.timed': '{title}, {day}, de {start} à {end}',
+  'occurrence.cancelled': '{event}, annulé',
   'grid.allDay': 'journée',
   'grid.newAllDay': 'Nouvel événement d’une journée le {day}',
   'agenda.allDay': 'Toute la journée',
@@ -60,6 +61,7 @@ const fr: Translation<typeof calendarText.en> = {
   'agenda.repeats': 'se répète',
   'month.more': '{count} de plus',
   'popover.repeats': 'Se répète',
+  'popover.cancelled': 'La personne organisatrice a annulé cet événement.',
   'popover.showMore': 'Afficher plus',
   'popover.showLess': 'Afficher moins',
   'when.allDay': '{day}, toute la journée',

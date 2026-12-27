@@ -3,6 +3,7 @@ import { after, before, test } from 'node:test'
 import { harness, type Harness } from '../jmap/support.ts'
 import { JmapClient, JmapError } from '../../src/webmail/jmap/client.ts'
 import type { Mailbox } from '../../src/webmail/jmap/types.ts'
+import { errorText } from '../../src/webmail/state/mail.ts'
 import {
   activateScript,
   deleteScript,
@@ -64,6 +65,14 @@ test('scripts round trip through JMAP Sieve: create, activate, read, update, val
 test('a new script saved with activate gets the created id', async () => {
   const id = await saveScript(client, { name: 'other', source: 'keep;', activate: true })
   assert.equal((await listScripts(client)).find((s) => s.isActive)?.id, id)
+})
+
+test('the script limit is refused with the server’s text', async () => {
+  const have = (await listScripts(client)).length
+  for (let i = have; i < 64; i++) await saveScript(client, { name: `limit${i}`, source: 'keep;', activate: false })
+  const refused = await saveScript(client, { name: 'limit-over', source: 'keep;', activate: false }).catch((e) => e)
+  assert.equal(errorText(refused), 'at most 64 scripts')
+  for (const s of await listScripts(client)) if (s.name?.startsWith('limit')) await deleteScript(client, s.id)
 })
 
 test('folder paths for fileinto', () => {

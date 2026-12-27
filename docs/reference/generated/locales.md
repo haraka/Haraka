@@ -32,7 +32,7 @@ The locales with a catalog. Any `fr` or `fr-*` tag resolves to `fr-CA`; any othe
 
 ## Namespaces
 
-62 namespaces and 2,966 keys in English. A namespace is `agent` until people of the community review its French and record it in `docs/l10n/fr-CA/review.json` ([how to review](../../dev/localization.md#review-a-translation)).
+62 namespaces and 2,968 keys in English. A namespace is `agent` until people of the community review its French and record it in `docs/l10n/fr-CA/review.json` ([how to review](../../dev/localization.md#review-a-translation)).
 
 | Namespace | Keys | fr-CA review | Module |
 | --- | --- | --- | --- |
@@ -77,7 +77,7 @@ The locales with a catalog. Any `fr` or `fr-*` tag resolves to `fr-CA`; any othe
 | `webmail-apps` | 25 | agent | [suite/src/webmail/grants.i18n.ts](../../../packages/kernel/suite/src/webmail/grants.i18n.ts) |
 | `webmail-booking-owner` | 61 | agent | [suite/src/webmail/booking-owner.i18n.ts](../../../packages/kernel/suite/src/webmail/booking-owner.i18n.ts) |
 | `webmail-boot` | 2 | agent | [suite/ui/webmail/boot.i18n.ts](../../../packages/kernel/suite/ui/webmail/boot.i18n.ts) |
-| `webmail-calendar` | 173 | agent | [suite/src/webmail/cal/calendar.i18n.ts](../../../packages/kernel/suite/src/webmail/cal/calendar.i18n.ts) |
+| `webmail-calendar` | 175 | agent | [suite/src/webmail/cal/calendar.i18n.ts](../../../packages/kernel/suite/src/webmail/cal/calendar.i18n.ts) |
 | `webmail-compose` | 80 | agent | [suite/src/webmail/compose.i18n.ts](../../../packages/kernel/suite/src/webmail/compose.i18n.ts) |
 | `webmail-contacts` | 102 | agent | [suite/src/webmail/contacts.i18n.ts](../../../packages/kernel/suite/src/webmail/contacts.i18n.ts) |
 | `webmail-core` | 5 | agent | [suite/ui/webmail/core.i18n.ts](../../../packages/kernel/suite/ui/webmail/core.i18n.ts) |
