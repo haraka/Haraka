@@ -109,10 +109,6 @@ test('WM-CAL-036: the popover keeps the focus on Edit while the calendar reloads
   open,
   seed,
 }) => {
-  test.fail(
-    true,
-    'BUG w3-cal-22: any re-render of the calendar (push update, late load) moves the focus from Edit back to the event',
-  )
   const title = unique('Pop focus')
   await seed.event({ title, start: '2028-01-12T10:00' })
   await open('#/calendar/week/2028-01-12')
@@ -480,7 +476,6 @@ test('WM-CAL-049: on a calendar shared read-only the menu item is Open, without 
 })
 
 test('WM-CAL-049: the dialog of a read-only calendar is a view-only dialog', async ({ page, open, seed }) => {
-  test.fail(true, 'BUG w3-cal-20: the read-only event dialog is titled "Edit event" and its fields stay editable')
   const name = unique('Shared ro2')
   const title = unique('Menu viewonly')
   const calendarId = await seed.calendar(name)

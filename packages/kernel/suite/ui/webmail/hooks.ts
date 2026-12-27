@@ -53,6 +53,8 @@ export interface AppContext {
   readonly own: MailModel
   /** The mail model of a shared account, the one its screen shows. */
   mailOf(accountId: Id): MailModel
+  /** The files of a shared account, the ones its screen shows. */
+  filesOf(accountId: Id): FilesModel
   readonly sharing: SharingModel
   /** The user's webmail settings and remote-image lookups, whichever account is on screen. */
   readonly images: RemoteImagesModel
@@ -84,6 +86,12 @@ export function useApp(): AppContext {
   const ctx = useContext(Ctx)
   if (ctx === null) throw new Error('no app context')
   return ctx
+}
+
+/** The files of the account the route is in: the sidebar and top bar sit outside the screen's context. */
+export function useShownFiles(account: Id | undefined): FilesModel {
+  const { files, filesOf } = useApp()
+  return account === undefined ? files : filesOf(account)
 }
 
 /** While an open message, contact or file covers its list, a right swipe calls `back` (null: none is open). */

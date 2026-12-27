@@ -1,8 +1,8 @@
 import { formatAddress, invalidAddresses, parseAddresses } from '../compose.ts'
 import { calendarText as cal } from './calendar.i18n.ts'
-import { type Repeat, repeatOf, ruleOf } from './recurrence.ts'
-import { DAY_MS, durationMs, formatDuration, localMs, parseDuration, toLocal } from './time.ts'
-import type { Alert, CalendarEvent, Participant } from './types.ts'
+import { type Repeat, repeatOf, ruleOf, WEEKDAYS } from './recurrence.ts'
+import { DAY_MS, durationMs, formatDuration, localMs, parseDuration, toLocal, weekday } from './time.ts'
+import type { Alert, CalendarEvent, Participant, Weekday } from './types.ts'
 
 /** The event dialog's fields. Dates are `YYYY-MM-DD`, times `HH:MM`, both wall-clock in `timeZone`. */
 export interface EventForm {
@@ -161,6 +161,19 @@ export function participantEmail(p: Participant): string {
 
 export function formStart(f: EventForm): number {
   return localMs(f.allDay ? f.startDate : `${f.startDate}T${f.startTime}`)
+}
+
+/**
+ * `after` with the custom repeat's weekday moved to the new Starts, while it is still the one of the old Starts: the
+ * form opens with the weekday of the day it was opened on, before the user picks the real date.
+ */
+export function followStart(before: EventForm, after: EventForm): EventForm {
+  const from = formStart(before)
+  const to = formStart(after)
+  if (Number.isNaN(from) || Number.isNaN(to)) return after
+  const { byDay } = after.repeat
+  if (byDay.length !== 1 || byDay[0] !== WEEKDAYS[weekday(from)]) return after
+  return { ...after, repeat: { ...after.repeat, byDay: [WEEKDAYS[weekday(to)] as Weekday] } }
 }
 
 export function formEnd(f: EventForm): number {

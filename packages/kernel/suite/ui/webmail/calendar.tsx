@@ -492,6 +492,8 @@ interface Drag {
   readonly minutes: number
   readonly days: number
   readonly moved: boolean
+  /** The pressed box, for opening its popover on release. */
+  readonly box: HTMLElement
 }
 
 /** Day and week views: an all-day row, then a time grid with drag to move and resize. */
@@ -530,11 +532,38 @@ function TimeGrid({
   const rows = layoutRow(occs, days)
   const lanes = Math.max(0, ...rows.map((r) => r.lane + 1))
 
+  // A move into another day re-creates the box, which drops its pointer capture; the window still sees the gesture.
+  const live = useRef<{ track: (e: PointerEvent) => void; finish: () => void } | null>(null)
+  const stopListening = useRef<(() => void) | null>(null)
+  const listen = (): void => {
+    stopListening.current?.()
+    const move = (e: PointerEvent): void => live.current?.track(e)
+    const stop = (): void => {
+      removeEventListener('pointermove', move)
+      removeEventListener('pointerup', up)
+      removeEventListener('pointercancel', cancel)
+      stopListening.current = null
+    }
+    const up = (): void => {
+      stop()
+      live.current?.finish()
+    }
+    const cancel = (): void => {
+      stop()
+      setDrag(null)
+    }
+    addEventListener('pointermove', move)
+    addEventListener('pointerup', up)
+    addEventListener('pointercancel', cancel)
+    stopListening.current = stop
+  }
   const begin = (e: PointerEvent, occ: Occurrence, mode: Drag['mode']): void => {
     if (e.button !== 0) return
     e.stopPropagation()
     ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
-    setDrag({ occ, mode, x: e.clientX, y: e.clientY, minutes: 0, days: 0, moved: false })
+    listen()
+    const box = (e.currentTarget as HTMLElement).closest('.event-box') as HTMLElement
+    setDrag({ occ, mode, x: e.clientX, y: e.clientY, minutes: 0, days: 0, moved: false, box })
   }
   const track = (e: PointerEvent): void => {
     if (drag === null) return
@@ -545,15 +574,18 @@ function TimeGrid({
     if (minutes !== drag.minutes || dayDelta !== drag.days || moved !== drag.moved)
       setDrag({ ...drag, minutes, days: dayDelta, moved })
   }
-  const finish = (e: PointerEvent): void => {
+  const finish = (): void => {
     if (drag === null) return
     setDrag(null)
     const { occ, minutes, mode } = drag
     const delta = minutes * 60_000 + drag.days * DAY_MS
-    if (!drag.moved) onOpen(occ, (e.currentTarget as HTMLElement).closest('.event-box') as HTMLElement)
+    if (!drag.moved) onOpen(occ, drag.box)
     else if (delta !== 0 && mode === 'move') onMove(occ, occ.start + delta)
     else if (delta !== 0) onResize(occ, occ.end + delta)
   }
+  live.current = { track, finish }
+  useEffect(() => () => stopListening.current?.(), [])
+
   const shift = (o: Occurrence): { start: number; end: number } => {
     if (drag === null || drag.occ.id !== o.id || !drag.moved) return { start: o.start, end: o.end }
     const delta = drag.minutes * 60_000 + drag.days * DAY_MS
@@ -655,9 +687,6 @@ function TimeGrid({
                       aria-label={occurrenceLabel(o)}
                       onContextMenu={onMenu(o)}
                       onPointerDown={(e) => begin(e, o, 'move')}
-                      onPointerMove={track}
-                      onPointerUp={finish}
-                      onPointerCancel={() => setDrag(null)}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' || e.key === ' ') {
                           e.preventDefault()
@@ -670,13 +699,7 @@ function TimeGrid({
                       {b.height >= 60 && Object.values(o.event.locations ?? {})[0]?.name ? (
                         <span class="event-where">{Object.values(o.event.locations ?? {})[0]?.name}</span>
                       ) : null}
-                      <span
-                        class="resize"
-                        aria-hidden="true"
-                        onPointerDown={(e) => begin(e, o, 'resize')}
-                        onPointerMove={track}
-                        onPointerUp={finish}
-                      />
+                      <span class="resize" aria-hidden="true" onPointerDown={(e) => begin(e, o, 'resize')} />
                     </button>
                   )
                 })}
@@ -739,17 +762,20 @@ function EventPopover({
     if (pos === null) return
     ref.current?.querySelector<HTMLElement>('button.primary')?.focus()
   }, [pos === null])
+  // The call site passes a new `onClose` on every render; depending on it would hand the focus back to the event on each one.
+  const close = useRef(onClose)
+  close.current = onClose
   useEffect(() => {
     const outside = (ev: PointerEvent): void => {
       const t = ev.target as Node
-      if (!ref.current?.contains(t) && !anchor.contains(t)) onClose()
+      if (!ref.current?.contains(t) && !anchor.contains(t)) close.current()
     }
     addEventListener('pointerdown', outside, true)
     return () => {
       removeEventListener('pointerdown', outside, true)
       if (anchor.isConnected) anchor.focus({ preventScroll: true })
     }
-  }, [anchor, onClose])
+  }, [anchor])
   return (
     <div
       ref={ref}

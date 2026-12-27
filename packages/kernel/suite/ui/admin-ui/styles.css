@@ -642,6 +642,10 @@ legend {
   min-width: 0;
 }
 
+.main:focus {
+  outline: none;
+}
+
 .page {
   max-width: 1160px;
   margin: 0 auto;
@@ -1591,8 +1595,34 @@ td.value {
   }
 
   .who,
-  .topbar-label {
+  .topbar-label,
+  .signout-label {
     display: none;
+  }
+
+  .topbar button,
+  .topbar a.button {
+    min-width: 44px;
+    height: 44px;
+  }
+
+  .topbar {
+    padding: 0 8px;
+    gap: 8px;
+  }
+
+  .topbar-end {
+    flex-shrink: 0;
+    gap: 4px;
+  }
+
+  .brand {
+    min-width: 0;
+  }
+
+  .brand-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 }
 

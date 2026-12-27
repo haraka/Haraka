@@ -6,7 +6,7 @@ import { formatSize } from '../../src/webmail/format.ts'
 import type { Route } from '../../src/webmail/routes.ts'
 import { errorText } from '../../src/webmail/state/mail.ts'
 import { FILES_DRAG, openFilesDialog, pickFiles } from './files-ui.ts'
-import { useApp, useStore } from './hooks.ts'
+import { useApp, useShownFiles, useStore } from './hooks.ts'
 import { Icon } from './icons.tsx'
 import { dropdown } from './shell.tsx'
 import { useT } from './i18n.tsx'
@@ -14,18 +14,19 @@ import { SharedFiles } from './sharing.tsx'
 
 /** The places of the Files app, the folders others share, and the storage meter. */
 export function FilesSidebar({ route, onPick }: { route: Route; onPick: () => void }): JSX.Element {
-  const { files, navigate, account } = useApp()
+  const { files, navigate } = useApp()
+  const shown = useShownFiles(route.account)
   const t = useT(filesText)
   const quota = useStore(files.store, (s) => s.quota)
-  const folder = useStore(files.store, (s) => s.folder)
-  const place = useStore(files.store, (s) => s.place)
+  const folder = useStore(shown.store, (s) => s.folder)
+  const place = useStore(shown.store, (s) => s.place)
   const trashId = useStore(files.store, (s) => s.trashId)
   const [over, setOver] = useState<string | null>(null)
   const inRoute = route.kind === 'files' ? route : null
-  const own = account === null
+  const own = route.account === undefined
   const canAdd =
     place.kind === 'folder' &&
-    (place.id === null ? files.limits.mayCreateTopLevelFileNode : folder?.mayAddChildren === true)
+    (place.id === null ? shown.limits.mayCreateTopLevelFileNode : folder?.mayAddChildren === true)
   const at = (hash: string) => () => {
     navigate(hash)
     onPick()
@@ -77,12 +78,12 @@ export function FilesSidebar({ route, onPick }: { route: Route; onPick: () => vo
         type="button"
         class="primary compose-btn"
         aria-haspopup="menu"
-        disabled={!own || !canAdd}
-        title={!own || !canAdd ? t('folder.viewOnly') : undefined}
+        disabled={!canAdd}
+        title={canAdd ? undefined : t('folder.viewOnly')}
         onClick={(e) =>
           dropdown(e, t('action.new'), [
             { label: t('action.uploadFiles'), icon: 'upload', hint: 'Shift+U', run: () => pickFiles() },
-            { label: t('action.newFolder'), icon: 'newfolder', hint: 'c', run: () => files.setRenaming('new-folder') },
+            { label: t('action.newFolder'), icon: 'newfolder', hint: 'c', run: () => shown.setRenaming('new-folder') },
           ])
         }
       >

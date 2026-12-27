@@ -110,12 +110,9 @@ test('WM-EVT-060: an event of a read-only shared calendar opens without Save, De
   const popover = page.locator('.event-popover')
   await expect(popover.getByRole('button', { name: 'Delete' })).toHaveCount(0)
   await popover.getByRole('button', { name: 'Open' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Edit event' })
+  const dialog = page.getByRole('dialog', { name: 'Event details' })
   await expect(dialog.getByLabel('Title')).toHaveValue('EVT-060 shared event')
-  test.info().annotations.push({
-    type: 'observation',
-    description: `Title is editable in the read-only dialog: ${await dialog.getByLabel('Title').isEditable()}`,
-  })
+  await expect(dialog.getByLabel('Title')).not.toBeEditable()
   await expect(dialog.getByRole('button', { name: 'Save' })).toHaveCount(0)
   await expect(dialog.getByRole('button', { name: 'Delete' })).toHaveCount(0)
   await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeVisible()

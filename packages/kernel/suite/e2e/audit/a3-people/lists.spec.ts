@@ -438,7 +438,6 @@ test.describe('AD-ML-005 subscribers', () => {
   })
 
   test('AD-ML-005: an address the form cannot accept gives a visible answer', async ({ page }) => {
-    test.fail(true, 'BUG a3-people-02: Subscribe with an address like someone@localhost does nothing and says nothing')
     const { lists } = await operatorApi()
     const list = await makeList({ settings: {} })
     await asOperator(page)
@@ -578,10 +577,6 @@ test.describe('AD-ML-006 settings form', () => {
   test('AD-ML-006 (validation): a value the server refuses is shown next to the Save button and nothing is saved', async ({
     page,
   }) => {
-    test.fail(
-      true,
-      'BUG a3-people-03: a refused settings Save shows its error in the Subscribers card, far above the form',
-    )
     const { lists } = await operatorApi()
     const list = await makeList({ settings: {} })
     await asOperator(page)
@@ -1280,10 +1275,6 @@ test.describe('AD-ML-009 public pages', () => {
 
 test.describe('AD-ML-006 and AD-ML-009 defects', () => {
   test('AD-ML-006 (post rules): a fourth post by one author in an hour is held like the first three', async () => {
-    test.fail(
-      true,
-      'BUG a3-people-04: the 4th post an author sends in an hour to a moderated list is accepted by SMTP and silently dropped',
-    )
     const { writer, list } = await moderated()
     for (const n of [1, 2, 3, 4]) await post(writer, [list.name], `held ${n}`)
     await expect.poll(() => heldCount(list.id), { timeout: 10_000 }).toBe(4)

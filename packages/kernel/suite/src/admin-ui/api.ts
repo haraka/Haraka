@@ -9,12 +9,15 @@ export class ApiError extends Error {
   readonly status: number
   readonly type: string
   readonly detail: string | undefined
-  constructor(status: number, type: string, detail?: string) {
+  /** The parsed JSON body of the response, when it had one. */
+  readonly body: unknown
+  constructor(status: number, type: string, detail?: string, body?: unknown) {
     super(detail ? `${type}: ${detail}` : type)
     this.name = 'ApiError'
     this.status = status
     this.type = type
     this.detail = detail
+    this.body = body
   }
 
   /** Problem details, the server core's `{ error }` JSON, or plain text. */
@@ -26,7 +29,7 @@ export class ApiError extends Error {
         const body = JSON.parse(text) as { type?: unknown; detail?: unknown; error?: unknown }
         const detail =
           typeof body.detail === 'string' ? body.detail : typeof body.error === 'string' ? body.error : undefined
-        return new ApiError(res.status, typeof body.type === 'string' ? body.type : `http-${res.status}`, detail)
+        return new ApiError(res.status, typeof body.type === 'string' ? body.type : `http-${res.status}`, detail, body)
       } catch {
         // not JSON after all: fall through to the text form
       }
