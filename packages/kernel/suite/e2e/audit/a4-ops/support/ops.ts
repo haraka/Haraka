@@ -19,8 +19,8 @@ export const unique = (p: string) => `${p}${Date.now().toString(36)}${Math.rando
 export class PageErrors {
   readonly seen: string[] = []
   // the sign-in page asks for the session before there is one
-  // Chromium reports a PUT or DELETE answered 204 (ban, unban) as aborted although it went through
-  #allowed: RegExp[] = [/^response: 401 GET \/auth\/session$/, /^console: .*status of 401/, /^requestfailed: (PUT|DELETE) .*\/api\/v1\/bans\/.* net::ERR_ABORTED$/]
+  // Chromium reports a PUT or DELETE answered 204 (ban, unban, delete a policy) as aborted although it went through
+  #allowed: RegExp[] = [/^response: 401 GET \/auth\/session$/, /^console: .*status of 401/, /^requestfailed: (PUT|DELETE) \S*\/api\/v1\/\S+ net::ERR_ABORTED$/]
   /** Errors matching `pattern` (the text of the console message, failed request or response) are expected. */
   allow(pattern: RegExp): void {
     this.#allowed.push(pattern)
@@ -185,17 +185,17 @@ export function messagesOf(suite: Pick<Suite, 'server'>, address: string, mailbo
   })
 }
 
-/** Appends a message dated `internalDate` to a mailbox of the account; the retention clock goes by that date. */
+/** Appends a message to a mailbox of the account. Retention goes by the day it was saved (now), see `skewTime`. */
 export function appendMessage(
   suite: Pick<Suite, 'server'>,
   address: string,
   mailbox: string,
-  m: { subject: string; internalDate: number },
+  m: { subject: string; internalDate?: number },
 ): Promise<void> {
   return withStore(suite, address, async (store) => {
     const w = store.blobWriter()
     await w.write(Buffer.from(`From: old@example.org\r\nTo: ${address}\r\nSubject: ${m.subject}\r\n\r\nbody\r\n`))
-    await store.append(await mailboxOf(store, mailbox), [{ blob: await w.commit(), flags: [], internalDate: m.internalDate }], ORIGIN)
+    await store.append(await mailboxOf(store, mailbox), [{ blob: await w.commit(), flags: [], internalDate: m.internalDate ?? Date.now() }], ORIGIN)
   })
 }
 
@@ -349,3 +349,15 @@ export function shapedServer(): { test: typeof test; suite: () => Suite; smartho
   )
   return { test: t, suite, smarthost: () => smarthost }
 }
+
+const realNow = Date.now.bind(Date)
+let skew = 0
+/**
+ * Retention reads `Date.now` when the server starts, with no clock service to replace: this module makes `Date.now` run
+ * ahead of the real time by `skewTime(ms)`, so messages saved today are old to a run made `ms` later. Servers started
+ * after this module loads see it. Set it back to 0 when done; a session made at one skew is not valid at another.
+ */
+export const skewTime = (ms: number): void => {
+  skew = ms
+}
+Date.now = () => realNow() + skew
