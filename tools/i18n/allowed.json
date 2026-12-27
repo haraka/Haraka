@@ -1466,7 +1466,7 @@
   },
   {
     "file": "packages/kernel/suite/src/lists/archive-render.ts",
-    "text": "`<li>${t.message ? entry(f, t.message) : `<span class=\"muted\">${sayIn(f.locale)('message.earlier')}</span>`}${threadList(f, t.children, '')}</li>`,",
+    "text": "`<li>${t.message ? entry(f, t.message) : `<span class=\"muted\">${sayIn(f.locale)('message.earlier')}</span>`}${threadList(f, t.children, depth + 1)}</li>`,",
     "why": "HTML markup around catalog text, not text for a person"
   },
   {
@@ -1476,7 +1476,7 @@
   },
   {
     "file": "packages/kernel/suite/src/lists/archive-render.ts",
-    "text": "`<article${depth ? ` class=\"reply\" style=\"--depth:${Math.min(depth, 8)}\"` : ''}>` +",
+    "text": "`<article${depth ? ` class=\"reply\" style=\"--depth:${Math.min(depth, MAX_INDENT)}\"` : ''}>` +",
     "why": "HTML markup around catalog text, not text for a person"
   },
   {
