@@ -3289,6 +3289,20 @@ button.pending-action:focus-visible {
   flex: none;
 }
 
+.event-box.cancelled,
+.event-bar.cancelled,
+.month-event.cancelled,
+.agenda-event.cancelled {
+  opacity: 0.6;
+}
+
+.event-box.cancelled .event-title,
+.event-bar.cancelled,
+.month-event.cancelled,
+.agenda-event.cancelled .event-title {
+  text-decoration: line-through;
+}
+
 .agenda-time {
   width: 136px;
   color: var(--muted);
@@ -3983,7 +3997,10 @@ a.button.join-call {
   .tab,
   .thread-nav .icon-btn,
   .card-tools .icon-btn,
-  .rich-tools .icon-btn {
+  .rich-tools .icon-btn,
+  .rsvp button,
+  .condition > button,
+  .action > button {
     height: 44px;
     min-width: 44px;
   }

@@ -1,6 +1,6 @@
 import { calendarText as cal } from './calendar.i18n.ts'
 import { dayFull, timeText } from './dates.ts'
-import { inAllDayRow, type Occurrence } from './layout.ts'
+import { inAllDayRow, isCancelled, type Occurrence } from './layout.ts'
 import { DAY_MS } from './time.ts'
 
 /** An event's title, or the stand-in for an event without one. */
@@ -38,8 +38,10 @@ export function whenWords(o: Occurrence): string {
 /** What a screen reader says of an occurrence's button. */
 export function occurrenceLabel(o: Occurrence): string {
   const title = titled(o.event.title)
-  if (o.allDay) return cal.t('occurrence.allDay', { title })
-  return cal.t('occurrence.timed', { title, day: dayFull(o.start), start: timeText(o.start), end: timeText(o.end) })
+  const label = o.allDay
+    ? cal.t('occurrence.allDay', { title })
+    : cal.t('occurrence.timed', { title, day: dayFull(o.start), start: timeText(o.start), end: timeText(o.end) })
+  return isCancelled(o) ? cal.t('occurrence.cancelled', { event: label }) : label
 }
 
 /** The search results' heading; `count` is null while the search runs. */

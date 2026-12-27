@@ -60,6 +60,12 @@ export class JmapError extends Error {
   }
 }
 
+/**
+ * A refusal whose description names the reason (a limit, a switched-off feature): `errorText` shows that text, not the
+ * generic sentence for its type.
+ */
+export class DescribedError extends JmapError {}
+
 /** The first refusal in a /set response (RFC 8620 §5.3), naming the properties it blames; null when there is none. */
 export function setResponseError(res: SetResponse<unknown>): JmapError | null {
   const err = [

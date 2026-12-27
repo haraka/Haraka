@@ -105,6 +105,9 @@ export function occurrenceOf(e: CalendarEvent, zone: string): Occurrence {
 /** Shown in the all-day row: all-day events, and timed ones a day long or longer. */
 export const inAllDayRow = (o: Occurrence): boolean => o.allDay || o.end - o.start >= DAY_MS
 
+/** An invitee's copy of an event its organiser cancelled (RFC 5546 CANCEL) keeps its place with this status. */
+export const isCancelled = (o: Occurrence): boolean => o.event.status === 'cancelled'
+
 export const overlaps = (o: Occurrence, start: number, end: number): boolean =>
   o.start < end && (o.end > start || (o.end === o.start && o.start >= start))
 

@@ -1,4 +1,4 @@
-import { JmapError, type JmapClient } from '../jmap/client.ts'
+import { DescribedError, JmapError, type JmapClient } from '../jmap/client.ts'
 import { CAPABILITY, type GetResponse, type Id, type Mailbox, type SetResponse } from '../jmap/types.ts'
 
 /** RFC 9661 §2.1. */
@@ -28,7 +28,8 @@ export async function scriptSource(client: JmapClient, script: SieveScript): Pro
 }
 
 function failure(err: { type: string; description?: string }): JmapError {
-  return new JmapError(err.type, err.description ?? err.type)
+  const Refusal = err.type === 'overQuota' ? DescribedError : JmapError
+  return new Refusal(err.type, err.description ?? err.type)
 }
 
 /** Null when the server accepts the script, else its error text (with the line number, RFC 9661 §2.6). */

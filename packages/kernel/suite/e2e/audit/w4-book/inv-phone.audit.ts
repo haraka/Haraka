@@ -37,7 +37,6 @@ test('WM-INV-025: the Yes, Maybe and No buttons of the card are at least 44 px h
   page,
   browserName,
 }, info) => {
-  test.fail(true, 'BUG w4-book-03: the RSVP buttons of the invitation card are 28 px high on a phone')
   const card = await openCard(page, browserName, info.project.name)
   const rsvp = card.getByRole('group', { name: 'Going?' })
   await rsvp.scrollIntoViewIfNeeded()

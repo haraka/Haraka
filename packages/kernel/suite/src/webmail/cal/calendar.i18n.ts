@@ -52,6 +52,7 @@ export const calendarText = defineNamespace('webmail-calendar', {
 
   'occurrence.allDay': '{title}, all day',
   'occurrence.timed': '{title}, {day} {start} to {end}',
+  'occurrence.cancelled': '{event}, cancelled',
   'grid.allDay': 'all day',
   'grid.newAllDay': 'New all-day event on {day}',
   'agenda.allDay': 'All day',
@@ -60,6 +61,7 @@ export const calendarText = defineNamespace('webmail-calendar', {
   'agenda.repeats': 'repeats',
   'month.more': '{count} more',
   'popover.repeats': 'Repeats',
+  'popover.cancelled': 'The organiser cancelled this event.',
   'popover.showMore': 'Show more',
   'popover.showLess': 'Show less',
   'when.allDay': '{day}, all day',

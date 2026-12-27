@@ -3,6 +3,7 @@ import { after, before, describe, it, test } from 'node:test'
 import type { JmapClient } from '../../src/webmail/jmap/client.ts'
 import { CAPABILITY } from '../../src/webmail/jmap/types.ts'
 import { returnTo } from '../../src/webmail/return-to.ts'
+import { errorText } from '../../src/webmail/state/mail.ts'
 import { BookingModel, newPage, slugFrom } from '../../src/webmail/state/booking.ts'
 import { BOB, type GroupwareServer, startGroupware } from './support/groupware-server.ts'
 
@@ -82,6 +83,14 @@ describe('BookingModel against the server', () => {
     await assert.rejects(model.update('nope', { title: 'x' }), { name: 'JmapError' })
     await model.destroy(page.id)
     assert.deepEqual(model.store.get().pages, [])
+  })
+
+  it('explains the page limit with the server’s text', async () => {
+    const model = new BookingModel(await gw.client(BOB))
+    for (let i = 0; i < 50; i++) await model.create({ ...newPage('UTC'), slug: `limit-${i}`, title: `Page ${i}` })
+    const refused = await model.create({ ...newPage('UTC'), slug: 'limit-51', title: 'One too many' }).catch((e) => e)
+    assert.equal(errorText(refused), 'at most 50 booking pages')
+    for (const page of model.store.get().pages) await model.destroy(page.id)
   })
 
   it('follows changes from elsewhere once loaded', async () => {

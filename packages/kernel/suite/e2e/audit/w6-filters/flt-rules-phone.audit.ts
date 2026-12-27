@@ -64,10 +64,6 @@ test('WM-FLT-049: the × buttons that remove a condition or an action are big en
   page,
   browserName,
 }, info) => {
-  test.fail(
-    true,
-    'BUG w6-filters-02: the Remove condition and Remove action × buttons are 34 px wide, under the 44 px tap size',
-  )
   await openFilters(page, browserName)
   await rulesForm(page).getByRole('button', { name: 'Add rule' }).click()
   const rule = ruleCard(page, 1)

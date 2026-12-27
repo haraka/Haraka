@@ -455,7 +455,6 @@ test("WM-INV-015: an update without the server's authentication is a new invitat
 })
 
 test('WM-INV-015: after answering such an invitation the card shows the answer', async ({ page, browserName }) => {
-  test.fail(true, 'BUG w4-book-01: the card of an unauthenticated update forgets its own answer')
   const { forged } = await forgedUpdate(page, browserName, 'inv-015b@example.net')
   const card = await openInvite(page, forged)
   await card.getByRole('button', { name: 'No' }).click()
@@ -466,7 +465,6 @@ test('WM-INV-015: after answering such an invitation the card shows the answer',
 })
 
 test('WM-INV-015: a second click on the same answer makes no third event', async ({ page, browserName }) => {
-  test.fail(true, 'BUG w4-book-01: answering the unauthenticated update again adds another copy of the event')
   const { m, forged } = await forgedUpdate(page, browserName, 'inv-015c@example.net')
   const card = await openInvite(page, forged)
   await card.getByRole('button', { name: 'No' }).click()
@@ -832,10 +830,6 @@ test("WM-INV-031: when the organiser deletes the event, the invitee's calendar n
   browserName,
   watch,
 }) => {
-  test.fail(
-    true,
-    "BUG w4-book-02: a meeting its organiser deleted stays in the invitee's calendar, looking like any other event",
-  )
   const { alice, b, bobJmap } = await invited(browser, browserName, watch, 'Deleted meeting')
   await alice.page.locator('.event-box[data-event="Deleted meeting"]').click()
   await alice.page.locator('.event-popover').getByRole('button', { name: 'Edit' }).click()

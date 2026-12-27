@@ -1,7 +1,7 @@
 import { collator, currentLocale, formatList, type Locale } from 'haraka/i18n'
 import { bookingOwner } from '../booking-owner.i18n.ts'
 import { dateFormatter, localeTag } from '../format.ts'
-import { JmapError, type JmapClient } from '../jmap/client.ts'
+import { DescribedError, JmapError, type JmapClient } from '../jmap/client.ts'
 import {
   type BookingCapability,
   CAPABILITY,
@@ -149,7 +149,8 @@ function check(res: SetResponse<unknown>, id: string): void {
       err.type,
       bookingOwner.t('error.check', { properties: formatList(currentLocale(), props.map(propertyWord)) }),
     )
-  throw new JmapError(err.type, err.description ?? err.type)
+  const Refusal = err.type === 'overQuota' || err.type === 'forbidden' ? DescribedError : JmapError
+  throw new Refusal(err.type, err.description ?? err.type)
 }
 
 /** The user's booking pages and their upcoming bookings (the events they made). */

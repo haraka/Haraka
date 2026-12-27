@@ -147,6 +147,8 @@ describe('the calendar in fr-CA', () => {
     const days = occurrence('2026-12-07T00:00', '2026-12-10T00:00', { allDay: true })
     assert.equal(whenWords(days), 'du lundi 7 décembre au mercredi 9 décembre')
     assert.equal(titled(''), '(Sans titre)')
+    const cancelled = { ...o, event: { ...o.event, status: 'cancelled' } }
+    assert.equal(occurrenceLabel(cancelled), 'Point, lundi 7 décembre, de 9 h 00 à 9 h 30, annulé')
   })
 
   it('names answers and calls in French; a provider keeps its own name', () => {

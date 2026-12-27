@@ -765,10 +765,6 @@ test("WM-BKO-035: the server's validation names the property in the toast", asyn
 })
 
 test("WM-BKO-036: the 51st page is refused with the server's text", async ({ page, browserName }) => {
-  test.fail(
-    true,
-    'BUG w4-book-04: the page limit is shown as "Not enough storage. Delete messages or empty the Trash."',
-  )
   test.setTimeout(150_000)
   const { jmap } = await owner(page, browserName)
   for (let i = 0; i < 50; i++) await makePage(jmap, { slug: unusedSlug(`many${i}`), title: `Page ${i}` })
@@ -788,10 +784,6 @@ test("WM-BKO-036: on a domain that switched booking pages off, creating a page i
   page,
   browserName,
 }) => {
-  test.fail(
-    true,
-    'BUG w4-book-05: the refusal on a domain without booking pages reads "You are not allowed to do that."',
-  )
   const { user } = await newDomainUser('nobook', { bookingPages: false })
   await suiteLogin(page, browserName, user, '#/settings/booking')
   await expect(page.getByRole('heading', { name: 'Booking pages' })).toBeVisible()
