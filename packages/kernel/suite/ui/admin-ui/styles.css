@@ -1595,7 +1595,8 @@ td.value {
   }
 
   .who,
-  .topbar-label {
+  .topbar-label,
+  .signout-label {
     display: none;
   }
 

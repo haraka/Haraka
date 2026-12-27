@@ -272,9 +272,15 @@ function Shell({
                 <span class="topbar-label">{t('shell.webmail')}</span>
               </a>
             ) : null}
-            <button type="button" class="ghost small" onClick={() => session.signOut()}>
+            <button
+              type="button"
+              class="ghost small"
+              aria-label={t('shell.signOut')}
+              title={t('shell.signOut')}
+              onClick={() => session.signOut()}
+            >
               <Icon name="logout" />
-              <span>{t('shell.signOut')}</span>
+              <span class="signout-label">{t('shell.signOut')}</span>
             </button>
           </div>
         </header>
