@@ -898,6 +898,38 @@ test('tls_socket', async (t) => {
             assert.equal(peer.issuerCertificate?.subject.CN, 'Haraka Test Intermediate')
         })
 
+        await t.test('a cert removed from config/tls is no longer served', async () => {
+            const servedFor = (name) =>
+                new Promise((resolve) => tls_socket.SNICallback(name, (err, context) => resolve(context)))
+
+            const originalConfig = tls_socket.config
+            const root = fs.mkdtempSync(path.join(os.tmpdir(), 'haraka-tls-'))
+            const dir = path.join(root, 'config', 'tls')
+            try {
+                fs.mkdirSync(dir, { recursive: true })
+                fs.cpSync(path.join(import.meta.dirname, 'config/tls-chain'), dir, { recursive: true })
+                fs.writeFileSync(path.join(dir, 'localhost.pem'), `${TEST_KEY}\n${TEST_CERT}`)
+                tls_socket.config = originalConfig.module_config(root)
+
+                await tls_socket.get_certs_dir('tls')
+                const unknown = await servedFor('unknown.example.net')
+                assert.notEqual(await servedFor('chain.example.net'), unknown)
+                assert.notEqual(await servedFor('localhost'), unknown)
+
+                fs.rmSync(path.join(dir, 'chain.example.net.pem'))
+                await tls_socket.get_certs_dir('tls')
+                assert.equal(await servedFor('chain.example.net'), unknown)
+                assert.notEqual(await servedFor('localhost'), unknown)
+
+                fs.rmSync(dir, { recursive: true })
+                await tls_socket.get_certs_dir('tls')
+                assert.equal(await servedFor('localhost'), unknown)
+            } finally {
+                tls_socket.config = originalConfig
+                fs.rmSync(root, { recursive: true, force: true })
+            }
+        })
+
         // the server's cert is self-signed: only a client that trusts it gets secured
         for (const [name, options, expected] of [
             ['rejectUnauthorized=true still verifies', { rejectUnauthorized: true }, 'rejected'],

@@ -21,6 +21,8 @@ tls_socket.config = config // exported for tests
 const certsByHost = new Notes()
 // keyed by the client's SNI servername, so no inherited members
 const ctxByHost = Object.create(null)
+// hosts whose certs were loaded from config/tls
+let dir_hosts = []
 let default_ctx_load = 0
 // @haraka/ocsp is optional: load it only when requestOCSP is on
 const require = createRequire(import.meta.url)
@@ -475,6 +477,17 @@ tls_socket.SNICallback = function (servername, sniDone) {
     sniDone(null, ctxByHost[servername] || ctxByHost['*'])
 }
 
+// a reload must not keep serving certs that are gone from config/tls
+function remove_dir_hosts(current) {
+    for (const cn of dir_hosts) {
+        if (cn === '*' || current.includes(cn)) continue
+        log.info(`removed TLS cert for ${cn}`)
+        delete ctxByHost[cn]
+        delete certsByHost[cn]
+    }
+    dir_hosts = current
+}
+
 tls_socket.get_certs_dir = async (tlsDir) => {
     const r = {}
     const watcher = async () => {
@@ -482,7 +495,12 @@ tls_socket.get_certs_dir = async (tlsDir) => {
     }
     const dirOpts = { type: 'binary', watchCb: watcher }
 
-    const files = await tls_socket.config.getDir(tlsDir, dirOpts)
+    let files = []
+    try {
+        files = await tls_socket.config.getDir(tlsDir, dirOpts)
+    } catch (err) {
+        if (err.code !== 'ENOENT') throw err
+    }
     for (const file of files) {
         try {
             r[file.path] = await tls_socket.parse_x509(file.data.toString())
@@ -492,7 +510,10 @@ tls_socket.get_certs_dir = async (tlsDir) => {
     }
 
     log.debug(`found ${Object.keys(r).length} files in config/tls`)
-    if (Object.keys(r).length === 0) return
+    if (Object.keys(r).length === 0) {
+        remove_dir_hosts([])
+        return
+    }
 
     const s = {} // certs by name (CN)
 
@@ -535,6 +556,8 @@ tls_socket.get_certs_dir = async (tlsDir) => {
             delete certsByHost[cn]
         }
     }
+
+    remove_dir_hosts(Object.keys(s))
 
     log.info(`found ${Object.keys(s).length} TLS certs in config/tls`)
 
