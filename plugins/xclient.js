@@ -92,7 +92,8 @@ export function hook_unrecognized_command(next, connection, params) {
                 case 'name':
                 case 'helo':
                     if (is_hostname_or_ip(match[2])) {
-                        xclient[match[1]] = match[2]
+                        // plugins compare remote.host with lower-case names
+                        xclient[match[1]] = match[1] === 'name' ? match[2].toLowerCase() : match[2]
                     } else if (!/\[(UNAVAILABLE|TEMPUNAVAIL)\]/i.test(match[2])) {
                         connection.logwarn(this, `ignoring invalid ${match[1]}: ${printable(match[2])}`)
                     }

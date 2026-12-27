@@ -179,9 +179,9 @@ describe('xclient', () => {
             assert.equal(t.connection.remote.login, 'evilinjected')
         })
 
-        it('keeps the case of NAME, HELO and LOGIN', async () => {
+        it('keeps the case of HELO and LOGIN, but not of NAME', async () => {
             await applyXclient('addr=1.2.3.4 name=Client.Example.com helo=CaSeHost.test login=Admin@Case.Test')
-            assert.equal(t.connection.remote.host, 'Client.Example.com')
+            assert.equal(t.connection.remote.host, 'client.example.com')
             assert.equal(t.connection.hello.host, 'CaSeHost.test')
             assert.equal(t.connection.remote.login, 'Admin@Case.Test')
         })
