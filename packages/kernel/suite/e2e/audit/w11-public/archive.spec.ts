@@ -290,7 +290,7 @@ test('WM-PUB-046: pages are cached by ETag: 304 for the same state, a new tag fo
 })
 
 const SCREENS = {
-  months: archive(),
+  months: () => archive(),
   month: () => `${archive()}${w().month}`,
   message: () => messageUrl('h3'),
   'an HTML message': () => messageUrl('h1'),
