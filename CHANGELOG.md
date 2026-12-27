@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 #### Fixed
 
 - fix(outbound): make queue stats idempotent #3796
+- fix(outbound): close multipart/related in a bounce without an image #3790
 
 ### [3.6.0] - 2026-12-26
 

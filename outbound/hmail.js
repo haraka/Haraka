@@ -1349,15 +1349,15 @@ class HMailItem extends events.EventEmitter {
             bounce_body.push(CRLF)
             bounce_body.push(`--${boundary}${boundary_incr}--${CRLF}`)
 
+            boundary_incr = 'a'
             if (bounce_image_lines.length > 1) {
-                boundary_incr = 'a'
                 bounce_body.push(`--${boundary}${boundary_incr}${CRLF}`)
                 for (const line of bounce_image_lines) {
                     bounce_body.push(`${line}${CRLF}`)
                 }
                 bounce_body.push(CRLF)
-                bounce_body.push(`--${boundary}${boundary_incr}--${CRLF}`)
             }
+            bounce_body.push(`--${boundary}${boundary_incr}--${CRLF}`)
         }
 
         bounce_body.push(`--${boundary}${CRLF}`)
