@@ -374,3 +374,68 @@ describe('run_hooks logging', () => {
         assert.equal(records()[0].params, 'XYZZY')
     })
 })
+
+describe('run_hooks cancellation', () => {
+    let saved
+
+    beforeEach(() => {
+        saved = {
+            hooks: plugin.registered_hooks,
+            plugins: plugin.registered_plugins,
+        }
+        plugin.registered_hooks = {}
+        plugin.registered_plugins = {}
+    })
+
+    afterEach(() => {
+        plugin.registered_hooks = saved.hooks
+        plugin.registered_plugins = saved.plugins
+    })
+
+    it('keeps a newer hook tracked after a cancelled hook calls back late', () => {
+        const callbacks = {}
+        const responses = []
+
+        for (const name of ['slow', 'newer']) {
+            const pi = new plugin.Plugin(name)
+            pi.timeout = 0
+            pi.hook_rcpt = (next) => {
+                callbacks[name] = next
+            }
+            plugin.registered_plugins[name] = pi
+        }
+        plugin.registered_hooks = {
+            rcpt: [
+                { plugin: 'slow', method: 'hook_rcpt' },
+                { plugin: 'newer', method: 'hook_rcpt' },
+            ],
+        }
+
+        const conn = {
+            notes: {},
+            hooks_to_run: [],
+            transaction: { notes: { skip_plugins: [] } },
+            logdebug() {},
+            loginfo() {},
+            logcrit() {},
+            logerror() {},
+            lognotice() {},
+            rcpt_respond(retval) {
+                responses.push(retval)
+            },
+            disconnect_respond() {},
+        }
+
+        plugin.run_hooks('rcpt', conn, ['alice'], (name) => name === 'slow')
+        plugin.run_hooks('disconnect', conn, [])
+        plugin.run_hooks('rcpt', conn, ['alice'], (name) => name === 'newer')
+        const newerHook = conn.current_hook
+
+        callbacks.slow(constants.cont)
+        assert.equal(conn.current_hook, newerHook)
+
+        plugin.run_hooks('disconnect', conn, [])
+        callbacks.newer(constants.cont)
+        assert.deepEqual(responses, [])
+    })
+})
