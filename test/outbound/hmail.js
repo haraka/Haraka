@@ -1294,16 +1294,29 @@ describe('outbound/hmail', () => {
             assert.equal(rcpt.dsn_smtp_extc, '2.0.0')
         })
 
-        it('SMTP: an unexpected reply to DATA still bounces refused recipients', async () => {
-            const rcpt_replies = ['250 ok', '550 5.1.1 no such user', '450 4.2.1 later']
-            const opts = { rcpt_replies, lmtp: false, data_reply: '250 2.0.0 sure' }
-            assert.deepEqual(await deliver(3, [], undefined, opts), {
-                deferred: ['<r2@example.com>', '<r0@example.com>'],
-                bounced: ['<r1@example.com>'],
+        for (const [name, data_reply, replies, status] of [
+            ['an unexpected reply to DATA', '250 2.0.0 sure', [], '4.5.0'],
+            ['a 4xx to DATA', '451 4.3.0 busy', [], '4.3.0'],
+            ['a 4xx to the final dot', '354 go', ['451 4.3.0 busy'], '4.3.0'],
+        ]) {
+            it(`SMTP: ${name} still bounces refused recipients`, async () => {
+                const rcpt_replies = ['250 ok', '550 5.1.1 no such user', '450 4.2.1 later']
+                assert.deepEqual(await deliver(3, replies, undefined, { rcpt_replies, lmtp: false, data_reply }), {
+                    deferred: ['<r2@example.com>', '<r0@example.com>'],
+                    bounced: ['<r1@example.com>'],
+                })
+                assert.deepEqual(
+                    hmail.todo.rcpt_to.map((rcpt) => rcpt.dsn_status),
+                    [status, '5.1.1', '4.2.1'],
+                )
             })
-            const [, refused, later] = hmail.todo.rcpt_to
-            assert.equal(refused.dsn_status, '5.1.1')
-            assert.equal(later.dsn_status, '4.2.1')
+        }
+
+        it('SMTP: a 4xx to DATA defers the whole message when nobody was refused', async () => {
+            hmail.temp_fail = (err) => (result.temp_failed = err)
+            assert.deepEqual(await deliver(2, [], undefined, { lmtp: false, data_reply: '451 4.3.0 busy' }), {
+                temp_failed: 'Upstream error: 451 4.3.0 busy',
+            })
         })
 
         it('on an unexpected reply code, keeps earlier outcomes and defers only the rest', async () => {
@@ -1466,6 +1479,41 @@ describe('outbound/hmail.HMailItem — queue file loading', () => {
             }
         })
         assert.equal(h.todo, null, 'todo must remain null — file was never readable')
+    })
+
+    describe('queue file removal', () => {
+        const finish = async (method, target) => {
+            const errors = []
+            const hmail = Object.create(Hmail.prototype)
+            Object.assign(hmail, {
+                path: target,
+                refcount: 1,
+                logerror: (msg) => errors.push(msg),
+                lognotice: () => {},
+                next_cb: () => {},
+            })
+            hmail[method]()
+            await new Promise((resolve) => setTimeout(resolve, 50))
+            return errors
+        }
+
+        for (const method of ['discard', 'double_bounce']) {
+            it(`${method} logs a queue file it cannot remove`, async () => {
+                // unlink refuses a directory on every platform
+                const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'haraka-unlink-'))
+                try {
+                    const errors = await finish(method, dir)
+                    assert.equal(errors.length, 1)
+                    assert.match(errors[0], /^Can't remove finished .*, so a restart will resend it/)
+                } finally {
+                    fs.rmdirSync(dir)
+                }
+            })
+
+            it(`${method} is quiet when the file is already gone`, async () => {
+                assert.deepEqual(await finish(method, path.join(os.tmpdir(), 'haraka-no-such-file')), [])
+            })
+        }
     })
 
     describe('split_to_new_recipients', () => {
