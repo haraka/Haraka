@@ -221,6 +221,27 @@ describe('xclient', () => {
         }
     })
 
+    it("forgets the relay's AUTH", async () => {
+        const conn = t.connection
+        conn.remote.ip = '127.0.0.1'
+        conn.authheader = '(authenticated bits=0)\n'
+        Object.assign(conn.notes, {
+            auth_user: 'relay',
+            auth_passwd: 'secret',
+            authentication_results: ['iprev=pass', 'auth=pass (plain)'],
+        })
+        conn.results.add({ name: 'auth' }, { pass: 'auth/flat_file', user: 'relay' })
+
+        await new Promise((resolve) => {
+            t.plugin.hook_unrecognized_command(() => resolve(), conn, ['XCLIENT', 'ADDR=1.2.3.4 NAME=example.com'])
+        })
+        assert.equal(conn.authheader, undefined)
+        assert.equal(conn.notes.auth_user, undefined)
+        assert.equal(conn.notes.auth_passwd, undefined)
+        assert.deepEqual(conn.notes.authentication_results, ['iprev=pass'])
+        assert.equal(conn.results.get('auth'), undefined)
+    })
+
     describe('DESTPORT type', () => {
         it('stores local.port as an integer (587/465 auth check)', async () => {
             t.connection.remote.ip = '127.0.0.1'
