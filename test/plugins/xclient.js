@@ -186,6 +186,12 @@ describe('xclient', () => {
             assert.equal(t.connection.remote.login, 'Admin@Case.Test')
         })
 
+        it('lowercases IPv6 addresses', async () => {
+            await applyXclient('ADDR=IPV6:2001:DB8::1 NAME=example.com DESTADDR=IPV6:2001:DB8::2')
+            assert.equal(t.connection.remote.ip, '2001:db8::1')
+            assert.equal(t.connection.local.ip, '2001:db8::2')
+        })
+
         for (const [xtext, login] of [
             ['User+40Example.com', 'User@Example.com'],
             ['a+2Bb+3Dc', 'a+b=c'],

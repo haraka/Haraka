@@ -70,7 +70,7 @@ export function hook_unrecognized_command(next, connection, params) {
                     if ((ipv6 = /^IPV6:(.+)$/i.exec(match[2]))) {
                         // Validate
                         if (net.isIPv6(ipv6[1])) {
-                            xclient[match[1]] = ipv6[1]
+                            xclient[match[1]] = ipv6[1].toLowerCase()
                         }
                     } else if (!/\[UNAVAILABLE\]/i.test(match[2])) {
                         // IPv4
