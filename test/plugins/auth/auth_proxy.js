@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
+import net from 'node:net'
 import { describe, it, beforeEach } from 'node:test'
 
 import { makeConnection, makePlugin } from '@haraka/test-fixtures'
-import { try_auth_proxy } from '../../../plugins/auth/auth_proxy.js'
+import { connect_backend, try_auth_proxy } from '../../../plugins/auth/auth_proxy.js'
 import line_socket from '../../fixtures/line_socket.js'
 
 describe('auth/auth_proxy', () => {
@@ -172,7 +173,7 @@ describe('auth/auth_proxy', () => {
         }
 
         // script alternates backend replies with the command Haraka must send next
-        const converse = (script, { user = 'matt@test.com', hosts = ['127.0.0.1'] } = {}) =>
+        const converseResult = (script, { user = 'matt@test.com', hosts = ['127.0.0.1'] } = {}) =>
             new Promise((resolve) => {
                 const data = [...script]
                 // send_command() clears its response buffer after write(), so a
@@ -195,11 +196,12 @@ describe('auth/auth_proxy', () => {
                     if (backend === socket) setImmediate(reply)
                     return backend
                 }
-                plugin.try_auth_proxy(connection, hosts, user, 'pw', (valid) => {
+                plugin.try_auth_proxy(connection, hosts, user, 'pw', (valid, opts) => {
                     assert.deepEqual(data, [], 'conversation incomplete')
-                    resolve(valid)
+                    resolve({ valid, opts })
                 })
             })
+        const converse = async (...args) => (await converseResult(...args)).valid
 
         for (const [name, capabilities] of [
             ['AUTH listed before STARTTLS', ['250-AUTH PLAIN LOGIN', '250 STARTTLS']],
@@ -358,6 +360,109 @@ describe('auth/auth_proxy', () => {
                 assert.equal(valid, true)
             })
         }
+
+        for (const [name, fail] of [
+            ['connection errors', (s) => s.emit('error', new Error('connect ECONNREFUSED'))],
+            ['timeouts', (s) => s.emit('timeout')],
+        ]) {
+            it(`reports 454 when every host fails with ${name}`, async () => {
+                tls_none()
+                const hosts = ['192.0.2.1', '192.0.2.2']
+                const contacted = []
+                plugin.connect_backend = ({ host }) => {
+                    contacted.push(host)
+                    const dead = line_socket.connect()
+                    dead.end = dead.destroy = () => dead.emit('close')
+                    setImmediate(fail, dead)
+                    return dead
+                }
+                const result = await new Promise((resolve) =>
+                    plugin.try_auth_proxy(connection, hosts, 'matt@test.com', 'pw', (valid, opts) =>
+                        resolve({ valid, opts }),
+                    ),
+                )
+                assert.deepEqual(contacted, hosts)
+                assert.deepEqual(result, {
+                    valid: false,
+                    opts: { code: 454, message: '4.7.0 Temporary authentication failure' },
+                })
+            })
+        }
+
+        it('forwards a 4xx backend AUTH reply as temporary failure', async () => {
+            tls_none()
+            const result = await converseResult([
+                ...greet,
+                '250-backend',
+                '250 AUTH PLAIN LOGIN',
+                auth_plain,
+                '454 4.7.0 backend busy',
+                ...quit,
+            ])
+            assert.deepEqual(result, {
+                valid: false,
+                opts: { code: 454, message: '4.7.0 Temporary authentication failure' },
+            })
+        })
+
+        const TEMPORARY = { code: 454, message: '4.7.0 Temporary authentication failure' }
+        const refuse_then = (after) => (socket) => {
+            let sent = 0
+            socket.write('220 hi\r\n')
+            socket.on('data', () => {
+                if (sent++ === 0) socket.write('250-x\r\n250 AUTH PLAIN\r\n')
+                else socket.end(`535 5.7.8 bad\r\n${after}`)
+            })
+        }
+        for (const [name, backends, opts] of [
+            ['421 greeting', [(s) => s.end('421 busy\r\n')], TEMPORARY],
+            ['421 to EHLO', [(s) => s.write('220 hi\r\n') && s.once('data', () => s.end('421 busy\r\n'))], TEMPORARY],
+            ['no greeting', [(s) => s.end()], TEMPORARY],
+            ['535, then a dropped connection', [refuse_then('')], undefined],
+            ['535, then 421', [refuse_then('421 4.7.0 too many errors\r\n')], undefined],
+            ['535 from one host, no greeting from the next', [refuse_then(''), (s) => s.end()], undefined],
+        ]) {
+            it(`${opts ? 454 : 535} after ${name}`, async () => {
+                tls_none()
+                plugin.connect_backend = connect_backend
+                const servers = await Promise.all(
+                    backends.map(
+                        (backend) =>
+                            new Promise((resolve) => {
+                                const server = net.createServer((socket) => {
+                                    socket.on('error', () => {})
+                                    backend(socket)
+                                })
+                                server.listen(0, '127.0.0.1', () => resolve(server))
+                            }),
+                    ),
+                )
+                try {
+                    const hosts = servers.map((server) => `127.0.0.1:${server.address().port}`)
+                    const result = await new Promise((resolve) =>
+                        plugin.try_auth_proxy(connection, hosts, 'matt@test.com', 'pw', (...args) => resolve(args)),
+                    )
+                    assert.equal(result[0], false)
+                    assert.deepEqual(result[1], opts)
+                } finally {
+                    for (const server of servers) server.close()
+                }
+            })
+        }
+
+        it('keeps a 535 backend AUTH rejection permanent', async () => {
+            tls_none()
+            const result = await converseResult([
+                ...greet,
+                '250 AUTH PLAIN',
+                auth_plain,
+                '535 5.7.8 bad',
+                plain('matt'),
+                '535 5.7.8 bad',
+                ...quit,
+            ])
+            assert.deepEqual(result, { valid: false, opts: undefined })
+        })
 
         for (const reply of ['250 ok', '200 fine', '199 hmm', '635 2.7.0 nonstandard']) {
             it(`rejects a non-235 AUTH reply: ${reply}`, async () => {
