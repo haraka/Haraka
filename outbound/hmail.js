@@ -1703,10 +1703,16 @@ class HMailItem extends events.EventEmitter {
             throw err
         }
         const split_mail = new HMailItem(fname, dest_path, this.notes)
-        await new Promise((resolve, reject) => {
-            split_mail.once('ready', resolve)
-            split_mail.once('error', (err) => reject(new Error(`loading ${fname}: ${err.message ?? err}`)))
-        })
+        try {
+            await new Promise((resolve, reject) => {
+                split_mail.once('ready', resolve)
+                split_mail.once('error', (err) => reject(new Error(`loading ${fname}: ${err.message ?? err}`)))
+            })
+        } catch (err) {
+            // the caller bounces these recipients, so a restart must not deliver to them
+            await fs.rm(dest_path, { force: true })
+            throw err
+        }
         return split_mail
     }
 

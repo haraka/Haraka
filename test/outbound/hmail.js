@@ -1595,6 +1595,18 @@ describe('outbound/hmail.HMailItem — queue file loading', () => {
             assert.match(added[0], /^error\./)
         })
 
+        for (const method of ['size_file', '_stream_bytes_from']) {
+            it(`rejects, and removes the new queue file, when ${method} fails`, async (t) => {
+                const before = fs.readdirSync(queuelib.queue_dir)
+                const failing = method === 'size_file' ? [fs.promises, 'stat'] : [Hmail.prototype, method]
+                t.mock.method(...failing, async () => {
+                    throw new Error('EMFILE')
+                })
+                await assert.rejects(h.split_to_new_recipients([first], 'test'), /loading .*EMFILE/)
+                assert.deepEqual(fs.readdirSync(queuelib.queue_dir), before)
+            })
+        }
+
         it('rejects when the queue file cannot be written', async () => {
             const orig = queuelib.queue_dir
             queuelib.queue_dir = path.resolve('test', 'no-such-queue-dir')
