@@ -1091,6 +1091,52 @@ describe('outbound/hmail', () => {
             assert.equal(logged, `Temp failing ${hmail.filename} for 0 seconds: undefined`)
         })
     })
+
+    describe('deferred_respond when the queue file rename fails', () => {
+        const file = '1508455115683_1508455115683_0_90253_9Q4o4V_1_haraka'
+        let bounced, released, retried
+
+        const timers = () => queuelib.temp_fail_queue.queue.filter((timer) => timer.id === file)
+
+        beforeEach(async (tc) => {
+            bounced = released = retried = null
+            const file_path = path.join(queuelib.queue_dir, file)
+            fs.copyFileSync(path.join('test/queue', file), file_path)
+            hmail = new Hmail(file, file_path, {})
+            await onEvent(hmail, 'ready')
+            hmail.logerror = () => {}
+            hmail.bounce = (err) => (bounced = err)
+            hmail.next_cb = () => (released = true)
+            tc.mock.method(queuelib.delivery_queue, 'push', (item) => (retried = item))
+        })
+
+        afterEach(() => {
+            queuelib.temp_fail_queue.queue = queuelib.temp_fail_queue.queue.filter((timer) => timer.id !== file)
+            fs.rmSync(path.join(queuelib.queue_dir, file), { force: true })
+        })
+
+        it('retries later from the same file', async (tc) => {
+            tc.mock.method(fs.promises, 'rename', async () => {
+                throw Object.assign(new Error('EIO: i/o error, rename'), { code: 'EIO' })
+            })
+            await hmail.deferred_respond(constants.cont, undefined, { delay: 60, err: 'x' })
+
+            assert.equal(bounced, null)
+            assert.ok(released)
+            assert.ok(fs.existsSync(hmail.path))
+            assert.equal(timers().length, 1)
+            timers()[0].cb()
+            assert.equal(retried, hmail)
+        })
+
+        it('bounces when the file is gone', async () => {
+            fs.rmSync(hmail.path)
+            await hmail.deferred_respond(constants.cont, undefined, { delay: 60, err: 'x' })
+
+            assert.match(bounced, /^Error re-queueing email: .*ENOENT/)
+            assert.equal(timers().length, 0)
+        })
+    })
     describe('LMTP per-recipient replies', () => {
         let orig_release, result
 
