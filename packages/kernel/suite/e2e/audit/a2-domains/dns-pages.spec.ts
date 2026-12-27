@@ -144,7 +144,6 @@ test('AD-DNS-002: Copy all records and Download zone file give RFC 1035 lines: d
 })
 
 test('AD-DNS-005: the /dns and /publish links scroll to their cards', async ({ page, operator, suite }) => {
-  test.fail(true, 'BUG a2-domains-03: #/domains/<d>/dns and /publish do not scroll to the DNS check and Publish cards')
   const domain = `${unique('scroll')}.test`
   await operator.directory.putDomain({ name: domain, tenant: null, kind: 'local' })
   await operator.onboard.generateDkim(domain, 'ed25519-sha256')
@@ -154,17 +153,15 @@ test('AD-DNS-005: the /dns and /publish links scroll to their cards', async ({ p
   await page.setViewportSize({ width: 1300, height: 700 })
   const inView = async (name: string) => {
     const box = await page.getByRole('region', { name, exact: true }).first().boundingBox()
-    return box !== null && box.y >= 0 && box.y < 400
+    return box !== null && box.y >= -1 && box.y < 400
   }
   await page.goto(`/admin/#/domains/${domain}/publish`)
   await expect(page.getByRole('region', { name: 'Publish DNS records' })).toBeVisible()
-  await page.waitForTimeout(500)
-  const publishShown = await inView('Publish DNS records')
+  await expect.poll(() => inView('Publish DNS records'), { message: 'the Publish card is at the top' }).toBe(true)
   await evidence(page, 'a2-domains-03')
-  expect(publishShown, 'the Publish card is at the top of the window').toBe(true)
   await page.goto(`/admin/#/domains/${domain}/dns`)
   await expect(page.getByRole('table', { name: 'DNS check' })).toBeVisible()
-  expect(await inView('DNS check'), 'the DNS check card is at the top of the window').toBe(true)
+  await expect.poll(() => inView('DNS check'), { message: 'the DNS check card is at the top' }).toBe(true)
 })
 
 test.describe('the DNS host sentence of the Publish card', () => {

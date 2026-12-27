@@ -119,10 +119,19 @@ export function Page({
   )
 }
 
-export function Card({ title, children }: { title: string; children: ComponentChildren }): JSX.Element {
+export function Card({
+  title,
+  id: anchor,
+  children,
+}: {
+  title: string
+  /** For a link that scrolls to the card. */
+  id?: string
+  children: ComponentChildren
+}): JSX.Element {
   const id = useId()
   return (
-    <section class="card" aria-labelledby={id}>
+    <section id={anchor} class="card" aria-labelledby={id}>
       <h2 id={id}>{title}</h2>
       {children}
     </section>

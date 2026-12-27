@@ -140,10 +140,6 @@ test('AD-SUP-004: an import adds the good lines and names the bad ones', async (
 })
 
 test('AD-SUP-004: an invalid line is named by its line number in the file', async ({ page }) => {
-  test.fail(
-    true,
-    'BUG a4-ops-04: the line numbers of an import skip the header line, so "nodot" on line 3 is reported as line 2',
-  )
   const tenant = unique('t')
   await openView(page, suite(), 'suppression')
   await show(page, { tenant })

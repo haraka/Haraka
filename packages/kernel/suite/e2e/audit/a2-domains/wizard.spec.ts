@@ -175,10 +175,6 @@ test('AD-DOM-032: opening a domain’s setup URL loads it and resumes at the DKI
 })
 
 test('AD-DOM-032: the setup URL of a domain that does not exist is refused', async ({ page, operator }) => {
-  test.fail(
-    true,
-    'BUG a2-domains-02: the setup wizard opens for a domain that does not exist and offers to make DKIM keys for it',
-  )
   await signIn(page, OPERATOR.username, OPERATOR.password)
   const ghost = `${unique('nosuch')}.test`
   await page.goto(`/admin/#/domains/${ghost}/setup`)

@@ -96,6 +96,12 @@ export function Root({
   return <Shell key={state.principal?.id} session={session} title={title} webmailUrl={webmailUrl} />
 }
 
+/** A `#main` hash is not a route: the router would read it as an unknown view and open the home view. */
+function skipToMain(e: Event): void {
+  e.preventDefault()
+  document.getElementById('main')?.focus()
+}
+
 function useRoute(): Route | null {
   const [hash, setHash] = useState(location.hash)
   useEffect(() => {
@@ -223,7 +229,8 @@ function Shell({
   return (
     <Ctx.Provider value={ctx}>
       <div class="shell" data-menu={menu ? 'open' : 'closed'}>
-        <a class="skip" href="#main">
+        {/* biome-ignore lint/a11y/useValidAnchor: a skip link is an anchor to the main area; the handler keeps the route */}
+        <a class="skip" href="#main" onClick={skipToMain}>
           {t('shell.skip')}
         </a>
         <header class="topbar">
@@ -295,7 +302,7 @@ function Shell({
             </div>
           ))}
         </nav>
-        <main id="main" class="main">
+        <main id="main" class="main" tabIndex={-1}>
           {dns ? <DnsBanner dns={dns} operator={ctx.access.operator} /> : null}
           {blocklists ? <BlocklistBanner status={blocklists} /> : null}
           {allowed(effective.view, ctx.access) ? (

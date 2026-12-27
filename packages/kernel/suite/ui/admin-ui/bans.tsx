@@ -16,6 +16,7 @@ export function Bans(): JSX.Element {
   const nav = useT(adminNav)
   const list = useLoad(() => session.bans.list(), [])
   const action = useAction()
+  const banning = useAction()
   const unlock = useAction()
   const [problem, setProblem] = useState<string | null>(null)
   const ban = (e: Event) => {
@@ -26,7 +27,7 @@ export function Bans(): JSX.Element {
     const p = target === null ? t('problem.target') : seconds === null ? t('problem.duration') : null
     setProblem(p)
     if (p || target === null || seconds === null) return
-    void action.run(async () => {
+    void banning.run(async () => {
       await session.bans.ban(target, seconds, f.reason?.trim() || 'admin')
       form.reset()
       notify(t('banned', { target }))
@@ -106,8 +107,8 @@ export function Bans(): JSX.Element {
             {ops('reason')}
             <input name="reason" autocomplete="off" />
           </label>
-          <ErrorText error={problem} />
-          <button class="danger" type="submit" disabled={action.busy}>
+          <ErrorText error={problem ?? banning.error} />
+          <button class="danger" type="submit" disabled={banning.busy}>
             {t('ban.submit')}
           </button>
         </form>

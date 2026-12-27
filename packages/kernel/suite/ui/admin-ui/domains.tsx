@@ -147,6 +147,11 @@ export function DomainDetail({
   const domain = useLoad(() => session.directory.domain(name), [name])
   const records = useLoad(() => session.onboard.records(name), [name])
   const latest = useLoad(() => session.onboard.latestReport(name), [name])
+  const catchAllId = domain.data?.catchAll
+  const catchAll = useLoad(
+    () => (catchAllId ? session.directory.principal(catchAllId) : Promise.resolve(null)),
+    [catchAllId],
+  )
   const [checked, setReport] = useState<DoctorReport | null>(null)
   const report = checked ?? latest.data ?? null
   const check = useAction()
@@ -157,8 +162,21 @@ export function DomainDetail({
   }
   useEffect(() => {
     const target = section === 'publish' ? 'card-publish-dns-records' : section === 'dns' ? 'card-dns-check' : null
-    if (target && !focus) document.getElementById(target)?.scrollIntoView({ block: 'start' })
-  }, [section, focus, report === null])
+    const main = document.getElementById('main')
+    if (!target || focus || !main) return
+    // the cards above load on their own, so the page keeps growing until the person takes over
+    const scroll = () => document.getElementById(target)?.scrollIntoView({ block: 'start' })
+    scroll()
+    const growth = new ResizeObserver(scroll)
+    growth.observe(main)
+    const takeOver = ['wheel', 'touchstart', 'keydown', 'pointerdown']
+    const stop = () => growth.disconnect()
+    for (const type of takeOver) window.addEventListener(type, stop, { once: true, passive: true })
+    return () => {
+      growth.disconnect()
+      for (const type of takeOver) window.removeEventListener(type, stop)
+    }
+  }, [section, focus])
   return (
     <Page
       title={name}
@@ -193,7 +211,13 @@ export function DomainDetail({
                 <Trans
                   ns={adminDomains}
                   k="detail.catchAll"
-                  slots={{ address: <strong class="mono">{domain.data.catchAll}</strong> }}
+                  slots={{
+                    address: (
+                      <strong class="mono">
+                        {catchAll.data?.emails[0] ?? catchAll.data?.name ?? domain.data.catchAll}
+                      </strong>
+                    ),
+                  }}
                 />
               </span>
             ) : null}
@@ -201,7 +225,7 @@ export function DomainDetail({
         ) : null}
       </div>
       <ErrorText error={domain.error} />
-      <Card title={dns('doctor.title')}>
+      <Card id="card-dns-check" title={dns('doctor.title')}>
         <p>
           <button
             type="button"
@@ -710,7 +734,9 @@ export function DomainWizard({ domain }: { domain: string | null }): JSX.Element
       <ErrorText error={state.error} />
       {state.step === 'domain' ? (
         domain !== null ? (
-          <Loading message={t('wizard.loading', { domain })} />
+          state.error === null ? (
+            <Loading message={t('wizard.loading', { domain })} />
+          ) : null
         ) : (
           <div class="card">
             <form class="form" onSubmit={create}>
