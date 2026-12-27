@@ -404,11 +404,15 @@ export class MailModel {
     // a shared account's model offers that account's addresses, named as the user's own model names them
     if (this.client.accountId !== this.client.ownAccountId) return inAccount(this.client.accountId)
     const own = await this.client.call<GetResponse<Identity>>('Identity/get', {})
+    // new mail starts from the first identity; the server lists them in no useful order, so the login address leads
+    const login = this.client.session.username.toLowerCase()
+    const isLogin = (i: Identity) => Number(i.email.toLowerCase() === login)
+    const mine = own.list.toSorted((a, b) => isLogin(b) - isLogin(a))
     const others = Object.entries(this.client.session.accounts).filter(
       ([id, a]) => id !== this.client.ownAccountId && CAPABILITY.submission in a.accountCapabilities,
     )
     const shared = await Promise.all(others.map(([accountId]) => inAccount(accountId).catch(() => [])))
-    return [...own.list, ...shared.flat()]
+    return [...mine, ...shared.flat()]
   }
 
   /** The filter for a view: the folder, or the parsed search (excluding Trash and Junk unless `in:` says). */

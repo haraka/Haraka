@@ -123,11 +123,9 @@ export function RichEditor({
               aria-pressed={STATE_COMMANDS.has(command) ? isOn : undefined}
               title={label}
               aria-label={label}
-              onMouseDown={(e) => {
-                // Keep the selection in the editor.
-                e.preventDefault()
-                void run(command, arg)
-              }}
+              // Keep the selection in the editor.
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => void run(command, arg)}
             >
               {text}
             </button>

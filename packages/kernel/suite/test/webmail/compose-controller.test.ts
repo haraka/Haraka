@@ -196,6 +196,17 @@ describe('ComposeController', () => {
     assert.match(d.state.error ?? '', /Could not attach c.bin/)
   })
 
+  test('new mail starts from the login address, wherever the server lists it', async () => {
+    const acct = f.fake.account()
+    const own = [...acct.identities.values()][0] as Record<string, unknown>
+    acct.identities.clear()
+    acct.identities.set('i1', { ...own, id: 'i1', email: 'postmaster@example.com' })
+    acct.identities.set('i2', { ...own, id: 'i2', email: acct.username.toUpperCase() })
+    await m.loadIdentities()
+    assert.equal(m.state.identities[0]?.id, 'i2')
+    assert.equal(emptyDraft(m.state.identities[0]).identityId, 'i2')
+  })
+
   test('switching identity swaps an unedited signature', async () => {
     const acct = f.fake.account()
     const first = [...acct.identities.values()][0] as Record<string, unknown>

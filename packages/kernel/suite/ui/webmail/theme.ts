@@ -15,10 +15,19 @@ export function applyTheme(theme = getTheme()): void {
   else document.documentElement.dataset.theme = theme
 }
 
+const watchers = new Set<() => void>()
+
+/** Calls `fn` after every `setTheme`, wherever it was chosen. Returns the unsubscribe. */
+export function watchTheme(fn: () => void): () => void {
+  watchers.add(fn)
+  return () => watchers.delete(fn)
+}
+
 export function setTheme(theme: Theme): void {
   if (theme === 'system') localStorage.removeItem(KEY)
   else localStorage.setItem(KEY, theme)
   applyTheme(theme)
+  for (const fn of watchers) fn()
 }
 
 /** Whether new messages start in rich text; the compose window's toggle remembers the last choice. */

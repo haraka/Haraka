@@ -1,4 +1,4 @@
-import { suiteTest as test, knownBug, evidence, expect } from './fixtures.ts'
+import { suiteTest as test, expect } from './fixtures.ts'
 import { ALICE, addMail, loginSuite, openMail, unique, upload } from './suite.ts'
 
 const base = () => process.env.W2_SUITE_URL as string
@@ -83,7 +83,6 @@ test('WM-ATT-003: an image thumbnail opens a lightbox that a click closes; an SV
 })
 
 test('WM-ATT-003: Escape closes the lightbox', async ({ page, browserName }) => {
-  knownBug('BUG w2-read-01: the attachment lightbox ignores Escape (a non-modal dialog)')
   const subject = unique('Attachment lightbox escape')
   await withAttachments(subject, [{ name: 'dot.png', type: 'image/png', body: PNG }])
   await loginSuite(page, browserName)
@@ -92,11 +91,7 @@ test('WM-ATT-003: Escape closes the lightbox', async ({ page, browserName }) => 
   await page.getByRole('button', { name: 'Preview dot.png' }).click()
   await expect(lightbox).toBeVisible()
   await page.keyboard.press('Escape')
-  try {
-    await expect(lightbox).toHaveCount(0, { timeout: 2000 })
-  } finally {
-    await evidence(page, 'w2-read-01')
-  }
+  await expect(lightbox).toHaveCount(0)
 })
 
 test('WM-ATT-004: Preview beside a PDF opens its blob URL in a new tab', async ({ page, browserName }) => {

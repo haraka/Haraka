@@ -301,6 +301,25 @@ describe('Identity, EmailSubmission, VacationResponse, Quota', () => {
     assert.deepEqual(ch.updated, ['singleton'])
   })
 
+  it('resets a singleton property patched to null to its default (RFC 8620 §5.3)', async () => {
+    const set = async (singleton: Json) =>
+      only(await h.call([['VacationResponse/set', { accountId: A, update: { singleton } }, 's']]))
+    const stored = async () => (only(await h.call([['VacationResponse/get', { accountId: A }, 'v']])).list as Json[])[0]
+    const filled = { isEnabled: true, subject: 'Away', textBody: 'Back Monday', toDate: '2026-12-01T00:00:00Z' }
+    assert.ok('singleton' in (await set(filled)).updated)
+    const cleared = await set({ isEnabled: true, fromDate: null, toDate: null, subject: null, textBody: null })
+    assert.ok('singleton' in cleared.updated)
+    assert.deepEqual(await stored(), {
+      id: 'singleton',
+      isEnabled: true,
+      fromDate: null,
+      toDate: null,
+      subject: null,
+      textBody: null,
+      htmlBody: null,
+    })
+  })
+
   it('reports quotas from usage and directory limits (RFC 9425)', async () => {
     await h.deliver(message({ subject: 'quota' }))
     const got = only(await h.call([['Quota/get', { accountId: A, ids: null }, 'q']]))

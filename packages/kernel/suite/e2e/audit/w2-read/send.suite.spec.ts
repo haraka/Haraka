@@ -1,10 +1,9 @@
-import { suiteTest, instantTest, expect, knownBug, evidence } from './fixtures.ts'
+import { suiteTest, instantTest, expect } from './fixtures.ts'
 import {
   ALICE,
   BOB,
   addMail,
   findEmails,
-  identities,
   jmap,
   accountId,
   loginSuite,
@@ -242,22 +241,13 @@ void sendMessage
 suiteTest(
   "WM-CMP-002: a new message is from the account's own address unless another is chosen",
   async ({ page, browserName }) => {
-    const [first] = await identities(slow(), ALICE)
-    // the server lists the identities in the order of their random ids, so which one is first differs per run
-    if (first?.email !== ALICE.username)
-      knownBug('BUG w2-read-04: the default From is the first identity the server lists, an alias such as postmaster@')
     await loginSuite(page, browserName)
     await page.keyboard.press('c')
     const compose = page.getByRole('region', { name: 'Compose' })
     const chosen = await compose
       .getByLabel('From')
       .evaluate((s: HTMLSelectElement) => s.selectedOptions[0]?.textContent)
-    try {
-      expect(chosen).toBe(ALICE.username)
-    } catch (err) {
-      await evidence(page, 'w2-read-04')
-      throw err
-    }
+    expect(chosen).toBe(ALICE.username)
     const options = await compose.getByLabel('From').locator('option').allTextContents()
     expect(options).toContain(ALICE.username)
     expect(options.length).toBeGreaterThanOrEqual(2)

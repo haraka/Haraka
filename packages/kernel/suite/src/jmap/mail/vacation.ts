@@ -20,7 +20,9 @@ export const VACATION_DEFAULT = {
   htmlBody: null,
 }
 
-function validate(o: Readonly<Record<string, unknown>>): Record<string, unknown> {
+function validate(patched: Readonly<Record<string, unknown>>): Record<string, unknown> {
+  // RFC 8620 §5.3: a null in a patch removes the property, which for this object means its null default
+  const o: Record<string, unknown> = { ...VACATION_DEFAULT, ...patched }
   const bad: string[] = []
   if (typeof o.isEnabled !== 'boolean') bad.push('isEnabled')
   for (const p of ['fromDate', 'toDate'])
