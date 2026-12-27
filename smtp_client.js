@@ -463,6 +463,10 @@ client_lib.get_client_plugin = (plugin, connection, c, callback) => {
         if (secured) return
         secured = true
         smtp_client.secured = true
+        // RFC 3207 §4.2: discard everything learned before TLS. The EHLO sent
+        // below rebuilds the capability state from the protected session.
+        smtp_client.auth_capabilities = []
+        smtp_client.smtputf8 = false
         smtp_client.emit('greeting', 'EHLO')
     }
 
