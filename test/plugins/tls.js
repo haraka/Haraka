@@ -61,6 +61,32 @@ describe('tls', () => {
         })
     })
 
+    describe('upgrade_connection arguments', () => {
+        it('rejects STARTTLS with parameters (RFC 3207 §4)', () => {
+            const c = t.connection
+            c.tls = { advertised: true }
+            c.notes = {}
+            t.plugin.timeout = 0
+            let upgraded = false
+            c.client = {
+                upgrade() {
+                    upgraded = true
+                },
+            }
+            const replies = []
+            c.respond = (code, msg, cb) => {
+                replies.push(`${code} ${msg}`)
+                cb?.()
+            }
+            let rc
+            t.plugin.upgrade_connection((code) => (rc = code), c, ['STARTTLS', 'bogus extra'])
+
+            assert.deepEqual(replies, ['501 Syntax error (STARTTLS takes no parameters)'])
+            assert.equal(rc, OK)
+            assert.equal(upgraded, false)
+        })
+    })
+
     describe('upgrade_connection (STARTTLS injection)', () => {
         // RFC 3207 §4: data pipelined after STARTTLS but before the TLS
         // handshake must be discarded, not processed on the cleartext channel.

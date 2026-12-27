@@ -79,6 +79,11 @@ export function set_notls(connection) {
 export function upgrade_connection(next, connection, params) {
     if (params[0].toUpperCase() !== 'STARTTLS') return next()
 
+    // RFC 3207 §4: STARTTLS takes no parameters
+    if (params[1]) {
+        return connection.respond(501, 'Syntax error (STARTTLS takes no parameters)', () => next(OK))
+    }
+
     // RFC 3207 §4.2: a client must not STARTTLS within TLS
     if (connection.tls.enabled) {
         return connection.respond(503, '5.5.1 TLS already active', () => next(OK))
