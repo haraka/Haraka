@@ -1,0 +1,5 @@
+{
+  "extends": "../../../../../../tsconfig.json",
+  "compilerOptions": { "lib": ["es2024"], "types": ["node"] },
+  "include": ["./server.ts", "./fixtures.ts", "./users.ts"]
+}

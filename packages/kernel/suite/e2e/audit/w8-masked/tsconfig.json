@@ -1,0 +1,9 @@
+{
+  "extends": "../../../../../../tsconfig.json",
+  "compilerOptions": {
+    "lib": ["es2024", "dom", "dom.iterable"],
+    "types": ["node"]
+  },
+  "include": ["./**/*.ts"],
+  "exclude": ["./server.ts", "./fixtures.ts", "./tsconfig.node.json"]
+}
