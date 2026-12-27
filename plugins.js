@@ -454,11 +454,12 @@ plugins.run_next_hook = (hook, object, params) => {
     function cancel() {
         if (timeout_id) clearTimeout(timeout_id)
         cancelled = true
+        if (object.current_hook === item) object.current_hook = null
     }
     function callback(retval, msg) {
         if (timeout_id) clearTimeout(timeout_id)
-        object.current_hook = null
         if (cancelled) return // This hook has been cancelled
+        if (object.current_hook === item) object.current_hook = null
 
         // Bail if client has disconnected
         if (client_disconnected(object) && !is_required_hook(hook)) {

@@ -814,6 +814,29 @@ class HMailItem extends events.EventEmitter {
             )
         }
 
+        // Recipients the server already refused at RCPT keep that reply, and bounce if it was a 5yz
+        function defer_message(code, extc, reason) {
+            const refused = new Set([...fail_recips, ...bounce_recips])
+            const deferred = recipients.filter((rcpt) => !refused.has(rcpt))
+            for (const rcpt of deferred) {
+                rcpt.reason = reason
+                rcpt.dsn_action = 'delayed'
+                rcpt.dsn_smtp_code = code
+                rcpt.dsn_smtp_extc = extc
+                // a DSN with a 2.x.x status reports success (RFC 3463 §2)
+                rcpt.dsn_status = extc?.startsWith('2') ? '4.5.0' : extc
+                rcpt.dsn_smtp_response = reason
+                rcpt.dsn_remote_mta = mx.exchange
+            }
+            if (bounce_recips.length) {
+                fail_recips.push(...deferred)
+                return finish_processing_mail(false)
+            }
+            send_command('QUIT')
+            processing_mail = false
+            return self.temp_fail(`Upstream error: ${code} ${extc ? `${extc} ` : ''}${reason}`)
+        }
+
         function finish_processing_mail(success) {
             if (fp_called) {
                 return self.logerror(`finish_processing_mail called multiple times! Stack: ${new Error().stack}`)
@@ -942,25 +965,7 @@ class HMailItem extends events.EventEmitter {
                 // Error
                 reason = response.join(' ')
                 if (settle_lmtp(`unexpected reply: ${code} ${reason}`)) return
-                const refused = new Set([...fail_recips, ...bounce_recips])
-                const deferred = recipients.filter((rcpt) => !refused.has(rcpt))
-                for (const rcpt of deferred) {
-                    rcpt.reason = reason
-                    rcpt.dsn_action = 'delayed'
-                    rcpt.dsn_smtp_code = code
-                    rcpt.dsn_smtp_extc = extc
-                    // a DSN with a 2.x.x status reports success (RFC 3463 §2)
-                    rcpt.dsn_status = extc?.startsWith('2') ? '4.5.0' : extc
-                    rcpt.dsn_smtp_response = reason
-                    rcpt.dsn_remote_mta = mx.exchange
-                }
-                if (bounce_recips.length) {
-                    fail_recips.push(...deferred)
-                    return finish_processing_mail(false)
-                }
-                send_command('QUIT')
-                processing_mail = false
-                return self.temp_fail(`Upstream error: ${code} ${extc ? `${extc} ` : ''}${reason}`)
+                return defer_message(code, extc, reason)
             } else if (code.match(/^4/) || (code === '552' && command === 'rcpt')) {
                 // RFC 5321 §4.5.3.1.10: some servers refuse recipients past their
                 // per-message limit with 552 instead of 452, so retry them later
@@ -981,18 +986,7 @@ class HMailItem extends events.EventEmitter {
 
                     fail_recips.push(last_recip)
                 } else if (processing_mail) {
-                    reason = response.join(' ')
-                    for (const rcpt of recipients) {
-                        rcpt.dsn_action = 'delayed'
-                        rcpt.dsn_smtp_code = code
-                        rcpt.dsn_smtp_extc = extc
-                        rcpt.dsn_status = extc
-                        rcpt.dsn_smtp_response = response.join(' ')
-                        rcpt.dsn_remote_mta = mx.exchange
-                    }
-                    send_command('QUIT')
-                    processing_mail = false
-                    return self.temp_fail(`Upstream error: ${code} ${extc ? `${extc} ` : ''}${reason}`)
+                    return defer_message(code, extc, response.join(' '))
                 } else {
                     reason = response.join(' ')
                     self.lognotice(`Error - but not processing mail: ${code} ${extc ? `${extc} ` : ''}${reason}`)
@@ -1512,7 +1506,7 @@ class HMailItem extends events.EventEmitter {
 
     double_bounce(err) {
         this.lognotice(`Double bounce: ${err}`)
-        fs.unlink(this.path).catch(() => {})
+        this.remove_queue_file()
         this.next_cb()
         // TODO: fill this in... ?
         // One strategy is perhaps log to an mbox file. What do other servers do?
@@ -1541,10 +1535,16 @@ class HMailItem extends events.EventEmitter {
     discard() {
         this.refcount--
         if (this.refcount === 0) {
-            // Remove the file.
-            fs.unlink(this.path).catch(() => {})
+            this.remove_queue_file()
             this.next_cb()
         }
+    }
+
+    remove_queue_file() {
+        fs.unlink(this.path).catch((err) => {
+            if (err.code === 'ENOENT') return
+            this.logerror(`Can't remove finished ${this.path}, so a restart will resend it: ${err.message}`)
+        })
     }
 
     convert_temp_failed_to_bounce(err, extra) {

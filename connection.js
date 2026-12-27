@@ -618,7 +618,7 @@ class Connection {
         let uuid = ''
         let messages
 
-        if (this.state === states.DISCONNECTED) {
+        if (this.state >= states.DISCONNECTING) {
             if (func) func()
             return
         }
