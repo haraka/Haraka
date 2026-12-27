@@ -5,6 +5,7 @@ import path from 'node:path'
 import os from 'node:os'
 
 import queue from '../../outbound/queue.js'
+import obc from '../../outbound/config.js'
 import qfile from '../../outbound/qfile.js'
 import obtls from '../../outbound/tls.js'
 
@@ -327,6 +328,36 @@ describe('outbound/queue', () => {
                 queue.delivery_queue.push = originalPush
                 queue.temp_fail_queue.add = originalAdd
                 queue.cur_time = originalCurTime
+            }
+        })
+
+        it('keeps loading when a queue file cannot be read (#3769)', async () => {
+            const originalPush = queue.delivery_queue.push
+            const originalCurTime = queue.cur_time
+            const originalMax = obc.cfg.concurrency_max
+            const [missing, present] = fixtureFiles
+            populateTestQueue()
+            fs.unlinkSync(path.join(testQueueDir, missing))
+
+            obc.cfg.concurrency_max = 1
+            queue.cur_time = new Date()
+            let timer
+            try {
+                const loaded = await new Promise((resolve, reject) => {
+                    timer = setTimeout(() => reject(new Error('the loader is stuck')), 2000)
+                    queue.delivery_queue.push = (hmail) => {
+                        if (hmail.filename === present) hmail.once('ready', () => resolve(hmail.filename))
+                    }
+                    queue._add_file(missing)
+                    queue._add_file(present)
+                })
+                assert.equal(loaded, present)
+            } finally {
+                clearTimeout(timer)
+                queue.delivery_queue.push = originalPush
+                queue.cur_time = originalCurTime
+                obc.cfg.concurrency_max = originalMax
+                clearTestQueue()
             }
         })
 

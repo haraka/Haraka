@@ -127,7 +127,10 @@ class HMailItem extends events.EventEmitter {
         } catch (err) {
             // The file is unreadable (deleted, permissions, I/O error) and this.todo
             // is still null, so there is no sender to bounce to. Release the queue slot.
-            this.logerror(`Error obtaining file size: ${err}`)
+            const msg = `Error obtaining file size: ${err}`
+            this.logerror(msg)
+            // the queue loader waits for ready or error
+            if (this.listenerCount('error') > 0) this.emit('error', msg)
             this.next_cb()
         }
     }
