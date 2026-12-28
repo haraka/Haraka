@@ -1,5 +1,12 @@
 # haraka
 
+## 4.0.0-alpha.28
+
+### Patch Changes
+
+- 0008c41: feat(admin): release one quarantined queue item
+- 1a0152d: fix(http): /readyz refuses a non-operator session
+
 ## 4.0.0-alpha.27
 
 ### Patch Changes

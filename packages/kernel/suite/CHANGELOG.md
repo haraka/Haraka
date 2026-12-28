@@ -1,5 +1,41 @@
 # haraka-suite
 
+## 4.0.0-alpha.28
+
+### Patch Changes
+
+- 9368757: fix(webmail): filter, vacation, S/MIME checks
+- 0008c41: feat(admin-ui): domain kind, release, download
+- 9368757: fix(webmail): rename, link dialog, load retry
+- 270f2e0: fix(webmail): row icons reachable on touch
+- 9368757: fix(webmail): mailto links keep subject, body, cc
+- 270f2e0: fix(webmail): search Delete follows folders
+- 9626422: fix(admin): show import errors in the Import card
+- 9626422: fix(admin): say when the server cannot be reached
+- 9626422: fix(admin): Dashboard Refresh reloads every card
+- 1a21170: fix(webmail): no Share for a trashed folder
+- 1a21170: fix(files): shareWith is {} when not shared
+- 1a0152d: fix(imap): sessions follow a seen mode change
+- 881c441: fix(webmail): cleared dates submit in WebKit
+- 1a0152d: fix(masked): push changes from other processes
+- 9368757: fix(webmail): quota count, upload retry, label
+- 881c441: fix(webmail): repeat end date follows Starts
+- 32ccbac: fix(webmail): hold Save while a photo uploads
+- 582684d: fix(webmail): booking and calendar follow-ups
+- 1a0152d: fix(admin-ui): egress sent counts are approximate
+- 9626422: refactor(admin): drop unused dnsHost and refresh
+- 1a0152d: fix(admin-ui): list setting errors in plain words
+- 1a0152d: fix(lists): held posts count apart from requests
+- 9626422: fix(admin): name the pool in the bulk move prompt
+- 9368757: fix(webmail): contacts Back, Escape, long press
+- 9626422: feat(admin): change a domain's tenant on its page
+- 9368757: fix(webmail): Tab and arrow keys in list and tabs
+- 9626422: fix(admin): show queue items being delivered
+- 270f2e0: fix(webmail): prune selection after a reload
+- Updated dependencies [0008c41]
+- Updated dependencies [1a0152d]
+  - haraka@4.0.0-alpha.28
+
 ## 4.0.0-alpha.27
 
 ### Patch Changes

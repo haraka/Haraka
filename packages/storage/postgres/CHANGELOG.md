@@ -1,5 +1,11 @@
 # @haraka/postgres
 
+## 4.0.0-alpha.6
+
+### Patch Changes
+
+- 0008c41: feat(queue): filter queue items by id
+
 ## 4.0.0-alpha.5
 
 ### Patch Changes
