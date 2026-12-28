@@ -41,6 +41,7 @@ export async function scriptedServer(replies = {}, { lmtp = false } = {}) {
 
     const listener = net.createServer((raw) => {
         sockets.add(raw)
+        server.raw = raw
         server.open++
         raw.on('close', () => {
             sockets.delete(raw)
@@ -217,9 +218,12 @@ export async function deliver(
     const { get_client } = client_pool
     tc.mock.method(client_pool, 'get_client', async (...args) => {
         const socket = await get_client(...args)
+        const raw = socket.targetsocket // TLS replaces it
+        const server = running.find((s) => s.port === raw.remotePort)
         const timer = setInterval(() => {
-            if (!running.some((s) => s.stalled)) return
-            for (const s of running) s.stalled = 0
+            // a real timeout comes long after the client has read every reply
+            if (!server.stalled || raw.bytesRead < server.raw.bytesWritten) return
+            server.stalled = 0
             socket.emit('timeout')
         }, 5)
         socket.on('close', () => clearInterval(timer))
