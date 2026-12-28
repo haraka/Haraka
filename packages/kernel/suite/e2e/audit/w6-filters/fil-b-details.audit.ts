@@ -42,11 +42,12 @@ test('WM-FIL-060: the details pane (i, info button, Actions item) shows kind, si
 
   // the info button and the Actions item show the same state
   const info = page.getByRole('button', { name: 'Hide the details' })
-  await expect(info).toHaveAttribute('aria-pressed', 'true')
+  // the label says the state: aria-pressed on top of it would be read twice
+  await expect(info).not.toHaveAttribute('aria-pressed')
   await actionsMenuItemState(page, true)
   await info.click()
   await expect(pane(page)).toHaveClass(/hidden/)
-  await expect(page.getByRole('button', { name: 'Show the details' })).toHaveAttribute('aria-pressed', 'false')
+  await expect(page.getByRole('button', { name: 'Show the details' })).not.toHaveAttribute('aria-pressed')
   await actionsMenuItemState(page, false)
   await page.getByRole('button', { name: 'Actions' }).click()
   await page.getByRole('menuitemcheckbox', { name: 'Details pane' }).click()

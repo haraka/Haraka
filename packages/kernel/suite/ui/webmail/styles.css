@@ -3538,6 +3538,10 @@ button.pending-action:focus-visible {
   font-size: 22px;
 }
 
+.contact-back {
+  display: none;
+}
+
 .contact-actions {
   display: flex;
   flex-wrap: wrap;
@@ -4050,6 +4054,11 @@ a.button.join-call {
 
   .reader-bar {
     margin: 0 -12px;
+  }
+
+  .contact-back {
+    display: inline-flex;
+    min-height: 44px;
   }
 
   .plain-body,

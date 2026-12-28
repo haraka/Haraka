@@ -451,7 +451,7 @@ test('WM-FIL-039: with little storage left, a batch where some files do not fit 
     { name: 'small-2.txt', buffer: Buffer.alloc(100_000, 3) },
   )
   const dialog = page.getByRole('dialog', { name: 'Not enough storage' })
-  await expect(dialog).toContainText('3 files need more space than is left (')
+  await expect(dialog).toContainText('1 file needs more space than is left (')
   expect(requests).toEqual([])
   await dialog.getByRole('button', { name: 'Upload what fits (2)' }).click()
   await expect(rowNamed(page, 'small-2.txt')).toBeVisible()

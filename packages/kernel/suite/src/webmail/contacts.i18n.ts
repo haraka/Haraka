@@ -14,6 +14,7 @@ export const contactText = defineNamespace('webmail-contacts', {
   'card.noTitle': '(No title)',
   'card.noSubject': '(no subject)',
   'card.missing': 'This contact no longer exists.',
+  'card.back': 'Back',
   'card.loading': 'Loading…',
   'menu.open': 'Open',
   'menu.openNewTab': 'Open in new tab',

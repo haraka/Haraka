@@ -37,7 +37,8 @@ export function onLongPress(target: HTMLElement, fire: (at: Element) => void): (
     fired = false
   }
   const menu = (e: Event): void => {
-    if (start === null && !fired) return
+    // a menu the page opens for the press (an untrusted event) is the press's own
+    if (!e.isTrusted || (start === null && !fired)) return
     e.preventDefault()
     e.stopPropagation()
   }

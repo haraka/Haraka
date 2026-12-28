@@ -35,7 +35,6 @@ export const smime = defineNamespace('webmail-smime', {
   'options.encrypt': 'Encrypt',
   'options.noCertificate': 'You have no certificate for {address}',
   'options.missing': 'No certificate for {addresses}',
-  'settings.disabled': 'S/MIME is not enabled on this server.',
   'settings.intro':
     'Sign and encrypt mail with your certificate. Your private key stays in this browser, locked with your passphrase; it is never sent to the server. Import it on each browser you use.',
   'yours.title': 'Your certificates',
@@ -63,6 +62,10 @@ export const smime = defineNamespace('webmail-smime', {
   'cert.until': '{name} · issued by {issuer} · until {date}',
   'cert.expired': '{name} · issued by {issuer} · expired {date}',
   'cert.remove': 'Remove',
+  'cert.removeLabel': 'Remove {name}',
+  'cert.removeKey.title': 'Remove the certificate for {name}?',
+  'cert.removeKey.message':
+    'Its private key is deleted from this browser. If this is the only copy, you will not be able to open mail encrypted for this certificate.',
   'error.locked': 'Unlock your S/MIME key first',
   'error.wrongPassphrase': 'Wrong passphrase',
   'error.noEncryptionCertificate': 'No certificate to encrypt to {addresses}',

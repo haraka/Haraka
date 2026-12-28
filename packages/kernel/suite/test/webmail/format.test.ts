@@ -11,6 +11,7 @@ import {
   hue,
   initials,
   linkify,
+  linkTarget,
   listDate,
   localeTag,
   localeWeek,
@@ -184,4 +185,15 @@ test('snippetSegments reads escaped text and marks only', async () => {
     { text: ' "x\' <b>raw</b>', mark: false },
   ])
   assert.deepEqual(snippetSegments(''), [])
+})
+
+test('linkTarget: a typed link address gets its scheme; other schemes are refused', () => {
+  assert.equal(linkTarget(' https://ex.com/a '), 'https://ex.com/a')
+  assert.equal(linkTarget('MAILTO:me@ex.com'), 'MAILTO:me@ex.com')
+  assert.equal(linkTarget('www.ex.com/a'), 'https://www.ex.com/a')
+  assert.equal(linkTarget('me@ex.com'), 'mailto:me@ex.com')
+  assert.equal(linkTarget('ex.com'), null)
+  assert.equal(linkTarget('javascript:alert(1)'), null)
+  assert.equal(linkTarget('ftp://ex.com/x'), null)
+  assert.equal(linkTarget(''), null)
 })

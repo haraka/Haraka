@@ -1,6 +1,6 @@
 import { type DisplayLocale, currentLocale, PSEUDO_LOCALE, resolveLocale } from 'haraka/i18n'
 import { compose } from './compose.i18n.ts'
-import { fullDate, htmlToText } from './format.ts'
+import { fullDate, htmlToText, safeDecode } from './format.ts'
 import type { Email, EmailAddress, EmailBodyPart, Id, Identity } from './jmap/types.ts'
 
 export interface DraftAttachment {
@@ -51,6 +51,27 @@ export const emptyDraft = (identity?: Identity): Draft => ({
 export function signatureBlock(identity: Identity | undefined): string {
   const sig = identity?.textSignature.trim()
   return sig ? `\n\n-- \n${sig}` : ''
+}
+
+/** A draft from a `mailto:` link (RFC 6068): the address in the path; `to`, `cc`, `bcc`, `subject` and `body` in the query. */
+export function mailtoDraft(href: string, identity?: Identity): Draft {
+  const rest = href.replace(/^mailto:/i, '')
+  const q = rest.indexOf('?')
+  const fields = new Map<string, string>()
+  for (const pair of q < 0 ? [] : rest.slice(q + 1).split('&')) {
+    const eq = pair.indexOf('=')
+    if (eq > 0) fields.set(pair.slice(0, eq).toLowerCase(), safeDecode(pair.slice(eq + 1)))
+  }
+  const draft = emptyDraft(identity)
+  const to = [safeDecode(q < 0 ? rest : rest.slice(0, q)), fields.get('to') ?? '']
+  return {
+    ...draft,
+    to: parseAddresses(to.join(',')).map(formatAddress).join(', '),
+    cc: fields.get('cc') ?? '',
+    bcc: fields.get('bcc') ?? '',
+    subject: fields.get('subject') ?? '',
+    body: (fields.get('body') ?? '').replace(/\r\n?/g, '\n') + draft.body,
+  }
 }
 
 const EMAIL_RE = /^[^\s@<>()",;:]+@[^\s@<>()",;:.]+(?:\.[^\s@<>()",;:.]+)+$/

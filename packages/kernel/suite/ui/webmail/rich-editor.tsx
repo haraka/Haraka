@@ -1,7 +1,7 @@
 import DOMPurify from 'dompurify'
 import type { JSX } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { htmlToText } from '../../src/webmail/format.ts'
+import { htmlToText, linkTarget } from '../../src/webmail/format.ts'
 import { compose } from '../../src/webmail/compose.i18n.ts'
 import { cleanComposeHtml } from '../../src/webmail/sanitise.ts'
 import { type BodyView, readEditable, restoreEditable } from './body-view.ts'
@@ -90,12 +90,13 @@ export function RichEditor({
       // the dialog takes the focus, and the selection with it
       const selection = window.getSelection()
       const kept = selection !== null && selection.rangeCount > 0 ? selection.getRangeAt(0).cloneRange() : null
-      const url = await askText({
+      const typed = await askText({
         title: t('rich.link'),
         label: t('rich.link.prompt'),
         confirm: t('rich.link.confirm'),
       })
-      if (url === null || !/^(https?:|mailto:)/i.test(url)) return
+      const url = typed === null ? null : linkTarget(typed)
+      if (url === null) return
       // the page is inert, and the editor cannot take a command, until the closed dialog is out of the DOM
       while (document.querySelector('dialog[open]') !== null) await new Promise((next) => requestAnimationFrame(next))
       ref.current?.focus()

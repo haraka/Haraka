@@ -1,6 +1,6 @@
 import { Fragment, type JSX } from 'preact'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
-import { emptyDraft, parseAddresses, unsubscribeOf } from '../../src/webmail/compose.ts'
+import { mailtoDraft, unsubscribeOf } from '../../src/webmail/compose.ts'
 import {
   displayName,
   formatSize,
@@ -11,7 +11,6 @@ import {
   listDate,
   quoteBlocks,
   relativeAge,
-  safeDecode,
 } from '../../src/webmail/format.ts'
 import type { Email, EmailAddress, EmailBodyPart } from '../../src/webmail/jmap/types.ts'
 import { inlineParts, previewKind } from '../../src/webmail/preview.ts'
@@ -398,9 +397,9 @@ function MessageView({
       },
       '-',
       rights.maySetSeen && {
-        label: t('action.markUnread'),
+        label: email.keywords.$seen ? t('action.markUnread') : t('action.markRead'),
         icon: 'unread',
-        run: () => report(model.setKeyword([email.id], '$seen', false, { thread: false })),
+        run: () => report(model.setKeyword([email.id], '$seen', !email.keywords.$seen, { thread: false })),
       },
       rights.maySetKeywords && {
         label: flagged ? t('action.unflag') : t('action.flag'),
@@ -753,13 +752,7 @@ function HtmlBody({ html, inline, email }: { html: string; inline: Inline; email
       const href = a?.getAttribute('href') ?? ''
       if (!href.toLowerCase().startsWith('mailto:')) return
       e.preventDefault()
-      const to = safeDecode(href.slice(7).split('?')[0] ?? '')
-      compose({
-        ...emptyDraft(identities[0]),
-        to: parseAddresses(to)
-          .map((x) => x.email)
-          .join(', '),
-      })
+      compose(mailtoDraft(href, identities[0]))
     })
   }
 

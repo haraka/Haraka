@@ -13,6 +13,7 @@ import {
   invalidAddresses,
   isDraftEmpty,
   isEmail,
+  mailtoDraft,
   parseAddresses,
   pickIdentity,
   recipients,
@@ -337,5 +338,34 @@ describe('unsubscribeOf (List-Unsubscribe, RFC 2369)', () => {
     assert.equal(of(['mailto:%E0%A4%A@x.net']), null)
     assert.equal(of(null), null)
     assert.equal(of(undefined), null)
+  })
+})
+
+describe('mailtoDraft (RFC 6068)', () => {
+  test('the address, subject, body, cc and bcc of a link', () => {
+    const d = mailtoDraft(
+      'mailto:a@x.net,b@x.net?subject=Hello%20there&body=Line%20one%0D%0ALine%20two&cc=c@x.net&bcc=d@x.net',
+    )
+    assert.equal(d.to, 'a@x.net, b@x.net')
+    assert.equal(d.subject, 'Hello there')
+    assert.equal(d.body, 'Line one\nLine two')
+    assert.equal(d.cc, 'c@x.net')
+    assert.equal(d.bcc, 'd@x.net')
+  })
+
+  test('a plus is a plus, a to field adds recipients, an unknown field is ignored', () => {
+    const d = mailtoDraft('mailto:a+tag@x.net?to=b@x.net&subject=1+1&X-Other=y')
+    assert.equal(d.to, 'a+tag@x.net, b@x.net')
+    assert.equal(d.subject, '1+1')
+  })
+
+  test('a bare address, and malformed percent-encoding, still give a draft', () => {
+    assert.equal(mailtoDraft('MAILTO:a@x.net').to, 'a@x.net')
+    assert.equal(mailtoDraft('mailto:a@x.net?subject=100%').subject, '100%')
+  })
+
+  test('the body goes above the identity signature', () => {
+    const d = mailtoDraft('mailto:a@x.net?body=Hi', { id: 'i', textSignature: 'Bye' } as never)
+    assert.equal(d.body, 'Hi\n\n-- \nBye')
   })
 })

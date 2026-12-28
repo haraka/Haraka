@@ -99,6 +99,7 @@ function MaskedRow({
         <button
           type="button"
           class="link small"
+          aria-label={t('row.copyLabel', { address: m.email })}
           onClick={() => void copyText(m.email, (text, error) => model.notify(text, error), 'Address')}
         >
           {t('row.copy')}
@@ -117,11 +118,21 @@ function MaskedRow({
       </div>
       <div class="masked-actions">
         {m.state === 'enabled' || m.state === 'pending' ? (
-          <button type="button" disabled={busy} onClick={() => set('disabled')}>
+          <button
+            type="button"
+            disabled={busy}
+            aria-label={t('row.disableLabel', { address: m.email })}
+            onClick={() => set('disabled')}
+          >
             {t('row.disable')}
           </button>
         ) : (
-          <button type="button" disabled={busy} onClick={() => set('enabled')}>
+          <button
+            type="button"
+            disabled={busy}
+            aria-label={t('row.enableLabel', { address: m.email })}
+            onClick={() => set('enabled')}
+          >
             {t('row.enable')}
           </button>
         )}
@@ -130,6 +141,7 @@ function MaskedRow({
             type="button"
             class="danger"
             disabled={busy}
+            aria-label={t('row.deleteLabel', { address: m.email })}
             onClick={async () => {
               const sure = await askConfirm({
                 title: t('row.deleteTitle', { address: m.email }),

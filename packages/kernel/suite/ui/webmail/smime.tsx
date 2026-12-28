@@ -9,7 +9,7 @@ import { smime as ns } from '../../src/webmail/smime/smime.i18n.ts'
 import { type CertView, isSmimePart, LockedError, SmimeModel, type SmimeState } from '../../src/webmail/state/smime.ts'
 import { Store } from '../../src/webmail/state/store.ts'
 import { errorText } from '../../src/webmail/state/mail.ts'
-import { Dialog } from './dialogs.tsx'
+import { askConfirm, Dialog } from './dialogs.tsx'
 import { useApp, useStore } from './hooks.ts'
 import { useLocale, useT } from './i18n.tsx'
 import { saveFile } from '../shared/save-file.ts'
@@ -352,7 +352,7 @@ export function SmimeOptions({
 }
 
 /** Settings > S/MIME: your certificates (import a .p12), trusted and collected certificates. */
-export function SmimeSettings(): JSX.Element {
+export function SmimeSettings(): JSX.Element | null {
   const { smime, model } = useApp()
   const t = useT(ns)
   const locale = useLocale()
@@ -360,7 +360,7 @@ export function SmimeSettings(): JSX.Element {
   const [status, setStatus] = useState('')
   const form = useRef<HTMLFormElement>(null)
   const trustFile = useRef<HTMLInputElement>(null)
-  if (smime === null) return <p>{t('settings.disabled')}</p>
+  if (smime === null) return null
   const importP12 = async (e: Event): Promise<void> => {
     e.preventDefault()
     const f = new FormData(e.currentTarget as HTMLFormElement)
@@ -397,7 +397,7 @@ export function SmimeSettings(): JSX.Element {
         {s.identities.length === 0 ? <p class="muted">{t('yours.none')}</p> : null}
         <ul class="cert-list">
           {s.identities.map((c) => (
-            <CertRow key={c.fingerprint} cert={c} onRemove={() => act(smime.removeIdentity(c.fingerprint))} />
+            <CertRow key={c.fingerprint} cert={c} keepsKey onRemove={() => act(smime.removeIdentity(c.fingerprint))} />
           ))}
         </ul>
         {s.identities.length > 0 ? (
@@ -466,13 +466,35 @@ export function SmimeSettings(): JSX.Element {
   )
 }
 
-function CertRow({ cert, onRemove }: { cert: CertView; onRemove: () => void }): JSX.Element {
+/** `keepsKey`: removing it deletes a private key, which may be the only copy. */
+function CertRow({
+  cert,
+  keepsKey = false,
+  onRemove,
+}: {
+  cert: CertView
+  keepsKey?: boolean
+  onRemove: () => void
+}): JSX.Element {
   const t = useT(ns)
   const expired = cert.notAfter < Date.now()
+  const who = cert.emails.join(', ') || cert.name
+  const remove = async (): Promise<void> => {
+    if (
+      !keepsKey ||
+      (await askConfirm({
+        title: t('cert.removeKey.title', { name: who }),
+        message: t('cert.removeKey.message'),
+        confirm: t('cert.remove'),
+        danger: true,
+      }))
+    )
+      onRemove()
+  }
   return (
     <li class="cert-row">
       <span>
-        <strong>{cert.emails.join(', ') || cert.name}</strong>
+        <strong>{who}</strong>
         {cert.kind === 'trusted' ? <span class="chip">{t('cert.trusted')}</span> : null}
         {cert.kind === 'pinned' ? (
           <span class="chip">{t('cert.trustedFor', { address: cert.address ?? '' })}</span>
@@ -486,7 +508,7 @@ function CertRow({ cert, onRemove }: { cert: CertView; onRemove: () => void }): 
           })}
         </span>
       </span>
-      <button type="button" class="link danger" onClick={onRemove}>
+      <button type="button" class="link danger" aria-label={t('cert.removeLabel', { name: who })} onClick={remove}>
         {t('cert.remove')}
       </button>
     </li>

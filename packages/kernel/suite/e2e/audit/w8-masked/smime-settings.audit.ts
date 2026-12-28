@@ -157,10 +157,19 @@ test.describe('Settings → S/MIME', () => {
     await expect(yours(page).getByRole('button', { name: 'Unlock', exact: true })).toBeVisible()
   })
 
-  test('WM-SMI-013: Remove deletes the certificate at once', async ({ page, browserName }) => {
+  test('WM-SMI-013: Remove asks first, because the private key goes with it; Cancel keeps it', async ({
+    page,
+    browserName,
+  }) => {
     await signIn(page, browserName, userOf('s13'), '#/settings/smime')
     await importOwn(page, 's13')
     await yours(page).locator('.cert-row').getByRole('button', { name: 'Remove' }).click()
+    const ask = page.getByRole('dialog', { name: 'Remove the certificate for s13@suite.test?' })
+    await expect(ask).toContainText('you will not be able to open mail encrypted for this certificate')
+    await ask.getByRole('button', { name: 'Cancel' }).click()
+    await expect(yours(page).locator('.cert-row')).toHaveCount(1)
+    await yours(page).locator('.cert-row').getByRole('button', { name: 'Remove' }).click()
+    await ask.getByRole('button', { name: 'Remove' }).click()
     await expect(page.getByRole('dialog')).toHaveCount(0)
     await expect(yours(page).locator('.cert-row')).toHaveCount(0)
     await expect(yours(page)).toContainText('None yet.')

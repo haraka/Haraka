@@ -42,6 +42,8 @@ export const mail = defineNamespace('webmail-mail', {
   'list.messages': 'Messages',
   'list.range': '{first}–{last} of {total}',
   'list.empty': 'No messages',
+  'list.failed': 'Your mail did not load.',
+  'list.retry': 'Try again',
   'list.empty.search': 'No messages match your search',
   'list.empty.unread': 'No unread messages',
   'list.empty.flagged': 'No flagged messages',
