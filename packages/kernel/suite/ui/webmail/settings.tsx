@@ -13,6 +13,7 @@ import {
   toUtcDate,
   updateIdentity,
 } from '../../src/webmail/state/settings.ts'
+import { AccountHint } from './account-hint.tsx'
 import { askConfirm, ShortcutTable } from './dialogs.tsx'
 import { MaskedSettings } from './masked.tsx'
 import { BookingSettings } from './booking.tsx'
@@ -120,6 +121,7 @@ function SignOutEverywhere(): JSX.Element {
     <div>
       <h2>{t('tab.sessions')}</h2>
       <p class="muted">{t('signout.help')}</p>
+      <AccountHint />
       <button type="button" class="danger" disabled={busy} onClick={() => void run()}>
         {t('tab.sessions')}
       </button>
@@ -285,6 +287,7 @@ function Appearance(): JSX.Element {
           {t(label)}
         </label>
       ))}
+      <p class="muted">{t('theme.hint')}</p>
     </div>
   )
 }

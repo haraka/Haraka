@@ -231,7 +231,7 @@ test('WM-FLT-030: Remove rule removes one; saving writes the rest; the last one 
   await expect(rulesForm(page).getByText('No rules yet.')).toBeVisible()
 })
 
-test('WM-FLT-031: Save filters says Saving, then done; the script is webmail-filters and Active; reload shows every rule', async ({
+test('WM-FLT-031: Save and turn on says Saving, then done; the script is webmail-filters and Active; reload shows every rule', async ({
   page,
   browserName,
 }) => {
@@ -263,7 +263,7 @@ test('WM-FLT-024: Forward to with an empty or a bad address is stopped by the br
   await fillValues(page)
   const rule = ruleCard(page, 1)
   await rule.getByLabel('Action', { exact: true }).selectOption('redirect')
-  await rulesForm(page).getByRole('button', { name: 'Save filters' }).click()
+  await rulesForm(page).getByRole('button', { name: 'Save and turn on' }).click()
   await expect(rule.getByLabel('Forward address', { exact: true })).toBeFocused()
   await expect(page.getByRole('status').filter({ hasText: 'Saving' })).toHaveCount(0)
   expect(await scripts()).toEqual([])
@@ -271,7 +271,7 @@ test('WM-FLT-024: Forward to with an empty or a bad address is stopped by the br
   expect(
     await rule.getByLabel('Forward address', { exact: true }).evaluate((i: HTMLInputElement) => i.validity.valid),
   ).toBe(false)
-  await rulesForm(page).getByRole('button', { name: 'Save filters' }).click()
+  await rulesForm(page).getByRole('button', { name: 'Save and turn on' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Saving: done' })).toHaveCount(0)
   expect(await scripts()).toEqual([])
 })
@@ -284,7 +284,7 @@ async function refusal(page: Page, browserName: string, type: string, descriptio
     accountId: 'x',
     notCreated: { s: { type, description } },
   })
-  await rulesForm(page).getByRole('button', { name: 'Save filters' }).click()
+  await rulesForm(page).getByRole('button', { name: 'Save and turn on' }).click()
   await expect(status(page)).not.toHaveText(/^(Saving…)?$/)
   await expect(rulesForm(page)).toBeVisible()
   expect(await scripts()).toEqual([])
@@ -299,7 +299,7 @@ test('WM-FLT-032: a name already taken is refused with the server message and th
     'A script with that name exists',
   )
   await page.unroute('**/jmap/api')
-  await rulesForm(page).getByRole('button', { name: 'Save filters' }).click()
+  await rulesForm(page).getByRole('button', { name: 'Save and turn on' }).click()
   await expect(status(page)).toHaveText('Saving: done')
 })
 
@@ -310,7 +310,7 @@ test('WM-FLT-032: a script over the size limit is refused by the real server wit
   await openFilters(page, browserName)
   await rulesForm(page).getByRole('button', { name: 'Add rule' }).click()
   await ruleCard(page, 1).getByLabel('Value', { exact: true }).fill('x'.repeat(300_000))
-  await rulesForm(page).getByRole('button', { name: 'Save filters' }).click()
+  await rulesForm(page).getByRole('button', { name: 'Save and turn on' }).click()
   await expect(status(page)).toHaveText(/too large/i)
   expect(await scripts()).toEqual([])
 })
@@ -320,7 +320,7 @@ test('WM-FLT-032: with the most scripts the server allows, a save says why', asy
   await openFilters(page, browserName)
   await rulesForm(page).getByRole('button', { name: 'Add rule' }).click()
   await fillValues(page)
-  await rulesForm(page).getByRole('button', { name: 'Save filters' }).click()
+  await rulesForm(page).getByRole('button', { name: 'Save and turn on' }).click()
   await expect(status(page)).not.toHaveText(/^(Saving…)?$/)
   await evidence(page, 'w6-filters-01')
   expect(await scripts()).toHaveLength(64)

@@ -40,7 +40,7 @@ const fr: Translation<typeof filters.en> = {
   'rules.empty.title': 'Aucune règle pour l’instant.',
   'rules.empty.hint': 'Ajoutez une règle pour trier, marquer ou classer automatiquement les courriels reçus.',
   'rules.add': 'Ajouter une règle',
-  'rules.save': 'Enregistrer les filtres',
+  'rules.save': 'Enregistrer et activer',
   'rules.editRaw': 'Modifier en Sieve',
   'rule.default': 'Règle {n}',
   'rule.label': 'Règle {n}',

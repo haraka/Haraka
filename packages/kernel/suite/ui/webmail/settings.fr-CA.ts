@@ -22,6 +22,8 @@ const fr: Translation<typeof settingsText.en> = {
   'signout.message': 'Vous devrez vous reconnecter sur chaque appareil.',
   'signout.help':
     'Déconnecte tous les navigateurs et appareils de ce compte, y compris celui-ci, déconnecte les applications connectées et révoque les mots de passe d’application. Votre mot de passe reste inchangé. Utilisez cette option si un appareil est perdu ou si vous pensez qu’une autre personne s’est connectée.',
+  'account.unavailable':
+    'Pour changer votre mot de passe, ou pour configurer la connexion en deux étapes, les clés d’accès ou les mots de passe d’application, adressez-vous à la personne qui exploite ce serveur.',
   save: 'Enregistrer',
   saving: 'Enregistrement…',
   saved: 'Enregistré',
@@ -42,6 +44,7 @@ const fr: Translation<typeof settingsText.en> = {
   'theme.system': 'Suivre le système',
   'theme.light': 'Clair',
   'theme.dark': 'Sombre',
+  'theme.hint': 'Le thème est conservé sur cet appareil; la langue suit votre compte.',
   'images.unsupported': 'Ce serveur ne charge pas les images distantes.',
   'images.title': 'Charger les images distantes',
   'images.ask': 'Demander',

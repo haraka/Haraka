@@ -190,7 +190,7 @@ Chaque compte a des dossiers et des fichiers, accessibles par WebDAV à `https:/
 
 ## Messagerie Web {#webmail}
 
-`https://<host>/webmail/`. Connectez-vous avec votre adresse et votre mot de passe. Appuyez sur `?` pour afficher les raccourcis clavier. La recherche accepte `from:`, `to:`, `subject:`, `has:attachment`, `before:`, `after:` et d’autres; les opérateurs restent en anglais dans toutes les langues. Les paramètres contiennent les identités, les signatures, la réponse d’absence et la langue : **Paramètres → Apparence → Langue** est _Automatique_ (la langue de votre navigateur), _English_ ou _Français (Canada)_, et vous suit sur chaque appareil ([Langues](languages.md)).
+`https://<host>/webmail/`. Connectez-vous avec votre adresse et votre mot de passe, ou appuyez sur **Utiliser une clé d’accès**. Appuyez sur `?` pour afficher les raccourcis clavier. La recherche accepte `from:`, `to:`, `subject:`, `has:attachment`, `before:`, `after:` et d’autres; les opérateurs restent en anglais dans toutes les langues. Les paramètres contiennent les identités, les signatures, la réponse d’absence et la langue : **Paramètres → Apparence → Langue** est _Automatique_ (la langue de votre navigateur), _English_ ou _Français (Canada)_, et vous suit sur chaque appareil ([Langues](languages.md)).
 
 La messagerie Web et l’interface d’administration portent le nom de l’hôte sur lequel vous les ouvrez (`<host> mail`, `<host> admin`) : un serveur qui dessert plusieurs domaines montre donc à chacun son propre nom. Les clés `[main] title` de `webmail.ini` et `admin.ini` ne s’affichent que sur un hôte que le serveur ne dessert pas.
 
@@ -200,7 +200,7 @@ Paramètres → Notifications → _Afficher le nombre de messages non lus sur l�
 
 ### Rester connecté {#staying-signed-in}
 
-Les formulaires de connexion de la messagerie Web et de l’interface d’administration ont la case **Garder ma session ouverte sur cet appareil**, cochée par défaut. Le choix s’applique de la même façon à la connexion par mot de passe, par code d’authentification et par clé d’accès. La page d’autorisation OAuth des applications connectées n’a pas cette case, et une session obtenue par `POST /auth/token` n’est jamais mémorisée : ces sessions suivent `idle` et `absolute`.
+Les formulaires de connexion de la messagerie Web et de l’interface d’administration ont la case **Garder ma session ouverte sur cet appareil**, cochée par défaut. Le choix s’applique de la même façon à la connexion par mot de passe, par code d’authentification et par clé d’accès. Les pages de connexion et d’autorisation OAuth des applications connectées offrent une clé d’accès, mais n’ont pas cette case (une connexion par clé d’accès n’y est pas mémorisée), et une session obtenue par `POST /auth/token` n’est jamais mémorisée : ces sessions suivent `idle` et `absolute`.
 
 | `auth.ini [web]`    | par défaut | s’applique à                                                                                  |
 | ------------------- | ---------- | --------------------------------------------------------------------------------------------- |

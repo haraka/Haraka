@@ -21,6 +21,6 @@ test('filters: the rule editor fits a phone', async ({ page, browserName }, info
     rule.getByLabel('Folder', { exact: true }),
     rule.getByRole('button', { name: 'Add action' }),
     rules.getByRole('button', { name: 'Add rule' }),
-    rules.getByRole('button', { name: 'Save filters' }),
+    rules.getByRole('button', { name: 'Save and turn on' }),
   ])
 })
