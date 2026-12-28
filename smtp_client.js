@@ -8,6 +8,7 @@
 
 import events from 'node:events'
 
+import * as constants from '@haraka/constants'
 import * as net_utils from '@haraka/net-utils'
 import * as utils from '@haraka/utils'
 
@@ -551,6 +552,12 @@ client_lib.get_client_plugin = (plugin, connection, c, callback) => {
         )
         if (c.forwarding_host_pool) {
             get_host_pool(connection, c).failed(smtp_client.host, smtp_client.port)
+        }
+        // without a verdict, the queue hook may hand the message to outbound, under its own TLS policy
+        // (tls_mode is set by STARTTLS, and a certificate can be refused after our EHLO is sent)
+        const securing = ['starttls', 'ehlo'].includes(smtp_client.command)
+        if (securing && tls_socket.is_tls_mandatory(smtp_client.tls_mode)) {
+            return smtp_client.call_next(constants.denysoft, 'STARTTLS with the backend failed')
         }
         smtp_client.call_next()
     })

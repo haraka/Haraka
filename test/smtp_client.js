@@ -5,6 +5,7 @@ import { PassThrough } from 'node:stream'
 import path from 'node:path'
 
 import { Address } from '@haraka/email-address'
+import * as constants from '@haraka/constants'
 import * as fixtures from '@haraka/test-fixtures'
 import * as net_utils from '@haraka/net-utils'
 import * as message from '@haraka/email-message'
@@ -1293,6 +1294,25 @@ describe('smtp_client.get_client_plugin', () => {
         client.emit('connection-error', 'backend unreachable')
         assert.ok(nextCalled)
     })
+
+    for (const [tls, command, verdict] of [
+        ['verified', 'starttls', constants.denysoft],
+        ['required', 'starttls', constants.denysoft],
+        ['opportunistic', 'starttls', undefined],
+        ['verified', 'ehlo', constants.denysoft],
+        [undefined, 'ehlo', undefined],
+        ['required', 'mail', undefined],
+    ]) {
+        it(`a connection lost after ${command} with tls=${tls} ${verdict ? 'defers' : 'gives no verdict'}`, async () => {
+            const client = await getClientPlugin()
+            const verdicts = []
+            client.next = (retval) => verdicts.push(retval)
+            client.tls_mode = tls
+            client.command = command
+            client.socket.emit('error', new Error('wrong version number'))
+            assert.deepEqual(verdicts, [verdict])
+        })
+    }
 
     it('connection-error handler calls host_pool.failed when pool exists', async () => {
         const pool = new HostPool('10.0.0.1:25')

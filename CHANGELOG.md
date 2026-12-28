@@ -28,6 +28,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix(smtp_client): discard clear-text capabilities after TLS upgrade #3788
 - fix(tls): drop a server that sends plaintext after its STARTTLS reply
 - fix(tls): start TLS only after a 220 reply to STARTTLS
+- fix(smtp_client): defer when a required STARTTLS fails
 - fix(outbound): try the next MX when a server answers EHLO twice
 - fix(outbound): log a failed queue file removal #3772
 - fix(outbound): defer when a queue file rename fails #3801

@@ -902,7 +902,9 @@ test('tls_socket', async (t) => {
                     socket.on('line', (line) => {
                         lines.push(line)
                         if (!line.startsWith('2')) return
-                        socket.upgrade({ rejectUnauthorized: false }, () => resolve({ message: 'secured' }))
+                        socket.upgrade({ ca: TEST_CERT, servername: 'localhost' }, () =>
+                            resolve({ message: 'secured' }),
+                        )
                     })
                 })
                 if (outcome.message === 'secured') socket.destroy()
