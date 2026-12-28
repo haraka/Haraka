@@ -866,10 +866,30 @@ function connect(conn_options = {}) {
     // plugins/auth/auth_proxy
 
     const cryptoSocket = net.connect(conn_options)
+    // before pluggableStream's listener, whose line processor can call upgrade()
+    let received = Buffer.alloc(0)
+    let lines_read = 0
+    cryptoSocket.on('data', (data) => {
+        received = data
+        lines_read = 0
+    })
     const socket = new pluggableStream(cryptoSocket)
+    socket.on('line', () => lines_read++)
+
+    function has_unread_plaintext() {
+        if (received.length && received.at(-1) !== 0x0a) return true
+        // a caller that parses 'data' itself emits no lines
+        return lines_read > 0 && received.filter((byte) => byte === 0x0a).length > lines_read
+    }
 
     socket.upgrade = (options, cb2) => {
         if (socket.refuseUpgrade()) return
+        // RFC 3207 §4.2: it would be taken for, or joined to, a reply sent over TLS.
+        // Not marked source 'tls', which outbound answers by retrying without TLS.
+        if (has_unread_plaintext()) {
+            socket.removeAllListeners('line') // the unread lines answer nothing
+            return cryptoSocket.destroy(new Error('plaintext after the reply to STARTTLS'))
+        }
         const { rejectUnauthorized } = options
         if (tls_socket.tls_valid) {
             const host = conn_options.host

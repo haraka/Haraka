@@ -13,6 +13,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import tls_socket from '../tls_socket.js'
 import log from '../logger.js'
 import config from '@haraka/config'
+import * as net_utils from '@haraka/net-utils'
 import * as ocsp from '@haraka/ocsp'
 
 const TEST_CERT = fs.readFileSync(path.join(import.meta.dirname, 'config/tls_cert.pem'))
@@ -869,6 +870,51 @@ test('tls_socket', async (t) => {
             assert.equal(outcome, 'closed')
             assert.equal(prior.destroyed, true)
         })
+
+        for (const [name, reply, expected] of [
+            ['nothing', '220 go ahead\r\n', 'secured'],
+            ['an unfinished line', '220 go ahead\r\n250 injected', 'plaintext after the reply to STARTTLS'],
+            ['a whole line', '220 go ahead\r\n250 injected\r\n', 'plaintext after the reply to STARTTLS'],
+            ['an error', '220 go ahead\r\n454 injected\r\n', 'plaintext after the reply to STARTTLS'],
+            ['two errors', '220 go ahead\r\n454 one\r\n550 two\r\n', 'plaintext after the reply to STARTTLS'],
+            ['a continuation', '220 go ahead\r\n250-injected\r\n', 'plaintext after the reply to STARTTLS'],
+        ]) {
+            await t.test(`a server that sends ${name} after its STARTTLS reply`, { timeout: 5000 }, async () => {
+                const server = net.createServer((socket) => {
+                    socket.on('error', () => {})
+                    socket.write(reply)
+                    const secured = new tls.TLSSocket(socket, { isServer: true, key: TEST_KEY, cert: TEST_CERT })
+                    secured.on('error', () => {})
+                })
+                servers.push(server)
+                const port = await listen(server)
+
+                const socket = tls_socket.connect({ host: '127.0.0.1', port })
+                net_utils.add_line_processor(socket)
+                const closed = new Promise((resolve) => socket.once('close', resolve))
+                const errors = []
+                const lines = []
+                const outcome = await new Promise((resolve) => {
+                    socket.on('error', (err) => {
+                        errors.push(err)
+                        resolve(err)
+                    })
+                    socket.on('line', (line) => {
+                        lines.push(line)
+                        if (!line.startsWith('2')) return
+                        socket.upgrade({ ca: TEST_CERT, servername: 'localhost' }, () =>
+                            resolve({ message: 'secured' }),
+                        )
+                    })
+                })
+                if (outcome.message === 'secured') socket.destroy()
+                await closed
+                assert.equal(outcome.message, expected)
+                assert.ok(errors.length <= 1, 'reports the failure once')
+                assert.deepEqual(lines, ['220 go ahead\r\n'])
+                assert.equal(outcome.source, undefined, "outbound would retry a 'tls' failure without TLS")
+            })
+        }
 
         await t.test('an SNI cert from config/tls sends its intermediates', { timeout: 5000 }, async () => {
             await tls_socket.get_certs_dir('tls-chain')

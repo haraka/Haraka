@@ -214,6 +214,12 @@ export function try_auth_proxy(connection, hosts, user, passwd, cb, rejected) {
         }
         switch (command) {
             case 'starttls':
+                // RFC 3207 §4: the 220 would land in the TLS handshake
+                if (code !== '220') {
+                    connection.logerror(self, `unexpected STARTTLS reply: ${line.trimEnd()}`)
+                    socket.send_command('QUIT')
+                    break
+                }
                 this.upgrade({ rejectUnauthorized: tls_mode === 'verified' })
                 break
             case 'connect':

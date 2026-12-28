@@ -5,6 +5,7 @@ import { PassThrough } from 'node:stream'
 import path from 'node:path'
 
 import { Address } from '@haraka/email-address'
+import * as constants from '@haraka/constants'
 import * as fixtures from '@haraka/test-fixtures'
 import * as net_utils from '@haraka/net-utils'
 import * as message from '@haraka/email-message'
@@ -187,6 +188,7 @@ describe('SMTPClient line handler', () => {
         ['ehlo', '350'],
         ['helo', '350'],
         ['starttls', '354'],
+        ['starttls', '250'],
         ['xclient', '350'],
         ['auth', '150'],
         ['mail', '354'],
@@ -1293,6 +1295,56 @@ describe('smtp_client.get_client_plugin', () => {
         assert.ok(nextCalled)
     })
 
+    for (const [tls, command, verdict] of [
+        ['verified', 'starttls', constants.denysoft],
+        ['required', 'starttls', constants.denysoft],
+        ['opportunistic', 'starttls', undefined],
+        ['verified', 'ehlo', constants.denysoft],
+        [undefined, 'ehlo', undefined],
+        ['required', 'mail', undefined],
+    ]) {
+        it(`a connection lost after ${command} with tls=${tls} ${verdict ? 'defers' : 'gives no verdict'}`, async () => {
+            const client = await getClientPlugin()
+            const verdicts = []
+            client.next = (retval) => verdicts.push(retval)
+            client.tls_mode = tls
+            client.command = command
+            client.socket.emit('error', new Error('wrong version number'))
+            assert.deepEqual(verdicts, [verdict])
+        })
+    }
+
+    for (const [tls, verdict] of [
+        ['verified', constants.denysoft],
+        ['required', constants.denysoft],
+        ['opportunistic', undefined],
+    ]) {
+        for (const [name, line] of [
+            ['a garbled', 'garbage\r\n'],
+            ['an oversized', `220 ${'x'.repeat(65 * 1024)}\r\n`],
+        ]) {
+            it(`${name} reply to STARTTLS with tls=${tls} ${verdict ? 'defers' : 'gives no verdict'}`, async () => {
+                const client = await getClientPlugin()
+                const verdicts = []
+                client.next = (retval) => verdicts.push(retval)
+                client.tls_mode = tls
+                client.command = 'starttls'
+                client.socket.emit('line', line)
+                assert.deepEqual(verdicts, [verdict])
+            })
+        }
+    }
+
+    it('an AUTH misconfiguration gives no verdict once TLS is up', async () => {
+        const client = await getClientPlugin()
+        const verdicts = []
+        client.next = (retval) => verdicts.push(retval)
+        client.tls_mode = 'required'
+        client.command = 'ehlo'
+        client.emit('error', 'Unknown AUTH type: x')
+        assert.deepEqual(verdicts, [undefined])
+    })
+
     it('connection-error handler calls host_pool.failed when pool exists', async () => {
         const pool = new HostPool('10.0.0.1:25')
         pool.failed = (host, port) => {
@@ -1693,7 +1745,7 @@ describe('smtp_client', () => {
         client.load_tls_options({ key: Buffer.from('OutboundTlsKeyLoaded') })
 
         client.command = 'starttls'
-        cmds.line('250 Hello client.example.com\r\n')
+        cmds.line('220 go ahead\r\n')
 
         const decoder = new StringDecoder('utf8')
         const cent = Buffer.from(upgradeArgs.key)

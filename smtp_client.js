@@ -8,6 +8,7 @@
 
 import events from 'node:events'
 
+import * as constants from '@haraka/constants'
 import * as net_utils from '@haraka/net-utils'
 import * as utils from '@haraka/utils'
 
@@ -31,7 +32,11 @@ const is_oversized_reply = (lines) =>
     lines.reduce((bytes, line) => bytes + Buffer.byteLength(line), 0) > MAX_REPLY_BYTES
 
 // RFC 5321 §4.2.1: DATA is accepted with a 3yz, and other commands with a 2yz
-const is_accepted = (command, code) => code[0] === (command === 'data' ? '3' : '2')
+const is_accepted = (command, code) => {
+    // RFC 3207 §4: any other 2yz is a stray reply, and the 220 would land in the TLS handshake
+    if (command === 'starttls') return code === '220'
+    return code[0] === (command === 'data' ? '3' : '2')
+}
 
 const STATE = {
     IDLE: 1,
@@ -533,9 +538,16 @@ client_lib.get_client_plugin = (plugin, connection, c, callback) => {
         smtp_client.send_command('MAIL', `FROM:${connection.transaction.mail_from.format(!smtp_client.smtputf8)}`)
     })
 
+    // without a verdict, the queue hook may hand the message to outbound, under its own TLS policy
+    function defer_if_tls_required() {
+        if (!tls_socket.is_tls_mandatory(smtp_client.tls_mode)) return
+        smtp_client.call_next(constants.denysoft, 'STARTTLS with the backend failed')
+    }
+
     // these errors only get thrown when the connection is still active
     smtp_client.on('error', (msg) => {
         connection.logwarn(plugin, msg)
+        if (smtp_client.command === 'starttls') defer_if_tls_required()
         smtp_client.call_next()
     })
 
@@ -548,6 +560,8 @@ client_lib.get_client_plugin = (plugin, connection, c, callback) => {
         if (c.forwarding_host_pool) {
             get_host_pool(connection, c).failed(smtp_client.host, smtp_client.port)
         }
+        // tls_mode is set by STARTTLS, and a certificate can be refused after our EHLO is sent
+        if (['starttls', 'ehlo'].includes(smtp_client.command)) defer_if_tls_required()
         smtp_client.call_next()
     })
 
