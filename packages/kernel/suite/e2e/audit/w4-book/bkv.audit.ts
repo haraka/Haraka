@@ -64,6 +64,11 @@ async function fill(v: Visitor, slug: string, who = { name: 'Vera Visitor', emai
   if (who.note) await v.getByRole('textbox', { name: 'Note' }).fill(who.note)
 }
 
+/** Today shows only the times left in it; the last day of the week still has all of them. */
+async function laterDay(v: Visitor) {
+  await v.locator('.book-daybtn:not([disabled])').last().click()
+}
+
 async function bookInUi(v: Visitor, slug: string, who = { name: 'Vera Visitor', email: 'vera@remote.test', note: '' }) {
   await fill(v, slug, who)
   await v.getByRole('button', { name: 'Book' }).click()
@@ -620,6 +625,7 @@ test('WM-BKV-028: Reschedule offers a new time and the booking moves', async ({ 
   await v.getByRole('button', { name: 'Reschedule' }).click()
   await expect(v.getByRole('heading', { name: 'Pick a new time' })).toBeVisible()
   await expect(v.getByRole('button', { name: 'Keep this time' })).toBeVisible()
+  await laterDay(v)
   await v.locator('.book-times button').nth(2).click()
   await expect(v.locator('.book-when')).toHaveText(/ · moved$/)
   await expect.poll(async () => (await jmap.eventsTitled('Mover Visitor'))[0]?.start).not.toBe(before?.start)
@@ -651,6 +657,7 @@ test('WM-BKV-030: rescheduling to a time someone just took shows the banner as a
   await bookInUi(v, slug, { name: 'Late Visitor', email: 'late@remote.test', note: '' })
   const [before] = await jmap.eventsTitled('Late Visitor')
   await v.getByRole('button', { name: 'Reschedule' }).click()
+  await laterDay(v)
   const target = v.locator('.book-times button').nth(3)
   const label = (await target.getAttribute('aria-label')) as string
   const api = visitorApi(page.request, slug)
