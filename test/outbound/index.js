@@ -410,6 +410,25 @@ describe('outbound', () => {
             )
         })
 
+        for (const [name, contents] of [
+            ['string', (text) => text],
+            ['stream', (text) => Readable.from([Buffer.from(text)])],
+        ]) {
+            it(`keeps the headers of ${name} contents without a body`, async () => {
+                assert.equal(
+                    await queued_bytes(contents('Subject: x\nTo: b@example.com\n')),
+                    'Subject: x\r\nTo: b@example.com\r\n\r\n',
+                )
+            })
+
+            it(`separates headers and body of ${name} contents without a blank line`, async () => {
+                assert.equal(
+                    await queued_bytes(contents('Subject: x\nhello\n.world\n')),
+                    'Subject: x\r\n\r\nhello\r\n..world\r\n',
+                )
+            })
+        }
+
         it('scans a long CR run in linear time', async () => {
             // the fastest of a few runs, so a contention spike doesn't count
             const scan = async (crs) => {
