@@ -40,6 +40,12 @@ export function hook_unrecognized_command(next, connection, params) {
         return next()
     }
 
+    // RFC 4954 §4: "*" cancels the exchange
+    if (params[0] === '*' && !params[1]) {
+        connection.notes.authenticating = false
+        return connection.respond(501, '5.7.0 Authentication cancelled', () => next(OK))
+    }
+
     const am = connection.notes.auth_method
     if (am === AUTH_METHOD_CRAM_MD5 && connection.notes.auth_ticket) {
         return this.auth_cram_md5(next, connection, params)
@@ -102,6 +108,7 @@ export function check_user(next, connection, credentials, method) {
 
     // plugins.js moves on when a hook times out, and by then the client has its reply
     const hook = connection.current_hook
+    const started = Date.now()
     function hook_ended() {
         if (connection.current_hook === hook) return false
         connection.lognotice(plugin, 'ignoring an AUTH result that came after the hook ended')
@@ -163,8 +170,10 @@ export function check_user(next, connection, credentials, method) {
         connection.results.add({ name: 'auth' }, { fail: `${plugin.name}/${method}` })
 
         let delay = Math.pow(2, connection.notes.auth_fails - 1)
-        if (plugin.timeout && delay >= plugin.timeout) {
-            delay = plugin.timeout - 1
+        if (plugin.timeout) {
+            // answer before the hook times out, which would report the refusal as temporary
+            const elapsed = Math.round((Date.now() - started) / 1000)
+            delay = Math.min(delay, Math.max(0, plugin.timeout - 1 - elapsed))
         }
         connection.lognotice(plugin, `delaying for ${delay} seconds`)
         connection.auth_results(`auth=fail (${method.toLowerCase()}) smtp.auth=${utils.auth_results_value(safe_user)}`)
@@ -206,6 +215,10 @@ export function select_auth_method(next, connection, method) {
 
     connection.notes.authenticating = true
     connection.notes.auth_method = method
+    // an exchange that was cancelled or refused can leave these behind
+    connection.notes.auth_plain_asked_login = false
+    connection.notes.auth_login_asked_login = false
+    connection.notes.auth_login_userlogin = null
 
     if (method === AUTH_METHOD_PLAIN) return this.auth_plain(next, connection, split)
     if (method === AUTH_METHOD_LOGIN) return this.auth_login(next, connection, split)
@@ -239,7 +252,7 @@ export function auth_plain(next, connection, params) {
 export function auth_login(next, connection, params) {
     if (
         (!connection.notes.auth_login_asked_login && params[0]) ||
-        (connection.notes.auth_login_asked_login && !connection.notes.auth_login_userlogin)
+        (connection.notes.auth_login_asked_login && connection.notes.auth_login_userlogin == null)
     ) {
         if (!params[0]) return next(DENYDISCONNECT, 'bad protocol')
 
@@ -252,7 +265,7 @@ export function auth_login(next, connection, params) {
         return
     }
 
-    if (connection.notes.auth_login_userlogin) {
+    if (connection.notes.auth_login_userlogin != null) {
         const credentials = [connection.notes.auth_login_userlogin, utils.unbase64(params[0])]
 
         connection.notes.auth_login_userlogin = null

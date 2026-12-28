@@ -215,8 +215,10 @@ describe('xclient', () => {
         ]) {
             it(`${proto || 'no PROTO'} sets esmtp ${esmtp}`, async () => {
                 t.connection.esmtp = !esmtp
+                t.connection.encoding = 'binary'
                 await applyXclient(`ADDR=1.2.3.4 NAME=example.com ${proto}`.trim())
                 assert.equal(t.connection.esmtp, esmtp)
+                assert.equal(t.connection.encoding, 'utf8')
             })
         }
     })

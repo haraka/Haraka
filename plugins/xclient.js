@@ -162,6 +162,7 @@ export function hook_unrecognized_command(next, connection, params) {
         connection.set('hello', 'verb', xclient.proto === 'esmtp' ? 'EHLO' : 'HELO')
     }
     connection.esmtp = xclient.proto === 'esmtp'
+    connection.encoding = 'utf8'
     connection.xclient = true
     if (!xclient.name) return next(NEXT_HOOK, 'lookup_rdns')
 

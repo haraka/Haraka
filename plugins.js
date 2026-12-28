@@ -484,14 +484,13 @@ plugins.run_next_hook = (hook, object, params) => {
             if (retval === constants.cont) {
                 return plugins.run_next_hook(hook, object, params)
             }
-            if (hook === 'connect_init' || hook === 'disconnect') {
-                // these hooks ignore retval and always run for every plugin
+            if (ignores_retval(hook)) {
                 return plugins.run_next_hook(hook, object, params)
             }
         }
 
         const respond_method = `${hook}_respond`
-        if (item && is_deny_retval(retval) && hook.substring(0, 5) !== 'init_') {
+        if (item && is_deny_retval(retval) && !ignores_retval(hook) && hook.substring(0, 5) !== 'init_') {
             object.deny_respond = get_denyfn(object, hook, params, retval, msg, respond_method)
             plugins.run_hooks('deny', object, [retval, msg, item[0].name, item[1], params, hook])
         } else {
@@ -553,6 +552,12 @@ function is_required_hook(hook) {
         default:
             return false
     }
+}
+
+// these hooks run for every plugin, whatever each one answers. The deny hook doesn't run on a
+// closing connection, so a denied teardown hook would never get its respond.
+function ignores_retval(hook) {
+    return ['connect_init', 'reset_transaction', 'disconnect'].includes(hook)
 }
 
 function log_run_item(item, hook, retval, object, params, msg) {

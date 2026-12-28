@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 - fix(auth): hand challenge lines to SASL #3783
 - fix(auth): 504 to an unknown AUTH mechanism #3784
+- fix(auth): a cancelled or refused AUTH exchange ends
+- fix(auth): 454 when an AUTH hook times out
 - fix(auth): reset PLAIN challenge after a failed response #3767
 - fix(plugins): late cancelled callback keeps current hook #3779
 - fix(tls): drop certs removed from config/tls #3778
@@ -31,6 +33,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix(outbound): defer when a queue file rename fails #3801
 - fix(xclient): keep case and decode xtext #3786
 - fix(xclient): forget the relay's AUTH
+- fix: finish a disconnect when a teardown hook times out or denies
+- fix: don't exit when queueing fails after the client disconnects
+- fix: remove the spool file when a disconnect interrupts a reset
+- fix: HELO ends the ESMTP extensions, and EHLO restores UTF-8
+- fix: a denied VRFY keeps the transaction
 - fix(outbound): a split survives a failed read of its queue file
 - fix(outbound): bounce even when the original headers can't be read
 - fix(auth): ignore a login result after the hook timed out #3770

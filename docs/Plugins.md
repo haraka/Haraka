@@ -131,7 +131,7 @@ need to define them:
 
   Exceptions to next(OK):
 
-  - connect_init and disconnect hooks are **always called**.
+  - connect_init, reset_transaction and disconnect hooks are **always called**.
 
   - On the deny hook, `next(OK)` overrides the default CONT.
 
@@ -264,7 +264,7 @@ The Outbound hook ordering mirrors the Inbound hook order above until after `hoo
 
 ## Plugin Run Order
 
-Plugins are run on each hook in the order that they are specified in `config/plugins`. When a plugin returns anything other than `next()` on a hook, all subsequent plugins due to run on that hook are skipped (exceptions: connect_init, disconnect).
+Plugins are run on each hook in the order that they are specified in `config/plugins`. When a plugin returns anything other than `next()` on a hook, all subsequent plugins due to run on that hook are skipped (exceptions: connect_init, reset_transaction, disconnect).
 
 This is important as some plugins might rely on `results` or `notes` that have been set by plugins that need to run before them. This should be noted in the plugins documentation. Make sure to read it.
 
