@@ -226,6 +226,53 @@ describe('ComposeController', () => {
     assert.equal(c.state.draft.body, 'edited')
   })
 
+  test('switching identity swaps the Bcc and, in rich text, the HTML signature', async () => {
+    const acct = f.fake.account()
+    const first = [...acct.identities.values()][0] as Record<string, unknown>
+    first.bcc = [{ name: null, email: 'archive@example.com' }]
+    first.htmlSignature = '<p>Sig <b>A</b></p>'
+    acct.identities.set('i2', { ...first, id: 'i2', bcc: null, htmlSignature: '<p>Sig B</p>', mayDelete: true })
+    await m.loadIdentities()
+    const cleanHtml = (h: string) => h
+    const plain = new ComposeController(m, emptyDraft(m.state.identities[0]), { timers })
+    assert.equal(plain.state.draft.bcc, 'archive@example.com')
+    plain.update({ identityId: 'i2' })
+    assert.equal(plain.state.draft.bcc, '')
+    plain.update({ identityId: first.id as string })
+    assert.equal(plain.state.draft.bcc, 'archive@example.com')
+
+    const c = new ComposeController(m, emptyDraft(m.state.identities[0]), { timers, cleanHtml })
+    c.setRich(true)
+    assert.equal(c.state.draft.html, '<br><br><p>Sig <b>A</b></p>')
+    assert.equal(c.state.draft.body, '\n\n-- \nSig A')
+    c.update({ identityId: 'i2' })
+    assert.equal(c.state.draft.html, '<br><br><p>Sig B</p>')
+    assert.equal(c.state.draft.body, '\n\n-- \nSig B')
+    assert.equal(c.state.draft.bcc, '')
+    c.setRich(false)
+    assert.equal(c.state.draft.html, null)
+  })
+
+  test('the Bcc and the HTML signature a new message starts with do not make it worth saving', async () => {
+    const acct = f.fake.account()
+    const first = [...acct.identities.values()][0] as Record<string, unknown>
+    first.bcc = [{ name: null, email: 'archive@example.com' }]
+    first.htmlSignature = '<p>Sig</p>'
+    await m.loadIdentities()
+    const identity = m.state.identities[0]
+    const rich = new ComposeController(m, emptyDraft(identity), { timers, cleanHtml: (h) => h })
+    rich.setRich(true)
+    await rich.close()
+    const untouched = new ComposeController(m, emptyDraft(identity), { timers })
+    untouched.update({ identityId: identity?.id as string })
+    await untouched.close()
+    assert.equal(drafts().length, 0)
+    const edited = new ComposeController(m, emptyDraft(identity), { timers })
+    edited.update({ bcc: '' })
+    await edited.close()
+    assert.equal(drafts().length, 1)
+  })
+
   test('close saves a non-empty draft; an empty one is not saved; discard destroys', async () => {
     const empty = new ComposeController(m, emptyDraft(m.state.identities[0]), { timers })
     empty.update({ subject: '' })

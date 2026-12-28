@@ -38,7 +38,7 @@ export const emptyDraft = (identity?: Identity): Draft => ({
   identityId: identity?.id ?? null,
   to: '',
   cc: '',
-  bcc: '',
+  bcc: formatAddresses(identity?.bcc),
   subject: '',
   body: signatureBlock(identity),
   attachments: [],
@@ -51,6 +51,52 @@ export const emptyDraft = (identity?: Identity): Draft => ({
 export function signatureBlock(identity: Identity | undefined): string {
   const sig = identity?.textSignature.trim()
   return sig ? `\n\n-- \n${sig}` : ''
+}
+
+/** Sanitises an identity's HTML signature (`cleanSignatureHtml`); a compose without one never uses HTML signatures. */
+export type CleanHtml = (html: string) => string
+
+/** The identity's HTML signature, cleaned; empty when it has none. */
+function htmlSignature(identity: Identity | undefined, clean: CleanHtml | undefined): string {
+  const html = identity === undefined || clean === undefined ? '' : clean(identity.htmlSignature).trim()
+  return htmlToText(html).trim() === '' ? '' : html
+}
+
+/** What the text part of a rich message ends with for `identity`: the text of its HTML signature, else its plain one. */
+export function signatureText(identity: Identity | undefined, clean?: CleanHtml): string {
+  const html = htmlSignature(identity, clean)
+  return html === '' ? signatureBlock(identity) : `\n\n-- \n${htmlToText(html).trim()}`
+}
+
+/** What the HTML of a rich message ends with for `identity`: its HTML signature, else its plain one. */
+export function signatureHtml(identity: Identity | undefined, clean?: CleanHtml): string {
+  const html = htmlSignature(identity, clean)
+  return html === '' ? textToHtml(signatureBlock(identity)) : `<br><br>${html}`
+}
+
+/** Rich text from the draft's plain body; its plain signature at the end becomes the identity's HTML signature. */
+export function richDraft(draft: Draft, identity: Identity | undefined, clean?: CleanHtml): Draft {
+  const plain = signatureBlock(identity)
+  const rich = signatureText(identity, clean)
+  const unchanged = rich === plain || (plain === '' ? draft.body.endsWith(rich) : !draft.body.endsWith(plain))
+  if (unchanged) return { ...draft, html: textToHtml(draft.body) }
+  const head = draft.body.slice(0, draft.body.length - plain.length)
+  return { ...draft, body: head + rich, html: textToHtml(head) + signatureHtml(identity, clean) }
+}
+
+/** `text` with its end `from` replaced by `to`; a text that does not end with `from` is left alone. */
+export function swapTail(text: string, from: string, to: string): string {
+  if (from !== '') return text.endsWith(from) ? text.slice(0, text.length - from.length) + to : text
+  return text + to
+}
+
+/** The Bcc field after the sender changes: the old identity's Bcc addresses go, the new one's come in. */
+export function swapBcc(bcc: string, from: Identity | undefined, to: Identity | undefined): string {
+  if (!from?.bcc?.length && !to?.bcc?.length) return bcc
+  const gone = new Set((from?.bcc ?? []).map(lower))
+  const kept = parseAddresses(bcc).filter((a) => !gone.has(lower(a)))
+  const have = new Set(kept.map(lower))
+  return formatAddresses([...kept, ...(to?.bcc ?? []).filter((a) => !have.has(lower(a)))])
 }
 
 /** A draft from a `mailto:` link (RFC 6068): the address in the path; `to`, `cc`, `bcc`, `subject` and `body` in the query. */
@@ -68,7 +114,7 @@ export function mailtoDraft(href: string, identity?: Identity): Draft {
     ...draft,
     to: parseAddresses(to.join(',')).map(formatAddress).join(', '),
     cc: fields.get('cc') ?? '',
-    bcc: fields.get('bcc') ?? '',
+    bcc: [draft.bcc, fields.get('bcc') ?? ''].filter(Boolean).join(', '),
     subject: fields.get('subject') ?? '',
     body: (fields.get('body') ?? '').replace(/\r\n?/g, '\n') + draft.body,
   }
@@ -331,10 +377,11 @@ export function recipients(draft: Draft): string[] {
   return out
 }
 
-export const isDraftEmpty = (d: Draft, signature = ''): boolean =>
+/** Nothing the user wrote: `signature` and `bcc` are what the identity puts in a new message. */
+export const isDraftEmpty = (d: Draft, signature = '', bcc = ''): boolean =>
   d.to.trim() === '' &&
   d.cc.trim() === '' &&
-  d.bcc.trim() === '' &&
+  d.bcc.trim() === bcc.trim() &&
   d.subject.trim() === '' &&
   d.attachments.length === 0 &&
   d.body.trim() === signature.trim()

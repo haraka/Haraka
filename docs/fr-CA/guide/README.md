@@ -1,5 +1,5 @@
 ---
-sourceHash: "da42c7c70dfe"
+sourceHash: "2e2636925ffe"
 sections:
   "haraka-v4-user-guide": "232c0773e51c"
   "install": "7fff35a86a31"
@@ -9,7 +9,7 @@ sections:
   "mail-clients": "fe921737e3f4"
   "calendars-and-contacts": "c6dd2e824a0a"
   "files": "358e8ff5575d"
-  "webmail": "eacab41a97d5"
+  "webmail": "71596f53debb"
   "masked-addresses": "515d9b33e39a"
   "booking-pages": "fbc17bb098f1"
   "video-calls-in-bookings-and-meetings": "03a188e288d6"
@@ -190,7 +190,7 @@ Chaque compte a des dossiers et des fichiers, accessibles par WebDAV à `https:/
 
 ## Messagerie Web {#webmail}
 
-`https://<host>/webmail/`. Connectez-vous avec votre adresse et votre mot de passe. Appuyez sur `?` pour afficher les raccourcis clavier. La recherche accepte `from:`, `to:`, `subject:`, `has:attachment`, `before:`, `after:` et d’autres; les opérateurs restent en anglais dans toutes les langues. Les paramètres contiennent les identités, les signatures, la réponse d’absence et la langue : **Paramètres → Apparence → Langue** est _Automatique_ (la langue de votre navigateur), _English_ ou _Français (Canada)_, et vous suit sur chaque appareil ([Langues](languages.md)).
+`https://<host>/webmail/`. Connectez-vous avec votre adresse et votre mot de passe. Appuyez sur `?` pour afficher les raccourcis clavier. La recherche accepte `from:`, `to:`, `subject:`, `has:attachment`, `before:`, `after:` et d’autres; les opérateurs restent en anglais dans toutes les langues. Les paramètres contiennent les identités (nom, « Répondre à », adresse Cci ajoutée à chaque message envoyé depuis l’identité, signatures en texte brut et en texte enrichi), la réponse d’absence et la langue : **Paramètres → Apparence → Langue** est _Automatique_ (la langue de votre navigateur), _English_ ou _Français (Canada)_, et vous suit sur chaque appareil ([Langues](languages.md)).
 
 La messagerie Web et l’interface d’administration portent le nom de l’hôte sur lequel vous les ouvrez (`<host> mail`, `<host> admin`) : un serveur qui dessert plusieurs domaines montre donc à chacun son propre nom. Les clés `[main] title` de `webmail.ini` et `admin.ini` ne s’affichent que sur un hôte que le serveur ne dessert pas.
 

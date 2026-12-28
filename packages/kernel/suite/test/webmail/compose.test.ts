@@ -19,7 +19,12 @@ import {
   recipients,
   replyDraft,
   replySubject,
+  richDraft,
   signatureBlock,
+  signatureHtml,
+  signatureText,
+  swapBcc,
+  swapTail,
   unsubscribeOf,
 } from '../../src/webmail/compose.ts'
 import type { Email, Identity } from '../../src/webmail/jmap/types.ts'
@@ -367,5 +372,73 @@ describe('mailtoDraft (RFC 6068)', () => {
   test('the body goes above the identity signature', () => {
     const d = mailtoDraft('mailto:a@x.net?body=Hi', { id: 'i', textSignature: 'Bye' } as never)
     assert.equal(d.body, 'Hi\n\n-- \nBye')
+  })
+})
+
+describe('identity Bcc and HTML signature', () => {
+  const archive = { name: 'Archive', email: 'archive@example.com' }
+  const withBcc: Identity = { ...me, bcc: [archive] }
+  const html: Identity = { ...me, htmlSignature: '<p>Alice <b>Example</b></p>' }
+  const clean = (h: string): string => h
+
+  test('a new message, a reply and a forward start with the identity Bcc; mailto adds its own', () => {
+    assert.equal(emptyDraft(withBcc).bcc, 'Archive <archive@example.com>')
+    assert.equal(emptyDraft(me).bcc, '')
+    const opts = { identities: [withBcc] }
+    assert.equal(replyDraft(email(), false, opts).bcc, 'Archive <archive@example.com>')
+    assert.equal(forwardDraft(email(), opts).bcc, 'Archive <archive@example.com>')
+    assert.equal(mailtoDraft('mailto:a@x.net?bcc=z@x.net', withBcc).bcc, 'Archive <archive@example.com>, z@x.net')
+    assert.equal(mailtoDraft('mailto:a@x.net', me).bcc, '')
+  })
+
+  test('swapBcc takes the old identity Bcc out and the new one in, keeping what the person typed', () => {
+    const other: Identity = {
+      ...me,
+      bcc: [
+        { name: null, email: 'ARCHIVE@example.com' },
+        { name: null, email: 'n@x.net' },
+      ],
+    }
+    assert.equal(swapBcc('Archive <archive@example.com>, z@x.net', withBcc, me), 'z@x.net')
+    assert.equal(swapBcc('z@x.net', me, withBcc), 'z@x.net, Archive <archive@example.com>')
+    assert.equal(swapBcc('z@x.net, archive@example.com', withBcc, other), 'z@x.net, ARCHIVE@example.com, n@x.net')
+    assert.equal(swapBcc('half-typed, ', me, me), 'half-typed, ')
+    assert.equal(swapBcc('', withBcc, me), '')
+  })
+
+  test('swapTail replaces the end, or adds one where there was none', () => {
+    assert.equal(swapTail('Hi\n\n-- \nA', '\n\n-- \nA', '\n\n-- \nB'), 'Hi\n\n-- \nB')
+    assert.equal(swapTail('Hi edited', '\n\n-- \nA', '\n\n-- \nB'), 'Hi edited')
+    assert.equal(swapTail('Hi', '', '\n\n-- \nB'), 'Hi\n\n-- \nB')
+  })
+
+  test('rich text carries the HTML signature and its text form; without a cleaner it carries the plain one', () => {
+    assert.equal(signatureHtml(html, clean), '<br><br><p>Alice <b>Example</b></p>')
+    assert.equal(signatureText(html, clean), '\n\n-- \nAlice Example')
+    assert.equal(signatureHtml(html), textToHtml(signatureBlock(html)))
+    assert.equal(signatureText(html), signatureBlock(html))
+    const draft = { ...emptyDraft(html), body: `Hi${signatureBlock(html)}` }
+    const rich = richDraft(draft, html, clean)
+    assert.equal(rich.html, 'Hi<br><br><p>Alice <b>Example</b></p>')
+    assert.equal(rich.body, 'Hi\n\n-- \nAlice Example')
+    assert.equal(richDraft(draft, html).html, textToHtml(draft.body))
+    assert.equal(richDraft(draft, me, clean).html, textToHtml(draft.body))
+  })
+
+  test('rich text leaves a body alone when its plain signature was removed, or the HTML one is in it already', () => {
+    const removed = { ...emptyDraft(html), body: 'Hi' }
+    assert.equal(richDraft({ ...removed, body: 'Hi' }, { ...html, textSignature: 'Alice' }, clean).html, 'Hi')
+    const bare: Identity = { ...html, textSignature: '' }
+    const once = richDraft({ ...emptyDraft(bare), body: 'Hi' }, bare, clean)
+    assert.equal(once.html, 'Hi<br><br><p>Alice <b>Example</b></p>')
+    assert.equal(richDraft({ ...once, html: undefined }, bare, clean).html, textToHtml(once.body))
+  })
+
+  test('isDraftEmpty ignores the identity Bcc, not a changed one', () => {
+    const bcc = formatAddresses([archive])
+    const sig = signatureBlock(withBcc)
+    assert.equal(isDraftEmpty(emptyDraft(withBcc), sig, bcc), true)
+    assert.equal(isDraftEmpty({ ...emptyDraft(withBcc), bcc: 'other@x.net' }, sig, bcc), false)
+    assert.equal(isDraftEmpty({ ...emptyDraft(withBcc), bcc: '' }, sig, bcc), false)
   })
 })

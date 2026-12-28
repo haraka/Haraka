@@ -5235,3 +5235,23 @@ a.button.join-call {
 :root:lang(fr) .compose-foot > button {
   white-space: nowrap;
 }
+
+.rich-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.rich-field .rich {
+  min-height: 8rem;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  padding: 0 10px;
+  font-weight: 400;
+}
+
+.rich-field .compose-body {
+  min-height: 6rem;
+}

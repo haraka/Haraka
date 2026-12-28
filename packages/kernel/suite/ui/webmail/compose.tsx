@@ -9,7 +9,7 @@ import type { Identity } from '../../src/webmail/jmap/types.ts'
 import type { ComposeController } from '../../src/webmail/state/compose.ts'
 import { errorText } from '../../src/webmail/state/mail.ts'
 import { useApp, useStore } from './hooks.ts'
-import { recipients, textToHtml } from '../../src/webmail/compose.ts'
+import { recipients } from '../../src/webmail/compose.ts'
 import { AddressInput } from './address-input.tsx'
 import { setComposeMode } from './theme.ts'
 import { RichEditor } from './rich-editor.tsx'
@@ -41,6 +41,9 @@ export function ComposePane({
   const identities = useStore(model.store, (x) => x.identities)
   useStore(masked.store, (x) => x.list)
   const [showCc, setShowCc] = useState(s.draft.cc !== '' || s.draft.bcc !== '')
+  useEffect(() => {
+    if (s.draft.bcc !== '') setShowCc(true)
+  }, [s.draft.bcc])
   const [dragging, setDragging] = useState(false)
   const files = useRef<HTMLInputElement>(null)
   const first = useRef<HTMLInputElement>(null)
@@ -265,7 +268,7 @@ export function ComposePane({
           onClick={() => {
             const next = !rich
             setComposeMode(next ? 'rich' : 'plain')
-            c.update({ html: next ? textToHtml(s.draft.body) : null })
+            c.setRich(next)
           }}
         >
           {rich ? t('mode.plain') : t('mode.rich')}
