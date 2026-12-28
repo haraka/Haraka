@@ -2538,5 +2538,10 @@
     "file": "packages/protocols/sieve/src/vacation.ts",
     "text": "return `${tag}Content-Type: text/plain; charset=utf-8\\r\\nContent-Transfer-Encoding: quoted-printable\\r\\n\\r\\n${quotedPrintable(body)}`",
     "why": "MIME header (RFC 2045, RFC 3282)"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/roving.ts",
+    "text": "const [back, forward] = orientation === 'vertical' ? ['ArrowUp', 'ArrowDown'] : ['ArrowLeft', 'ArrowRight']",
+    "why": "KeyboardEvent key names"
   }
 ]
