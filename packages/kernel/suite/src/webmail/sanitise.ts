@@ -270,3 +270,16 @@ const COMPOSE_CONFIG: Config = {
 export function cleanComposeHtml(purify: DOMPurify, html: string): string {
   return purify.sanitize(html, COMPOSE_CONFIG) as string
 }
+
+/**
+ * An identity's HTML signature as a message may carry it: through the reader's sanitiser (no remote images,
+ * backgrounds or style URLs, no scripts or forms), then the composer's (no page styling). `html` is untrusted: any
+ * JMAP client can set it.
+ */
+export function cleanSignatureHtml(sanitise: Sanitiser, purify: DOMPurify, html: string): string {
+  if (html.trim() === '') return ''
+  const { document } = sanitise(html, {})
+  const body = (/<body[^>]*>([\s\S]*)<\/body>/i.exec(document) as RegExpExecArray)[1] as string
+  // the reader keeps a blocked URL in a data-remote-* attribute so it can be shown later; a signature has no later
+  return (purify.sanitize(body, { ...COMPOSE_CONFIG, ALLOW_DATA_ATTR: false }) as string).replace(/<img>/g, '')
+}

@@ -34,9 +34,12 @@ export function RichEditor({
   onChange,
   restore,
   onView,
+  label,
 }: {
   initial: string
   onChange: (html: string, text: string) => void
+  /** The field's accessible name; default "Message". */
+  label?: string
   /** Where the user was when this editor last closed: focus and selection go back there. */
   restore?: BodyView | undefined
   onView?: (view: BodyView) => void
@@ -140,7 +143,7 @@ export function RichEditor({
         contentEditable
         role="textbox"
         aria-multiline="true"
-        aria-label={t('field.message')}
+        aria-label={label ?? t('field.message')}
         tabIndex={0}
         onInput={() => {
           changed()

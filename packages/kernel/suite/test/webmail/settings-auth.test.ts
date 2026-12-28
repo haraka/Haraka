@@ -24,9 +24,16 @@ test('identity and vacation settings round trip through JMAP', async () => {
     await updateIdentity(f.client, id, {
       name: 'Alice B',
       textSignature: 'sig',
+      htmlSignature: '<p>sig</p>',
       replyTo: [{ name: null, email: 'r@x.org' }],
+      bcc: [{ name: 'Archive', email: 'archive@x.org' }],
     })
-    assert.equal(f.fake.account().identities.get(id)?.textSignature, 'sig')
+    const stored = f.fake.account().identities.get(id)
+    assert.equal(stored?.textSignature, 'sig')
+    assert.equal(stored?.htmlSignature, '<p>sig</p>')
+    assert.deepEqual(stored?.bcc, [{ name: 'Archive', email: 'archive@x.org' }])
+    await updateIdentity(f.client, id, { bcc: null })
+    assert.equal(f.fake.account().identities.get(id)?.bcc, null)
     await assert.rejects(
       updateIdentity(f.client, 'nope', { name: 'x' }),
       (e: unknown) => e instanceof JmapError && e.type === 'notFound',

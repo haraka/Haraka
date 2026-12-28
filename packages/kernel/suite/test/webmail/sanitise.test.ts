@@ -4,6 +4,7 @@ import DOMPurify from 'dompurify'
 import { JSDOM } from 'jsdom'
 import {
   cleanComposeHtml,
+  cleanSignatureHtml,
   createSanitiser,
   FRAME_SANDBOX,
   frameCsp,
@@ -201,4 +202,27 @@ test('CSS escapes stay escaped in the output; only the blocked parts go', () => 
   )
   assert.equal(inline.remoteBlocked, 1)
   assert.match(body(inline.document), /style="font-family:\\22 Segoe UI\\22;background:none"/)
+})
+
+test('cleanSignatureHtml keeps formatting and links, and never carries scripts or remote resources', () => {
+  const purify = DOMPurify(window as unknown as Parameters<typeof DOMPurify>[0])
+  const clean = (html: string) => cleanSignatureHtml(sanitise, purify, html)
+  assert.equal(
+    clean('<p>Alice<br><b>Example</b> <a href="https://example.com/a">site</a></p>'),
+    '<p>Alice<br><b>Example</b> <a href="https://example.com/a" rel="noopener noreferrer">site</a></p>',
+  )
+  const hostile = clean(
+    '<p onclick="x()">Hi</p><script>alert(1)</script><img src="https://t.example/p.gif" onerror="x()">' +
+      '<img src="http://t.example/q.gif"><img src="//t.example/r.gif"><img src="/proxy/s.gif"><img src="cid:logo">' +
+      '<div style="background:url(https://t.example/b.png);color:red">x</div><table background="https://t.example/t.png"><tr><td>y</td></tr></table>' +
+      '<style>@import url(https://t.example/i.css);p{background:url(https://t.example/c.png)}</style>' +
+      '<iframe src="https://t.example/f"></iframe><form action="https://t.example/f"><input name=a></form>' +
+      '<a href="javascript:alert(1)">j</a><link rel="stylesheet" href="https://t.example/l.css">',
+  )
+  assert.doesNotMatch(
+    hostile,
+    /script|onclick|onerror|t\.example|<img|<style|<iframe|<form|<input|<link|javascript:|url\(/i,
+  )
+  assert.match(hostile, /<p>Hi<\/p>/)
+  assert.equal(clean('   '), '')
 })

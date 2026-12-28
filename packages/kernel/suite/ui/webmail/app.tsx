@@ -1,14 +1,12 @@
-import DOMPurify from 'dompurify'
 import type { JSX } from 'preact'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { AuthClient } from '../../src/webmail/auth.ts'
 import { inboxUnread as inboxUnreadEmails } from '../../src/webmail/badge.ts'
-import { type Draft, draftFromEmail, emptyDraft, recipients, textToHtml } from '../../src/webmail/compose.ts'
+import { type Draft, draftFromEmail, emptyDraft, recipients, richDraft } from '../../src/webmail/compose.ts'
 import type { RuntimeConfig } from '../../src/webmail/runtime-config.ts'
 import { type Command, KeyMap } from '../../src/webmail/keys.ts'
 import type { CalendarAlert } from '../../src/webmail/cal/types.ts'
 import { formatRoute, parseRoute, type Route } from '../../src/webmail/routes.ts'
-import { createSanitiser } from '../../src/webmail/sanitise.ts'
 import { CalendarModel } from '../../src/webmail/state/calendar.ts'
 import { ContactsModel } from '../../src/webmail/state/contacts.ts'
 import { FilesModel } from '../../src/webmail/state/files.ts'
@@ -26,6 +24,7 @@ import { PUSH_PING } from '../../src/webmail/jmap/client.ts'
 import type { Id } from '../../src/webmail/jmap/types.ts'
 import { appBadge } from './app-badge.ts'
 import { tabBadge } from './browser-tab.ts'
+import { cleanSignature, sanitise } from './html-clean.ts'
 import { indexedDbStorage } from './smime-db.ts'
 import { sealWithUnlock, UnlockHost } from './smime.tsx'
 import { CalendarAlerts } from './calendar-alerts.tsx'
@@ -55,7 +54,6 @@ import { SwipeNav } from './swipe-nav.ts'
 import { inboxOnScreen, tabCount, viewingInbox } from './tab-badge.ts'
 import { composeMode, firstDayOfWeek, readingPane, setReadingPane, setSidebarHidden, sidebarHidden } from './theme.ts'
 
-const sanitise = createSanitiser(DOMPurify)
 const composeKeys = new WeakMap<ComposeController, number>()
 let composeSeq = 0
 
@@ -221,10 +219,15 @@ export function App({
       // A new message follows the remembered mode; a saved draft keeps its own.
       const start =
         savedId === null && draft.html === undefined && composeMode() === 'rich'
-          ? { ...draft, html: textToHtml(draft.body) }
+          ? richDraft(
+              draft,
+              model.state.identities.find((i) => i.id === (draft.identityId ?? model.state.identities[0]?.id)),
+              cleanSignature,
+            )
           : draft
       const c = new ComposeController(model, start, {
         savedId,
+        cleanHtml: cleanSignature,
         undoSendMs: config.undoSendMs,
         announceSent: false,
         ...(smime === null

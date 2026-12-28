@@ -257,7 +257,7 @@ mail. A domain's page has a **Files** switch. [Files](files.md) has the mount st
 
 `https://<host>/webmail/`. Sign in with your address and password. Press `?` for the keyboard shortcuts. Search
 accepts `from:`, `to:`, `subject:`, `has:attachment`, `before:`, `after:` and more; the operators stay English in every
-language. Settings hold identities, signatures, the vacation reply and the language: **Settings → Appearance →
+language. Settings hold identities (name, Reply-To, a Bcc address added to each message sent from it, plain and rich-text signatures), the vacation reply and the language: **Settings → Appearance →
 Language** is *Automatic* (your browser's language), *English* or *Français (Canada)*, and follows you to every device
 ([Languages](languages.md)).
 
