@@ -6,15 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 #### Fixed
 
-- fix(auth): hand challenge lines to SASL #3783
+- fix(auth): AUTH exchanges start, cancel and end per RFC 4954 #3767, #3783
 - fix(auth): 504 to an unknown AUTH mechanism #3784
-- fix(auth): a cancelled or refused AUTH exchange ends
-- fix(auth): 454 when an AUTH hook times out
-- fix(auth): reset PLAIN challenge after a failed response #3767
+- fix(auth): 454 when an AUTH hook times out, and ignore its late result #3770
 - fix(plugins): late cancelled callback keeps current hook #3779
-- fix(tls): drop certs removed from config/tls #3778
+- fix(tls): a config/tls reload drops removed certs, keeps working ones #3778
 - fix(tls): read certs in config/tls without openssl
-- fix(tls): a cert in config/tls stays until its replacement is usable
 - fix(tls): load certs that have SANs and no CN
 - fix(auth_proxy): 454 when backend is down #3802
 - fix(outbound): add the missing Status to bounces #3773
@@ -25,23 +22,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix(outbound): flush delivers each message once #3777
 - fix(outbound): close multipart/related in a bounce without an image #3790
 - fix(outbound): drop Message-Id from envelope ID #3789
-- fix: keep teardown state on late responses #3795
+- fix: a disconnect finishes and cleans up despite slow or denying hooks #3795
 - fix(outbound): bounce refused rcpts on a 4xx to DATA
 - fix(outbound): declare SMTPUTF8 for recipients #3787
 - fix(smtp_client): discard clear-text capabilities after TLS upgrade #3788
 - fix(outbound): log a failed queue file removal #3772
 - fix(outbound): defer when a queue file rename fails #3801
-- fix(xclient): keep case and decode xtext #3786
-- fix(xclient): forget the relay's AUTH
-- fix: finish a disconnect when a teardown hook times out or denies
+- fix(xclient): keep case, decode xtext, forget the relay's AUTH #3786
 - fix: don't exit when queueing fails after the client disconnects
-- fix: remove the spool file when a disconnect interrupts a reset
 - fix: HELO ends the ESMTP extensions, and EHLO restores UTF-8
 - fix: a denied VRFY keeps the transaction
+- fix: a plugin's pause and resume after end-of-DATA doesn't reopen the message
 - fix(outbound): a split survives a failed read of its queue file
-- fix(outbound): bounce even when the original headers can't be read
-- fix(auth): ignore a login result after the hook timed out #3770
-- fix(outbound): a bounce hook timeout doesn't lose the bounce #3781
+- fix(outbound): send the bounce after a hook timeout or a failed header read #3781
 
 ### [3.6.0] - 2026-12-26
 
