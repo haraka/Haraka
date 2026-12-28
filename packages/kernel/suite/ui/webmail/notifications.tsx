@@ -167,8 +167,10 @@ export function Notifications(): JSX.Element {
     if (key === null) return
     setStatus('asking')
     try {
-      if ((await Notification.requestPermission()) !== 'granted') {
-        setStatus('blocked')
+      const answer = await Notification.requestPermission()
+      if (answer !== 'granted') {
+        // a closed prompt answers 'default': a later click asks again
+        setStatus(answer === 'denied' ? 'blocked' : '')
         return
       }
       const reg = await navigator.serviceWorker.ready

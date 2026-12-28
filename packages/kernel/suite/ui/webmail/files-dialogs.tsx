@@ -306,9 +306,7 @@ function Confirm({
     )
   return (
     <Dialog title={t('confirm.quota.title')} onClose={closeFilesDialog}>
-      <p>
-        {t('confirm.quota.body', { count: dialog.fits.length + dialog.left.length, free: formatSize(dialog.free) })}
-      </p>
+      <p>{t('confirm.quota.body', { count: dialog.left.length, free: formatSize(dialog.free) })}</p>
       <div class="form-foot">
         <button type="button" class="push-right" onClick={closeFilesDialog}>
           {t('action.cancel')}

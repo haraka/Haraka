@@ -112,6 +112,7 @@ export function Filters(): JSX.Element {
                 <td>
                   <button
                     type="button"
+                    aria-label={t('scripts.editLabel', { name: s.name ?? s.id })}
                     onClick={() => act(t('status.opening'), t('status.opening.done'), () => open(s))}
                   >
                     {t('scripts.edit')}
@@ -119,6 +120,7 @@ export function Filters(): JSX.Element {
                   {s.isActive ? (
                     <button
                       type="button"
+                      aria-label={t('scripts.turnOffLabel', { name: s.name ?? s.id })}
                       onClick={() =>
                         act(t('status.turningOff'), t('status.turningOff.done'), async () => {
                           await activateScript(model.client, null)
@@ -131,6 +133,7 @@ export function Filters(): JSX.Element {
                   ) : (
                     <button
                       type="button"
+                      aria-label={t('scripts.turnOnLabel', { name: s.name ?? s.id })}
                       onClick={() =>
                         act(t('status.turningOn'), t('status.turningOn.done'), async () => {
                           await activateScript(model.client, s.id)
@@ -144,6 +147,7 @@ export function Filters(): JSX.Element {
                   <button
                     type="button"
                     disabled={s.isActive}
+                    aria-label={t('scripts.deleteLabel', { name: s.name ?? s.id })}
                     onClick={() =>
                       act(t('status.deleting'), t('status.deleting.done'), async () => {
                         await deleteScript(model.client, s.id)
@@ -421,6 +425,7 @@ function RuleCard({
               </select>
               <input
                 aria-label={t('condition.value')}
+                required
                 value={c.value}
                 onInput={(e) => setCondition(i, { ...c, value: value(e) })}
               />
@@ -499,6 +504,7 @@ function RuleCard({
               <input
                 aria-label={t('action.forwardAddress')}
                 type="email"
+                required
                 value={a.address}
                 onInput={(e) => setAction(i, { ...a, address: value(e) })}
               />

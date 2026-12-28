@@ -209,13 +209,13 @@ test('WM-RDR-014: the HTML body is a sandboxed frame without scripts; its height
   await expect.poll(async () => (await frame.boundingBox())?.height ?? 0).toBeGreaterThan(1500)
 })
 
-test('WM-RDR-015: a mailto link in an HTML message opens compose to that address (the query is ignored)', async ({
+test('WM-RDR-015: a mailto link in an HTML message opens compose to that address, with its subject and cc', async ({
   page,
   request,
 }) => {
   await deliver(request, {
     subject: 'Mailto link',
-    html: '<p><a href="mailto:Help%20Desk@example.org?subject=Ignored&amp;cc=x@example.org">write us</a></p>',
+    html: '<p><a href="mailto:Help%20Desk@example.org?subject=Hello%20there&amp;cc=x@example.org">write us</a></p>',
     fromEmail: 'm@example.net',
     read: true,
   })
@@ -225,7 +225,8 @@ test('WM-RDR-015: a mailto link in an HTML message opens compose to that address
   const compose = page.getByRole('region', { name: 'Compose' })
   await expect(compose).toBeVisible()
   await expect(compose.locator('input[name=to]')).toHaveValue('Help Desk@example.org')
-  await expect(compose.locator('input[name=subject]')).toHaveValue('')
+  await expect(compose.locator('input[name=subject]')).toHaveValue('Hello there')
+  await expect(compose.locator('input[name=cc]')).toHaveValue('x@example.org')
 })
 
 test('WM-RDR-018: with the reading pane on and nothing open the reader shows the hint', async ({ page }) => {

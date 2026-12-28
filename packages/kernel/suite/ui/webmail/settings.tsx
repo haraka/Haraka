@@ -205,10 +205,12 @@ function Vacation(): JSX.Element {
   const submit = async (e: Event): Promise<void> => {
     e.preventDefault()
     const f = new FormData(e.currentTarget as HTMLFormElement)
+    const [from, to] = [String(f.get('from') ?? ''), String(f.get('to') ?? '')]
+    if (from !== '' && to !== '' && to < from) return setStatus({ error: t('vacation.range') })
     const patch = {
       isEnabled: f.get('enabled') === 'on',
-      fromDate: toUtcDate(String(f.get('from') ?? '')),
-      toDate: toUtcDate(String(f.get('to') ?? '')),
+      fromDate: toUtcDate(from),
+      toDate: toUtcDate(to),
       subject: String(f.get('subject') ?? '') || null,
       textBody: String(f.get('body') ?? '') || null,
     }

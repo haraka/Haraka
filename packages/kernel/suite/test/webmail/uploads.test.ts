@@ -415,6 +415,26 @@ describe('UploadQueue', () => {
     await until(() => q.items[1]?.state === 'error' && q.items[1]?.attempts === 0)
   })
 
+  test('a blob the server keeps losing is sent again once, then the file fails', async () => {
+    q.close()
+    let sends = 0
+    q = new UploadQueue(
+      {
+        clientFor: () => f.client,
+        commit: async (_, entries) => entries.map(() => ({ ok: false, error: { type: 'blobNotFound' } })),
+        nameLimits: () => model.limits,
+        send: async (client, file) => {
+          sends++
+          return client.upload(file)
+        },
+      },
+      { batchMs: 5, doneMs: 60_000 },
+    )
+    q.add([file('a.txt')], target())
+    await until(() => q.items[0]?.state === 'error')
+    assert.equal(sends, 2)
+  })
+
   test('active is true only while bytes or commits are in flight; clearFinished and dismiss', async () => {
     q.close()
     const gate = Promise.withResolvers<void>()

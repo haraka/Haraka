@@ -152,3 +152,24 @@ test('the files shortcut table names every files command once', () => {
   ])
     assert.ok(commands.includes(c as never), c)
 })
+
+test('the help tables list the aliases the keymap answers to', () => {
+  const keyOf = (name: string): string => (name === 'esc' ? 'Escape' : name === 'enter' ? 'Enter' : name)
+  const tables = [
+    ['mail', SHORTCUTS],
+    ['calendar', CALENDAR_SHORTCUTS],
+    ['contacts', CONTACTS_SHORTCUTS],
+  ] as const
+  for (const [mode, table] of tables) {
+    const k = new KeyMap()
+    for (const [groups, command] of table)
+      for (const alternative of groups.flat().filter((a) => !a.includes('>') && !a.includes('+') && a.length > 0))
+        if (!/[↑↓←→]/.test(alternative))
+          assert.equal(k.command({ key: keyOf(alternative) }, mode), command, `${mode}: ${alternative}`)
+  }
+  const keysOf = (table: typeof SHORTCUTS, command: string) =>
+    table.filter(([, c]) => c === command).flatMap(([g]) => g.flat())
+  assert.deepEqual(keysOf(SHORTCUTS, 'archive'), ['e', 'y'])
+  assert.deepEqual(keysOf(CALENDAR_SHORTCUTS, 'back'), ['esc'])
+  assert.deepEqual(keysOf(CONTACTS_SHORTCUTS, 'back'), ['esc'])
+})

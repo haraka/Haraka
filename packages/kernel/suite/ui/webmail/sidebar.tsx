@@ -170,16 +170,20 @@ function MailSidebar({ route, onPick }: { route: Route; onPick: () => void }): J
               <input
                 class="rename"
                 aria-label={t('folder.name')}
-                value={m.name}
+                defaultValue={m.name}
                 ref={(el) => el?.focus()}
                 onKeyDown={(e) => {
-                  const el = e.currentTarget
-                  if (e.key === 'Enter') {
-                    setEditing(null)
-                    if (el.value.trim() && el.value !== m.name) model.updateMailbox(m.id, { name: el.value.trim() })
-                  } else if (e.key === 'Escape') setEditing(null)
+                  if (e.key === 'Enter') e.currentTarget.blur()
+                  else if (e.key === 'Escape') {
+                    e.currentTarget.value = m.name
+                    e.currentTarget.blur()
+                  }
                 }}
-                onBlur={() => setEditing(null)}
+                onBlur={(e) => {
+                  const name = e.currentTarget.value.trim()
+                  setEditing(null)
+                  if (name && name !== m.name) model.updateMailbox(m.id, { name })
+                }}
               />
             ) : (
               <button

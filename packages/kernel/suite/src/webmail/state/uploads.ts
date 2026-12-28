@@ -300,8 +300,9 @@ export class UploadQueue {
   #commitFailed(i: UploadItem, error: SetError): void {
     if (error.type === 'alreadyExists' && error.existingId !== undefined)
       this.#patch(i.id, { state: 'conflict', existingId: error.existingId, mode: null })
-    // the blob expired (24 hours): send the bytes again
-    else if (error.type === 'blobNotFound') this.#patch(i.id, { state: 'queued', blobId: undefined, progress: 0 })
+    // the blob expired (24 hours): send the bytes again, once
+    else if (error.type === 'blobNotFound' && i.attempts === 0)
+      this.#patch(i.id, { state: 'queued', blobId: undefined, progress: 0, attempts: 1 })
     else this.#patch(i.id, { state: 'error', error: fileErrorText(error, { name: i.name }) })
   }
 

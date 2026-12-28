@@ -6,6 +6,7 @@ import { errorText, PAGE, type Row, type Sort, type Tab } from '../../src/webmai
 import { useApp, useStore } from './hooks.ts'
 import { useT } from './i18n.tsx'
 import { Icon } from './icons.tsx'
+import { tabKeys } from './roving.ts'
 import { mail } from './mail.i18n.ts'
 import { emlName, rowMenu } from './mail-menus.tsx'
 import { onLongPress } from './long-press.ts'
@@ -36,6 +37,7 @@ export function MessageList(): JSX.Element {
   const openThread = useStore(model.store, (s) => s.open?.threadId ?? null)
   const view = useStore(model.store, (s) => s.view)
   const errors = useStore(model.store, (s) => s.list.errors)
+  const status = useStore(model.store, (s) => s.status)
   const ref = useRef<HTMLDivElement>(null)
   const [range, setRange] = useState({ start: 0, end: 30 })
   const [scroll, setScroll] = useState({ top: 0, height: 0 })
@@ -120,6 +122,9 @@ export function MessageList(): JSX.Element {
 
   const rows: JSX.Element[] = []
   const end = Math.min(range.end, total)
+  // one Tab stop in the list: the cursor row, else the first one on screen
+  const cursorAt = cursor === null ? -1 : model.indexOf(cursor)
+  const stop = cursorAt >= range.start && cursorAt < end ? cursorAt : range.start
   for (let i = range.start; i < end; i++) {
     const row = model.row(i)
     const style = { transform: `translateY(${i * ROW_HEIGHT}px)` }
@@ -138,7 +143,8 @@ export function MessageList(): JSX.Element {
         data-id={id}
         class={`row${row.unread ? ' unread' : ''}${isSel ? ' selected' : ''}${cursor === id ? ' cursor' : ''}${openThread === row.email.threadId ? ' open' : ''}`}
         style={style}
-        tabIndex={-1}
+        tabIndex={i === stop ? 0 : -1}
+        onFocus={(e) => e.target === e.currentTarget && model.setCursor(id)}
         draggable
         data-menu-default={cursor === id ? '' : undefined}
         onContextMenu={contextMenu(
@@ -281,7 +287,17 @@ export function MessageList(): JSX.Element {
         <div class="spacer" style={{ height: `${total * ROW_HEIGHT}px` }}>
           {rows}
         </div>
-        {loaded && total === 0 ? (
+        {status === 'error' ? (
+          <div class="empty-wrap">
+            <div class="empty">
+              <Icon name="inbox" />
+              <p class="empty-title">{t('list.failed')}</p>
+              <button type="button" class="primary" onClick={() => void model.start()}>
+                {t('list.retry')}
+              </button>
+            </div>
+          </div>
+        ) : loaded && total === 0 ? (
           <div class="empty-wrap">
             <div class="empty">
               <Icon name={view.search ? 'search' : tab === 'vip' ? 'star' : tab === 'flagged' ? 'flag' : 'inbox'} />
@@ -367,12 +383,13 @@ function ListHeader(): JSX.Element {
         checked={loaded > 0 && selected >= loaded}
         onChange={(e) => (e.currentTarget.checked ? model.selectAll() : model.clearSelection())}
       />
-      <div class="tabs" role="tablist" aria-label={t('list.tabs')}>
+      <div class="tabs" role="tablist" aria-label={t('list.tabs')} onKeyDown={(e) => tabKeys(e, 'horizontal')}>
         {tabs.map(([id, label]) => (
           <button
             key={id}
             type="button"
             role="tab"
+            tabIndex={options.tab === id ? 0 : -1}
             aria-selected={options.tab === id}
             class={`tab${options.tab === id ? ' current' : ''}`}
             onClick={() => report(pick(id))}

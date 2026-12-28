@@ -9,7 +9,6 @@ import {
   resetFilters,
   scripts,
   scriptText,
-  bobCount,
   sentOn,
   smtp,
   tag,
@@ -240,17 +239,20 @@ test('WM-FLT-015: "is" needs the whole value, "contains" a part', async ({ page,
   await expect.poll(async () => (await findMail(exact))?.folders).toEqual(['Archive'])
 })
 
-test('WM-FLT-018: an empty value matches every message (no warning)', async ({ page, browserName }) => {
+test('WM-FLT-018: a rule with an empty value, which would match every message, is refused by the form', async ({
+  page,
+  browserName,
+}) => {
   await openFilters(page, browserName)
-  await makeRules(page, [{ name: 'Oops', conditions: [{ kind: 'from', value: '' }], actions: [{ kind: 'discard' }] }])
-  expect(await scriptText((await scripts())[0] as never)).toContain('address :contains "from" ""')
-  // every mail of the account is dropped, so the proof that delivery has run is another account's mail after it
-  const gone = tag('anything at all')
-  await smtp({ subject: gone })
-  const bob = tag('bob sentinel')
-  await smtp({ subject: bob, to: 'bob@suite.test' })
-  await expect.poll(async () => (await bobCount(bob)) > 0).toBe(true)
-  expect(await findMail(gone)).toBeNull()
+  const form = page.getByRole('form', { name: 'Filter rules' })
+  await form.getByRole('button', { name: 'Add rule' }).click()
+  await form.getByLabel('Action', { exact: true }).selectOption('discard')
+  await form.getByRole('button', { name: 'Save filters' }).click()
+  await expect(page.getByLabel('Value', { exact: true })).toBeFocused()
+  expect(await scripts()).toEqual([])
+  const kept = tag('anything at all')
+  await smtp({ subject: kept })
+  await delivered(kept)
 })
 
 test('WM-FLT-019: Move to folder files the mail in the chosen folder, also a nested one; a gone folder stays an option', async ({
@@ -486,6 +488,7 @@ test('WM-FLT-005: the rule as "Add rule" starts it keeps every message once, in 
 }) => {
   await openFilters(page, browserName)
   await page.getByRole('form', { name: 'Filter rules' }).getByRole('button', { name: 'Add rule' }).click()
+  await page.getByLabel('Value', { exact: true }).fill('carol')
   await page.getByRole('button', { name: 'Save filters' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Saving: done' })).toBeVisible()
   const subject = tag('default rule')

@@ -14,6 +14,7 @@ import { mailIndicator } from './mail-indicator.ts'
 import { contextMenu, copyText, linkTo, type MenuEntry, openInNewTab, openMenu } from './menu.tsx'
 import { useT } from './i18n.tsx'
 import { ShareNotifications } from './sharing.tsx'
+import { tabKeys } from './roving.ts'
 import { shell } from './shell.i18n.ts'
 import { getTheme, setTheme, type Theme } from './theme.ts'
 
@@ -77,12 +78,13 @@ export function Rail({
   return (
     <nav class="rail" aria-label={t('rail.label')}>
       <img class="rail-logo" src="./favicon.svg" alt={config.title} width={30} height={30} />
-      <div class="rail-apps" role="tablist" aria-orientation="vertical">
+      <div class="rail-apps" role="tablist" aria-orientation="vertical" onKeyDown={(e) => tabKeys(e, 'vertical')}>
         {apps.map((a) => (
           <button
             key={a.section}
             type="button"
             role="tab"
+            tabIndex={a.section === (apps.some((x) => x.section === section) ? section : apps[0]?.section) ? 0 : -1}
             aria-selected={a.section === section}
             aria-label={a.section === 'mail' && mail !== null ? `${a.label}, ${mail.label}` : undefined}
             class={`rail-app${a.section === section ? ' current' : ''}`}

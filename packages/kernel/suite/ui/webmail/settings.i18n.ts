@@ -34,6 +34,7 @@ export const settingsText = defineNamespace('webmail-settings', {
   'vacation.enabled': 'Send an automatic reply',
   'vacation.from': 'From',
   'vacation.until': 'Until',
+  'vacation.range': '“Until” cannot be before “From”.',
   'vacation.subject': 'Subject',
   'vacation.subjectExample': 'Out of office',
   'vacation.message': 'Message',

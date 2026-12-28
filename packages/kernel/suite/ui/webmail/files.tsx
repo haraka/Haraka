@@ -916,7 +916,6 @@ export function FilesScreen({ route }: { route: FilesRoute }): JSX.Element {
           <button
             type="button"
             class="icon-btn files-info"
-            aria-pressed={pane}
             aria-label={pane ? t('details.hide') : t('details.show')}
             title={t('details.title', { shortcut: 'i' })}
             onClick={() => togglePane(setPane)}

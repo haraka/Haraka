@@ -42,6 +42,8 @@ const fr: Translation<typeof mail.en> = {
   'list.messages': 'Messages',
   'list.range': '{first}–{last} de {total}',
   'list.empty': 'Aucun message',
+  'list.failed': 'Impossible de charger vos courriels.',
+  'list.retry': 'Réessayer',
   'list.empty.search': 'Aucun message ne correspond à votre recherche',
   'list.empty.unread': 'Aucun message non lu',
   'list.empty.flagged': 'Aucun message avec drapeau',

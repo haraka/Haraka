@@ -173,9 +173,10 @@ test('WM-A11-003: focus returns to the button after its menu and its dialog, and
   await expect(page.getByRole('article', { name: 'Conversation' })).toBeFocused()
 })
 
-test('WM-A11-004: conversation rows and their hover buttons are not tab stops', async ({ page }) => {
+test('WM-A11-004: the list has one tab stop, the cursor row; the hover buttons are not tab stops', async ({ page }) => {
   await fakeLogin(page)
-  await expect(page.locator('.row[role=option]:not([tabindex="-1"]), .row-act:not([tabindex="-1"])')).toHaveCount(0)
+  await expect(page.locator('.row[role=option]:not([tabindex="-1"])')).toHaveCount(1)
+  await expect(page.locator('.row-act:not([tabindex="-1"])')).toHaveCount(0)
   await page.getByRole('checkbox', { name: 'Select all' }).focus()
   const stops: string[] = []
   for (let i = 0; i < 12; i++) {
@@ -187,26 +188,28 @@ test('WM-A11-004: conversation rows and their hover buttons are not tab stops', 
       }),
     )
   }
-  expect(stops.some((s) => /^DIV\.row|row-act/.test(s))).toBe(false)
+  expect(stops.some((s) => /^DIV\.row/.test(s))).toBe(true)
+  expect(stops.some((s) => /row-act/.test(s))).toBe(false)
   await page.keyboard.press('Escape')
 })
 
-test('WM-A11-005: arrow keys do not move between the tabs of the rail or of the list', async ({ page }) => {
+test('WM-A11-005: arrow keys move the focus between the tabs of the rail and of the list; Enter selects', async ({
+  page,
+}) => {
   await fakeLogin(page)
-  const mail = page.getByRole('navigation', { name: 'Apps' }).getByRole('tab', { name: 'Mail' })
+  const apps = page.getByRole('navigation', { name: 'Apps' })
+  const mail = apps.getByRole('tab', { name: 'Mail' })
   await mail.focus()
   await page.keyboard.press('ArrowDown')
-  await expect(mail).toBeFocused()
+  await expect(apps.getByRole('tab').nth(1)).toBeFocused()
   await expect(mail).toHaveAttribute('aria-selected', 'true')
   const all = page.getByRole('tab', { name: 'All', exact: true })
   const unread = page.getByRole('tab', { name: 'Unread' })
   await all.focus()
   await page.keyboard.press('ArrowRight')
-  await expect(all).toBeFocused()
+  await expect(unread).toBeFocused()
   await expect(all).toHaveAttribute('aria-selected', 'true')
   await expect(unread).toHaveAttribute('aria-selected', 'false')
-  await page.keyboard.press('Tab')
-  await expect(unread).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(unread).toHaveAttribute('aria-selected', 'true')
 })

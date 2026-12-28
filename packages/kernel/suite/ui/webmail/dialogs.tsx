@@ -33,8 +33,14 @@ export function Dialog({
     const opener = document.activeElement
     if (d !== null && !d.open) d.showModal()
     // The dialog leaves the page with its state, not through close(), so the browser never returns the focus.
+    // a key pressed while the dialog was closing may already have moved the focus on
     return () => {
-      if (opener instanceof HTMLElement && opener.isConnected) opener.focus()
+      if (
+        opener instanceof HTMLElement &&
+        opener.isConnected &&
+        (document.activeElement ?? document.body) === document.body
+      )
+        opener.focus()
     }
   }, [])
   return (

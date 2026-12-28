@@ -83,7 +83,7 @@ export const SHORTCUTS: readonly ShortcutRow[] = [
   [[['r']], 'reply', 'mail.reply'],
   [[['a']], 'replyAll', 'mail.replyAll'],
   [[['f']], 'forward', 'mail.forward'],
-  [[['e']], 'archive', 'mail.archive'],
+  [[['e', 'y']], 'archive', 'mail.archive'],
   [[['#']], 'delete', 'mail.delete'],
   [[['s']], 'flag', 'mail.flag'],
   [[['shift+I']], 'markRead', 'mail.markRead'],
@@ -113,11 +113,13 @@ export const CALENDAR_SHORTCUTS: readonly ShortcutRow[] = [
   [[['a', '4']], 'agendaView', 'calendar.agendaView'],
   [[['c']], 'newEvent', 'calendar.newEvent'],
   [[['/']], 'search', 'calendar.search'],
+  [[['esc']], 'back', 'calendar.back'],
 ]
 
 export const CONTACTS_SHORTCUTS: readonly ShortcutRow[] = [
   [[['c']], 'newContact', 'contacts.newContact'],
   [[['/']], 'search', 'contacts.search'],
+  [[['esc']], 'back', 'contacts.back'],
 ]
 
 export const FILES_SHORTCUTS: readonly ShortcutRow[] = [

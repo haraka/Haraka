@@ -151,6 +151,14 @@ export function safeDecode(s: string): string {
   }
 }
 
+/** What a typed link address points to: `www.` and a bare address get their scheme; only http(s) and mailto links are allowed. */
+export function linkTarget(typed: string): string | null {
+  const raw = typed.trim()
+  if (/^(?:https?:|mailto:)/i.test(raw)) return raw
+  if (/^www\./i.test(raw)) return `https://${raw}`
+  return /^[^\s@/:]+@[^\s@/:]+$/.test(raw) ? `mailto:${raw}` : null
+}
+
 /** Splits plain text into text and link segments; trailing punctuation stays outside a link. */
 export function linkify(text: string): TextSegment[] {
   const out: TextSegment[] = []
@@ -161,9 +169,7 @@ export function linkify(text: string): TextSegment[] {
     if (trail !== null && !(trail[0].startsWith(')') && raw.includes('('))) raw = raw.slice(0, -trail[0].length)
     const start = m.index
     if (start > last) out.push({ text: text.slice(last, start) })
-    const url =
-      raw.includes('@') && !raw.includes('/') ? `mailto:${raw}` : raw.startsWith('www.') ? `https://${raw}` : raw
-    out.push({ url, text: raw })
+    out.push({ url: linkTarget(raw) ?? raw, text: raw })
     last = start + raw.length
   }
   if (last < text.length) out.push({ text: text.slice(last) })

@@ -35,6 +35,7 @@ const fr: Translation<typeof settingsText.en> = {
   'vacation.enabled': 'Envoyer une réponse automatique',
   'vacation.from': 'Du',
   'vacation.until': 'Jusqu’au',
+  'vacation.range': '« Jusqu’au » ne peut pas précéder « Du ».',
   'vacation.subject': 'Objet',
   'vacation.subjectExample': 'Absence du bureau',
   'vacation.message': 'Message',

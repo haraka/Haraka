@@ -28,6 +28,7 @@ import { newEventFor } from './calendar.tsx'
 import { askConfirm, askText } from './dialogs.tsx'
 import { useLocale, useT } from './i18n.tsx'
 import { Icon } from './icons.tsx'
+import { onLongPress } from './long-press.ts'
 import { contextMenu, copyText, linkTo, openInNewTab } from './menu.tsx'
 import { openShare, ShareButton } from './sharing.tsx'
 
@@ -112,14 +113,28 @@ export function ContactsScreen({ card }: { card: string | null }): JSX.Element {
     screenKeys.current = (command: Command): boolean => {
       if (editing !== null) return false
       if (command === 'newContact' && mayCreate) setEditing('new')
+      else if (command === 'back' && card !== null) navigate(formatRoute({ kind: 'contacts', card: null }))
       else return false
       return true
     }
     return () => {
       screenKeys.current = null
     }
-  }, [screenKeys, editing, mayCreate])
+  }, [screenKeys, editing, mayCreate, card, navigate])
 
+  // iOS sends no contextmenu for a long press: the press opens the row's menu
+  const listRef = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const el = listRef.current
+    if (el === null) return
+    return onLongPress(el, (at) => {
+      const row = at.closest('.card-row')
+      if (row === null) return
+      const box = row.getBoundingClientRect()
+      const pos = { clientX: box.left + Math.min(24, box.width / 2), clientY: box.top + box.height / 2 }
+      row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, ...pos }))
+    })
+  }, [])
   const open = (id: string | null): void => navigate(formatRoute({ kind: 'contacts', card: id }))
   useSwipeBack(card === null ? null : () => open(null))
   const cardMenu = (c: Card) =>
@@ -203,7 +218,7 @@ export function ContactsScreen({ card }: { card: string | null }): JSX.Element {
             </button>
           ) : null}
         </div>
-        <section class="card-list" aria-label={t('list.title')}>
+        <section class="card-list" aria-label={t('list.title')} ref={listRef}>
           {groupByInitial(cards, locale).map(([letter, group]) => (
             <section key={letter} class="letter-group" aria-label={letter}>
               <h3 class="letter">{letter}</h3>
@@ -276,6 +291,7 @@ export function ContactsScreen({ card }: { card: string | null }): JSX.Element {
             editing={editing === 'edit'}
             onEdit={(on) => setEditing(on ? 'edit' : null)}
             onDeleted={() => open(null)}
+            onBack={() => open(null)}
           />
         ) : (
           <div class="empty empty-reader">
@@ -310,11 +326,13 @@ function CardPane({
   editing,
   onEdit,
   onDeleted,
+  onBack,
 }: {
   id: string
   editing: boolean
   onEdit: (on: boolean) => void
   onDeleted: () => void
+  onBack: () => void
 }): JSX.Element {
   const ctx = useApp()
   const { contacts, model, compose, calendar, account } = ctx
@@ -356,6 +374,10 @@ function CardPane({
     compose({ ...emptyDraft(identities[0]), to: `${formatAddress({ name, email })}, ` })
   return (
     <article class="contact-card" aria-label={name}>
+      <button type="button" class="tool contact-back" onClick={onBack}>
+        <Icon name="back" />
+        <span class="tool-label">{t('card.back')}</span>
+      </button>
       <header class="contact-head">
         <Avatar card={card} size={88} />
         <div>

@@ -301,6 +301,7 @@ export class MailModel {
   }
 
   async start(): Promise<void> {
+    this.store.set({ status: 'loading' })
     try {
       await this.client.connect()
       const identities = this.#identities().catch(() => [])

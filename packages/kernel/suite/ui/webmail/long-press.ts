@@ -23,8 +23,9 @@ export function onLongPress(target: HTMLElement, fire: (at: Element) => void): (
     start = { x: t.clientX, y: t.clientY }
     timer = setTimeout(() => {
       start = null
-      fired = true
+      // `fire` may open a menu of its own with a contextmenu event, which must get through
       fire(at)
+      fired = true
     }, HOLD_MS)
   }
   const move = (e: TouchEvent): void => {

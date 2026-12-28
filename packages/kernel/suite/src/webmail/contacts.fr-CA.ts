@@ -15,6 +15,7 @@ const fr: Translation<typeof contactText.en> = {
   'card.noTitle': '(sans titre)',
   'card.noSubject': '(sans objet)',
   'card.missing': 'Ce contact n’existe plus.',
+  'card.back': 'Retour',
   'card.loading': 'Chargement…',
   'menu.open': 'Ouvrir',
   'menu.openNewTab': 'Ouvrir dans un nouvel onglet',

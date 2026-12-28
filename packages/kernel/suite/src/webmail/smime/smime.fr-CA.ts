@@ -36,7 +36,6 @@ const fr: Translation<typeof smime.en> = {
   'options.encrypt': 'Chiffrer',
   'options.noCertificate': 'Vous n’avez aucun certificat pour {address}',
   'options.missing': 'Aucun certificat pour {addresses}',
-  'settings.disabled': 'S/MIME n’est pas activé sur ce serveur.',
   'settings.intro':
     'Signez et chiffrez vos courriels avec votre certificat. Votre clé privée reste dans ce navigateur, verrouillée par votre phrase de passe, et n’est jamais envoyée au serveur. Importez-la dans chaque navigateur que vous utilisez.',
   'yours.title': 'Vos certificats',
@@ -67,6 +66,10 @@ const fr: Translation<typeof smime.en> = {
   'cert.until': '{name} · émis par {issuer} · jusqu’au {date}',
   'cert.expired': '{name} · émis par {issuer} · expiré le {date}',
   'cert.remove': 'Retirer',
+  'cert.removeLabel': 'Retirer {name}',
+  'cert.removeKey.title': 'Retirer le certificat de {name} ?',
+  'cert.removeKey.message':
+    'Sa clé privée est supprimée de ce navigateur. S’il s’agit de la seule copie, vous ne pourrez plus ouvrir les courriels chiffrés pour ce certificat.',
   'error.locked': 'Déverrouillez d’abord votre clé S/MIME',
   'error.wrongPassphrase': 'Phrase de passe incorrecte',
   'error.noEncryptionCertificate': 'Aucun certificat de chiffrement pour {addresses}',
