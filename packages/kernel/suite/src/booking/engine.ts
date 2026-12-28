@@ -115,6 +115,8 @@ export interface PublicPage {
   readonly video: boolean
   /** The owner's choice of language for the page; empty: the visitor's own. */
   readonly language: '' | Locale
+  /** How many days ahead of now a visitor can book. */
+  readonly daysAhead: number
 }
 
 export interface VisitorInput {
@@ -255,6 +257,21 @@ export class BookingEngine {
     return opened
   }
 
+  /**
+   * The page of a booking's own links, also under an address the page gave up while the booking was still to come (the
+   * page renamed or deleted). That address is no page: nobody can see its times or book on it.
+   */
+  async #managed(at: PageAddress, signal?: Cancellable): Promise<Opened> {
+    const opened = await this.#open(at, signal)
+    if (opened) return opened
+    const retired = isSlug(at.slug) ? await this.#o.registry.retired(at, signal) : null
+    const account = retired?.ref.account as AccountId | undefined
+    const owner = retired && account && (await this.#o.owner(account, signal))
+    if (!retired || !account || !owner) throw problems.noPage()
+    const live = await readPage(this.#o.store, account, retired.ref.page, signal)
+    return { account, page: { ...(live ?? retired.page), slug: at.slug }, owner }
+  }
+
   #public({ page, owner }: Opened): PublicPage {
     return {
       slug: page.slug,
@@ -266,6 +283,7 @@ export class BookingEngine {
       shownAs: page.shownAs || shownName(owner),
       video: page.video && this.#o.video?.() !== undefined,
       language: page.language,
+      daysAhead: page.maxDaysAhead,
     }
   }
 
@@ -415,7 +433,7 @@ export class BookingEngine {
   }
 
   async booking(at: PageAddress, token: string, base: string, signal?: Cancellable) {
-    const opened = await this.#required(at, signal)
+    const opened = await this.#managed(at, signal)
     const store = await this.#o.groupware.open(opened.account, signal)
     try {
       const found = await this.#byToken(opened, token, store, signal)
@@ -689,7 +707,7 @@ export class BookingEngine {
 
   async cancel(at: PageAddress, token: string, who: Requester, signal?: Cancellable): Promise<void> {
     await this.#admit(who.ip, at, signal)
-    const opened = await this.#required(at, signal)
+    const opened = await this.#managed(at, signal)
     const store = await this.#o.groupware.open(opened.account, signal)
     let found: Found | null
     try {
@@ -772,7 +790,7 @@ export class BookingEngine {
     signal?: Cancellable,
   ): Promise<JoinResult> {
     await this.#admit(who.ip, at, signal)
-    const opened = await this.#required(at, signal)
+    const opened = await this.#managed(at, signal)
     const store = await this.#o.groupware.open(opened.account, signal)
     let found: Found | null
     try {

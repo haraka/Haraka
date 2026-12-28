@@ -182,6 +182,7 @@ describe('booking pages on the real server', () => {
       shownAs: '',
       video: false,
       language: '',
+      daysAhead: 30,
     })
     const page = (await one(BOOKING, 'BookingPage/get', {})).list.find((p: Json) => p.slug === 'alice-intro')
     await one(BOOKING, 'BookingPage/set', { update: { [page.id]: { shownAs: 'Alice Example' } } })
@@ -527,6 +528,50 @@ describe('booking pages on the real server', () => {
       assert.equal((await bad(visitor('a@remote.test', start as string, { note: 5 }))).body.reason, 'text')
       assert.equal((await bad(visitor('a@remote.test', start as string, { note: 'a\u0001' }))).body.reason, 'control')
     })
+  })
+
+  it('keeps the links of coming bookings working after the page is renamed or deleted, and holds the old address', async () => {
+    const page = {
+      title: 'Link page',
+      timeZone: 'Etc/UTC',
+      hours: { mo: [{ start: '09:00', end: '17:00' }] },
+      minNotice: 0,
+    }
+    const made = await one(BOOKING, 'BookingPage/set', { create: { a: { ...page, slug: 'link-old' } } })
+    const id = made.created.a.id
+    const start = (await slots('link-old'))[0] as string
+    const booked = await post('/book/link-old/book', visitor('lena@remote.test', start))
+    assert.equal(booked.status, 201)
+    const link = (((await booked.json()) as Json).url as string).replace(/.*\//, '')
+
+    assert.ok((await one(BOOKING, 'BookingPage/set', { update: { [id]: { slug: 'link-new' } } })).updated)
+    // the old address shows and cancels the booking; it offers no times and takes no booking
+    assert.equal((await get(`/book/link-old/b/${link}`)).status, 200)
+    const info = (await (await get(`/book/link-old/b/${link}/info`)).json()) as Json
+    assert.equal(info.booking.email, 'lena@remote.test')
+    assert.equal((await get('/book/link-old')).status, 404)
+    assert.equal((await get('/book/link-old/slots')).status, 404)
+    assert.equal((await post('/book/link-old/book', visitor('mo@remote.test', start))).status, 404)
+    // and nobody else can take it while the booking is to come
+    const taken = await one(BOOKING, 'BookingPage/set', { create: { b: { ...page, slug: 'link-old' } } })
+    assert.deepEqual(taken.notCreated.b.properties, ['slug'])
+
+    await one(BOOKING, 'BookingPage/set', { destroy: [id] })
+    assert.equal((await get(`/book/link-old/b/${link}`)).status, 200)
+    assert.equal((await get(`/book/link-new/b/${link}`)).status, 200)
+    assert.equal((await get('/book/link-new/slots')).status, 404)
+    assert.equal((await get(`/book/link-old/b/${link}/event.ics`)).status, 200)
+    assert.equal((await post(`/book/link-old/b/${link}/reschedule`, { start })).status, 404)
+    assert.equal((await post(`/book/link-old/b/${link}/cancel`, {})).status, 200)
+    assert.equal((await get(`/book/link-old/b/${link}/info`)).status, 404)
+  })
+
+  it('gives up an address at once when no booking is to come on the page', async () => {
+    const made = await one(BOOKING, 'BookingPage/set', { create: { a: { slug: 'link-free', title: 'Free' } } })
+    await one(BOOKING, 'BookingPage/set', { update: { [made.created.a.id]: { slug: 'link-free-2' } } })
+    const again = await one(BOOKING, 'BookingPage/set', { create: { b: { slug: 'link-free', title: 'Again' } } })
+    assert.ok(again.created.b)
+    await one(BOOKING, 'BookingPage/set', { destroy: [made.created.a.id, again.created.b.id] })
   })
 
   it('limits booking requests per client address', async () => {

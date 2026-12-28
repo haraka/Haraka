@@ -849,6 +849,10 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
     const listed = (await accessible(principal, signal)).filter((a) => a.namespace === 'personal' || a.subscribed)
     const wsBase = base.replace(/^http/, 'ws')
     const { maxSizeBlob: _memory, ...coreLimits } = limits
+    const pages = bookingOn && (await opts.booking?.allowed(principal, signal)) !== false
+    const videoCalls = bookingOn && ((await opts.booking?.meetings?.available(principal, signal)) ?? false)
+    // a domain without booking pages keeps the capability while its events can have video calls: the webmail reads that from it
+    const bookingForUser = pages || videoCalls
     const body = {
       capabilities: {
         [CAP.core]: { ...coreLimits, collationAlgorithms: COLLATIONS },
@@ -871,12 +875,13 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
         [WEBMAIL_CAPABILITY]: { authservIds: authserv.trusted(), ...(await defaultLanguage(principal, signal)) },
         [MASKED_EMAIL_CAPABILITY]: {},
         ...(calendarsOn ? { [AVAILABILITY_CAPABILITY]: {} } : {}),
-        ...(bookingOn
+        ...(bookingForUser
           ? {
               [BOOKING_CAPABILITY]: {
                 url: bookingUrl(principal, base),
                 videoProvider: opts.booking?.video?.()?.id ?? null,
-                videoCalls: (await opts.booking?.meetings?.available(principal, signal)) ?? false,
+                videoCalls,
+                ...(pages ? {} : { pages: false }),
               },
             }
           : {}),
@@ -900,7 +905,7 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
         ]
           .filter((c) => c !== CAP.contacts || groupware)
           .concat(calendarsOn ? [...CALENDAR_CAPABILITIES, AVAILABILITY_CAPABILITY] : [])
-          .concat(bookingOn ? [BOOKING_CAPABILITY] : [])
+          .concat(bookingForUser ? [BOOKING_CAPABILITY] : [])
           .concat(filesOn ? [CAP.filenode] : [])
           .map((c) => [c, id]),
       ),

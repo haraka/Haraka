@@ -39,6 +39,9 @@ export function hasOthers(e: Pick<CalendarEvent, 'participants'>, identities: re
   return Object.entries(e.participants ?? {}).some(([id, p]) => id !== me && address(p) !== '')
 }
 
+/** `inviteState`, or `unverified`: a cancel that did not come from the event's organizer. */
+export type InviteCardState = ReturnType<typeof inviteState> | 'unverified'
+
 /**
  * What an invitation (a parsed iTIP message, RFC 5546) is beside the copy in the calendar: `cancelled` (a CANCEL),
  * `new` (no copy), `updated` (newer than the copy), `outdated` (older), or `current`.

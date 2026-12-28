@@ -101,6 +101,7 @@ test('the owner picks the language of a page in the editor', async ({ page, brow
   await expect(language).toHaveValue('')
   await expect(language.locator('option')).toHaveText(['Visitor’s language', 'English', 'Français (Canada)'])
   await language.selectOption('fr-CA')
+  await form.getByRole('checkbox', { name: 'Email me about bookings' }).uncheck()
   await form.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByRole('listitem', { name: `Intro ${info.project.name}` })).toBeVisible()
 

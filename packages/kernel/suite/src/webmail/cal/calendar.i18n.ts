@@ -156,6 +156,13 @@ export const calendarText = defineNamespace('webmail-calendar', {
 
   'join.provider': 'Join {provider}',
   'join.video': 'Join video call',
+  'host.teams': 'Microsoft Teams meeting',
+  'host.zoom': 'Zoom meeting',
+  'host.meet': 'Google Meet',
+  'host.webex': 'Webex meeting',
+  'host.jitsi': 'Jitsi meeting',
+  'host.whereby': 'Whereby meeting',
+  'host.goto': 'GoTo meeting',
 
   'preset.none': 'Does not repeat',
   'preset.weekdays': 'Every weekday (Monday to Friday)',

@@ -11,7 +11,7 @@ import {
 } from '../cal/layout.ts'
 import { endBefore, shiftOverrides, splitOverrides } from '../cal/recurrence.ts'
 import { fromOrganizer, type InviteSender } from '../cal/invite.ts'
-import { inviteState, myParticipant, type Partstat } from '../cal/rsvp.ts'
+import { type InviteCardState, inviteState, myParticipant, type Partstat } from '../cal/rsvp.ts'
 import { DAY_MS, localMs, localZone, startOfDay, toDate, toLocal, toUtcDate, utcOf, wallOf } from '../cal/time.ts'
 import type { Calendar, CalendarAlert, CalendarEvent, ParticipantIdentity, RecurrenceRule } from '../cal/types.ts'
 import { type JmapClient, JmapError, setResponseError } from '../jmap/client.ts'
@@ -181,8 +181,9 @@ export class CalendarModel {
     return c.find((x) => x.isDefault) ?? c[0]
   }
 
+  /** Loads the first view; after a failure the next call (opening the screen again, a reconnect) tries again. */
   async start(): Promise<void> {
-    if (this.state.status !== 'idle') return
+    if (this.state.status === 'loading' || this.state.status === 'ready') return
     this.store.set({ status: 'loading' })
     try {
       await Promise.all([this.loadCalendars(), this.loadIdentities()])
@@ -226,12 +227,17 @@ export class CalendarModel {
       expandRecurrences: true,
       timeZone: this.zone,
     })
+    return this.#listed(q.ids)
+  }
+
+  /** The events with these ids, as occurrences at their first start, in as many gets as `maxObjectsInGet` needs. */
+  async #listed(ids: readonly Id[]): Promise<Occurrence[]> {
     const max = Math.max(1, this.client.core.maxObjectsInGet)
     const chunks: Promise<GetResponse<CalendarEvent>>[] = []
-    for (let i = 0; i < q.ids.length; i += max)
+    for (let i = 0; i < ids.length; i += max)
       chunks.push(
         this.client.call<GetResponse<CalendarEvent>>('CalendarEvent/get', {
-          ids: q.ids.slice(i, i + max),
+          ids: ids.slice(i, i + max),
           properties: LIST_PROPERTIES,
           timeZone: this.zone,
         }),
@@ -260,13 +266,7 @@ export class CalendarModel {
       sort: [{ property: 'start' }],
       timeZone: this.zone,
     })
-    if (q.ids.length === 0) return []
-    const res = await this.client.call<GetResponse<CalendarEvent>>('CalendarEvent/get', {
-      ids: q.ids.slice(0, Math.max(1, this.client.core.maxObjectsInGet)),
-      properties: LIST_PROPERTIES,
-      timeZone: this.zone,
-    })
-    return res.list.map((e) => occurrenceOf(e, this.zone)).toSorted((a, b) => a.start - b.start)
+    return (await this.#listed(q.ids)).toSorted((a, b) => a.start - b.start)
   }
 
   /** Reloads the visible range; an older load finishing late is dropped. */
@@ -564,19 +564,20 @@ export class CalendarModel {
   }
 
   /**
-   * The copy in the calendar of a parsed invitation, if any, and how the invitation compares to it. An update or a
-   * cancel its organizer did not send is shown as an invitation of its own, never against the stored event; an update
-   * already added beside it is its copy.
+   * The copy in the calendar of a parsed invitation, if any, and how the invitation compares to it. An update its
+   * organizer did not send is shown as an invitation of its own, never against the stored event; an update already
+   * added beside it is its copy. A cancel is `unverified` unless its authenticated sender is the organizer.
    */
   async invitation(
     parsed: CalendarEvent,
     sender: InviteSender,
-  ): Promise<{ stored: CalendarEvent | null; state: ReturnType<typeof inviteState> }> {
+  ): Promise<{ stored: CalendarEvent | null; state: InviteCardState }> {
     const id = parsed.uid === undefined ? null : await this.findUid(parsed.uid)
     const stored = id === null ? null : await this.event(id)
     const state = inviteState(parsed, stored)
-    if (stored !== null && (state === 'updated' || state === 'cancelled') && !fromOrganizer(stored, sender)) {
-      const copyId = state === 'updated' ? await this.findUid(copyUid(stored.uid as string, sender)) : null
+    if (state === 'cancelled' && !fromOrganizer(stored ?? parsed, sender)) return { stored: null, state: 'unverified' }
+    if (stored !== null && state === 'updated' && !fromOrganizer(stored, sender)) {
+      const copyId = await this.findUid(copyUid(stored.uid as string, sender))
       const copy = copyId === null ? null : await this.event(copyId)
       return { stored: copy, state: inviteState(parsed, copy) }
     }
@@ -606,20 +607,29 @@ export class CalendarModel {
 
   /** Reloads calendars and the visible range (after a push, or a reconnect). */
   async resync(): Promise<void> {
+    if (this.state.status === 'error') return this.start()
     if (this.state.status !== 'ready') return
     await this.loadCalendars()
     await this.load()
   }
 
-  /** A CalendarAlert from the event source: kept until dismissed, with what the notification shows. */
-  async alert(alert: CalendarAlert): Promise<FiredAlert> {
+  /**
+   * A CalendarAlert from the event source: kept until dismissed, with what the notification shows. Null for a cancelled
+   * event or one the user declined, as with the server's push notification.
+   */
+  async alert(alert: CalendarAlert): Promise<FiredAlert | null> {
     const e = (
       await this.client.call<GetResponse<CalendarEvent>>('CalendarEvent/get', {
         accountId: alert.accountId,
         ids: [alert.calendarEventId],
-        properties: ['title', 'start', 'timeZone', 'showWithoutTime'],
+        properties: ['title', 'start', 'timeZone', 'showWithoutTime', 'status', 'participants'],
       })
     ).list[0]
+    if (
+      e?.status === 'cancelled' ||
+      myParticipant(e ?? {}, await this.identities())?.[1].participationStatus === 'declined'
+    )
+      return null
     const local = alert.recurrenceId ?? e?.start
     const allDay = e?.showWithoutTime === true
     let start: number | null = null

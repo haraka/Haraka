@@ -49,6 +49,8 @@ export interface BookingCapability {
   readonly videoProvider: string | null
   /** A new meeting may get a video call: a provider is loaded and the user's domain allows it. */
   readonly videoCalls?: boolean
+  /** False when the user's domain does not allow booking pages (video calls on events may still be on). */
+  readonly pages?: false
 }
 
 export interface Account {

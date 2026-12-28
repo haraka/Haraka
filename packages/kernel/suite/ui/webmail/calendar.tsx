@@ -204,10 +204,16 @@ export function CalendarScreen({ view, date }: { view: CalendarView; date: strin
     })
     if (sure) report(apply('all'))
   }
-  const rsvp = (occ: Occurrence, status: Partstat): Promise<void> =>
+  const rsvp = (occ: Occurrence, status: Partstat): Promise<boolean> =>
     calendar.rsvp(occ.baseId, status).then(
-      () => model.notify(t('rsvp.sent', { status: statusWords(status) })),
-      (err) => model.notify(errorText(err), true),
+      () => {
+        model.notify(t('rsvp.sent', { status: statusWords(status) }))
+        return true
+      },
+      (err) => {
+        model.notify(errorText(err), true)
+        return false
+      },
     )
   /** The user's own participant when they are invited (not the organiser): they answer Yes, Maybe or No. */
   const invited = (occ: Occurrence) => (occ.event.isOrigin === false ? myParticipant(occ.event, identities) : null)
@@ -430,6 +436,10 @@ export function CalendarScreen({ view, date }: { view: CalendarView; date: strin
           onEdit={() => {
             setPeek(null)
             open(peek.occ)
+          }}
+          onDuplicate={() => {
+            setPeek(null)
+            duplicate(peek.occ).catch((err) => model.notify(errorText(err), true))
           }}
           onDelete={() => {
             setPeek(null)
@@ -724,6 +734,7 @@ function EventPopover({
   me,
   onRsvp,
   onEdit,
+  onDuplicate,
   onDelete,
   onClose,
 }: {
@@ -734,8 +745,9 @@ function EventPopover({
   mayWrite: boolean
   /** The user's participant when invited: Yes / Maybe / No right here. */
   me: readonly [id: string, participant: Participant] | null
-  onRsvp: (status: Partstat) => Promise<void>
+  onRsvp: (status: Partstat) => Promise<boolean>
   onEdit: () => void
+  onDuplicate: () => void
   onDelete: () => void
   onClose: () => void
 }): JSX.Element {
@@ -830,8 +842,9 @@ function EventPopover({
               aria-pressed={answer === status}
               class={answer === status ? 'current' : ''}
               onClick={() => {
+                const before = answer
                 setAnswer(status)
-                onRsvp(status)
+                onRsvp(status).then((sent) => sent || setAnswer(before))
               }}
             >
               {label}
@@ -843,6 +856,11 @@ function EventPopover({
         <button type="button" class="primary" onClick={onEdit}>
           {mayWrite ? t('action.edit') : t('action.open')}
         </button>
+        {mayWrite ? (
+          <button type="button" onClick={onDuplicate}>
+            {t('action.duplicate')}
+          </button>
+        ) : null}
         {mayWrite ? (
           <button type="button" class="danger" onClick={onDelete}>
             {t('action.delete')}

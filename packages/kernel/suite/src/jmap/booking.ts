@@ -2,8 +2,8 @@ import type { Cancellable } from 'haraka/core'
 import type { RecurrenceExpander } from '#groupware'
 import { BOOKING_PROPERTY, scanCalendars, visitorOf } from '../booking/calendar.ts'
 import { invalidPageProperties, LIMITS, PAGE_DEFAULTS } from '../booking/model.ts'
-import { PAGE_TYPE } from '../booking/pages.ts'
-import { ownerDomain, type SlugRegistry } from '../booking/registry.ts'
+import { PAGE_TYPE, toPage } from '../booking/pages.ts'
+import { type PageAddress, ownerDomain, type SlugRegistry } from '../booking/registry.ts'
 import { videoOf } from '../booking/video.ts'
 import type { VideoPages } from '../booking/video-pages.ts'
 import { type JmapAccount, JmapAccount as Account, newObjectId } from './account.ts'
@@ -91,6 +91,29 @@ export function bookingMethods(resolve: AccountResolver, o: BookingMethodOptions
     if (bad.length) throw invalidProperties(bad, 'not a calendar of this account')
   }
 
+  /**
+   * Keeps the links of the bookings still to come on a page working under an address it gives up (renamed, deleted):
+   * until the last of them ends nobody else can take it.
+   */
+  async function keepLinks(
+    account: JmapAccount,
+    id: string,
+    at: PageAddress,
+    page: Record<string, unknown>,
+    ctx: MethodContext,
+  ) {
+    const now = o.now()
+    const found = await scanCalendars(await store(account, ctx.signal), {
+      range: { start: now, end: now + UPCOMING_DAYS * 86_400_000 },
+      ownerEmails: account.owner.emails,
+      expander: o.expander,
+      signal: ctx.signal,
+    })
+    const last = found.reduce((latest, i) => (i.page === id ? Math.max(latest, i.end) : latest), 0)
+    if (last > now)
+      await o.registry.retire(at, ref(account, id), toPage({ ...page, id }), (last - now) / 1000, ctx.signal)
+  }
+
   const available = () => {
     if (!o.registry.available) throw new MethodError('serverUnavailable', 'booking pages need the key-value service')
   }
@@ -168,7 +191,11 @@ export function bookingMethods(resolve: AccountResolver, o: BookingMethodOptions
           if (moved) await o.registry.release(to, ref(account, id), ctx.signal)
           throw err
         }
-        if (moved) await o.registry.release({ domain, slug: String(was.slug) }, ref(account, id), ctx.signal)
+        if (moved) {
+          const from = { domain, slug: String(was.slug) }
+          await keepLinks(account, id, from, was, ctx)
+          await o.registry.release(from, ref(account, id), ctx.signal)
+        }
         if (page.video === true || was.video === true)
           await o.videoPages?.set(
             { account: account.id, page: id, slug: String(page.slug), video: page.video === true },
@@ -182,12 +209,10 @@ export function bookingMethods(resolve: AccountResolver, o: BookingMethodOptions
         const id = ctx.resolveId(rawId)
         const before = (await account.live(PAGE_TYPE, ctx.signal)).get(id)
         if (!before) throw new SetError('notFound')
+        const from = { domain: domainOf(before, ctx.principal), slug: String(before.slug) }
         await write(id, null)
-        await o.registry.release(
-          { domain: domainOf(before, ctx.principal), slug: String(before.slug) },
-          ref(account, id),
-          ctx.signal,
-        )
+        await keepLinks(account, id, from, before, ctx)
+        await o.registry.release(from, ref(account, id), ctx.signal)
         if (before.video === true)
           await o.videoPages?.set({ account: account.id, page: id, slug: '', video: false }, ctx.signal)
         result.destroyed.push(rawId)

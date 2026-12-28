@@ -136,7 +136,7 @@ test('WM-ALR-005: several alerts stack and each is dismissed alone', async ({ pa
   await expect(alertsBox(page)).toHaveCount(0)
 })
 
-test('WM-ALR-013: the page lists alerts of a cancelled event and of one the user declined', async ({ page }) => {
+test('WM-ALR-013: the page lists no alert of a cancelled event or of one the user declined', async ({ page }) => {
   await openReady(page)
   await fireIn(ALICE, 5, { title: 'ALR-013 cancelled', status: 'cancelled' })
   await fireIn(ALICE, 5, {
@@ -145,23 +145,24 @@ test('WM-ALR-013: the page lists alerts of a cancelled event and of one the user
       me: {
         '@type': 'Participant',
         name: 'Alice',
-        email: ALICE.username,
-        roles: { attendee: true },
+        calendarAddress: `mailto:${ALICE.username}`,
         participationStatus: 'declined',
       },
       org: {
         '@type': 'Participant',
         name: 'Bob',
-        email: BOB.username,
-        roles: { owner: true },
+        calendarAddress: `mailto:${BOB.username}`,
         participationStatus: 'accepted',
+        isOwner: true,
       },
     },
-    replyTo: { imip: `mailto:${BOB.username}` },
   })
+  await fireIn(ALICE, 9, { title: 'ALR-013 kept' })
   const rows = alertsBox(page).locator('.cal-alert')
-  await expect(rows.filter({ hasText: 'ALR-013 cancelled' })).toHaveCount(1, wait)
-  await expect(rows.filter({ hasText: 'ALR-013 declined' })).toHaveCount(1, wait)
+  // it is due four seconds after the other two: when it shows, theirs had their turn
+  await expect(rows.filter({ hasText: 'ALR-013 kept' })).toHaveCount(1, wait)
+  await expect(rows.filter({ hasText: 'ALR-013 cancelled' })).toHaveCount(0)
+  await expect(rows.filter({ hasText: 'ALR-013 declined' })).toHaveCount(0)
 })
 
 test('WM-ALR-014: the alert of a repeating event names the occurrence, not the series start', async ({ page }) => {

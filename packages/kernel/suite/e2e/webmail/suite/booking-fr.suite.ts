@@ -84,6 +84,7 @@ test('booking pages in French: make a page, read the bookings, refuse a taken ad
   await expect(form.getByRole('button', { name: 'Retirer la plage horaire du lundi, de 09:00 à 17:00' })).toBeVisible()
   await form.getByRole('checkbox', { name: 'Samedi' }).check()
   await form.getByLabel('Fin, samedi').fill('12:00')
+  await form.getByRole('checkbox', { name: 'Me prévenir par courriel des réservations' }).uncheck()
   expect(await englishLeft(page, SCREEN, ENGLISH)).toEqual([])
   await fitsWidth(page, info, 'booking editor', SCREEN)
   await form.getByRole('button', { name: 'Enregistrer' }).click()

@@ -42,6 +42,7 @@ test('the pages for people outside fit at four widths in French', async ({ page,
   await form.getByLabel('Address').fill(slug)
   await form.getByLabel('Shown as').fill('Alice Example')
   await form.getByLabel('Description').fill('Half an hour to get to know each other.')
+  await form.getByRole('checkbox', { name: 'Email me about bookings' }).uncheck()
   await form.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByRole('listitem', { name: 'Intro call', exact: true })).toBeVisible()
 

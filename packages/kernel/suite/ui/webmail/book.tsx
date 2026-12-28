@@ -125,6 +125,7 @@ function SlotPicker({
   const [slots, setSlots] = useState<SlotTime[] | null>(null)
   const [chosen, setChosen] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [daysAhead, setDaysAhead] = useState<number | null>(null)
   useEffect(() => {
     let live = true
     setSlots(null)
@@ -134,6 +135,7 @@ function SlotPicker({
       .then((r) => {
         if (!live) return
         onPage?.(r.page)
+        setDaysAhead(r.page.daysAhead)
         setSlots(r.slots)
       })
       .catch((err: Error) => live && setError(err.message))
@@ -166,6 +168,7 @@ function SlotPicker({
         <button
           type="button"
           class="link"
+          disabled={daysAhead !== null && addDays(notBefore(first, today), 7) > addDays(today, daysAhead)}
           onClick={() => {
             setChosen(null)
             setFirst(addDays(notBefore(first, today), 7))
@@ -421,11 +424,12 @@ function Book({ slug, token }: { slug: string; token: string | null }): JSX.Elem
   const [slot, setSlot] = useState<SlotTime | null>(null)
   const [taken, setTaken] = useState(false)
   const [mine, setMine] = useState<string | null>(token)
+  const [gone, setGone] = useState(false)
   useEffect(() => {
     if (token)
       api.booking(token).then(
         (r) => setPage(r.page),
-        () => setPage(null),
+        () => setGone(true),
       )
   }, [])
   useEffect(() => {
@@ -436,7 +440,9 @@ function Book({ slug, token }: { slug: string; token: string | null }): JSX.Elem
       <div class="book-card">
         {page ? <PageHead page={page} /> : null}
         <ZonePicker zone={zone} onChange={setZone} />
-        {mine && page ? (
+        {gone ? (
+          <p role="status">{t('manage.gone')}</p>
+        ) : mine && page ? (
           <Manage api={api} token={mine} page={page} zone={zone} />
         ) : slot ? (
           <BookForm

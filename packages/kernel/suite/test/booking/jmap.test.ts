@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
 import { createMemoryKv } from 'haraka/ban'
-import { createLogger, type KeyValueStore } from 'haraka/core'
-import { recurrenceExpander } from '#groupware'
+import { createLogger, joinPaths, type KeyValueStore, textSink, type VideoProvider } from 'haraka/core'
+import { type GroupwareService, recurrenceExpander } from '#groupware'
 import { BookingEngine, type BookingError } from '../../src/booking/engine.ts'
+import { EventMeetings } from '../../src/booking/meetings.ts'
 import { bookingHandler } from '../../src/booking/http.ts'
 import { readPage } from '../../src/booking/pages.ts'
 import { SlugRegistry } from '../../src/booking/registry.ts'
@@ -13,8 +14,24 @@ const USING = ['urn:ietf:params:jmap:core', 'https://harakamail.com/jmap/booking
 const CALENDARS = ['urn:ietf:params:jmap:core', 'urn:ietf:params:jmap:calendars']
 const NOW = Date.UTC(2026, 2, 2, 6, 0)
 const A = ALICE.accountId
+let withVideo = false
 const at = (slug: string) => ({ domain: 'example.com', slug })
 const domainOf = async () => 'example.com'
+
+const provider: VideoProvider = {
+  id: 'fake',
+  meeting: async (b) => joinPaths(b.slug, b.token),
+  join: async () => 'https://meet.example/room',
+}
+const meetings = new EventMeetings({
+  groupware: {} as GroupwareService,
+  key: new Uint8Array(32).fill(7),
+  video: () => (withVideo ? provider : undefined),
+  allowed: async () => true,
+  owner: async () => ({}),
+  now: () => NOW,
+  log: createLogger({ sinks: [textSink(() => {})], level: 'warn' }, { scope: 'boot' }),
+})
 
 describe('BookingPage and Booking over JMAP', () => {
   let h: Harness
@@ -42,7 +59,7 @@ describe('BookingPage and Booking over JMAP', () => {
       now: () => NOW,
       server: {
         schedule: async () => null,
-        booking: { registry, allowed: async () => !refused },
+        booking: { registry, allowed: async () => !refused, meetings },
       },
     })
     store = h.store
@@ -56,6 +73,22 @@ describe('BookingPage and Booking over JMAP', () => {
     const res = await h.fetch('/jmap/session')
     const session = (await res.json()) as Json
     assert.match(session.capabilities['https://harakamail.com/jmap/booking'].url, /^http:\/\/example\.com:\d+\/book\/$/)
+  })
+
+  it('leaves booking out of the session of a domain that refuses pages, unless events keep video calls', async () => {
+    const capabilities = async () => ((await (await h.fetch('/jmap/session')).json()) as Json).capabilities
+    const key = 'https://harakamail.com/jmap/booking'
+    refused = true
+    try {
+      assert.equal((await capabilities())[key], undefined)
+      withVideo = true
+      assert.equal((await capabilities())[key].pages, false)
+      refused = false
+      assert.equal((await capabilities())[key].pages, undefined)
+    } finally {
+      refused = false
+      withVideo = false
+    }
   })
 
   it('creates, renames, refuses and destroys pages, keeping addresses unique within the mail domain', async () => {
@@ -97,6 +130,18 @@ describe('BookingPage and Booking over JMAP', () => {
     assert.equal((await one('BookingPage/changes', { sinceState: 'x' })).type, 'cannotCalculateChanges')
     // destroyed: the slug is free for anyone
     assert.ok(await registry.claim(at('alice-2'), { account: 'other', page: 'p' }))
+  })
+
+  it('mails the owner about bookings of a new page unless the page says otherwise', async () => {
+    const made = await one('BookingPage/set', {
+      create: { on: { slug: 'notice-on', title: 'On' }, off: { slug: 'notice-off', title: 'Off', notifyOwner: false } },
+    })
+    const list = (await one('BookingPage/get', { ids: [made.created.on.id, made.created.off.id] })).list as Json[]
+    assert.deepEqual(list.map((p) => [p.slug, p.notifyOwner]).sort(), [
+      ['notice-off', false],
+      ['notice-on', true],
+    ])
+    await one('BookingPage/set', { destroy: [made.created.on.id, made.created.off.id] })
   })
 
   it('refuses pages where the domain does not allow them, and past the per-account cap', async () => {

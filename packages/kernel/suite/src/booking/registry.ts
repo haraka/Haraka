@@ -1,5 +1,6 @@
 import type { Cancellable, KeyValueStore } from 'haraka/core'
 import { kvLocked } from '../auth/kv-lock.ts'
+import type { BookingPage } from './model.ts'
 
 /** Where a page lives: its owner's account and its id there. */
 export interface PageRef {
@@ -30,7 +31,15 @@ export function ownerDomain(owner: { readonly emails: readonly string[]; readonl
   return address.slice(address.lastIndexOf('@') + 1).toLowerCase()
 }
 
+/** An address a page gave up while bookings made on it were still to come: their links keep working until the last ends. */
+export interface RetiredAddress {
+  readonly ref: PageRef
+  /** The page as it was: all that is left of a deleted one. */
+  readonly page: BookingPage
+}
+
 const keyOf = ({ domain, slug }: PageAddress) => `booking:slug:${domain}:${slug}`
+const retiredKeyOf = ({ domain, slug }: PageAddress) => `booking:retired:${domain}:${slug}`
 const lockOf = ({ domain, slug }: PageAddress) => `booking:slug-lock:${domain}:${slug}`
 const same = (a: PageRef, b: PageRef) => a.account === b.account && a.page === b.page
 
@@ -65,7 +74,27 @@ export class SlugRegistry {
     return decode(await this.#store().get(keyOf(at), signal))
   }
 
-  /** Makes `ref` the holder of `at`; false when another page holds it. */
+  /** The page that gave `at` up and still has bookings to come on it, until the last one ends. */
+  async retired(at: PageAddress, signal?: Cancellable): Promise<RetiredAddress | null> {
+    try {
+      const v = JSON.parse((await this.#store().get(retiredKeyOf(at), signal)) ?? 'null') as {
+        ref?: unknown
+        page?: unknown
+      } | null
+      const ref = decode(typeof v?.ref === 'string' ? v.ref : null)
+      return ref && v?.page ? { ref, page: v.page as BookingPage } : null
+    } catch {
+      return null
+    }
+  }
+
+  /** Keeps the links of `page`'s bookings working under `at` for `seconds`; nobody else can claim `at` meanwhile. */
+  async retire(at: PageAddress, ref: PageRef, page: BookingPage, seconds: number, signal?: Cancellable): Promise<void> {
+    const value = JSON.stringify({ ref: encode(ref), page })
+    await this.#store().set(retiredKeyOf(at), value, { ttl: Math.max(1, Math.ceil(seconds)), keep: true }, signal)
+  }
+
+  /** Makes `ref` the holder of `at`; false when another page holds it or retired from it with bookings to come. */
   async claim(at: PageAddress, ref: PageRef, signal?: Cancellable): Promise<boolean> {
     const kv = this.#store()
     return kvLocked(
@@ -75,6 +104,9 @@ export class SlugRegistry {
       async () => {
         const holder = decode(await kv.get(keyOf(at), signal))
         if (holder && !same(holder, ref) && (await this.#holds(holder, at.slug, signal))) return false
+        const retired = await this.retired(at, signal)
+        if (retired && !same(retired.ref, ref)) return false
+        if (retired) await kv.delete(retiredKeyOf(at), signal)
         await kv.set(keyOf(at), encode(ref), { keep: true }, signal)
         return true
       },
