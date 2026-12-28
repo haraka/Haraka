@@ -163,6 +163,13 @@ const fr: Translation<typeof calendarText.en> = {
 
   'join.provider': 'Se joindre à {provider}',
   'join.video': 'Se joindre à l’appel vidéo',
+  'host.teams': 'la réunion Microsoft Teams',
+  'host.zoom': 'la réunion Zoom',
+  'host.meet': 'Google Meet',
+  'host.webex': 'la réunion Webex',
+  'host.jitsi': 'la réunion Jitsi',
+  'host.whereby': 'la réunion Whereby',
+  'host.goto': 'la réunion GoTo',
 
   'preset.none': 'Ne se répète pas',
   'preset.weekdays': 'Chaque jour ouvrable (du lundi au vendredi)',

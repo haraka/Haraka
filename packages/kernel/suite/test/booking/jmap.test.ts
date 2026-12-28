@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
 import { createMemoryKv } from 'haraka/ban'
-import { type AccountId, createLogger, type KeyValueStore, type VideoProvider } from 'haraka/core'
+import { createLogger, joinPaths, type KeyValueStore, textSink, type VideoProvider } from 'haraka/core'
 import { type GroupwareService, recurrenceExpander } from '#groupware'
 import { BookingEngine, type BookingError } from '../../src/booking/engine.ts'
 import { EventMeetings } from '../../src/booking/meetings.ts'
@@ -18,7 +18,11 @@ let withVideo = false
 const at = (slug: string) => ({ domain: 'example.com', slug })
 const domainOf = async () => 'example.com'
 
-const provider: VideoProvider = { id: 'fake', meeting: async () => 'm', join: async () => 'https://meet.example/room' }
+const provider: VideoProvider = {
+  id: 'fake',
+  meeting: async (b) => joinPaths(b.slug, b.token),
+  join: async () => 'https://meet.example/room',
+}
 const meetings = new EventMeetings({
   groupware: {} as GroupwareService,
   key: new Uint8Array(32).fill(7),
@@ -26,7 +30,7 @@ const meetings = new EventMeetings({
   allowed: async () => true,
   owner: async () => ({}),
   now: () => NOW,
-  log: createLogger({ sinks: [] }, { scope: 'test' }),
+  log: createLogger({ sinks: [textSink(() => {})], level: 'warn' }, { scope: 'boot' }),
 })
 
 describe('BookingPage and Booking over JMAP', () => {
@@ -126,6 +130,18 @@ describe('BookingPage and Booking over JMAP', () => {
     assert.equal((await one('BookingPage/changes', { sinceState: 'x' })).type, 'cannotCalculateChanges')
     // destroyed: the slug is free for anyone
     assert.ok(await registry.claim(at('alice-2'), { account: 'other', page: 'p' }))
+  })
+
+  it('mails the owner about bookings of a new page unless the page says otherwise', async () => {
+    const made = await one('BookingPage/set', {
+      create: { on: { slug: 'notice-on', title: 'On' }, off: { slug: 'notice-off', title: 'Off', notifyOwner: false } },
+    })
+    const list = (await one('BookingPage/get', { ids: [made.created.on.id, made.created.off.id] })).list as Json[]
+    assert.deepEqual(list.map((p) => [p.slug, p.notifyOwner]).sort(), [
+      ['notice-off', false],
+      ['notice-on', true],
+    ])
+    await one('BookingPage/set', { destroy: [made.created.on.id, made.created.off.id] })
   })
 
   it('refuses pages where the domain does not allow them, and past the per-account cap', async () => {

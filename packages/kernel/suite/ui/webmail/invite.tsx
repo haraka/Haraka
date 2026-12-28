@@ -17,7 +17,7 @@ import { formatRoute } from '../../src/webmail/routes.ts'
 import { errorText } from '../../src/webmail/state/mail.ts'
 import { joinCall } from '../../src/webmail/cal/join.ts'
 import { dateFormatter } from '../../src/webmail/format.ts'
-import { JoinCall, RSVP_CHOICES } from './event-dialog.tsx'
+import { JoinCall, rsvpChoices } from './event-dialog.tsx'
 import { useApp } from './hooks.ts'
 import { useT } from './i18n.tsx'
 import { Icon } from './icons.tsx'
@@ -63,7 +63,10 @@ function InviteCard({ blobId, from, authenticated }: { blobId: string } & Invite
     // the main event of a series comes first; overrides of single occurrences travel with it
     const event = list.find((x) => !x.recurrenceId) ?? list[0]
     if (event === undefined) return null
-    const [{ stored, state }, identities] = await Promise.all([calendar.invitation(event, sender), calendar.identities()])
+    const [{ stored, state }, identities] = await Promise.all([
+      calendar.invitation(event, sender),
+      calendar.identities(),
+    ])
     return { event, stored, state, identities }
   }, [calendar, blobId, sender])
   useEffect(() => {
@@ -134,7 +137,7 @@ function InviteCard({ blobId, from, authenticated }: { blobId: string } & Invite
           {invited && !withdrawn && state !== 'outdated' ? (
             <fieldset class="rsvp" aria-label={t('invite.going')}>
               <span>{t('invite.going')}</span>
-              {RSVP_CHOICES.map(([status, text]) => (
+              {rsvpChoices().map(([status, text]) => (
                 <button
                   key={status}
                   type="button"

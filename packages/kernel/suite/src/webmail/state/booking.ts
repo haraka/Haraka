@@ -111,7 +111,7 @@ export function newPage(zone: string): BookingPageInput {
     location: '',
     busyCalendarIds: null,
     calendarId: null,
-    notifyOwner: false,
+    notifyOwner: true,
     enabled: true,
     video: false,
     language: '',

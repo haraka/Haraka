@@ -219,7 +219,7 @@ test('WM-BKO-009: the editor opens with the defaults', async ({ page, browserNam
   }
   for (const day of ['Saturday', 'Sunday']) await expect(form.getByRole('checkbox', { name: day })).not.toBeChecked()
   await expect(form.getByRole('checkbox', { name: 'Page is on' })).toBeChecked()
-  await expect(form.getByRole('checkbox', { name: 'Email me about bookings' })).not.toBeChecked()
+  await expect(form.getByRole('checkbox', { name: 'Email me about bookings' })).toBeChecked()
 })
 
 test('WM-BKO-010: the address follows the title (accents stripped, hyphens, at most 64) until it is typed by hand', async ({
@@ -660,8 +660,8 @@ test('WM-BKO-031: "Email me about bookings" mails the owner on new, moved and ca
   const { jmap } = await owner(page, browserName)
   const quiet = unusedSlug('quiet')
   const loud = unusedSlug('loud')
-  await save(page, 'Quiet page', quiet)
-  await save(page, 'Loud page', loud, (f) => f.getByRole('checkbox', { name: 'Email me about bookings' }).check())
+  await save(page, 'Quiet page', quiet, (f) => f.getByRole('checkbox', { name: 'Email me about bookings' }).uncheck())
+  await save(page, 'Loud page', loud)
   for (const slug of [quiet, loud]) {
     const api = visitorApi(page.request, slug)
     const [a, b] = (await api.slots()).slots

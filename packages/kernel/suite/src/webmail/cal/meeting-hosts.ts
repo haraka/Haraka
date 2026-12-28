@@ -1,12 +1,20 @@
+import { calendarText as cal } from './calendar.i18n.ts'
+
 export interface MeetingProvider {
-  /** The call as the Join button names it: "Join <label>". */
+  /** The call as the Join button names it, in the current language: "Join <label>". */
   readonly label: string
 }
 
-const TEAMS = { label: 'Microsoft Teams meeting' }
-const ZOOM = { label: 'Zoom meeting' }
-const JITSI = { label: 'Jitsi meeting' }
-const GOTO = { label: 'GoTo meeting' }
+const provider = (name: () => string): MeetingProvider => ({
+  get label() {
+    return name()
+  },
+})
+
+const TEAMS = provider(() => cal.t('host.teams'))
+const ZOOM = provider(() => cal.t('host.zoom'))
+const JITSI = provider(() => cal.t('host.jitsi'))
+const GOTO = provider(() => cal.t('host.goto'))
 
 /** A host and its subdomains. Invitations from these providers carry the call only as text. */
 const PROVIDERS: readonly (readonly [domain: string, provider: MeetingProvider])[] = [
@@ -14,11 +22,11 @@ const PROVIDERS: readonly (readonly [domain: string, provider: MeetingProvider])
   ['teams.live.com', TEAMS],
   ['zoom.us', ZOOM],
   ['zoom.com', ZOOM],
-  ['meet.google.com', { label: 'Google Meet' }],
-  ['webex.com', { label: 'Webex meeting' }],
+  ['meet.google.com', provider(() => cal.t('host.meet'))],
+  ['webex.com', provider(() => cal.t('host.webex'))],
   ['meet.jit.si', JITSI],
   ['8x8.vc', JITSI],
-  ['whereby.com', { label: 'Whereby meeting' }],
+  ['whereby.com', provider(() => cal.t('host.whereby'))],
   ['gotomeeting.com', GOTO],
   ['gotomeet.me', GOTO],
 ]

@@ -14,6 +14,8 @@ export interface PublicPage {
   readonly video: boolean
   /** The owner's choice of language for the page; empty: the visitor's own. */
   readonly language: '' | 'en' | 'fr-CA'
+  /** How many days ahead of now a visitor can book. */
+  readonly daysAhead: number
 }
 
 export interface SlotTime {

@@ -4,10 +4,10 @@ import { bounded } from '@haraka/testing'
 import { newForm, formOf } from '../../src/webmail/cal/event-form.ts'
 import { localMs as L, toLocal, toDate } from '../../src/webmail/cal/time.ts'
 import type { CalendarEvent } from '../../src/webmail/cal/types.ts'
-import type { JmapClient } from '../../src/webmail/jmap/client.ts'
 import { hasOthers, inviteState, myParticipant, statusWords } from '../../src/webmail/cal/rsvp.ts'
 import { CalendarModel, scopesFor, seriesPatch } from '../../src/webmail/state/calendar.ts'
-import { BOB, type GroupwareServer, startGroupware } from './support/groupware-server.ts'
+import { JmapClient } from '../../src/webmail/jmap/client.ts'
+import { BOB, type GroupwareServer, startGroupware, USER } from './support/groupware-server.ts'
 
 const NY = 'America/New_York'
 const BERLIN = 'Europe/Berlin'
@@ -422,6 +422,7 @@ describe('CalendarModel against the real server (JMAP Calendars on the groupware
       recurrenceId: null,
       alertId: 'm10',
     })
+    assert.ok(fired)
     assert.deepEqual(
       [fired.title, toLocal(fired.start as number), fired.allDay],
       ['Dentist', '2026-12-18T15:00:00', false],
@@ -432,6 +433,7 @@ describe('CalendarModel against the real server (JMAP Calendars on the groupware
       '#/account/other/calendar/day/2026-12-18',
     )
     const gone = await m.alert({ ...fired.alert, calendarEventId: 'gone' })
+    assert.ok(gone)
     assert.deepEqual([gone.title, gone.start], ['(No title)', null])
     assert.equal(m.state.alerts.length, 2)
     await m.dismissAlert(fired.key)
@@ -441,6 +443,45 @@ describe('CalendarModel against the real server (JMAP Calendars on the groupware
     assert.ok((await m.event(id)).alerts?.m10?.acknowledged)
     assert.equal(notes.length, 1)
     await m.remove(find('2026-12-18'))
+  })
+
+  it('keeps no alert of a cancelled event or of one the user declined', async () => {
+    const calendarId = m.defaultCalendar()?.id ?? ''
+    const made = async (title: string, extra: Record<string, unknown>): Promise<string> => {
+      const res = await client.call<{ created: Record<string, { id: string }> }>('CalendarEvent/set', {
+        create: {
+          e: {
+            '@type': 'Event',
+            calendarIds: { [calendarId]: true },
+            title,
+            start: '2026-12-19T09:00:00',
+            timeZone: NY,
+            duration: 'PT1H',
+            alerts: { m10: { '@type': 'Alert', trigger: { '@type': 'OffsetTrigger', offset: '-PT10M' } } },
+            ...extra,
+          },
+        },
+        sendSchedulingMessages: false,
+      })
+      return (res.created.e as { id: string }).id
+    }
+    const alertOf = (calendarEventId: string) => ({
+      '@type': 'CalendarAlert' as const,
+      accountId: client.accountId,
+      calendarEventId,
+      uid: 'x',
+      recurrenceId: null,
+      alertId: 'm10',
+    })
+    const me = { '@type': 'Participant', calendarAddress: 'mailto:alice@cal.test', participationStatus: 'declined' }
+    const declined = await made('Declined', { participants: { me } })
+    const cancelled = await made('Cancelled', { status: 'cancelled' })
+    const kept = await made('Kept', { participants: { me: { ...me, participationStatus: 'accepted' } } })
+    assert.equal(await m.alert(alertOf(declined)), null)
+    assert.equal(await m.alert(alertOf(cancelled)), null)
+    assert.equal((await m.alert(alertOf(kept)))?.title, 'Kept')
+    for (const key of m.state.alerts.map((a) => a.key)) await m.dismissAlert(key)
+    await client.call('CalendarEvent/set', { destroy: [declined, cancelled, kept], sendSchedulingMessages: false })
   })
 
   it('receives CalendarAlert pushes on the event source', async () => {
@@ -521,4 +562,52 @@ test('invitation states and participation words', () => {
   assert.equal(myParticipant({}, ids), null)
   assert.equal(hasOthers(ev, ids), true)
   assert.equal(hasOthers({ participants: { a: { email: 'me@x.test' } } }, ids), false)
+})
+
+describe('CalendarModel on a server with a small page of objects and a network that fails', () => {
+  let server: GroupwareServer
+  let offline = false
+  let m: CalendarModel
+  before(async () => {
+    server = await startGroupware({ jmapIni: '[limits]\nmax_objects_in_get=2\n' })
+    const auth = `Basic ${Buffer.from(`${USER.username}:${USER.password}`).toString('base64')}`
+    const client = new JmapClient({
+      sessionUrl: `${server.url}/.well-known/jmap`,
+      headers: () => ({ authorization: auth }),
+      fetch: (input, init) => (offline ? Promise.reject(new TypeError('Failed to fetch')) : fetch(input, init)),
+    })
+    await client.connect()
+    m = new CalendarModel(client, { zone: BERLIN, firstDay: 1, now: () => Date.parse('2026-12-02T10:00:00Z') })
+  })
+  after(() => server?.close())
+
+  it('tries the first load again after it failed', async () => {
+    offline = true
+    await assert.rejects(m.start())
+    assert.equal(m.state.status, 'error')
+    offline = false
+    await m.start()
+    assert.equal(m.state.status, 'ready')
+  })
+
+  it('reloads a view that failed to start when the connection comes back', async () => {
+    const again = new CalendarModel(m.client, { zone: BERLIN, firstDay: 1 })
+    offline = true
+    await assert.rejects(again.start())
+    offline = false
+    await again.resync()
+    assert.equal(again.state.status, 'ready')
+  })
+
+  it('finds every match of a search, not one page of them', async () => {
+    const f = newForm(L('2027-02-01T10:00'), { calendarId: m.defaultCalendar()?.id ?? '', zone: BERLIN })
+    for (let i = 0; i < 5; i++)
+      await m.create({ ...f, title: `Standup ${i}`, startDate: `2027-02-0${i + 1}`, endDate: `2027-02-0${i + 1}` })
+    const found = await m.search('standup')
+    assert.equal(found.length, 5)
+    assert.deepEqual(
+      found.map((o) => toDate(o.start)),
+      ['2027-02-01', '2027-02-02', '2027-02-03', '2027-02-04', '2027-02-05'],
+    )
+  })
 })

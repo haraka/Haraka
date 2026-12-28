@@ -35,9 +35,6 @@ export const rsvpChoices = (): readonly (readonly [Partstat, string])[] => [
   ['declined', cal.t('rsvp.no')],
 ]
 
-/** invite.tsx (WM-B) still maps over this name; it words the choices when the map runs, in the language on screen. */
-export const RSVP_CHOICES = { map: <T,>(fn: (choice: readonly [Partstat, string]) => T): T[] => rsvpChoices().map(fn) }
-
 /** The way into an event's video call: a new tab, with no `window.opener` for the page it opens. */
 export function JoinCall({ call }: { call: { href: string; label: string } }): JSX.Element {
   return (

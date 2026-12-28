@@ -76,7 +76,7 @@ export const PAGE_DEFAULTS: BookingPageInput = {
   location: '',
   busyCalendarIds: null,
   calendarId: null,
-  notifyOwner: false,
+  notifyOwner: true,
   enabled: true,
   video: false,
   language: '',

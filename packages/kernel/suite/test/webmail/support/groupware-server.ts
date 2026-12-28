@@ -39,7 +39,7 @@ const FILES: Readonly<Record<string, string>> = {
  * The real server with the store, haraka-suite/auth, haraka-suite/jmap (JMAP Calendars and Contacts on the in-memory
  * groupware store), haraka-suite/dav (the scheduler: iTIP between local accounts) and haraka-suite/mcp (an OAuth resource, so apps can be connected), on an OS-chosen port. Its temp directory goes on close.
  */
-export async function startGroupware(): Promise<GroupwareServer> {
+export async function startGroupware(opts: { readonly jmapIni?: string } = {}): Promise<GroupwareServer> {
   let frozen: number | null = null
   const clock = {
     now: () => frozen ?? Date.now(),
@@ -52,7 +52,8 @@ export async function startGroupware(): Promise<GroupwareServer> {
   try {
     const dir = path.join(root, 'config')
     await import('node:fs/promises').then((fs) => fs.mkdir(dir))
-    for (const [name, text] of Object.entries(FILES)) await writeFile(path.join(dir, name), text)
+    for (const [name, text] of Object.entries({ ...FILES, 'jmap.ini': `${FILES['jmap.ini']}${opts.jmapIni ?? ''}` }))
+      await writeFile(path.join(dir, name), text)
     await writeFile(
       path.join(dir, 'auth.ini'),
       `[main]\nplaintext_without_tls=true\nscrypt_cost=10\n[directory]\npath=${root}/directory.sqlite\n[bootstrap]\naccounts=config/accounts.json\n`,

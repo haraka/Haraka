@@ -157,7 +157,7 @@ describe('the calendar in fr-CA', () => {
     assert.equal(statusWords('x-custom'), 'x-custom')
     assert.equal(
       joinCall({ virtualLocations: { video: { uri: 'https://zoom.us/j/1' } } })?.label,
-      'Se joindre à Zoom meeting',
+      'Se joindre à la réunion Zoom',
     )
     assert.equal(
       joinCall({ virtualLocations: { video: { uri: 'https://mail.test/j/1' } } })?.label,

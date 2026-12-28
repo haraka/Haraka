@@ -375,7 +375,7 @@ an event in your calendar at once.
   confirmed at once: the event has you as ORGANIZER and the visitor as an ATTENDEE who accepted, and the visitor gets
   an iMIP REQUEST like any invitation you send (and within its limits). The confirmation and the invitation carry a
   signed link, `/book/<address>/b/<token>`, where the visitor adds the event to a calendar (`.ics`), moves it (an
-  updated REQUEST) or cancels it (a CANCEL; the event leaves your calendar). *Email me about bookings* also mails you
+  updated REQUEST) or cancels it (a CANCEL; the event leaves your calendar). *Email me about bookings* (on for a new page) also mails you
   a notice of each booking, move and cancellation.
 - **Abuse**: bookings, moves and cancellations are limited per client address and per page (`jmap.ini [booking]
   per_ip`, `per_page`, `window`), and one email address holds at most `open_per_email` bookings on a page that have not
