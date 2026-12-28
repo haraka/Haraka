@@ -214,9 +214,14 @@ test('WM-IDN-014: the tab has no way to add, delete or rename an address', async
   const forms = page.locator('form.card')
   await expect(forms).toHaveCount(own.length)
   for (const f of await forms.all()) {
-    await expect(f.getByRole('button')).toHaveText(['Save'])
-    await expect(f.locator('input, textarea')).toHaveCount(3)
-    await expect(f.locator('input[name=name], input[name=replyTo], textarea[name=signature]')).toHaveCount(3)
+    // the editor's formatting toolbar apart, Save is the only button
+    await expect(f.getByRole('button')).toHaveCount(9)
+    await expect(f.getByRole('toolbar').getByRole('button')).toHaveCount(8)
+    await expect(f.locator('.form-foot').getByRole('button')).toHaveText(['Save'])
+    await expect(f.locator('input, textarea')).toHaveCount(4)
+    await expect(
+      f.locator('input[name=name], input[name=replyTo], input[name=bcc], textarea[name=signature]'),
+    ).toHaveCount(4)
   }
 })
 
