@@ -1722,7 +1722,9 @@ class HMailItem extends events.EventEmitter {
             this.refcount++
             return this
         }
-        const fname = _qfile.name()
+        // the retry schedule and the age of the message go on where they are
+        const { arrival } = _qfile.parts(this.filename)
+        const fname = _qfile.name({ arrival, attempts: this.num_failures })
         this.logdebug(`${reason}: requeueing ${recipients.length} recipients as ${fname}`)
         const new_todo = { ...this.todo, rcpt_to: recipients }
         const todo_json = JSON.stringify(new_todo)

@@ -23,6 +23,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix(outbound): keep a message when its bounce can't be queued
 - fix(outbound): a bounce reports the last attempt, not an earlier reply
 - fix(smtp_proxy): enable_outbound=false leaves relayed mail to outbound
+- fix(outbound): split mail keeps its retry count
 
 ### [3.6.1] - 2026-12-28
 

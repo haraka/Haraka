@@ -1637,6 +1637,16 @@ describe('outbound/hmail.HMailItem — queue file loading', () => {
             assert.equal(await body(split), await body(h))
         })
 
+        it('keeps the arrival time and the number of failures', async () => {
+            h.num_failures = 3
+            const split = await h.split_to_new_recipients([first], 'test')
+            created.push(split.path)
+            assert.equal(split.num_failures, 3)
+            const { arrival, attempts } = outbound.qfile.parts(split.filename)
+            assert.equal(arrival, 1507509981169)
+            assert.equal(attempts, 3)
+        })
+
         it('keeps the reply to each recipient for the bounce', async () => {
             Object.assign(first, {
                 reason: '550 5.1.1 User unknown',
