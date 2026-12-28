@@ -8,7 +8,7 @@ test('identity name and signature; the signature appears in compose', async ({ p
   await page.getByRole('button', { name: 'Settings' }).click()
   const form = page.getByRole('form', { name: 'Identity alice@example.com' })
   await form.getByLabel('Name').fill('Alice Liddell')
-  await form.getByLabel('Signature').fill('Alice\nWonderland Ltd')
+  await form.getByLabel('Signature (plain text)').fill('Alice\nWonderland Ltd')
   await form.getByRole('button', { name: 'Save' }).click()
   await expect(form.getByText('Saved')).toBeVisible()
   const state = await serverState(request)

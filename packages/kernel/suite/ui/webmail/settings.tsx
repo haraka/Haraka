@@ -1,7 +1,9 @@
 import type { JSX } from 'preact'
 import type { Translator } from 'haraka/i18n'
-import { useEffect, useState } from 'preact/hooks'
-import { formatAddresses, parseAddresses } from '../../src/webmail/compose.ts'
+import { formatList } from 'haraka/i18n'
+import { useEffect, useRef, useState } from 'preact/hooks'
+import { formatAddresses, invalidAddresses, parseAddresses } from '../../src/webmail/compose.ts'
+import { htmlToText } from '../../src/webmail/format.ts'
 import type { Identity, VacationResponse } from '../../src/webmail/jmap/types.ts'
 import type { RemoteImages, WebmailSettings } from '../../src/webmail/remote-images.ts'
 import { errorText } from '../../src/webmail/state/mail.ts'
@@ -13,16 +15,19 @@ import {
   toUtcDate,
   updateIdentity,
 } from '../../src/webmail/state/settings.ts'
+import { AccountHint } from './account-hint.tsx'
 import { askConfirm, ShortcutTable } from './dialogs.tsx'
 import { MaskedSettings } from './masked.tsx'
 import { BookingSettings } from './booking.tsx'
 import { ConnectedApps } from './connected-apps.tsx'
 import { Filters } from './filters.tsx'
+import { cleanSignature } from './html-clean.ts'
 import { LanguageRow } from './language-row.tsx'
 import { useApp, useStore } from './hooks.ts'
 import { Notifications } from './notifications.tsx'
 import { SmimeSettings } from './smime.tsx'
-import { useT } from './i18n.tsx'
+import { useLocale, useT } from './i18n.tsx'
+import { RichEditor } from './rich-editor.tsx'
 import { settingsText } from './settings.i18n.ts'
 import { DelegationSettings } from './sharing.tsx'
 import { getTheme, setTheme, type Theme, watchTheme } from './theme.ts'
@@ -120,6 +125,7 @@ function SignOutEverywhere(): JSX.Element {
     <div>
       <h2>{t('tab.sessions')}</h2>
       <p class="muted">{t('signout.help')}</p>
+      <AccountHint />
       <button type="button" class="danger" disabled={busy} onClick={() => void run()}>
         {t('tab.sessions')}
       </button>
@@ -147,16 +153,26 @@ function Identities(): JSX.Element {
 function IdentityForm({ identity }: { identity: Identity }): JSX.Element {
   const { model } = useApp()
   const t = useT(settingsText)
+  const locale = useLocale()
   const [status, setStatus] = useState<Status>('')
+  const html = useRef<string | null>(null)
   const submit = async (e: Event): Promise<void> => {
     e.preventDefault()
     const f = new FormData(e.currentTarget as HTMLFormElement)
+    const bcc = String(f.get('bcc') ?? '')
+    const bad = invalidAddresses(bcc)
+    if (bad.length > 0)
+      return setStatus({ error: t('identity.bcc.invalid', { count: bad.length, list: formatList(locale, bad) }) })
+    // an unedited editor reports nothing: the stored signature stays
+    const rich = html.current === null ? null : cleanSignature(html.current)
     setStatus('saving')
     try {
       await updateIdentity(model.client, identity.id, {
         name: String(f.get('name') ?? ''),
         textSignature: String(f.get('signature') ?? ''),
+        ...(rich === null ? {} : { htmlSignature: htmlToText(rich).trim() === '' ? '' : rich }),
         replyTo: String(f.get('replyTo') ?? '').trim() ? parseAddresses(String(f.get('replyTo'))) : null,
+        bcc: bcc.trim() ? parseAddresses(bcc) : null,
       })
       await model.loadIdentities()
       setStatus('saved')
@@ -176,9 +192,23 @@ function IdentityForm({ identity }: { identity: Identity }): JSX.Element {
         <input name="replyTo" defaultValue={formatAddresses(identity.replyTo)} placeholder={t('identity.optional')} />
       </label>
       <label>
+        {t('identity.bcc')}
+        <input name="bcc" defaultValue={formatAddresses(identity.bcc)} placeholder={t('identity.optional')} />
+      </label>
+      <label>
         {t('identity.signature')}
         <textarea name="signature" rows={4} defaultValue={identity.textSignature} />
       </label>
+      <div class="rich-field">
+        <span>{t('identity.htmlSignature')}</span>
+        <RichEditor
+          label={t('identity.htmlSignature')}
+          initial={cleanSignature(identity.htmlSignature)}
+          onChange={(h) => {
+            html.current = h
+          }}
+        />
+      </div>
       <div class="form-foot">
         <button type="submit" class="primary">
           {t('save')}
@@ -285,6 +315,7 @@ function Appearance(): JSX.Element {
           {t(label)}
         </label>
       ))}
+      <p class="muted">{t('theme.hint')}</p>
     </div>
   )
 }

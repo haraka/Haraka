@@ -314,7 +314,7 @@ export async function fillValues(page: Page, value = 'x'): Promise<void> {
 export const scriptTable = (page: Page): Locator => page.getByRole('table', { name: 'Filter scripts' })
 
 export async function save(page: Page): Promise<void> {
-  await rulesForm(page).getByRole('button', { name: 'Save filters' }).click()
+  await rulesForm(page).getByRole('button', { name: 'Save and turn on' }).click()
   await expect(status(page).filter({ hasText: 'Saving: done' })).toBeVisible()
 }
 

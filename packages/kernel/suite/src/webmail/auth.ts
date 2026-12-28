@@ -1,5 +1,6 @@
 import type { FetchLike } from './jmap/client.ts'
 import { signin } from './auth.i18n.ts'
+import type { CredentialJson, LoginOptionsJson } from '../admin-ui/webauthn.ts'
 
 /**
  * The sign-in endpoints the webmail uses (s-auth's `/auth`):
@@ -97,6 +98,39 @@ export class AuthClient {
       if (type === 'totp-required') throw new AuthError(signin.t('error.code'), res.status, type)
       throw signInFailed(totp ? signin.t('error.codeOrPassword') : signin.t('error.credentials'), res.status)
     }
+    if (res.status === 429) throw signInFailed(signin.t('error.tooMany'), res.status)
+    if (!res.ok) throw signInFailed(signin.t('error.failed', { status: String(res.status) }), res.status)
+    this.#session = (await res.json()) as AuthSession
+    return this.#session
+  }
+
+  /** Passkeys need the `/auth` endpoints, which `basic` mode lacks. */
+  get passkeys(): boolean {
+    return this.#mode === 'cookie'
+  }
+
+  /** Without a username the authenticator offers its discoverable passkeys for this site. */
+  async passkeyLoginOptions(username?: string): Promise<LoginOptionsJson> {
+    const res = await this.#fetch(`${this.#base}/webauthn/login/options`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify(username ? { username } : {}),
+    })
+    if (res.status === 429) throw signInFailed(signin.t('error.tooMany'), res.status)
+    if (!res.ok) throw signInFailed(signin.t('error.failed', { status: String(res.status) }), res.status)
+    return (await res.json()) as LoginOptionsJson
+  }
+
+  /** `remember`: as for `login`. */
+  async passkeyLogin(credential: CredentialJson, remember = false): Promise<AuthSession> {
+    const res = await this.#fetch(`${this.#base}/webauthn/login`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify({ credential, remember }),
+    })
+    if (res.status === 401 || res.status === 403) throw signInFailed(signin.t('error.passkey'), res.status)
     if (res.status === 429) throw signInFailed(signin.t('error.tooMany'), res.status)
     if (!res.ok) throw signInFailed(signin.t('error.failed', { status: String(res.status) }), res.status)
     this.#session = (await res.json()) as AuthSession

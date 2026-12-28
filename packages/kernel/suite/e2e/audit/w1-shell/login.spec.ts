@@ -44,14 +44,15 @@ test('WM-LGN-010: a session probe that fails shows why the webmail could not sta
   await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible()
 })
 
-test('WM-LGN-017: the sign-in form has the fields of the inventory and no passkey, reset or language control', async ({
+test('WM-LGN-017: the sign-in form has the fields of the inventory and a passkey button, and no reset or language control', async ({
   page,
 }) => {
   await page.goto('/webmail/')
   const form = page.locator('form.login-card')
-  await expect(form.locator('input, select, button')).toHaveCount(4)
-  await expect(form.getByRole('button')).toHaveCount(1)
-  await expect(form.getByText(/passkey|forgot|reset/i)).toHaveCount(0)
+  await expect(form.locator('input, select, button')).toHaveCount(5)
+  await expect(form.getByRole('button')).toHaveCount(2)
+  await expect(form.getByRole('button', { name: 'Use a passkey' })).toBeVisible()
+  await expect(form.getByText(/forgot|reset/i)).toHaveCount(0)
   await expect(page.getByRole('link')).toHaveCount(0)
   await expect(page.locator('select')).toHaveCount(0)
 })

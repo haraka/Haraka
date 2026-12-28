@@ -2732,6 +2732,32 @@ button.pending-action:focus-visible {
   margin-top: 4px;
 }
 
+.login-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.login-divider::before,
+.login-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+
+.login-card button.login-passkey {
+  width: 100%;
+  height: var(--h-lg);
+  font-size: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
 /* Calendar & mini-month */
 
 .cal-item {
@@ -5240,4 +5266,24 @@ a.button.join-call {
 
 :root:lang(fr) .compose-foot > button {
   white-space: nowrap;
+}
+
+.rich-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.rich-field .rich {
+  min-height: 8rem;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  padding: 0 10px;
+  font-weight: 400;
+}
+
+.rich-field .compose-body {
+  min-height: 6rem;
 }

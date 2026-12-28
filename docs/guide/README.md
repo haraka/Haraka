@@ -255,9 +255,9 @@ mail. A domain's page has a **Files** switch. [Files](files.md) has the mount st
 
 ## Webmail
 
-`https://<host>/webmail/`. Sign in with your address and password. Press `?` for the keyboard shortcuts. Search
+`https://<host>/webmail/`. Sign in with your address and password, or press **Use a passkey**. Press `?` for the keyboard shortcuts. Search
 accepts `from:`, `to:`, `subject:`, `has:attachment`, `before:`, `after:` and more; the operators stay English in every
-language. Settings hold identities, signatures, the vacation reply and the language: **Settings → Appearance →
+language. Settings hold identities (name, Reply-To, a Bcc address added to each message sent from it, plain and rich-text signatures), the vacation reply and the language: **Settings → Appearance →
 Language** is *Automatic* (your browser's language), *English* or *Français (Canada)*, and follows you to every device
 ([Languages](languages.md)).
 
@@ -282,8 +282,8 @@ webmail the number can be too high.
 ### Staying signed in
 
 The sign-in forms of the webmail and the admin UI have **Keep me signed in on this device**, ticked by default. The
-choice goes with the password, the authentication code and a passkey sign-in alike. The OAuth consent page for
-connected apps has no such box, and a session from `POST /auth/token` is never remembered: those sessions follow `idle`
+choice goes with the password, the authentication code and a passkey sign-in alike. The OAuth sign-in and consent pages for
+connected apps offer a passkey but have no such box (a passkey sign-in there is not remembered), and a session from `POST /auth/token` is never remembered: those sessions follow `idle`
 and `absolute`.
 
 | `auth.ini [web]` | default | applies to |

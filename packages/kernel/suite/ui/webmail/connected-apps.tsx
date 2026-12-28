@@ -2,6 +2,7 @@ import type { JSX } from 'preact'
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import { type Grant, GrantsClient, grantDates, scopeWords } from '../../src/webmail/grants.ts'
 import { appsText } from '../../src/webmail/grants.i18n.ts'
+import { AccountHint } from './account-hint.tsx'
 import { askConfirm } from './dialogs.tsx'
 import { useApp } from './hooks.ts'
 import { useT } from './i18n.tsx'
@@ -40,6 +41,7 @@ export function ConnectedApps(): JSX.Element {
     <div>
       <h2>{t('title')}</h2>
       <p class="muted">{t('intro')}</p>
+      <AccountHint />
       {grants === undefined ? <p class="muted">{t('loading')}</p> : null}
       {grants === null ? <p>{t('unavailable')}</p> : null}
       {error ? (

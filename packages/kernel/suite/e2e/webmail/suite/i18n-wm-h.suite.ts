@@ -186,7 +186,8 @@ test.describe('Settings in the pseudo-language', () => {
     await signIn(page, browserName, '?lang=en-XA#/settings/identities')
     await page.goto('/webmail/?lang=en-XA#/settings/identities')
     await expect(page.locator('html')).toHaveAttribute('lang', 'en-XA')
-    const data = [/@suite\.test$/, /^Assistant (XA|Desktop)$/, /^mail:read$/]
+    // the glyphs on the rich-text toolbar's buttons are symbols; their names are in the catalog
+    const data = [/@suite\.test$/, /^Assistant (XA|Desktop)$/, /^mail:read$/, /^(?:[BIU•❝⌫]|1\.|🔗)$/]
     for (const id of TABS) {
       await page.goto(`/webmail/?lang=en-XA#/settings/${id}`)
       await expect(page.locator('.settings-body > *').first()).toBeVisible()

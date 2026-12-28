@@ -13,7 +13,8 @@ h1{font-size:1.25rem;margin:0 0 1rem}label{display:block;margin:.6rem 0}input[ty
 ul{padding:0;list-style:none}li{margin:.4rem 0}.warn{color:#8a4b00}.err{color:#b00020}.row{display:flex;gap:.6rem;margin-top:1.2rem}
 button{flex:1;padding:.65rem;border-radius:6px;border:0;font-size:1rem;cursor:pointer}.allow{background:#2457d6;color:#fff}.deny{background:#e4e6eb}
 select{display:block;width:100%;margin:.3rem 0;padding:.5rem;border:1px solid #bbb;border-radius:6px;font:inherit}
-small{color:#555}[hidden]{display:none}`
+small{color:#555}[hidden]{display:none}
+.or{text-align:center;color:#555;margin:1rem 0 .6rem;font-size:.85rem}button.pk{width:100%;background:#e4e6eb}`
 
 function shell(locale: DisplayLocale, title: string, nonce: string, body: string, script = ''): string {
   return `<!doctype html><html lang="${locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -52,6 +53,8 @@ const loginScript = (locale: DisplayLocale) => {
     code: say.t('login.error.code'),
     tooMany: withHint(say.t('login.error.tooMany')),
     credentials: withHint(say.t('login.error.credentials')),
+    passkey: say.t('login.error.passkey'),
+    noPasskey: say.t('login.error.noPasskey'),
   }
   return `const f=document.getElementById('login'),m=document.getElementById('msg'),t=document.getElementById('totp'),s=${JSON.stringify(messages)};
 f.addEventListener('submit',async e=>{e.preventDefault();m.textContent='';
@@ -59,7 +62,21 @@ const b={username:f.username.value,password:f.password.value};if(f.totp.value)b.
 const r=await fetch('/auth/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b),credentials:'same-origin'});
 if(r.ok){location.reload();return}const p=await r.json().catch(()=>({}));
 if(p.type==='totp-required'){t.hidden=false;f.totp.focus();m.textContent=s.code;return}
-m.textContent=p.type==='too-many-attempts'?s.tooMany:s.credentials})`
+m.textContent=p.type==='too-many-attempts'?s.tooMany:s.credentials});
+const k=document.getElementById('passkey');
+if(window.PublicKeyCredential)document.getElementById('pk').hidden=false;
+const d=x=>{x=x.replace(/-/g,'+').replace(/_/g,'/');return Uint8Array.from(atob(x.padEnd(Math.ceil(x.length/4)*4,'=')),c=>c.charCodeAt(0))},
+q=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\\+/g,'-').replace(/\\//g,'_').replace(/=+$/,''),
+w=(a,b)=>fetch('/auth/webauthn/'+a,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b),credentials:'same-origin'});
+k.addEventListener('click',async()=>{m.textContent='';k.disabled=true;try{
+const n=f.username.value.trim(),o=await w('login/options',n?{username:n}:{});
+if(!o.ok){m.textContent=o.status===429?s.tooMany:s.passkey;return}
+const j=await o.json(),c=await navigator.credentials.get({publicKey:{...j,challenge:d(j.challenge),allowCredentials:j.allowCredentials.map(a=>({type:a.type,id:d(a.id)}))}});
+if(!c){m.textContent=s.noPasskey;return}
+const r={};for(const a of['clientDataJSON','authenticatorData','signature','userHandle'])if(c.response[a] instanceof ArrayBuffer)r[a]=q(c.response[a]);
+const l=await w('login',{credential:{id:c.id,response:r}});
+if(l.ok){location.reload();return}m.textContent=l.status===429?s.tooMany:s.passkey}
+catch(x){m.textContent=x.message}finally{k.disabled=false}})`
 }
 
 export function loginPage(nonce: string, locale: DisplayLocale, clientName: string, siteName: string): string {
@@ -74,7 +91,8 @@ export function loginPage(nonce: string, locale: DisplayLocale, clientName: stri
 <form id="login"><label>${html(say.t('login.email'))}<input type="text" name="username" autocomplete="username" required></label>
 <label>${html(say.t('login.password'))}<input type="password" name="password" autocomplete="current-password" required></label>
 <label id="totp" hidden>${html(say.t('login.code'))}<input type="text" name="totp" inputmode="numeric" autocomplete="one-time-code"></label>
-<p id="msg" class="err" role="alert"></p><div class="row"><button class="allow">${html(say.t('login.submit'))}</button></div></form>`,
+<p id="msg" class="err" role="alert"></p><div class="row"><button class="allow">${html(say.t('login.submit'))}</button></div>
+<div id="pk" hidden><p class="or">${html(say.t('login.or'))}</p><button type="button" id="passkey" class="pk">${html(say.t('login.passkey'))}</button></div></form>`,
     loginScript(locale),
   )
 }

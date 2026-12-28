@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { type AuthClient, AuthError } from '../../src/webmail/auth.ts'
 import { signin } from '../../src/webmail/auth.i18n.ts'
 import { useT } from './i18n.tsx'
+import { Icon } from './icons.tsx'
+import { getPasskey, passkeysSupported } from './passkey.ts'
 
 export function Login({ auth, title, onDone }: { auth: AuthClient; title: string; onDone: () => void }): JSX.Element {
   const t = useT(signin)
@@ -30,6 +32,23 @@ export function Login({ auth, title, onDone }: { auth: AuthClient; title: string
       onDone()
     } catch (err) {
       if (err instanceof AuthError && err.code === 'totp-required') setNeedCode(true)
+      setError((err as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  const passkey = async (e: Event): Promise<void> => {
+    const form = new FormData((e.currentTarget as HTMLButtonElement).form as HTMLFormElement)
+    const username = String(form.get('username') ?? '').trim()
+    setBusy(true)
+    setError(null)
+    try {
+      await auth.passkeyLogin(
+        await getPasskey(await auth.passkeyLoginOptions(username || undefined)),
+        form.get('remember') !== null,
+      )
+      onDone()
+    } catch (err) {
       setError((err as Error).message)
     } finally {
       setBusy(false)
@@ -76,6 +95,17 @@ export function Login({ auth, title, onDone }: { auth: AuthClient; title: string
         <button class="primary" type="submit" disabled={busy}>
           {busy ? t('login.busy') : t('login.submit')}
         </button>
+        {auth.passkeys && passkeysSupported() ? (
+          <>
+            <div class="login-divider" aria-hidden="true">
+              <span>{t('login.or')}</span>
+            </div>
+            <button type="button" class="login-passkey" disabled={busy} onClick={(e) => void passkey(e)}>
+              <Icon name="key" />
+              <span>{t('login.passkey')}</span>
+            </button>
+          </>
+        ) : null}
       </form>
     </main>
   )

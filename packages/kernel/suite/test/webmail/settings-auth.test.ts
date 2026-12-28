@@ -24,9 +24,16 @@ test('identity and vacation settings round trip through JMAP', async () => {
     await updateIdentity(f.client, id, {
       name: 'Alice B',
       textSignature: 'sig',
+      htmlSignature: '<p>sig</p>',
       replyTo: [{ name: null, email: 'r@x.org' }],
+      bcc: [{ name: 'Archive', email: 'archive@x.org' }],
     })
-    assert.equal(f.fake.account().identities.get(id)?.textSignature, 'sig')
+    const stored = f.fake.account().identities.get(id)
+    assert.equal(stored?.textSignature, 'sig')
+    assert.equal(stored?.htmlSignature, '<p>sig</p>')
+    assert.deepEqual(stored?.bcc, [{ name: 'Archive', email: 'archive@x.org' }])
+    await updateIdentity(f.client, id, { bcc: null })
+    assert.equal(f.fake.account().identities.get(id)?.bcc, null)
     await assert.rejects(
       updateIdentity(f.client, 'nope', { name: 'x' }),
       (e: unknown) => e instanceof JmapError && e.type === 'notFound',
@@ -271,4 +278,55 @@ test('routes', () => {
   assert.equal(formatRoute({ kind: 'contacts', card: null, account: 'A 1' }), '#/account/A%201/contacts')
   assert.deepEqual(parseRoute('#/account/A1/settings/delegation'), { kind: 'settings', tab: 'delegation' })
   assert.deepEqual(parseRoute('#/account/'), { kind: 'mail', mailboxId: null, search: '', thread: null })
+})
+
+test('passkey sign-in: options with and without a name, the session, "keep me signed in", a refused key', async () => {
+  const bodies: Record<string, unknown> = {}
+  const answers: Record<string, Response> = {}
+  const client = (mode: 'cookie' | 'basic' = 'cookie') =>
+    new AuthClient('/auth', {
+      mode,
+      fetch: async (url, init) => {
+        const path = String(url).replace('/auth', '')
+        bodies[path] = JSON.parse(String(init?.body))
+        return answers[path]?.clone() ?? new Response(null, { status: 500 })
+      },
+    })
+  const options = {
+    challenge: 'AA',
+    rpId: 'localhost',
+    timeout: 1,
+    userVerification: 'preferred',
+    allowCredentials: [],
+  }
+  const credential = { id: 'k', response: { clientDataJSON: 'e30' } }
+  answers['/webauthn/login/options'] = Response.json(options)
+  answers['/webauthn/login'] = Response.json({ username: 'alice@x.test', csrfToken: 'tok' })
+
+  const auth = client()
+  assert.equal(auth.passkeys, true)
+  assert.deepEqual(await auth.passkeyLoginOptions(), options)
+  assert.deepEqual(bodies['/webauthn/login/options'], {})
+  await auth.passkeyLoginOptions('alice@x.test')
+  assert.deepEqual(bodies['/webauthn/login/options'], { username: 'alice@x.test' })
+
+  assert.equal(auth.current, null)
+  assert.deepEqual(await auth.passkeyLogin(credential, true), { username: 'alice@x.test', csrfToken: 'tok' })
+  assert.deepEqual(bodies['/webauthn/login'], { credential, remember: true })
+  assert.equal(auth.headers()['x-csrf-token'], 'tok')
+  await auth.passkeyLogin(credential)
+  assert.deepEqual(bodies['/webauthn/login'], { credential, remember: false })
+
+  answers['/webauthn/login'] = Response.json({ type: 'bad-credentials' }, { status: 401 })
+  const refused = await client()
+    .passkeyLogin(credential)
+    .catch((e: unknown) => e)
+  assert.ok(refused instanceof AuthError)
+  assert.match(refused.message, /^That passkey was not accepted\. /)
+  assert.equal(refused.status, 401)
+
+  answers['/webauthn/login'] = new Response(null, { status: 429 })
+  await assert.rejects(client().passkeyLogin(credential), /Too many attempts/)
+
+  assert.equal(client('basic').passkeys, false)
 })

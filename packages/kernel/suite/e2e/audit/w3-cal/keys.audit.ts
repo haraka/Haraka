@@ -154,5 +154,6 @@ test('WM-CAL-107: ? lists the calendar shortcuts', async ({ page, open }) => {
     ['a / 4', 'Agenda'],
     ['c', 'New event'],
     ['/', 'Search calendar'],
+    ['Esc', 'Close the open event'],
   ])
 })

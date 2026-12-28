@@ -1,13 +1,20 @@
 import { currentLocale, formatList } from 'haraka/i18n'
 import { compose } from '../compose.i18n.ts'
 import {
+  type CleanHtml,
   type Draft,
   type DraftAttachment,
   draftEmail,
+  formatAddresses,
   invalidAddresses,
   isDraftEmpty,
   recipients,
+  richDraft,
   signatureBlock,
+  signatureHtml,
+  signatureText,
+  swapBcc,
+  swapTail,
 } from '../compose.ts'
 import { JmapError } from '../jmap/client.ts'
 import type { Email, GetResponse, Id, Identity, SetError, SetResponse } from '../jmap/types.ts'
@@ -59,6 +66,8 @@ export interface ComposeOptions {
    * gets the bytes the server built from the draft.
    */
   readonly seal?: (raw: Uint8Array, draft: Draft, identity: Identity) => Promise<Uint8Array>
+  /** Sanitises identity HTML signatures; without it rich text carries the plain signature only. */
+  readonly cleanHtml?: CleanHtml
 }
 
 /**
@@ -75,6 +84,7 @@ export class ComposeController {
   readonly #announceSent: boolean
   readonly #now: () => number
   readonly #seal: ComposeOptions['seal']
+  readonly #cleanHtml: CleanHtml | undefined
   #autosave: unknown
   #sendTimer: unknown
   /** The server-held submission while its undo window is open. */
@@ -91,6 +101,7 @@ export class ComposeController {
     this.#announceSent = opts.announceSent ?? true
     this.#now = opts.now ?? Date.now
     this.#seal = opts.seal
+    this.#cleanHtml = opts.cleanHtml
     const identityId = draft.identityId ?? model.state.identities[0]?.id ?? null
     this.store = new Store<ComposeState>({
       draft: { ...draft, identityId },
@@ -116,15 +127,27 @@ export class ComposeController {
     if (this.state.status !== 'editing') return
     const old = this.identity()
     let next = { ...this.state.draft, ...patch }
-    // Switching identity swaps the signature when the old one is still unedited at the end of the body.
+    // Switching identity swaps the signature when the old one is still unedited at the end of the body, and its Bcc.
     if (patch.identityId !== undefined && patch.identityId !== old?.id) {
-      const oldSig = signatureBlock(old)
-      const newSig = signatureBlock(this.#model.state.identities.find((i) => i.id === patch.identityId))
-      if (oldSig && next.body.endsWith(oldSig)) next = { ...next, body: next.body.slice(0, -oldSig.length) + newSig }
-      else if (!oldSig && newSig) next = { ...next, body: next.body + newSig }
+      const to = this.#model.state.identities.find((i) => i.id === patch.identityId)
+      const clean = this.#cleanHtml
+      const rich = next.html !== undefined && next.html !== null
+      next = {
+        ...next,
+        bcc: swapBcc(next.bcc, old, to),
+        body: rich
+          ? swapTail(next.body, signatureText(old, clean), signatureText(to, clean))
+          : swapTail(next.body, signatureBlock(old), signatureBlock(to)),
+        ...(rich ? { html: swapTail(next.html ?? '', signatureHtml(old, clean), signatureHtml(to, clean)) } : {}),
+      }
     }
     this.store.set({ draft: next, dirty: true, error: null })
     this.#scheduleSave()
+  }
+
+  /** Switches between plain and rich text; rich text carries the identity's HTML signature in place of its plain one. */
+  setRich(rich: boolean): void {
+    this.update(rich ? richDraft(this.state.draft, this.identity(), this.#cleanHtml) : { html: null })
   }
 
   #scheduleSave(): void {
@@ -429,7 +452,9 @@ export class ComposeController {
     if (this.state.status === 'scheduled' || this.state.status === 'sending') return
     this.#timers.clear(this.#autosave)
     const { draft, dirty, status } = this.state
-    if (status === 'editing' && dirty && !isDraftEmpty(draft, signatureBlock(this.identity())))
+    const identity = this.identity()
+    const untouched = draft.html == null ? signatureBlock(identity) : signatureText(identity, this.#cleanHtml)
+    if (status === 'editing' && dirty && !isDraftEmpty(draft, untouched, formatAddresses(identity?.bcc)))
       await this.save().catch(() => {})
     this.store.set({ status: 'closed' })
   }

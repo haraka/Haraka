@@ -48,7 +48,7 @@ test('WM-IDN-001: the tab has one card per own identity, headed by its address',
 test('WM-IDN-002: every card saves on its own and leaves the others alone', async ({ page, browserName }) => {
   await loginSuite(page, browserName)
   await page.goto(TAB)
-  await card(page, alias.email).getByLabel('Signature').fill('Postmaster desk')
+  await card(page, alias.email).getByLabel('Signature (plain text)').fill('Postmaster desk')
   await card(page, alias.email).getByRole('button', { name: 'Save' }).click()
   await expect(card(page, alias.email).getByText('Saved')).toBeVisible()
   await expect(card(page, primary.email).getByText('Saved')).toHaveCount(0)
@@ -66,7 +66,7 @@ test('WM-IDN-003 and WM-IDN-004 and WM-IDN-005 and WM-IDN-006: name, Reply-To (o
   const form = card(page, primary.email)
   await form.getByLabel('Name').fill('Alice Liddell')
   await form.getByLabel('Reply-To').fill('help@example.com')
-  await form.getByLabel('Signature').fill('Alice\nWonderland Ltd')
+  await form.getByLabel('Signature (plain text)').fill('Alice\nWonderland Ltd')
   await expect(form.getByLabel('Reply-To')).toHaveAttribute('placeholder', 'optional')
   await form.getByRole('button', { name: 'Save' }).click()
   await expect(form.getByText('Saved')).toBeVisible()
@@ -214,9 +214,14 @@ test('WM-IDN-014: the tab has no way to add, delete or rename an address', async
   const forms = page.locator('form.card')
   await expect(forms).toHaveCount(own.length)
   for (const f of await forms.all()) {
-    await expect(f.getByRole('button')).toHaveText(['Save'])
-    await expect(f.locator('input, textarea')).toHaveCount(3)
-    await expect(f.locator('input[name=name], input[name=replyTo], textarea[name=signature]')).toHaveCount(3)
+    // the editor's formatting toolbar apart, Save is the only button
+    await expect(f.getByRole('button')).toHaveCount(9)
+    await expect(f.getByRole('toolbar').getByRole('button')).toHaveCount(8)
+    await expect(f.locator('.form-foot').getByRole('button')).toHaveText(['Save'])
+    await expect(f.locator('input, textarea')).toHaveCount(4)
+    await expect(
+      f.locator('input[name=name], input[name=replyTo], input[name=bcc], textarea[name=signature]'),
+    ).toHaveCount(4)
   }
 })
 

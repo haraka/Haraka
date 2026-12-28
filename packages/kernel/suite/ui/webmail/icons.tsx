@@ -40,6 +40,7 @@ const paths: Record<string, string> = {
   external: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',
   pin: 'M9 4h6l-1 6 3 3H7l3-3zM12 13v8',
   lock: 'M6 11h12v9H6zM8 11V8a4 4 0 018 0v3',
+  key: 'M21 2l-2 2m-7.61 7.61a5.5 5.5 0 11-7.778 7.778 5.5 5.5 0 017.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4',
   shield: 'M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z',
   mask: 'M3 8c3-2 15-2 18 0 0 6-3 9-6 9-2 0-2-2-3-2s-1 2-3 2c-3 0-6-3-6-9zM7 11h3M14 11h3',
   files: 'M3 7h7l2 2h9v10H3zM3 11h18',
