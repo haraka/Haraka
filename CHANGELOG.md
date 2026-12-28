@@ -8,36 +8,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 #### Fixed
 
-- refuse stray replies around STARTTLS (#3834)
-- a plugin's pause and resume after end-of-DATA doesn't reopen the message (#3833)
-- AUTH exchanges that don't end, disconnects that don't finish (#3831)
-- read certs w/o openssl, keep one until its replacement works (#3832)
-- late AUTH results, bounces lost to a hook timeout (#3830)
-- split requeue hang, relay AUTH kept after XCLIENT (#3829)
-- keep case and decode xtext (#3824)
-- add the missing Status to bounces (#3823)
-- declare SMTPUTF8 for recipients (#3826)
-- drop Message-Id from envelope ID (#3825)
-- ignore extensions in a 4xx EHLO (#3828)
-- reset PLAIN challenge after a failed response (#3827)
-- defer when a queue file rename fails (#3822)
-- hand challenge lines to SASL (#3821)
-- flush skips mail in delivery (#3815)
-- return 454 when backend is unavailable (#3814)
-- release the loader slot on a stat error (#3818)
-- return 504 for unknown AUTH mechanisms (#3813)
-- discard clear-text capabilities after TLS upgrade (#3820)
-- close multipart/related in a bounce without an image (#3819)
-- drop certs removed from config/tls (#3811)
-- reject STARTTLS with parameters (#3817)
-- keep teardown state on late responses (#3816)
-- preserve active hook on late callback (#3812)
-- bounce refused rcpts on a 4xx to DATA (#3810)
-- make queue stats idempotent (#3809)
-
-
-#### Fixed
-
 - fix(auth): AUTH exchanges start, cancel and end per RFC 4954 #3767, #3783
 - fix(auth): 504 to an unknown AUTH mechanism #3784
 - fix(auth): 454 when an AUTH hook times out, and ignore its late result #3770
@@ -2284,3 +2254,75 @@ config files.
 [3.5.5]: https://github.com/haraka/Haraka/releases/tag/v3.5.5
 [3.6.0]: https://github.com/haraka/Haraka/releases/tag/v3.6.0
 [3.6.1]: https://github.com/haraka/Haraka/releases/tag/v3.6.1
+[@haraka/message-index@4.0.0-alpha.4]: https://github.com/haraka/Haraka/releases/tag/@haraka/message-index@4.0.0-alpha.4
+[@haraka/message-index@4.0.0-alpha.5]: https://github.com/haraka/Haraka/releases/tag/@haraka/message-index@4.0.0-alpha.5
+[@haraka/otel@4.0.0-alpha.4]: https://github.com/haraka/Haraka/releases/tag/@haraka/otel@4.0.0-alpha.4
+[@haraka/postgres@4.0.0-alpha.4]: https://github.com/haraka/Haraka/releases/tag/@haraka/postgres@4.0.0-alpha.4
+[@haraka/postgres@4.0.0-alpha.5]: https://github.com/haraka/Haraka/releases/tag/@haraka/postgres@4.0.0-alpha.5
+[@haraka/sieve@4.0.0-alpha.4]: https://github.com/haraka/Haraka/releases/tag/@haraka/sieve@4.0.0-alpha.4
+[@haraka/sieve@4.0.0-alpha.5]: https://github.com/haraka/Haraka/releases/tag/@haraka/sieve@4.0.0-alpha.5
+[@haraka/sieve@4.0.0-alpha.6]: https://github.com/haraka/Haraka/releases/tag/@haraka/sieve@4.0.0-alpha.6
+[@haraka/sieve@4.0.0-alpha.7]: https://github.com/haraka/Haraka/releases/tag/@haraka/sieve@4.0.0-alpha.7
+[@haraka/sieve@4.0.0-alpha.8]: https://github.com/haraka/Haraka/releases/tag/@haraka/sieve@4.0.0-alpha.8
+[@haraka/smtp@4.0.0-alpha.4]: https://github.com/haraka/Haraka/releases/tag/@haraka/smtp@4.0.0-alpha.4
+[@haraka/smtp@4.0.0-alpha.5]: https://github.com/haraka/Haraka/releases/tag/@haraka/smtp@4.0.0-alpha.5
+[@haraka/smtp@4.0.0-alpha.6]: https://github.com/haraka/Haraka/releases/tag/@haraka/smtp@4.0.0-alpha.6
+[@haraka/testing@4.0.0-alpha.4]: https://github.com/haraka/Haraka/releases/tag/@haraka/testing@4.0.0-alpha.4
+[@haraka/testing@4.0.0-alpha.5]: https://github.com/haraka/Haraka/releases/tag/@haraka/testing@4.0.0-alpha.5
+[@haraka/testing@4.0.0-alpha.6]: https://github.com/haraka/Haraka/releases/tag/@haraka/testing@4.0.0-alpha.6
+[@haraka/v3-test-fixtures@4.0.0-alpha.4]: https://github.com/haraka/Haraka/releases/tag/@haraka/v3-test-fixtures@4.0.0-alpha.4
+[@haraka/v3-test-fixtures@4.0.0-alpha.5]: https://github.com/haraka/Haraka/releases/tag/@haraka/v3-test-fixtures@4.0.0-alpha.5
+[@haraka/v3-test-fixtures@4.0.0-alpha.6]: https://github.com/haraka/Haraka/releases/tag/@haraka/v3-test-fixtures@4.0.0-alpha.6
+[@haraka/v3-test-fixtures@4.0.0-alpha.7]: https://github.com/haraka/Haraka/releases/tag/@haraka/v3-test-fixtures@4.0.0-alpha.7
+[dev-2.6.2-4]: https://github.com/haraka/Haraka/releases/tag/dev-2.6.2-4
+[haraka-suite@4.0.0-alpha.10]: https://github.com/haraka/Haraka/releases/tag/haraka-suite@4.0.0-alpha.10
+[haraka-suite@4.0.0-alpha.11]: https://github.com/haraka/Haraka/releases/tag/haraka-suite@4.0.0-alpha.11
+[haraka-suite@4.0.0-alpha.12]: https://github.com/haraka/Haraka/releases/tag/haraka-suite@4.0.0-alpha.12
+[haraka-suite@4.0.0-alpha.13]: https://github.com/haraka/Haraka/releases/tag/haraka-suite@4.0.0-alpha.13
+[haraka-suite@4.0.0-alpha.14]: https://github.com/haraka/Haraka/releases/tag/haraka-suite@4.0.0-alpha.14
+[haraka-suite@4.0.0-alpha.15]: https://github.com/haraka/Haraka/releases/tag/haraka-suite@4.0.0-alpha.15
+[haraka-suite@4.0.0-alpha.16]: https://github.com/haraka/Haraka/releases/tag/haraka-suite@4.0.0-alpha.16
+[haraka-suite@4.0.0-alpha.17]: https://github.com/haraka/Haraka/releases/tag/haraka-suite@4.0.0-alpha.17
+[haraka-suite@4.0.0-alpha.18]: https://github.com/haraka/Haraka/releases/tag/haraka-suite@4.0.0-alpha.18
+[haraka-suite@4.0.0-alpha.19]: https://github.com/haraka/Haraka/releases/tag/haraka-suite@4.0.0-alpha.19
+[haraka-suite@4.0.0-alpha.20]: https://github.com/haraka/Haraka/releases/tag/haraka-suite@4.0.0-alpha.20
+[haraka-suite@4.0.0-alpha.21]: https://github.com/haraka/Haraka/releases/tag/haraka-suite@4.0.0-alpha.21
+[haraka-suite@4.0.0-alpha.22]: https://github.com/haraka/Haraka/releases/tag/haraka-suite@4.0.0-alpha.22
+[haraka-suite@4.0.0-alpha.23]: https://github.com/haraka/Haraka/releases/tag/haraka-suite@4.0.0-alpha.23
+[haraka-suite@4.0.0-alpha.24]: https://github.com/haraka/Haraka/releases/tag/haraka-suite@4.0.0-alpha.24
+[haraka-suite@4.0.0-alpha.25]: https://github.com/haraka/Haraka/releases/tag/haraka-suite@4.0.0-alpha.25
+[haraka-suite@4.0.0-alpha.26]: https://github.com/haraka/Haraka/releases/tag/haraka-suite@4.0.0-alpha.26
+[haraka-suite@4.0.0-alpha.27]: https://github.com/haraka/Haraka/releases/tag/haraka-suite@4.0.0-alpha.27
+[haraka-suite@4.0.0-alpha.4]: https://github.com/haraka/Haraka/releases/tag/haraka-suite@4.0.0-alpha.4
+[haraka-suite@4.0.0-alpha.5]: https://github.com/haraka/Haraka/releases/tag/haraka-suite@4.0.0-alpha.5
+[haraka-suite@4.0.0-alpha.6]: https://github.com/haraka/Haraka/releases/tag/haraka-suite@4.0.0-alpha.6
+[haraka-suite@4.0.0-alpha.7]: https://github.com/haraka/Haraka/releases/tag/haraka-suite@4.0.0-alpha.7
+[haraka-suite@4.0.0-alpha.8]: https://github.com/haraka/Haraka/releases/tag/haraka-suite@4.0.0-alpha.8
+[haraka@4.0.0-alpha.10]: https://github.com/haraka/Haraka/releases/tag/haraka@4.0.0-alpha.10
+[haraka@4.0.0-alpha.11]: https://github.com/haraka/Haraka/releases/tag/haraka@4.0.0-alpha.11
+[haraka@4.0.0-alpha.12]: https://github.com/haraka/Haraka/releases/tag/haraka@4.0.0-alpha.12
+[haraka@4.0.0-alpha.13]: https://github.com/haraka/Haraka/releases/tag/haraka@4.0.0-alpha.13
+[haraka@4.0.0-alpha.14]: https://github.com/haraka/Haraka/releases/tag/haraka@4.0.0-alpha.14
+[haraka@4.0.0-alpha.15]: https://github.com/haraka/Haraka/releases/tag/haraka@4.0.0-alpha.15
+[haraka@4.0.0-alpha.16]: https://github.com/haraka/Haraka/releases/tag/haraka@4.0.0-alpha.16
+[haraka@4.0.0-alpha.17]: https://github.com/haraka/Haraka/releases/tag/haraka@4.0.0-alpha.17
+[haraka@4.0.0-alpha.18]: https://github.com/haraka/Haraka/releases/tag/haraka@4.0.0-alpha.18
+[haraka@4.0.0-alpha.19]: https://github.com/haraka/Haraka/releases/tag/haraka@4.0.0-alpha.19
+[haraka@4.0.0-alpha.20]: https://github.com/haraka/Haraka/releases/tag/haraka@4.0.0-alpha.20
+[haraka@4.0.0-alpha.21]: https://github.com/haraka/Haraka/releases/tag/haraka@4.0.0-alpha.21
+[haraka@4.0.0-alpha.22]: https://github.com/haraka/Haraka/releases/tag/haraka@4.0.0-alpha.22
+[haraka@4.0.0-alpha.23]: https://github.com/haraka/Haraka/releases/tag/haraka@4.0.0-alpha.23
+[haraka@4.0.0-alpha.24]: https://github.com/haraka/Haraka/releases/tag/haraka@4.0.0-alpha.24
+[haraka@4.0.0-alpha.25]: https://github.com/haraka/Haraka/releases/tag/haraka@4.0.0-alpha.25
+[haraka@4.0.0-alpha.26]: https://github.com/haraka/Haraka/releases/tag/haraka@4.0.0-alpha.26
+[haraka@4.0.0-alpha.27]: https://github.com/haraka/Haraka/releases/tag/haraka@4.0.0-alpha.27
+[haraka@4.0.0-alpha.4]: https://github.com/haraka/Haraka/releases/tag/haraka@4.0.0-alpha.4
+[haraka@4.0.0-alpha.5]: https://github.com/haraka/Haraka/releases/tag/haraka@4.0.0-alpha.5
+[haraka@4.0.0-alpha.6]: https://github.com/haraka/Haraka/releases/tag/haraka@4.0.0-alpha.6
+[haraka@4.0.0-alpha.7]: https://github.com/haraka/Haraka/releases/tag/haraka@4.0.0-alpha.7
+[haraka@4.0.0-alpha.8]: https://github.com/haraka/Haraka/releases/tag/haraka@4.0.0-alpha.8
+[3.5.6]: https://github.com/haraka/Haraka/releases/tag/v3.5.6
+[4.0.0-alpha.0]: https://github.com/haraka/Haraka/releases/tag/v4.0.0-alpha.0
+[4.0.0-alpha.1]: https://github.com/haraka/Haraka/releases/tag/v4.0.0-alpha.1
+[4.0.0-alpha.2]: https://github.com/haraka/Haraka/releases/tag/v4.0.0-alpha.2
+[4.0.0-alpha.3]: https://github.com/haraka/Haraka/releases/tag/v4.0.0-alpha.3
