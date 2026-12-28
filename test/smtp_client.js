@@ -1021,6 +1021,11 @@ describe('smtp_client.get_client_plugin', () => {
         assert.ok(client instanceof SMTPClient)
     })
 
+    it('applies the connect_timeout of the plugin config', async () => {
+        const client = await getClientPlugin({ host: 'relay.example.com', port: 25, connect_timeout: '5' })
+        assert.equal(client.connect_timeout, 5)
+    })
+
     it('emits error (does not throw) when AUTH type is unsupported', async () => {
         const c = {
             host: 'relay.example.com',
