@@ -700,41 +700,6 @@
     "why": "server ids are ASCII; the tie-break needs no locale"
   },
   {
-    "file": "packages/kernel/suite/src/webmail/cal/meeting-hosts.ts",
-    "text": "const TEAMS = { label: 'Microsoft Teams meeting' }",
-    "why": "meeting provider product name"
-  },
-  {
-    "file": "packages/kernel/suite/src/webmail/cal/meeting-hosts.ts",
-    "text": "const ZOOM = { label: 'Zoom meeting' }",
-    "why": "meeting provider product name"
-  },
-  {
-    "file": "packages/kernel/suite/src/webmail/cal/meeting-hosts.ts",
-    "text": "const JITSI = { label: 'Jitsi meeting' }",
-    "why": "meeting provider product name"
-  },
-  {
-    "file": "packages/kernel/suite/src/webmail/cal/meeting-hosts.ts",
-    "text": "const GOTO = { label: 'GoTo meeting' }",
-    "why": "meeting provider product name"
-  },
-  {
-    "file": "packages/kernel/suite/src/webmail/cal/meeting-hosts.ts",
-    "text": "['meet.google.com', { label: 'Google Meet' }],",
-    "why": "meeting provider product name"
-  },
-  {
-    "file": "packages/kernel/suite/src/webmail/cal/meeting-hosts.ts",
-    "text": "['webex.com', { label: 'Webex meeting' }],",
-    "why": "meeting provider product name"
-  },
-  {
-    "file": "packages/kernel/suite/src/webmail/cal/meeting-hosts.ts",
-    "text": "['whereby.com', { label: 'Whereby meeting' }],",
-    "why": "meeting provider product name"
-  },
-  {
     "file": "packages/kernel/suite/src/webmail/cal/recurrence.ts",
     "text": "'@type': 'RecurrenceRule',",
     "why": "JMAP or code type name"
