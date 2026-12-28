@@ -1,4 +1,4 @@
-import { ApiClient, ApiError, type FetchLike } from './api.ts'
+import { ApiClient, ApiError, type FetchLike, NETWORK_ERROR } from './api.ts'
 import { AuthClient } from './auth.ts'
 import { BansApi, DirectoryApi, MeApi, type Principal } from './directory.ts'
 import { adminErrors } from './errors.i18n.ts'
@@ -51,6 +51,7 @@ export interface SessionState {
 }
 
 const signInFailed = (err: unknown) => {
+  if (err instanceof ApiError && err.type === NETWORK_ERROR) return describeError(err)
   const hint = adminErrors.t('signin.hint')
   return `${describeError(err)} ${hint}`
 }
@@ -250,14 +251,5 @@ export class AdminSession {
   async signOutEverywhere(): Promise<void> {
     await this.auth.signOutEverywhere()
     this.#signedOut()
-  }
-
-  /** Re-reads the principal (after a self-service change). */
-  async refresh(): Promise<void> {
-    try {
-      await this.#load()
-    } catch (err) {
-      this.store.set({ error: describeError(err) })
-    }
   }
 }

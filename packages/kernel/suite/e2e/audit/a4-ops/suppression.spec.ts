@@ -131,7 +131,7 @@ test('AD-SUP-004: an import adds the good lines and names the bad ones', async (
   await upload(page).getByLabel('CSV file').setInputFiles(csv('mixed.csv', text))
   await upload(page).getByRole('button', { name: 'Import' }).click()
   await expect(page.getByRole('status').filter({ hasText: /^\d+ entries? added; \d+ lines? skipped$/ })).toBeVisible()
-  const problem = add(page).getByRole('alert')
+  const problem = upload(page).getByRole('alert')
   await expect(problem).toContainText('nodot is neither an address nor a domain')
   await expect(problem).toContainText('reason must be one of bounce, complaint, unsubscribe, manual')
   await expect(table(page).getByText('good@example.net')).toBeVisible()
@@ -147,7 +147,7 @@ test('AD-SUP-004: an invalid line is named by its line number in the file', asyn
     .getByLabel('CSV file')
     .setInputFiles(csv('header.csv', 'target,reason\ngood@example.net,bounce\nnodot,bounce\n'))
   await upload(page).getByRole('button', { name: 'Import' }).click()
-  await expect(add(page).getByRole('alert')).toHaveText(/^Line 3: nodot /)
+  await expect(upload(page).getByRole('alert')).toHaveText(/^Line 3: nodot /)
 })
 
 test("AD-SUP-005: Export CSV downloads the shown tenant's list", async ({ page }) => {

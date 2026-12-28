@@ -41,6 +41,7 @@ export const adminErrors = defineNamespace('admin-errors', {
   'error.reauth-required': 'This change needs a recent sign-in. Confirm your password and try again.',
   'error.totp-unsupported': 'This directory cannot store two-step sign-in.',
   'error.unsupported-media-type': 'The server could not read that kind of data.',
+  'error.network': 'Cannot reach the server. Check your connection and try again.',
   'error.unmapped': '{detail} ({status})',
   'error.status': 'The server answered {status}.',
   'error.withDetail': '{message} ({detail})',

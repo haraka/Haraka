@@ -36,7 +36,8 @@ const fr: Translation<typeof adminEgress.en> = {
   loading: 'Chargement de la régulation du trafic…',
   intro:
     'Les adresses d’où part le courriel sortant, leurs groupes et leur réchauffement. Une source en quarantaine n’envoie rien\u00a0: ses groupes envoient depuis leurs autres membres.',
-  'intro.workers': 'Les nombres d’envois sont ceux du processus qui a répondu (un parmi {count}).',
+  'intro.workers':
+    'Les nombres d’envois sont approximatifs : chacun des {count} processus réserve jusqu’à 100 envois à l’avance.',
   'sources.label': 'Sources de sortie',
   'col.source': 'Source',
   'col.address': 'Adresse',

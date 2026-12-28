@@ -39,7 +39,6 @@ const fr: Translation<typeof adminBulk.en> = {
   'confirm.bounce': 'Retourner {items} à l’expéditeur avec un message de non-livraison?',
   'confirm.movePool': 'Déplacer {items} vers le groupe «\u00a0{pool}\u00a0»?',
   'confirm.moveDefault': 'Déplacer {items} vers le groupe choisi par défaut?',
-  'confirm.moveOther': 'Déplacer {items} vers un autre groupe?',
   done: {
     one: '{action}\u00a0: {count} élément de «\u00a0{group}\u00a0»',
     other: '{action}\u00a0: {count} éléments de «\u00a0{group}\u00a0»',

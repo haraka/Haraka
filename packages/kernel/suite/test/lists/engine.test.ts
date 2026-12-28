@@ -650,6 +650,19 @@ describe('list request limits by mail', () => {
     assert.equal(s.sent.length, 1)
   })
 
+  it('counts held posts apart from the confirmation requests', async () => {
+    const s = await open({}, {}, { perIp: 1, perAddress: 0, global: 0 })
+    const ip = '203.0.113.9'
+    const stranger = (n: number) =>
+      s.deliver(mail({ From: `eve${n}@else.test` }), null, `eve${n}@else.test`, undefined, ip)
+    const subscribe = (n: number) =>
+      s.deliver(mail({ From: `v${n}@victim.test` }), 'subscribe', `v${n}@victim.test`, undefined, ip)
+    assert.equal((await subscribe(1)).reason, 'subscribe requested')
+    assert.equal((await stranger(1)).reason, 'held for moderation', 'a request did not use the held post budget')
+    assert.equal((await subscribe(2)).reason, 'request limit', 'a held post did not widen the request budget')
+    assert.equal((await stranger(2)).reason, 'request limit')
+  })
+
   it('does not count the held posts of a login or a vouched member against the limits', async () => {
     const s = await open({ post: 'moderated' }, {}, { perIp: 1, perAddress: 1, global: 1 })
     const asOwner = authenticated(OWNER.id)

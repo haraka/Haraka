@@ -40,6 +40,7 @@ export function Suppression(): JSX.Element {
   }, [filter])
   const action = useAction()
   const [problem, setProblem] = useState<string | null>(null)
+  const [invalidLines, setInvalidLines] = useState<readonly string[]>([])
   if (list.data === undefined)
     return (
       <Page title={title}>{list.error ? <ErrorText error={list.error} /> : <Loading message={t('loading')} />}</Page>
@@ -87,12 +88,12 @@ export function Suppression(): JSX.Element {
     const form = e.currentTarget as HTMLFormElement
     const file = (form.elements.namedItem('file') as HTMLInputElement).files?.[0]
     if (!file) return
+    setInvalidLines([])
     void action.run(async () => {
       const result = await session.suppression.import(filter.tenant, await file.text())
       form.reset()
       notify(importSummary(result))
-      if (result.invalid.length)
-        setProblem(result.invalid.map((i) => t('import.line', { line: i.line, error: i.error })).join('\n'))
+      setInvalidLines(result.invalid.map((i) => t('import.line', { line: i.line, error: i.error })))
       list.reload()
     })
   }
@@ -224,6 +225,13 @@ export function Suppression(): JSX.Element {
             {t('import.file')}
             <input name="file" type="file" accept=".csv,text/csv" required />
           </label>
+          {invalidLines.length ? (
+            <div class="error" role="alert">
+              {invalidLines.map((line) => (
+                <div key={line}>{line}</div>
+              ))}
+            </div>
+          ) : null}
           <button type="submit" disabled={action.busy}>
             {t('import.submit')}
           </button>

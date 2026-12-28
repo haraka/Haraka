@@ -88,6 +88,8 @@ export interface ListEngineOptions {
   readonly serverLanguage?: () => string
   /** Bounds the `+subscribe`, `+unsubscribe` and `+help` replies; without it only the per-address cooldown holds. */
   readonly limiter?: RequestLimiter
+  /** Bounds the posts held for a stranger, which mail the moderators; its own counters, apart from `limiter`. */
+  readonly heldLimiter?: RequestLimiter
   readonly now?: () => number
 }
 
@@ -411,8 +413,8 @@ export function createListEngine(o: ListEngineOptions): ListEngine {
           (await roster(d.list, d.members, signal)).includes(author)))
     if (
       !answerable &&
-      o.limiter &&
-      !(await o.limiter.admit({ ip: d.item.origin.remoteIp, address: author }, signal, d.log))
+      o.heldLimiter &&
+      !(await o.heldLimiter.admit({ ip: d.item.origin.remoteIp, address: author }, signal, d.log))
     )
       return discarded('request limit')
     await o.store.expireHeld(d.list.id, now() - heldTtl, signal)

@@ -67,6 +67,16 @@ const fr: Translation<typeof adminMailingList.en> = {
   'settings.language.en': 'English',
   'settings.language.fr-CA': 'Français (Canada)',
   'settings.save': 'Enregistrer',
+  'problem.size': 'La taille maximale d’un message doit être de {min} à {max}.',
+  'problem.text': {
+    one: '{field}\u00a0: {count} caractère au maximum.',
+    other: '{field}\u00a0: {count} caractères au maximum.',
+  },
+  'problem.address': '{field}\u00a0: «\u00a0{address}\u00a0» n’est pas une adresse courriel.',
+  'problem.addresses': {
+    one: '{field}\u00a0: {count} adresse au maximum.',
+    other: '{field}\u00a0: {count} adresses au maximum.',
+  },
   'stop.title': 'Cesser d’être une liste de diffusion',
   'stop.button': 'Revenir à une liste simple',
   'stop.confirm': 'Supprimer les abonnements et les messages retenus, puis livrer les messages aux membres tels quels?',

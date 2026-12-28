@@ -29,7 +29,7 @@ describe('describeError', () => {
     .map((k) => k.slice('error.'.length))
 
   it('has a sentence for every problem type the admin API and the onboard routes answer, in both languages', () => {
-    assert.equal(TYPES.length, 37)
+    assert.equal(TYPES.length, 38)
     for (const type of TYPES) {
       const english = describeError(new ApiError(400, type))
       assert.doesNotMatch(english, /^The server answered/, type)

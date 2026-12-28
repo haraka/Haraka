@@ -197,7 +197,6 @@ export class OnboardApi {
   records = async (domain: string): Promise<readonly DnsRecord[]> =>
     (await this.#api.get<{ records: DnsRecord[] }>(`${this.#domain(domain)}/records`)).records
   doctor = (domain: string): Promise<DoctorReport> => this.#api.get(`${this.#domain(domain)}/doctor`)
-  dnsHost = (domain: string): Promise<DnsHost> => this.#api.get(`${this.#domain(domain)}/dns-host`)
   /** The latest scheduled (or manual) check of every domain the caller may see. */
   dnsStatus = async (): Promise<readonly DomainStatus[]> =>
     (await this.#api.get<{ domains: DomainStatus[] }>('/onboard/dns-status')).domains

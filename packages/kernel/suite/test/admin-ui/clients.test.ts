@@ -10,7 +10,7 @@ import { createServer } from 'haraka'
 import { reverseName } from '#onboard'
 import { ApiClient, type ApiError } from '../../src/admin-ui/api.ts'
 import { describeError } from '../../src/admin-ui/format.ts'
-import { ListsApi, settingsFromForm } from '../../src/admin-ui/lists.ts'
+import { ListsApi, settingsFromForm, settingsProblem } from '../../src/admin-ui/lists.ts'
 import { sortKeys } from '../../src/admin-ui/onboard.ts'
 import { parsePrometheus, summarize } from '../../src/admin-ui/metrics.ts'
 import { addressText, itemState, removedText } from '../../src/admin-ui/queue.ts'
@@ -77,12 +77,11 @@ describe('session', () => {
     await reloaded.boot()
     assert.equal(reloaded.state.status, 'ready')
     assert.equal(reloaded.auth.csrf(), s.auth.csrf())
-    await reloaded.refresh()
     assert.equal(reloaded.state.principal?.id, s.state.principal?.id)
     await s.signOut()
     assert.equal(s.state.status, 'signed-out')
     assert.equal(s.auth.current, null)
-    await reloaded.refresh()
+    await reloaded.directory.tenants().catch(() => undefined)
     assert.equal(reloaded.state.status, 'signed-out')
     assert.match(reloaded.state.error ?? '', /session has ended/)
     await reloaded.signOut()
@@ -94,7 +93,9 @@ describe('session', () => {
     const s = new AdminSession({ authUrl: `${down}/auth`, apiUrl: `${down}/api/v1` })
     await s.boot()
     assert.equal(s.state.status, 'signed-out')
-    assert.ok(s.state.error)
+    assert.equal(s.state.error, 'Cannot reach the server. Check your connection and try again.')
+    await s.signIn('someone', 'password')
+    assert.equal(s.state.error, 'Cannot reach the server. Check your connection and try again.')
   })
 
   test('an unsafe request without the CSRF token is refused even with the cookie', async () => {
@@ -598,10 +599,7 @@ describe('onboarding', () => {
     suite.zone.publish(domain, 'NS', 'ns-1.awsdns-01.org')
     assert.equal(await w.showRecords(), true)
     assert.equal(w.state.step, 'records')
-    assert.deepEqual(
-      [(await s.onboard.dnsHost(domain)).zone, (await s.onboard.publishInfo(domain)).host.provider?.id],
-      [domain, 'route53'],
-    )
+    assert.equal((await s.onboard.publishInfo(domain)).host.provider?.id, 'route53')
     assert.ok(w.state.records.some((r) => r.id === `dkim:${w.state.keys[0]?.selector}`))
     assert.equal(await w.check(), true)
     assert.equal(w.state.report?.ok, false)
@@ -631,6 +629,28 @@ describe('onboarding', () => {
     assert.equal(await stale.resume('-bad-.test'), false)
     assert.ok(stale.state.error)
     await s.directory.deleteDomain(domain)
+  })
+
+  test('wizard: a relay or alias domain is created without the DKIM steps, and an existing one is not changed', async () => {
+    const s = await signedIn()
+    const [relay, alias] = [`${unique('r')}.test`, `${unique('a')}.test`]
+    const w = new OnboardingWizard(s.directory, s.onboard)
+    assert.equal(await w.createRouted({ name: relay, kind: 'relay' }), relay)
+    assert.equal(await w.createRouted({ name: alias, kind: 'alias', aliasOf: relay }), alias)
+    const made = (await s.directory.domains()).filter((d) => [relay, alias].includes(d.name))
+    assert.deepEqual(Object.fromEntries(made.map((d) => [d.name, [d.kind, d.aliasOf]])), {
+      [relay]: ['relay', undefined],
+      [alias]: ['alias', relay],
+    })
+    assert.equal(w.state.step, 'domain')
+    assert.equal(await w.createRouted({ name: relay, kind: 'alias', aliasOf: alias }), null)
+    assert.match(w.state.error ?? '', /already exists/)
+    assert.equal((await s.directory.domain(relay)).kind, 'relay')
+    assert.equal(await w.createRouted({ name: `${unique('x')}.test`, kind: 'alias', aliasOf: 'not a domain' }), null)
+    assert.match(w.state.error ?? '', /not a domain is not a valid domain name/)
+    assert.equal(await w.createRouted({ name: `${unique('x')}.test`, kind: 'alias' }), null)
+    assert.match(w.state.error ?? '', /empty name/)
+    for (const d of [alias, relay]) await s.directory.deleteDomain(d)
   })
 
   test('publishing: credentials, preview with a conflict, apply, and the check sees the records', async () => {
@@ -762,6 +782,8 @@ describe('server core', () => {
     assert.equal((await s.server.item(one.id)).id, one.id)
     assert.equal((await s.server.queue({ domain: 'a.defer.test', state: 'deferred' }, { limit: 10 })).items.length, 1)
     assert.equal(await s.server.retry({ domain: 'a.defer.test' }), 1)
+    await assert.rejects(s.server.release(one.id), (e: ApiError) => e.status === 409)
+    await assert.rejects(s.server.release('no-such-item'), (e: ApiError) => e.status === 404)
     const explained = await s.server.explain(one.id)
     assert.equal(explained.id, one.id)
     assert.ok(explained.decisions.length > 0)
@@ -844,6 +866,7 @@ test('readyz while not ready answers the report; other errors propagate', async 
     { authUrl: '/auth', apiUrl: 'http://x/api/v1' },
     async () => new Response('operator role required\n', { status: 403 }),
   )
+  await assert.rejects(refused.server.readyz(), (e: ApiError) => e.type === OPERATOR_REQUIRED && e.status === 403)
   await assert.rejects(refused.server.queue(), (e: ApiError) => e.type === OPERATOR_REQUIRED && e.status === 403)
   const broken = new AdminSession(
     { authUrl: '/auth', apiUrl: 'http://x/api/v1' },
@@ -975,6 +998,26 @@ describe('mailing lists', () => {
     await s.lists.put(p.id, { archiveAccess: 'public' })
     assert.equal((await s.lists.list(p.id)).homepage, `https://${ME}/lists/${name}/`)
     await assert.rejects(s.lists.put(p.id, { subjectPrefix: 'a\r\nBcc: x@y.test' }), (e: ApiError) => e.status === 400)
+    const refused = async (body: Record<string, unknown>) =>
+      settingsProblem(await s.lists.put(p.id, body as never).catch((e: unknown) => e))
+    assert.deepEqual(await refused({ maxSize: 60 * 1024 * 1024 }), { kind: 'size', min: 1024, max: 50 * 1024 * 1024 })
+    assert.deepEqual(await refused({ description: 'x'.repeat(201) }), { kind: 'text', field: 'description', max: 200 })
+    assert.deepEqual(await refused({ subjectPrefix: 'x'.repeat(65) }), {
+      kind: 'text',
+      field: 'subjectPrefix',
+      max: 64,
+    })
+    assert.deepEqual(await refused({ moderators: ['not an address'] }), {
+      kind: 'address',
+      field: 'moderators',
+      address: 'not an address',
+    })
+    assert.deepEqual(await refused({ owners: Array.from({ length: 101 }, (_, i) => `a${i}@admin.test`) }), {
+      kind: 'addresses',
+      field: 'owners',
+      max: 100,
+    })
+    assert.equal(await refused({ post: 'nobody' }), null, 'a refusal the form cannot make stays as the API words it')
     await s.lists.setSubscriber(p.id, 'far@remote.test', 'active')
     assert.deepEqual(
       (await s.lists.list(p.id)).subscribers.map((x) => [x.address, x.status]),

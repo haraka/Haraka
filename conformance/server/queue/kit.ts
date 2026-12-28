@@ -966,6 +966,21 @@ export function queueStoreConformance(name: string, harness: QueueHarness): void
     await assert.rejects(store.quarantine('nope' as QueueId, 'x'), { code: 'QUEUE_NOT_FOUND' })
   })
 
+  t('admin: releasing a quarantined item by id leaves the others quarantined', async ({ store }) => {
+    const ids: QueueId[] = []
+    for (const rcpt of ['a@x.example', 'b@x.example']) {
+      const [item] = await store.enqueue(request({ rcpts: [rcpt] }))
+      ids.push((item as QueueItem).id)
+      await store.quarantine((item as QueueItem).id, 'held')
+    }
+    const [first, second] = ids as [QueueId, QueueId]
+    assert.equal(await store.retryNow({ id: 'nope' as QueueId, state: 'quarantined' }), 0)
+    assert.equal(await store.retryNow({ id: first, state: 'quarantined' }), 1)
+    assert.equal((await store.get(first))?.quarantined, undefined)
+    assert.equal((await store.get(second))?.quarantined?.reason, 'held')
+    assert.equal(await store.retryNow({ id: first, state: 'quarantined' }), 0)
+  })
+
   t('no loss, no duplicates across processes: every item is held by one process at a time', async ({ q, store }) => {
     if (!q.host) return
     const total = 60

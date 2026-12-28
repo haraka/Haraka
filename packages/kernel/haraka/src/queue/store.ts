@@ -12,6 +12,7 @@ export interface Lease {
 }
 
 export interface QueueFilter {
+  readonly id?: QueueId
   readonly class?: TrafficClass
   readonly domain?: string
   readonly tenant?: TenantId

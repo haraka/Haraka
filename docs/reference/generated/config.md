@@ -565,7 +565,7 @@ Read by `haraka-suite`.
 
 Keys from [`listsSchema`](../../../packages/kernel/suite/src/lists-service.ts).
 
-`[limits]`: Mail sent because a stranger asked (subscribe form, `+subscribe`, `+unsubscribe`, `+help`), counted per `window`. 0 turns a bound off.
+`[limits]`: Mail sent because a stranger asked (subscribe form, `+subscribe`, `+unsubscribe`, `+help`), counted per `window`. 0 turns a bound off. A stranger's post held for moderation has its own counters with the same bounds.
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
