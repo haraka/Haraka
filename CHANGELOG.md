@@ -9,6 +9,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - change(outbound): a split message no longer keeps its parent in memory
 - change: simplify code added in 3.6.1
 
+#### Fixed
+
+- fix(block_me): don't relay the block request after acting on it
+
 ### [3.6.1] - 2026-12-28
 
 #### Fixed

@@ -137,4 +137,20 @@ describe('block_me', () => {
             }, conn)
         })
     })
+
+    describe('hook_queue_outbound', () => {
+        for (const [note, expected] of [
+            [1, OK],
+            [undefined, undefined],
+        ]) {
+            it(`returns ${expected} for a relayed message with the block_me note ${note}`, () => {
+                const conn = makeConnection({ withTxn: true })
+                conn.relaying = true
+                conn.transaction.notes.block_me = note
+                let rc
+                plugin.hook_queue_outbound((code) => (rc = code), conn)
+                assert.equal(rc, expected)
+            })
+        }
+    })
 })
