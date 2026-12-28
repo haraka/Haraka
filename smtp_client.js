@@ -538,9 +538,16 @@ client_lib.get_client_plugin = (plugin, connection, c, callback) => {
         smtp_client.send_command('MAIL', `FROM:${connection.transaction.mail_from.format(!smtp_client.smtputf8)}`)
     })
 
+    // without a verdict, the queue hook may hand the message to outbound, under its own TLS policy
+    function defer_if_tls_required() {
+        if (!tls_socket.is_tls_mandatory(smtp_client.tls_mode)) return
+        smtp_client.call_next(constants.denysoft, 'STARTTLS with the backend failed')
+    }
+
     // these errors only get thrown when the connection is still active
     smtp_client.on('error', (msg) => {
         connection.logwarn(plugin, msg)
+        if (smtp_client.command === 'starttls') defer_if_tls_required()
         smtp_client.call_next()
     })
 
@@ -553,12 +560,8 @@ client_lib.get_client_plugin = (plugin, connection, c, callback) => {
         if (c.forwarding_host_pool) {
             get_host_pool(connection, c).failed(smtp_client.host, smtp_client.port)
         }
-        // without a verdict, the queue hook may hand the message to outbound, under its own TLS policy
-        // (tls_mode is set by STARTTLS, and a certificate can be refused after our EHLO is sent)
-        const securing = ['starttls', 'ehlo'].includes(smtp_client.command)
-        if (securing && tls_socket.is_tls_mandatory(smtp_client.tls_mode)) {
-            return smtp_client.call_next(constants.denysoft, 'STARTTLS with the backend failed')
-        }
+        // tls_mode is set by STARTTLS, and a certificate can be refused after our EHLO is sent
+        if (['starttls', 'ehlo'].includes(smtp_client.command)) defer_if_tls_required()
         smtp_client.call_next()
     })
 

@@ -1314,6 +1314,37 @@ describe('smtp_client.get_client_plugin', () => {
         })
     }
 
+    for (const [tls, verdict] of [
+        ['verified', constants.denysoft],
+        ['required', constants.denysoft],
+        ['opportunistic', undefined],
+    ]) {
+        for (const [name, line] of [
+            ['a garbled', 'garbage\r\n'],
+            ['an oversized', `220 ${'x'.repeat(65 * 1024)}\r\n`],
+        ]) {
+            it(`${name} reply to STARTTLS with tls=${tls} ${verdict ? 'defers' : 'gives no verdict'}`, async () => {
+                const client = await getClientPlugin()
+                const verdicts = []
+                client.next = (retval) => verdicts.push(retval)
+                client.tls_mode = tls
+                client.command = 'starttls'
+                client.socket.emit('line', line)
+                assert.deepEqual(verdicts, [verdict])
+            })
+        }
+    }
+
+    it('an AUTH misconfiguration gives no verdict once TLS is up', async () => {
+        const client = await getClientPlugin()
+        const verdicts = []
+        client.next = (retval) => verdicts.push(retval)
+        client.tls_mode = 'required'
+        client.command = 'ehlo'
+        client.emit('error', 'Unknown AUTH type: x')
+        assert.deepEqual(verdicts, [undefined])
+    })
+
     it('connection-error handler calls host_pool.failed when pool exists', async () => {
         const pool = new HostPool('10.0.0.1:25')
         pool.failed = (host, port) => {
