@@ -1,5 +1,12 @@
 # haraka
 
+## 4.0.0-alpha.27
+
+### Patch Changes
+
+- b9666cd: fix(jmap): push masked address changes
+- c77d5d6: fix(outbound): warm-up view, import line numbers
+
 ## 4.0.0-alpha.26
 
 ### Patch Changes

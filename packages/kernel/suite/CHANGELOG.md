@@ -1,5 +1,41 @@
 # haraka-suite
 
+## 4.0.0-alpha.27
+
+### Patch Changes
+
+- 0670a03: fix(webmail): drag events across calendar days
+- 0670a03: fix(webmail): repeat weekday follows Starts
+- b9666cd: fix(webmail): sync push subscription on load
+- b9666cd: fix(jmap): push masked address changes
+- b9666cd: fix(webmail): quote HTML-only encrypted mail
+- b9666cd: fix(lists): cap archive thread list indent
+- 748d740: fix(webmail): open compose from any screen
+- 80b9c69: fix(webmail): no push notice for no new mail
+- ac153f1: fix(webmail): keep Done in reach in Share dialog
+- b9666cd: fix(webmail): keep S/MIME Remove button width
+- 748d740: fix(webmail): sharing and delegation bugs
+- 0670a03: fix(webmail): bad calendar date falls to today
+- 0670a03: fix(webmail): close phone drawer on calendar pick
+- db93e36: fix(webmail): shell keys, focus and selection
+- 0670a03: fix(webmail): shared event alerts, day link
+- 748d740: fix(webmail): contact editor and avatar bugs
+- c77d5d6: fix(admin): skip link, health, catch-all, wizard
+- 0670a03: fix(webmail): localise event dialog save errors
+- 8696f2d: fix(webmail): shared files New, search, Trash
+- 30a602e: fix(lists): hold every post of a login or member
+- 0670a03: fix(webmail): view-only dialog on shared events
+- 0670a03: fix(webmail): move alert box off the toolbar
+- c068523: fix(webmail): invitation, booking and limit fixes
+- 0670a03: fix(webmail): keep popover focus on reload
+- 30a602e: fix(jmap): apply a changed read/unread mode
+- b9666cd: fix(lists): title archive error pages by heading
+- 03e6db2: fix(webmail): reader, vacation and settings bugs
+- 30a602e: fix(admin): show list form errors by their card
+- Updated dependencies [b9666cd]
+- Updated dependencies [c77d5d6]
+  - haraka@4.0.0-alpha.27
+
 ## 4.0.0-alpha.26
 
 ### Patch Changes
