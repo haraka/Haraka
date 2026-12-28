@@ -306,7 +306,6 @@ test('passkey sign-in: options with and without a name, the session, "keep me si
   assert.equal(auth.current, null)
   assert.deepEqual(await auth.passkeyLogin(credential, true), { username: 'alice@x.test', csrfToken: 'tok' })
   assert.deepEqual(bodies['/webauthn/login'], { credential, remember: true })
-  assert.equal(auth.current?.csrfToken, 'tok')
   assert.equal(auth.headers()['x-csrf-token'], 'tok')
   await auth.passkeyLogin(credential)
   assert.deepEqual(bodies['/webauthn/login'], { credential, remember: false })

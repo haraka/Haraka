@@ -204,8 +204,10 @@ describe('OAuth pages in the language of the visitor', () => {
         code: 'Saisissez le code de votre application d’authentification.',
         tooMany: `Trop de tentatives; réessayez plus tard. ${hint}`,
         credentials: `Nom d’utilisateur ou mot de passe incorrect. ${hint}`,
+        passkey: 'Cette clé d’accès n’a pas été acceptée.',
+        noPasskey: 'Aucune clé d’accès n’a été choisie.',
       })
-      assert.doesNotMatch(script, /Wrong username|Too many attempts|Enter the code/)
+      assert.doesNotMatch(script, /Wrong username|Too many attempts|Enter the code|not accepted|No passkey/)
     })
 
     it('puts ?lang= before Accept-Language, and any French tag is Canadian French', async () => {
