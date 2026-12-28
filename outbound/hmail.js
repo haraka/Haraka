@@ -657,9 +657,10 @@ class HMailItem extends events.EventEmitter {
         function get_reverse_path_with_params() {
             const rp = self.todo.mail_from.format(!smtp_properties.smtputf8)
             // RFC 6531 §3.4: a non-ASCII RCPT TO needs the parameter too
-            const needs_smtputf8 = () =>
-                has_non_ascii(rp) || recipients.some((rcpt) => has_non_ascii(rcpt.format(false)))
-            return `FROM:${rp}${smtp_properties.smtputf8 && needs_smtputf8() ? ' SMTPUTF8' : ''}`
+            const needs_smtputf8 =
+                smtp_properties.smtputf8 &&
+                (has_non_ascii(rp) || recipients.some((rcpt) => has_non_ascii(rcpt.format(false))))
+            return `FROM:${rp}${needs_smtputf8 ? ' SMTPUTF8' : ''}`
         }
 
         function abandon_mx(reason) {
@@ -738,6 +739,16 @@ class HMailItem extends events.EventEmitter {
             return send_command('MAIL', get_reverse_path_with_params())
         }
 
+        function start_tls() {
+            socket.once('secure', () => {
+                // Set this flag so we don't try STARTTLS again if it
+                // is incorrectly offered at EHLO once we are secured.
+                secured = true
+                send_command(mx.using_lmtp ? 'LHLO' : 'EHLO', mx.bind_helo)
+            })
+            send_command('STARTTLS')
+        }
+
         // IMPORTANT: do STARTTLS before AUTH for security
         function process_ehlo_data() {
             set_ehlo_props()
@@ -749,13 +760,7 @@ class HMailItem extends events.EventEmitter {
 
                 if (!smtp_properties.tls) return abandon_mx(`STARTTLS not offered, tls=${tls_mode}`)
 
-                socket.once('secure', () => {
-                    // Set this flag so we don't try STARTTLS again if it
-                    // is incorrectly offered at EHLO once we are secured.
-                    secured = true
-                    send_command(mx.using_lmtp ? 'LHLO' : 'EHLO', mx.bind_helo)
-                })
-                return send_command('STARTTLS')
+                return start_tls()
             }
             if (tls_mode === 'none' || mx.without_tls) return auth_and_mail_phase()
             if (!smtp_properties.tls) return auth_and_mail_phase() // TLS not advertised by remote
@@ -780,13 +785,7 @@ class HMailItem extends events.EventEmitter {
                     }
 
                     self.logdebug(`Trying TLS for domain: ${self.todo.domain}, host: ${host}`)
-                    socket.once('secure', () => {
-                        // Set this flag so we don't try STARTTLS again if it
-                        // is incorrectly offered at EHLO once we are secured.
-                        secured = true
-                        send_command(mx.using_lmtp ? 'LHLO' : 'EHLO', mx.bind_helo)
-                    })
-                    send_command('STARTTLS')
+                    start_tls()
                 })
                 .catch((err) => {
                     if (processing_mail) abandon_mx(`session setup failed: ${err.message}`)
@@ -970,13 +969,10 @@ class HMailItem extends events.EventEmitter {
 
             // RFC 3207's refusal is 454; some servers send 5xx. A 421 closes
             // the session (RFC 5321 §3.8), so it takes the usual 4xx path.
-            if (command === 'starttls' && /^[45]/.test(code) && code !== '421') {
+            if (command === 'starttls' && code !== '421' && !smtp_client.is_accepted(command, code)) {
+                if (!/^[45]/.test(code)) return abandon_mx(`unexpected reply to STARTTLS (${code})`)
                 if (requires_tls) return abandon_mx(`STARTTLS refused (${code}), tls=${tls_mode}`)
                 return auth_and_mail_phase()
-            }
-
-            if (command === 'starttls' && code[0] !== '4' && !smtp_client.is_accepted(command, code)) {
-                return abandon_mx(`unexpected reply to STARTTLS (${code})`)
             }
 
             if (smtp_client.is_accepted(command, code)) {
@@ -1688,8 +1684,7 @@ class HMailItem extends events.EventEmitter {
         }
         const fname = _qfile.name()
         this.logdebug(`${reason}: requeueing ${recipients.length} recipients as ${fname}`)
-        const new_todo = JSON.parse(JSON.stringify(this.todo))
-        new_todo.rcpt_to = recipients
+        const new_todo = { ...this.todo, rcpt_to: recipients }
         const todo_json = JSON.stringify(new_todo)
         const tmp_path = path.join(queuelib.queue_dir, `${_qfile.platformDOT}${fname}`)
         const ws = new FsyncWriteStream(tmp_path, {
@@ -1743,6 +1738,9 @@ class HMailItem extends events.EventEmitter {
                 resolve()
             })
         })
+        // they would keep this item and todo_json in memory for as long as split_mail is queued
+        split_mail.removeAllListeners('error')
+        split_mail.removeAllListeners('unreadable')
         return split_mail
     }
 
