@@ -6,6 +6,18 @@
  ** This allows relays and authenticated users to bypass pre-DATA rejections.
  */
 
+// hook_deny params => which RCPT of the transaction they refuse
+const denied_rcpts = new WeakMap()
+
+// transaction => the last RCPT that hook_rcpt_ok ran for
+const checked_rcpts = new WeakMap()
+
+// connection.js counts each RCPT as it answers it. The recipient itself can't identify
+// the RCPT: an alias plugin may replace it between the rcpt and rcpt_ok hooks.
+function rcpts_answered({ rcpt_count }) {
+    return rcpt_count.accept + rcpt_count.tempfail + rcpt_count.reject
+}
+
 export function hook_deny(next, connection, params) {
     /* params
      ** [0] = plugin return value (DENY or DENYSOFT)
@@ -24,6 +36,11 @@ export function hook_deny(next, connection, params) {
 
     // Overriding this would accept the recipient, then defer the next one in its place.
     if (pi_name === 'queue/smtp_forward' && pi_hook === 'rcpt_ok') return next()
+
+    // Too late to delay: hook_rcpt_ok won't run again for this recipient
+    if (pi_hook === 'rcpt_ok' && !connection.relaying && transaction) {
+        if (checked_rcpts.get(transaction) === rcpts_answered(transaction)) return next()
+    }
 
     // Load config
     const cfg = this.config.get('delay_deny.ini')
@@ -93,6 +110,7 @@ export function hook_deny(next, connection, params) {
                 transaction.notes.delay_deny_pre_fail = {}
             }
             transaction.notes.delay_deny_pre_fail[pi_name] = 1
+            if (pi_hook !== 'mail') denied_rcpts.set(params, rcpts_answered(transaction))
             return next(OK)
         // Post-DATA delays
         case 'data':
@@ -107,6 +125,7 @@ export function hook_deny(next, connection, params) {
 export function hook_rcpt_ok(next, connection) {
     const transaction = connection?.transaction
     if (!transaction) return next()
+    checked_rcpts.set(transaction, rcpts_answered(transaction))
 
     // Bypass all pre-DATA deny for AUTH/RELAY
     if (connection.relaying) {
@@ -124,16 +143,14 @@ export function hook_rcpt_ok(next, connection) {
 
     // Then check transaction level pre-DATA
     if (transaction.notes?.delay_deny_pre) {
-        for (let i = 0; i < transaction.notes.delay_deny_pre.length; i++) {
-            const params = transaction.notes.delay_deny_pre[i]
-
-            // Remove rejection from the array if it was on the rcpt hooks
-            if (params[5] === 'rcpt' || params[5] === 'rcpt_ok') {
-                transaction.notes.delay_deny_pre.splice(i, 1)
-            }
-
-            return next(params[0], params[1])
-        }
+        // rcpt_ok runs only for recipients that a plugin accepted, so rejections of
+        // earlier recipients can still be here
+        const answered = rcpts_answered(transaction)
+        const rejection = transaction.notes.delay_deny_pre.find(
+            (params) => params[5] === 'mail' || denied_rcpts.get(params) === answered,
+        )
+        transaction.notes.delay_deny_pre = transaction.notes.delay_deny_pre.filter((params) => params[5] === 'mail')
+        if (rejection) return next(rejection[0], rejection[1])
     }
     next()
 }

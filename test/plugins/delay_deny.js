@@ -1,8 +1,13 @@
 import * as constants from '@haraka/constants'
 import assert from 'node:assert/strict'
-import { describe, it, beforeEach } from 'node:test'
+import { describe, it, beforeEach, afterEach } from 'node:test'
 
+import { Address } from '@haraka/email-address'
+import ResultStore from '@haraka/results'
 import { makeConnection, makePlugin } from '@haraka/test-fixtures'
+import connection from '../../connection.js'
+import plugins from '../../plugins.js'
+import transaction from '../../transaction.js'
 constants.import(global)
 
 // params layout: [code, msg, pi_name, pi_function, pi_params, pi_hook]
@@ -232,6 +237,122 @@ describe('delay_deny', () => {
                 assert.equal(msg, 'deferred mail deny')
                 done()
             }, conn)
+        })
+
+        describe('per recipient', () => {
+            const deny = (msg, hook = 'rcpt') => plugin.hook_deny(() => {}, conn, makeParams({ msg, hook }))
+            const rcpt_ok = () => {
+                const calls = []
+                plugin.hook_rcpt_ok((...args) => calls.push(args), conn)
+                return calls
+            }
+            const answer = (action) => conn.transaction.rcpt_count[action]++
+
+            beforeEach(() => {
+                conn.relaying = false
+            })
+
+            it('applies a deferred deny to its recipient', () => {
+                deny('no such mailbox')
+                assert.deepEqual(rcpt_ok(), [[DENY, 'no such mailbox']])
+                answer('reject')
+                assert.deepEqual(rcpt_ok(), [[]])
+            })
+
+            for (const action of ['reject', 'tempfail']) {
+                it(`drops the deny of a recipient that no plugin accepted (${action})`, () => {
+                    deny('no such mailbox')
+                    answer(action)
+                    assert.deepEqual(rcpt_ok(), [[]])
+                })
+            }
+
+            it('drops every deny of a refused recipient', () => {
+                deny('no such mailbox')
+                deny('over quota')
+                assert.deepEqual(rcpt_ok(), [[DENY, 'no such mailbox']])
+                answer('reject')
+                assert.deepEqual(rcpt_ok(), [[]])
+            })
+
+            it('keeps a deferred mail deny for every recipient', () => {
+                deny('bad sender', 'mail')
+                assert.deepEqual(rcpt_ok(), [[DENY, 'bad sender']])
+                answer('reject')
+                assert.deepEqual(rcpt_ok(), [[DENY, 'bad sender']])
+            })
+        })
+
+        describe('in an SMTP session', () => {
+            const saved = {}
+            const replies = []
+
+            beforeEach(() => {
+                Object.assign(saved, { hooks: plugins.registered_hooks, plugins: plugins.registered_plugins })
+                plugins.registered_hooks = {}
+                plugins.registered_plugins = {}
+                replies.length = 0
+                conn = connection.createConnection(
+                    { on() {}, destroy() {}, address: () => null, remoteAddress: null },
+                    { address: () => null, notes: {} },
+                    { main: {} },
+                )
+                conn.esmtp = true
+                conn.transaction = transaction.createTransaction(undefined, { main: {}, headers: {} })
+                conn.transaction.results = new ResultStore(conn)
+                conn.transaction.mail_from = new Address('<a@example.com>')
+                conn.respond = (code, msg, cb) => {
+                    replies.push(code)
+                    cb?.()
+                }
+            })
+
+            afterEach(() => {
+                plugins.registered_hooks = saved.hooks
+                plugins.registered_plugins = saved.plugins
+            })
+
+            const add = (hook, name, handler) => {
+                const registered = (plugins.registered_plugins[name] ??= { name })
+                registered[hook] = handler
+                ;(plugins.registered_hooks[hook] ??= []).push({ plugin: name, method: hook })
+            }
+            const rcpt_to = (user) => conn.cmd_rcpt(`TO:<${user}@example.com>`)
+
+            const refuse_bad = (next, c, rcpt) => (rcpt.user === 'bad' ? next(DENY, 'no') : next())
+            const delay_deny = () => {
+                add('deny', 'delay_deny', (...args) => plugin.hook_deny(...args))
+                add('rcpt_ok', 'delay_deny', (...args) => plugin.hook_rcpt_ok(...args))
+            }
+
+            it('refuses a denied recipient that a later plugin replaced', () => {
+                add('rcpt', 'checker', (next, c, [rcpt]) => (rcpt.user === 'alias' ? next(DENY, 'no') : next()))
+                add('rcpt', 'aliases', (next, c, [rcpt]) => {
+                    if (rcpt.user === 'alias') {
+                        c.transaction.rcpt_to.pop()
+                        c.transaction.rcpt_to.push(new Address('<target@example.com>'))
+                    }
+                    next(OK)
+                })
+                delay_deny()
+                rcpt_to('alias')
+                rcpt_to('good')
+                assert.deepEqual(replies, [550, 250])
+            })
+
+            for (const order of ['before', 'after']) {
+                for (const relaying of [false, true]) {
+                    it(`${relaying ? 'bypasses' : 'applies'} a rcpt_ok deny from a plugin ${order} it, relaying=${relaying}`, () => {
+                        conn.relaying = relaying
+                        add('rcpt', 'accepter', (next) => next(OK))
+                        if (order === 'before') add('rcpt_ok', 'backend', refuse_bad)
+                        delay_deny()
+                        if (order === 'after') add('rcpt_ok', 'backend', refuse_bad)
+                        for (const user of ['good', 'bad', 'other']) rcpt_to(user)
+                        assert.deepEqual(replies, [250, relaying ? 250 : 550, 250])
+                    })
+                }
+            }
         })
 
         it('calls next when no deferred denies are present', (t, done) => {
