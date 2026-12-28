@@ -19,6 +19,12 @@ import logger from './logger.js'
 const client_lib = {}
 const HostPool = net_utils.HostPool
 
+const LOGIN_PROMPTS = new Map([
+    ['VXNlcm5hbWU6', 'auth_username'], // Username:
+    ['dXNlcm5hbWU6', 'auth_username'], // username: (smtp.163.com)
+    ['UGFzc3dvcmQ6', 'auth_password'], // Password:
+])
+
 // RFC 5321 §4.2: the text after the code is optional
 const smtp_regexp = /^(\d{3})(?:([ -])(.*)|\r?\n?$)/
 
@@ -58,6 +64,7 @@ class SMTPClient extends events.EventEmitter {
         this.connected = false
         this.authenticating = false
         this.authenticated = false
+        this.login_prompts = new Set()
         this.auth_capabilities = []
         this.host = opts.host
         this.port = opts.port
@@ -91,16 +98,17 @@ class SMTPClient extends events.EventEmitter {
                 logger.info(
                     `SERVER RESPONSE, CLIENT AUTH, authenticating=${client.authenticating},code=${code},cont=${cont},msg=${msg}`,
                 )
-                if (
-                    /^3/.test(code) &&
-                    (msg === 'VXNlcm5hbWU6' || msg === 'dXNlcm5hbWU6') // Workaround ill-mannered SMTP servers (namely smtp.163.com)
-                ) {
-                    client.emit('auth_username')
-                    return
-                }
-                if (/^3/.test(code) && msg === 'UGFzc3dvcmQ6') {
-                    client.emit('auth_password')
-                    return
+                if (/^3/.test(code)) {
+                    const prompt = client.next_login_prompt(msg)
+                    if (prompt) {
+                        client.login_prompts.add(prompt)
+                        client.emit(prompt)
+                        return
+                    }
+                    if (client.is_login()) {
+                        client.defer(`Unexpected reply to AUTH: ${code} ${msg}`)
+                        return
+                    }
                 }
                 if (/^2/.test(code) && client.authenticating) {
                     logger.info('AUTHENTICATED')
@@ -225,6 +233,20 @@ class SMTPClient extends events.EventEmitter {
         client.socket.on('timeout', closed('timed out'))
         client.socket.on('close', closed('closed'))
         client.socket.on('end', closed('ended'))
+    }
+
+    // callers of other SASL mechanisms listen for 'auth' instead
+    is_login() {
+        return this.authenticating && this.listenerCount('auth_username') > 0
+    }
+
+    // AUTH LOGIN has no standard, so servers word the prompts differently: other texts go by
+    // their order. Each is answered once, or a server could ask for the password forever.
+    next_login_prompt(msg) {
+        const prompt =
+            LOGIN_PROMPTS.get(msg) ??
+            (this.is_login() && (this.login_prompts.has('auth_username') ? 'auth_password' : 'auth_username'))
+        return this.login_prompts.has(prompt) ? undefined : prompt
     }
 
     // during AUTH LOGIN, command holds the base64 username or password
@@ -522,6 +544,15 @@ client_lib.get_client_plugin = (plugin, connection, c, callback) => {
                     'AUTH',
                     `PLAIN ${utils.base64(`${c.auth.user}\0${c.auth.user}\0${c.auth.pass}`)}`,
                 )
+                break
+            case 'login':
+                if (!c.auth.user || !c.auth.pass) {
+                    return smtp_client.emit('error', 'Must include auth.user and auth.pass for LOGIN auth.')
+                }
+                smtp_client.authenticating = true
+                smtp_client.on('auth_username', () => smtp_client.send_command(utils.base64(String(c.auth.user))))
+                smtp_client.on('auth_password', () => smtp_client.send_command(utils.base64(String(c.auth.pass))))
+                smtp_client.send_command('AUTH', 'LOGIN')
                 break
             case 'cram-md5':
                 return smtp_client.emit('error', `AUTH ${auth_type} not implemented`)
