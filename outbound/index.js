@@ -296,7 +296,8 @@ outbound.send_trans_email = function (transaction, next) {
         logger.info(outbound, 'Adding missing Message-Id header')
         transaction.add_header('Message-Id', `<${transaction.uuid}@${net_utils.get_primary_host_name()}>`)
     }
-    if (transaction.header.get('Message-Id') === '<>') {
+    // the value of a parsed header ends with a newline
+    if (transaction.header.get('Message-Id')?.trim() === '<>') {
         logger.info(outbound, 'Replacing empty Message-Id header')
         transaction.remove_header('Message-Id')
         transaction.add_header('Message-Id', `<${transaction.uuid}@${net_utils.get_primary_host_name()}>`)
