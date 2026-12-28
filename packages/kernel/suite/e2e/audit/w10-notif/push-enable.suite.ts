@@ -333,14 +333,14 @@ test('WM-NTF-012: when the page comes back to the front the subscription is move
   expect((await subscriptions(user))[0]?.id).toBe(mine.id)
 })
 
-test('WM-NTF-013: once on, the tab offers no way to turn notifications off', async ({ page, context }) => {
+test('WM-NTF-013: once on, the tab offers Turn off and no switch', async ({ page, context }) => {
   await context.grantPermissions(['notifications'])
-  const keys = service.subscription('no-off')
+  const keys = service.subscription('no-switch')
   await stubPushManager(page, keys)
   await signIn(page, await newUser('ntf'), '#/settings/notifications')
   await turnOn(page, service, keys, await workerOf(page))
   const card = page.locator('.settings-body .card')
-  expect(await card.getByRole('button').allTextContents()).toEqual(['Turn on notifications'])
+  expect(await card.getByRole('button').allTextContents()).toEqual(['Turn off notifications'])
   expect(await card.getByRole('switch').count()).toBe(0)
   expect(await card.getByRole('checkbox').allInnerTexts()).toHaveLength(
     await card.getByLabel('Show unread count on the app icon').count(),

@@ -41,6 +41,7 @@ export const sharingText = defineNamespace('webmail-sharing', {
   'share.add': 'Add people or groups',
   'share.find': 'Find people or groups',
   'share.findPlaceholder': 'Name or address',
+  'share.minLetters': 'Type at least {letters} letters to search',
   'share.level': 'Access level',
   'share.found': 'People and groups',
   'share.group': 'Group: {name}',

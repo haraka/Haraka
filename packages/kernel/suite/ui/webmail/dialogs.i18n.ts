@@ -7,6 +7,8 @@ export const dialogs = defineNamespace('webmail-dialogs', {
   'move.placeholder': 'Folder name',
   'toast.undo': 'Undo',
   'toast.dismiss': 'Dismiss',
+  'update.ready': 'A new version is ready.',
+  'update.reload': 'Reload',
   'ask.cancel': 'Cancel',
 } as const)
 

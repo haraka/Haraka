@@ -21,6 +21,7 @@ import {
   pushAction,
   pushNotices as pushNoticesIn,
   registerPush,
+  unregisterPush,
   showNotice,
   showPush,
   vapidKey,
@@ -123,6 +124,37 @@ test('registerPush makes one subscription for a new endpoint, destroying the dev
     },
     'c2',
   ])
+})
+
+test('unregisterPush destroys every subscription of the device and no other', async () => {
+  const seen: unknown[] = []
+  const c = client(
+    [
+      {
+        list: [
+          { id: 'P1', deviceClientId: 'dev1' },
+          { id: 'P2', deviceClientId: 'dev1' },
+          { id: 'P3', deviceClientId: 'other' },
+        ],
+      },
+      { destroyed: ['P1', 'P2'] },
+    ],
+    {},
+    seen,
+  )
+  await unregisterPush(c, 'dev1')
+  assert.deepEqual(seen[1], ['PushSubscription/set', { destroy: ['P1', 'P2'] }, 'c2'])
+})
+
+test('unregisterPush asks for nothing when the device has none, and throws what the server refuses', async () => {
+  const seen: unknown[] = []
+  await unregisterPush(client([{ list: [{ id: 'P3', deviceClientId: 'other' }] }], {}, seen), 'dev1')
+  assert.equal(seen.length, 1)
+  const refused = client([
+    { list: [{ id: 'P1', deviceClientId: 'dev1' }] },
+    { notDestroyed: { P1: { type: 'serverFail', description: 'store down' } } },
+  ])
+  await assert.rejects(unregisterPush(refused, 'dev1'), /store down/)
 })
 
 test('registerPush keeps the subscription it made for the same endpoint', async () => {

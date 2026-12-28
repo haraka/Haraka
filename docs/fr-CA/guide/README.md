@@ -1,5 +1,5 @@
 ---
-sourceHash: "da42c7c70dfe"
+sourceHash: "9dcccd2d6eda"
 sections:
   "haraka-v4-user-guide": "232c0773e51c"
   "install": "7fff35a86a31"
@@ -9,7 +9,7 @@ sections:
   "mail-clients": "fe921737e3f4"
   "calendars-and-contacts": "c6dd2e824a0a"
   "files": "358e8ff5575d"
-  "webmail": "eacab41a97d5"
+  "webmail": "71bde27f50a8"
   "masked-addresses": "515d9b33e39a"
   "booking-pages": "fbc17bb098f1"
   "video-calls-in-bookings-and-meetings": "03a188e288d6"
@@ -194,7 +194,7 @@ Chaque compte a des dossiers et des fichiers, accessibles par WebDAV à `https:/
 
 La messagerie Web et l’interface d’administration portent le nom de l’hôte sur lequel vous les ouvrez (`<host> mail`, `<host> admin`) : un serveur qui dessert plusieurs domaines montre donc à chacun son propre nom. Les clés `[main] title` de `webmail.ini` et `admin.ini` ne s’affichent que sur un hôte que le serveur ne dessert pas.
 
-Paramètres → Notifications → _Activer les notifications_ donne au navigateur ou à l’application de l’écran d’accueil le service Web Push, qui fonctionne même quand la page est fermée. Il envoie les nouveaux messages de la boîte de réception et les alertes de vos événements (votre propre compte et les calendriers partagés auxquels vous êtes abonné), chacun dans sa propre notification, avec le titre et l’heure de début de l’événement. Sont omis : les brouillons, les alertes acquittées, les événements annulés et les événements que vous avez refusés. Le serveur envoie les alertes échues jusqu’à 10 minutes avant le démarrage du serveur. Le même interrupteur commande les deux; désactivez-le dans les paramètres du site du navigateur.
+Paramètres → Notifications → _Activer les notifications_ donne au navigateur ou à l’application de l’écran d’accueil le service Web Push, qui fonctionne même quand la page est fermée. Il envoie les nouveaux messages de la boîte de réception et les alertes de vos événements (votre propre compte et les calendriers partagés auxquels vous êtes abonné), chacun dans sa propre notification, avec le titre et l’heure de début de l’événement. Sont omis : les brouillons, les alertes acquittées, les événements annulés et les événements que vous avez refusés. Le serveur envoie les alertes échues jusqu’à 10 minutes avant le démarrage du serveur. Le même interrupteur commande les deux. _Désactiver les notifications_, au même endroit, met fin à l’abonnement poussé sur le serveur et dans le navigateur; le navigateur continue d’accepter les notifications du site, de sorte qu’une nouvelle activation ne redemande rien.
 
 Paramètres → Notifications → _Afficher le nombre de messages non lus sur l’icône de l’application_ (activé par défaut) place le nombre de courriels non lus de votre boîte de réception sur l’icône d’une application installée ou de l’écran d’accueil. Les autres dossiers et les comptes partagés ne comptent pas. L’absence de courriel non lu, le paramètre désactivé et la déconnexion effacent tous ce nombre. iPhone et iPad exigent iOS 16.4, la messagerie Web ajoutée à l’écran d’accueil et les notifications autorisées pour elle. Certains lanceurs Android affichent un point au lieu du nombre. Une notification pour un nouveau courriel définit le nombre, et l’ouverture de la messagerie Web le met à jour. Lire des courriels sur un autre appareil n’envoie aucune notification : tant que vous n’ouvrez pas la messagerie Web, le nombre peut donc être trop élevé.
 

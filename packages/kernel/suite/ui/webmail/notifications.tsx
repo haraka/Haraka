@@ -7,6 +7,7 @@ import {
   type PushRegistration,
   needsHomeScreen,
   registerPush,
+  unregisterPush,
   vapidKey,
   type VerifyStore,
   verifyPush,
@@ -18,6 +19,7 @@ import { idbRequest } from './idb.ts'
 import { useT } from './i18n.tsx'
 import { notificationsText } from './notifications.i18n.ts'
 import { onReturn } from './page-return.ts'
+import { pushOff, setPushOff } from './push-off.ts'
 
 const DEVICE_KEY = 'webmail.device'
 
@@ -114,7 +116,7 @@ export function refreshPush(client: JmapClient): () => void {
   checkKept(client).catch(() => {})
   let syncing = false
   const sync = (): void => {
-    if (syncing || Notification.permission !== 'granted' || vapidKey(client) === null) return
+    if (syncing || pushOff() || Notification.permission !== 'granted' || vapidKey(client) === null) return
     syncing = true
     navigator.serviceWorker.ready
       .then((reg) => reg.pushManager.getSubscription())
@@ -143,7 +145,16 @@ function keyBytes(base64url: string): Uint8Array<ArrayBuffer> {
 }
 
 /** What the status line shows: a message of the catalog, or the text of an error. */
-type Status = '' | 'on' | 'confirming' | 'asking' | 'blocked' | 'waiting' | { readonly error: string }
+type Status =
+  | ''
+  | 'on'
+  | 'off'
+  | 'confirming'
+  | 'asking'
+  | 'turningOff'
+  | 'blocked'
+  | 'waiting'
+  | { readonly error: string }
 
 /** Settings → Notifications: opt in to new-mail notifications through Web Push and a JMAP PushSubscription. */
 export function Notifications(): JSX.Element {
@@ -151,7 +162,9 @@ export function Notifications(): JSX.Element {
   const t = useT(notificationsText)
   const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
   const permission = supported ? Notification.permission : 'denied'
-  const [status, setStatus] = useState<Status>(() => (permission === 'granted' && registered() !== null ? 'on' : ''))
+  const [status, setStatus] = useState<Status>(() =>
+    permission === 'granted' && registered() !== null ? 'on' : pushOff() ? 'off' : '',
+  )
   const key = vapidKey(model.client)
 
   useEffect(() => {
@@ -175,7 +188,9 @@ export function Notifications(): JSX.Element {
       }
       const reg = await navigator.serviceWorker.ready
       const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key) })
-      if (await register(model.client, sub)) {
+      const created = await register(model.client, sub)
+      setPushOff(false)
+      if (created) {
         setStatus('waiting')
         awaitKept(model.client)
       } else setStatus('on')
@@ -185,7 +200,24 @@ export function Notifications(): JSX.Element {
     }
   }
 
+  const disable = async (): Promise<void> => {
+    setStatus('turningOff')
+    try {
+      await unregisterPush(model.client, deviceId())
+      // a verification the worker kept names the subscription just destroyed
+      await keptVerify.clear()
+      localStorage.removeItem(REGISTERED_KEY)
+      setPushOff(true)
+      const reg = await navigator.serviceWorker.ready
+      await (await reg.pushManager.getSubscription())?.unsubscribe()
+      setStatus('off')
+    } catch (err) {
+      setStatus({ error: errorText(err) })
+    }
+  }
+
   const shown = permission === 'denied' ? 'blocked' : status
+  const subscribed = permission === 'granted' && registered() !== null
   return (
     <div class="card">
       <h2>{t('title')}</h2>
@@ -195,9 +227,15 @@ export function Notifications(): JSX.Element {
         <>
           <p>{t('intro')}</p>
           <div class="form-foot">
-            <button type="button" class="primary" disabled={permission === 'denied'} onClick={() => enable()}>
-              {t('enable')}
-            </button>
+            {subscribed ? (
+              <button type="button" onClick={() => disable()}>
+                {t('disable')}
+              </button>
+            ) : (
+              <button type="button" class="primary" disabled={permission === 'denied'} onClick={() => enable()}>
+                {t('enable')}
+              </button>
+            )}
             <span class="muted" aria-live="polite">
               {typeof shown === 'object' ? shown.error : shown === '' ? '' : t(STATUS_KEYS[shown])}
             </span>
@@ -211,6 +249,8 @@ export function Notifications(): JSX.Element {
 
 const STATUS_KEYS = {
   on: 'status.on',
+  off: 'status.off',
+  turningOff: 'status.turningOff',
   confirming: 'status.confirming',
   asking: 'status.asking',
   blocked: 'status.blocked',

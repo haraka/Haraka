@@ -8,6 +8,8 @@ const fr: Translation<typeof dialogs.en> = {
   'move.placeholder': 'Nom du dossier',
   'toast.undo': 'Annuler',
   'toast.dismiss': 'Fermer',
+  'update.ready': 'Une nouvelle version est prête.',
+  'update.reload': 'Recharger',
   'ask.cancel': 'Annuler',
 }
 export default fr
