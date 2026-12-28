@@ -1,5 +1,9 @@
 import { defineConfig, devices } from '@playwright/test'
 
+// The server under test must not find the developer's AWS profile: AD-DNS-010 expects no instance role.
+for (const key of ['AWS_PROFILE', 'AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'AWS_SESSION_TOKEN'])
+  delete process.env[key]
+
 /** The domains, DNS, blocklists and certificates audit: each spec file starts its own real server (`fixtures.ts`). */
 export default defineConfig({
   testDir: '.',
