@@ -141,7 +141,7 @@ need to define them:
 
 #### When Haraka Stops Waiting
 
-Haraka stops waiting for `next()` when the plugin's timeout expires, when the client disconnects, when the transaction is reset, and when the plugin throws. A plugin that does slow work can find out:
+Haraka stops waiting for `next()` when the plugin's timeout expires, when the client disconnects, when the transaction is reset, and when the plugin throws. (An `async` function must catch its own errors: Haraka doesn't see its rejected promise.) A plugin that does slow work can find out:
 
 - `next.signal` is an [AbortSignal](https://nodejs.org/api/globals.html#class-abortsignal) that aborts when Haraka stops waiting. It does not abort after the plugin calls `next()`.
 - `next.deadline` is when the hook will time out, in milliseconds since the epoch. It is undefined when the plugin has no timeout.

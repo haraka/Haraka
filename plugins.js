@@ -461,7 +461,8 @@ plugins.run_next_hook = (hook, object, params) => {
         if (timeout_id) clearTimeout(timeout_id)
         cancelled = true
         if (object.current_hook === item) object.current_hook = null
-        give_up()
+        // every log line cancels the log hook before it, which may still be writing its own
+        if (hook !== 'log') give_up()
     }
     function callback(retval, msg) {
         if (timeout_id) clearTimeout(timeout_id)

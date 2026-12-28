@@ -517,13 +517,13 @@ describe('next.signal and next.deadline', () => {
         plugin.registered_plugins = saved.plugins
     })
 
-    const run = (handler, timeout = 0) => {
+    const run = (handler, timeout = 0, hook = 'mail') => {
         const pi = new plugin.Plugin('test')
         pi.timeout = timeout
         pi.handler = handler
         plugin.registered_plugins.test = pi
-        plugin.registered_hooks.mail = [{ plugin: 'test', method: 'handler' }]
-        plugin.run_hooks('mail', conn, [])
+        plugin.registered_hooks[hook] = [{ plugin: 'test', method: 'handler' }]
+        plugin.run_hooks(hook, conn, [])
     }
 
     it('aborts when the hook times out, and a listener cannot change the answer', (tc) => {
@@ -558,6 +558,16 @@ describe('next.signal and next.deadline', () => {
         plugin.run_hooks('disconnect', conn, [])
         assert.equal(signal.aborted, true)
         assert.deepEqual(responses, [])
+    })
+
+    it('does not abort a pending log hook when another line is logged', () => {
+        const signals = []
+        run((next) => signals.push(next.signal), 0, 'log')
+        plugin.run_hooks('log', conn, [])
+        assert.deepEqual(
+            signals.map((signal) => signal.aborted),
+            [false, false],
+        )
     })
 
     it('aborts when the plugin throws without answering', () => {
