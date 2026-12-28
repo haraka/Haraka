@@ -35,9 +35,6 @@ test('tls_socket', async (t) => {
             const res = await tls_socket.parse_x509(null)
             assert.deepEqual(res, {})
         })
-
-        // This would exercise the uninitialized res.names bug if we had a cert string
-        // but since it spawns openssl, we'd need to mock spawn or provide a real cert.
     })
 
     await t.test('get_rejectUnauthorized', async (t) => {
@@ -928,6 +925,203 @@ test('tls_socket', async (t) => {
                 tls_socket.config = originalConfig
                 fs.rmSync(root, { recursive: true, force: true })
             }
+        })
+
+        await t.test('reloading config/tls', { skip: process.platform === 'win32' }, async (t) => {
+            const orig = { config: tls_socket.config, PATH: process.env.PATH, error: log.error }
+            const { parse_x509 } = tls_socket
+            let root
+            let dir
+            const servedFor = (name) =>
+                new Promise((resolve) => tls_socket.SNICallback(name, (err, context) => resolve(context)))
+
+            t.beforeEach(async () => {
+                root = fs.mkdtempSync(path.join(os.tmpdir(), 'haraka-tls-'))
+                dir = path.join(root, 'config', 'tls')
+                fs.mkdirSync(dir, { recursive: true })
+                fs.writeFileSync(path.join(dir, 'bundle.pem'), `${TEST_KEY}\n${TEST_CERT}`)
+                tls_socket.config = orig.config.module_config(root)
+                log.error = () => {}
+                await tls_socket.get_certs_dir('tls')
+            })
+
+            t.afterEach(async () => {
+                process.env.PATH = orig.PATH
+                tls_socket.parse_x509 = parse_x509
+                fs.rmSync(dir, { recursive: true, force: true })
+                await tls_socket.get_certs_dir('tls')
+                tls_socket.config = orig.config
+                log.error = orig.error
+                fs.rmSync(root, { recursive: true, force: true })
+            })
+
+            const makeCert = (...args) => {
+                const key = path.join(root, 'k.pem')
+                const crt = path.join(root, 'c.pem')
+                const req = 'req -x509 -newkey rsa:2048 -nodes -days 2 -subj /O=Test'.split(' ')
+                execFileSync('openssl', [...req, ...args, '-keyout', key, '-out', crt], { stdio: 'pipe' })
+                return `${fs.readFileSync(key)}\n${fs.readFileSync(crt)}`
+            }
+
+            await t.test('does not depend on openssl', async () => {
+                fs.writeFileSync(path.join(root, 'openssl'), '#!/bin/sh\nexit 1\n', { mode: 0o755 })
+                process.env.PATH = root
+                await tls_socket.get_certs_dir('tls')
+                assert.notEqual(await servedFor('localhost'), await servedFor('unknown.example.net'))
+            })
+
+            const BAD_CERT = '-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n'
+            for (const [name, content] of [
+                ['is damaged', `${TEST_KEY}\n${BAD_CERT}`],
+                ['is empty', ''],
+                ['ends after the key', TEST_KEY],
+                ['ends inside the cert', `${TEST_KEY}\n${TEST_CERT.slice(0, 200)}`],
+                ['ends inside the key', `${TEST_CERT}\n${TEST_KEY.slice(0, 200)}`],
+                ['ends after the cert', TEST_CERT],
+                ['has a damaged intermediate', `${TEST_KEY}\n${TEST_CERT}\n${BAD_CERT}`],
+            ]) {
+                await t.test(`keeps a cert whose file ${name}, until the file is gone`, async () => {
+                    const file = path.join(dir, 'bundle.pem')
+                    const before = await servedFor('localhost')
+                    assert.notEqual(before, await servedFor('unknown.example.net'))
+                    fs.writeFileSync(file, content)
+                    for (let i = 0; i < 2; i++) {
+                        await tls_socket.get_certs_dir('tls')
+                        assert.equal(await servedFor('localhost'), before)
+                    }
+                    fs.writeFileSync(file, `${TEST_KEY}\n${TEST_CERT}`)
+                    await tls_socket.get_certs_dir('tls')
+                    assert.notEqual(await servedFor('localhost'), before)
+                    fs.rmSync(file)
+                    await tls_socket.get_certs_dir('tls')
+                    assert.equal(await servedFor('localhost'), await servedFor('unknown.example.net'))
+                })
+            }
+
+            await t.test('a CN ends at a slash', async () => {
+                const pem = makeCert('-subj', '/CN=slash.example.net\\/emailAddress=a@example.net')
+                fs.writeFileSync(path.join(dir, 'any-name.pem'), pem)
+                await tls_socket.get_certs_dir('tls')
+                assert.notEqual(await servedFor('slash.example.net'), await servedFor('unknown.example.net'))
+            })
+
+            await t.test('a cert whose CN shares an RDN is served for its CN', async () => {
+                const pem = makeCert('-multivalue-rdn', '-subj', '/O=Test+CN=rdn.example.net')
+                fs.writeFileSync(path.join(dir, 'any-name.pem'), pem)
+                await tls_socket.get_certs_dir('tls')
+                assert.notEqual(await servedFor('rdn.example.net'), await servedFor('unknown.example.net'))
+            })
+
+            const split = (pem) => {
+                const at = pem.indexOf('-----BEGIN CERTIFICATE')
+                return [pem.slice(0, at), pem.slice(at)]
+            }
+
+            await t.test('a renewed cert and key in two files take over once both are written', async () => {
+                const san = ['-addext', 'subjectAltName=DNS:mx1.example.com']
+                const [key1, cert1] = split(makeCert(...san))
+                const [key2, cert2] = split(makeCert(...san))
+                const write = async (ext, data) => {
+                    fs.writeFileSync(path.join(dir, `mx1.example.com.${ext}`), data)
+                    await tls_socket.get_certs_dir('tls')
+                    return servedFor('mx1.example.com')
+                }
+                await write('key', key1)
+                const first = await write('crt', cert1)
+                assert.notEqual(first, await servedFor('unknown.example.net'))
+                assert.equal(await write('key', ''), first)
+                assert.equal(await write('key', key2), first)
+                assert.equal(tls_socket.certsByHost['mx1.example.com'].key.toString().trim(), key1.trim())
+                assert.notEqual(await write('crt', cert2), first)
+                assert.equal(tls_socket.certsByHost['mx1.example.com'].key.toString().trim(), key2.trim())
+            })
+
+            for (const ext of ['key', 'crt']) {
+                await t.test(`a new key type takes over once both files are written, .${ext} first`, async () => {
+                    const san = ['-addext', 'subjectAltName=DNS:mx1.example.com']
+                    const ec = ['-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1']
+                    const write = async (e, data) => {
+                        fs.writeFileSync(path.join(dir, `mx1.example.com.${e}`), data)
+                        await tls_socket.get_certs_dir('tls')
+                        return servedFor('mx1.example.com')
+                    }
+                    const [key1, cert1] = split(makeCert(...san))
+                    await write('key', key1)
+                    const first = await write('crt', cert1)
+                    const [key2, cert2] = split(makeCert(...san, ...ec))
+                    const renewed = { key: key2, crt: cert2 }
+                    assert.equal(await write(ext, renewed[ext]), first)
+                    const other = ext === 'key' ? 'crt' : 'key'
+                    assert.notEqual(await write(other, renewed[other]), first)
+
+                    fs.rmSync(path.join(dir, `mx1.example.com.${ext}`))
+                    await tls_socket.get_certs_dir('tls')
+                    assert.equal(await servedFor('mx1.example.com'), await servedFor('unknown.example.net'))
+                })
+            }
+
+            await t.test('a bundle can become a key file next to a new cert', async () => {
+                const san = ['-addext', 'subjectAltName=DNS:mx1.example.com']
+                const old_san = ['-addext', 'subjectAltName=DNS:mx1.example.com,DNS:old.example.com']
+                fs.writeFileSync(path.join(dir, 'mx1.example.com.pem'), makeCert(...old_san))
+                await tls_socket.get_certs_dir('tls')
+                const first = await servedFor('mx1.example.com')
+                const [key, cert] = split(makeCert(...san))
+                fs.writeFileSync(path.join(dir, 'mx1.example.com.pem'), key)
+                fs.writeFileSync(path.join(dir, 'mx1.example.com.crt'), cert)
+                await tls_socket.get_certs_dir('tls')
+                const second = await servedFor('mx1.example.com')
+                assert.notEqual(second, first)
+                assert.notEqual(second, await servedFor('unknown.example.net'))
+                assert.equal(await servedFor('old.example.com'), await servedFor('unknown.example.net'))
+            })
+
+            await t.test('drops a name that a renewed cert no longer has', async () => {
+                fs.writeFileSync(
+                    path.join(dir, 'bundle.pem'),
+                    makeCert('-addext', 'subjectAltName=DNS:new.example.net'),
+                )
+                await tls_socket.get_certs_dir('tls')
+                const unknown = await servedFor('unknown.example.net')
+                assert.equal(await servedFor('localhost'), unknown)
+                assert.notEqual(await servedFor('new.example.net'), unknown)
+            })
+
+            await t.test('renews a nameless cert served under its file name', async () => {
+                const load = async () => {
+                    fs.writeFileSync(path.join(dir, 'mx1.example.com.pem'), makeCert())
+                    await tls_socket.get_certs_dir('tls')
+                    return servedFor('mx1.example.com')
+                }
+                const first = await load()
+                const second = await load()
+                assert.notEqual(first, await servedFor('unknown.example.net'))
+                assert.notEqual(second, first)
+            })
+
+            await t.test('a slow older load does not undo a newer one', async () => {
+                const started = Promise.withResolvers()
+                const held = Promise.withResolvers()
+                tls_socket.parse_x509 = async (text) => {
+                    started.resolve()
+                    await held.promise
+                    return parse_x509(text)
+                }
+                const older = tls_socket.get_certs_dir('tls')
+                await started.promise
+                tls_socket.parse_x509 = parse_x509
+                fs.rmSync(path.join(dir, 'bundle.pem'))
+                await tls_socket.get_certs_dir('tls')
+                held.resolve()
+                await older
+                assert.equal(await servedFor('localhost'), await servedFor('unknown.example.net'))
+            })
+
+            await t.test('a cert with SANs and no CN is served for its SANs', async () => {
+                fs.writeFileSync(path.join(dir, 'san.pem'), makeCert('-addext', 'subjectAltName=DNS:san.example.net'))
+                await tls_socket.get_certs_dir('tls')
+                assert.notEqual(await servedFor('san.example.net'), await servedFor('unknown.example.net'))
+            })
         })
 
         // the server's cert is self-signed: only a client that trusts it gets secured

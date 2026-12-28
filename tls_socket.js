@@ -21,8 +21,10 @@ tls_socket.config = config // exported for tests
 const certsByHost = new Notes()
 // keyed by the client's SNI servername, so no inherited members
 const ctxByHost = Object.create(null)
-// hosts whose certs were loaded from config/tls
-let dir_hosts = []
+// hosts whose certs were loaded from config/tls, each with its { cert, key } files
+let dir_hosts = new Map()
+let dir_load_started = 0
+let dir_load_applied = 0
 let default_ctx_load = 0
 // @haraka/ocsp is optional: load it only when requestOCSP is on
 const require = createRequire(import.meta.url)
@@ -199,20 +201,17 @@ tls_socket.parse_x509 = async (string) => {
     res.chain = string.match(certRe)
 
     if (res.chain?.length) {
-        // it's cleaner to call openssl with each of -enddate, -subject, etc, but it costs
-        // 40-50ms per spawn with node v21 on a M1 MBP
-        const raw = await openssl(res.chain[0], 'x509', '-noout', '-enddate', '-subject', '-ext', 'subjectAltName')
-        if (!raw) return res
+        const cert = new crypto.X509Certificate(res.chain[0])
+        res.expire = new Date(cert.validTo)
 
-        res.expire = new Date(raw.match(/notAfter=(.* [A-Z]{3})/)[1])
-
-        const match = /CN\s*=\s*([^/\s,]+)/.exec(raw)
-        if (match && match[1]) res.names = [match[1]]
-
-        for (let name of Array.from(raw.matchAll(/DNS:([^\s,]+)/gm), (m) => m[0])) {
-            name = name.replace('DNS:', '')
-            if (!res.names.includes(name)) res.names.push(name)
+        const names = []
+        // a multi-valued RDN prints as "O=Test + CN=mx.example.com"
+        const cn = /(?:^| \+ )CN=([^/\s,\\]+)/m.exec(cert.subject ?? '')
+        if (cn) names.push(cn[1])
+        for (const [, name] of (cert.subjectAltName ?? '').matchAll(/DNS:([^\s,"]+)/g)) {
+            if (!names.includes(name)) names.push(name)
         }
+        if (names.length) res.names = names
     }
 
     return res
@@ -477,19 +476,35 @@ tls_socket.SNICallback = function (servername, sniDone) {
     sniDone(null, ctxByHost[servername] || ctxByHost['*'])
 }
 
-// a reload must not keep serving certs that are gone from config/tls
-function remove_dir_hosts(current) {
-    for (const cn of dir_hosts) {
-        if (cn === '*' || current.includes(cn)) continue
+// A reload must not keep serving certs that are gone from config/tls, but a file caught half
+// written, or a key and cert that don't match yet, must not take down a working host.
+// on_disk: each file, with the names of the cert it holds
+function remove_dir_hosts(built, on_disk) {
+    for (const [cn, file] of dir_hosts) {
+        const names = on_disk.get(file.cert)
+        if (cn === '*' || built.has(cn)) continue
+        if (on_disk.has(file.cert) && on_disk.has(file.key) && (names?.includes(cn) ?? true)) {
+            log.error(`no usable TLS cert for ${cn} in ${file.cert}, still serving the one loaded before`)
+            built.set(cn, file)
+            continue
+        }
         log.info(`removed TLS cert for ${cn}`)
         delete ctxByHost[cn]
         delete certsByHost[cn]
     }
-    dir_hosts = current
+    dir_hosts = built
+}
+
+// OpenSSL lets a key and cert of different types (RSA, EC) through createSecureContext
+function assert_key_matches({ cert, key, passphrase }) {
+    const private_key = crypto.createPrivateKey({ key, passphrase })
+    if (!new crypto.X509Certificate(cert).checkPrivateKey(private_key)) throw new Error('key does not match the cert')
 }
 
 tls_socket.get_certs_dir = async (tlsDir) => {
+    const load = ++dir_load_started
     const r = {}
+    const on_disk = new Map()
     const watcher = async () => {
         tls_socket.get_certs_dir(tlsDir)
     }
@@ -502,16 +517,21 @@ tls_socket.get_certs_dir = async (tlsDir) => {
         if (err.code !== 'ENOENT') throw err
     }
     for (const file of files) {
+        on_disk.set(file.path, undefined)
         try {
             r[file.path] = await tls_socket.parse_x509(file.data.toString())
         } catch (err) {
-            log.debug(err.message)
+            log.error(`could not read the TLS cert in ${file.path}: ${err.message}`)
         }
     }
 
+    // a newer load finished first, so this one read an older directory
+    if (load < dir_load_applied) return certsByHost
+    dir_load_applied = load
+
     log.debug(`found ${Object.keys(r).length} files in config/tls`)
     if (Object.keys(r).length === 0) {
-        remove_dir_hosts([])
+        remove_dir_hosts(new Map(), on_disk)
         return
     }
 
@@ -523,12 +543,15 @@ tls_socket.get_certs_dir = async (tlsDir) => {
         }
 
         // a file with a key and no cert, get name from file
-        if (!r[fp].names) r[fp].names = [path.parse(fp).name]
+        const names = (r[fp].names ?? [path.parse(fp).name]).map((name) => name.replace(/^_/, '*')) // windows
+        if (r[fp].chain) on_disk.set(fp, names)
 
-        for (let name of r[fp].names) {
-            if (name[0] === '_') name = name.replace('_', '*') // windows
+        for (const name of names) {
             if (s[name] === undefined) s[name] = {}
-            if (!s[name].key && r[fp].keys) s[name].key = r[fp].keys[0]
+            if (!s[name].key && r[fp].keys) {
+                s[name].key = r[fp].keys[0]
+                s[name].key_file = fp
+            }
             if (!s[name].cert && r[fp].chain) {
                 s[name].cert = r[fp].chain.join('\n')
                 s[name].file = fp
@@ -536,12 +559,11 @@ tls_socket.get_certs_dir = async (tlsDir) => {
         }
     }
 
+    const built = new Map()
     for (const cn in s) {
-        if (!s[cn].cert || !s[cn].key) {
-            delete s[cn]
-            continue
-        }
+        if (!s[cn].cert || !s[cn].key) continue
 
+        const loaded = dir_hosts.has(cn) && { ...certsByHost[cn] }
         tls_socket.applySocketOpts(cn) // from tls.ini
         certsByHost.set([cn, 'cert'], Buffer.from(s[cn].cert))
         certsByHost.set([cn, 'key'], Buffer.from(s[cn].key))
@@ -549,45 +571,27 @@ tls_socket.get_certs_dir = async (tlsDir) => {
 
         // all opts are applied, generate TLS context
         try {
+            assert_key_matches(certsByHost.get([cn]))
             ctxByHost[cn] = createSecureContext(certsByHost.get([cn]))
+            built.set(cn, { cert: s[cn].file, key: s[cn].key_file })
+            // in use as a key file, so it isn't a bundle that lost its cert
+            if (!r[s[cn].key_file].chain) on_disk.set(s[cn].key_file, [])
         } catch (err) {
             log.error(`CN '${cn}' loading got: ${err.message}`)
-            delete ctxByHost[cn]
-            delete certsByHost[cn]
+            if (loaded) {
+                certsByHost[cn] = loaded
+            } else {
+                delete ctxByHost[cn]
+                delete certsByHost[cn]
+            }
         }
     }
 
-    remove_dir_hosts(Object.keys(s))
+    remove_dir_hosts(built, on_disk)
 
-    log.info(`found ${Object.keys(s).length} TLS certs in config/tls`)
+    log.info(`found ${built.size} TLS certs in config/tls`)
 
     return certsByHost // used only by tests
-}
-
-function openssl(crt, ...params) {
-    return new Promise((resolve) => {
-        let crtTxt = ''
-        let errTxt = ''
-
-        const o = spawn('openssl', params, { timeout: 2000 })
-        o.stdout.on('data', (data) => {
-            crtTxt += data
-        })
-
-        o.stderr.on('data', (data) => {
-            errTxt += data
-        })
-
-        o.on('close', (code) => {
-            if (code !== 0) {
-                log.error(`openssl ${params.join(' ')} failed with code ${code}: ${errTxt.trim()}`)
-            }
-            resolve(crtTxt)
-        })
-
-        o.stdin.write(crt)
-        o.stdin.write('\n')
-    })
 }
 
 tls_socket.getSocketOpts = async (name) => {
