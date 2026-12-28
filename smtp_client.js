@@ -521,6 +521,15 @@ client_lib.get_client_plugin = (plugin, connection, c, callback) => {
                     `PLAIN ${utils.base64(`${c.auth.user}\0${c.auth.user}\0${c.auth.pass}`)}`,
                 )
                 break
+            case 'login':
+                if (!c.auth.user || !c.auth.pass) {
+                    return smtp_client.emit('error', 'Must include auth.user and auth.pass for LOGIN auth.')
+                }
+                smtp_client.authenticating = true
+                smtp_client.on('auth_username', () => smtp_client.send_command(utils.base64(c.auth.user)))
+                smtp_client.on('auth_password', () => smtp_client.send_command(utils.base64(c.auth.pass)))
+                smtp_client.send_command('AUTH', 'LOGIN')
+                break
             case 'cram-md5':
                 return smtp_client.emit('error', `AUTH ${auth_type} not implemented`)
             default:

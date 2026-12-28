@@ -1245,6 +1245,7 @@ describe('smtp_client.get_client_plugin', () => {
     for (const [desc, opts, capabilities, pattern] of [
         ['unsupported auth type', { type: 'plain', user: 'u', pass: 'p' }, ['cram-md5'], /not supported by server/],
         ['plain auth with no user/pass', { type: 'plain', user: '', pass: '' }, ['plain'], /Must include auth\.user/],
+        ['login auth with no user/pass', { type: 'login', user: '', pass: '' }, ['login'], /Must include auth\.user/],
         ['cram-md5 (not implemented)', { type: 'cram-md5', user: 'u', pass: 'p' }, ['cram-md5'], /not implemented/i],
         ['unknown auth type', { type: 'gssapi', user: 'u', pass: 'p' }, ['gssapi'], /Unknown AUTH type/],
     ]) {

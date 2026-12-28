@@ -305,6 +305,34 @@ describe('queue/smtp_proxy', () => {
             })
         }
 
+        const base64 = (str) => Buffer.from(str).toString('base64')
+
+        for (const [auth_type, sent, replies] of [
+            ['plain', [`AUTH PLAIN ${base64('user\0user\0s3cret')}`], { AUTH: '235 ok' }],
+            [
+                'login',
+                ['AUTH LOGIN', base64('user'), base64('s3cret')],
+                {
+                    AUTH: '334 VXNlcm5hbWU6',
+                    [base64('user').toUpperCase()]: '334 UGFzc3dvcmQ6',
+                    [base64('s3cret').toUpperCase()]: '235 ok',
+                },
+            ],
+        ]) {
+            it(`authenticates with auth_type=${auth_type}`, async () => {
+                await connectBackend({ EHLO: '250-backend\r\n250 AUTH PLAIN LOGIN', ...replies })
+                Object.assign(plugin.cfg.main, { auth_type, auth_user: 'user', auth_pass: 's3cret' })
+                assert.deepEqual(await callHook(plugin, 'hook_mail', conn), { rc: undefined, msg: undefined })
+                assert.deepEqual(backend.lines.slice(1), [...sent, 'MAIL FROM:<sender@example.com>'])
+            })
+        }
+
+        it('denies the sender when the backend refuses AUTH LOGIN', async () => {
+            await connectBackend({ EHLO: '250-backend\r\n250 AUTH LOGIN', AUTH: '535 5.7.8 no' })
+            Object.assign(plugin.cfg.main, { auth_type: 'login', auth_user: 'user', auth_pass: 's3cret' })
+            assert.deepEqual(await callHook(plugin, 'hook_mail', conn), { rc: DENY, msg: ['5.7.8 no'] })
+        })
+
         for (const [hook, ...args] of [['hook_rcpt_ok', rcpt], ['hook_data']]) {
             it(`${hook} releases the client when the transaction is gone`, async () => {
                 await connectBackend()
