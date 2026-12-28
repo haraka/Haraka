@@ -8,6 +8,7 @@ import outbound from '../../outbound/index.js'
 import { cleanQueueDir } from '../fixtures/outbound.js'
 import config from '../../outbound/config.js'
 import obtls from '../../outbound/tls.js'
+import logger from '../../logger.js'
 import tls_socket from '../../tls_socket.js'
 import Transaction from '../../transaction.js'
 import plugins from '../../plugins.js'
@@ -373,6 +374,36 @@ describe('outbound', () => {
                 outbound.delivery_queue.push = originalPush
                 delete process.env.HARAKA_TEST_DIR
             }
+        })
+    })
+
+    describe('send_email without a callback', () => {
+        const sent = 'Subject: x\r\n\r\nbody\r\n'
+
+        for (const [name, from, to, expected] of [
+            ['sender', 'not an address', 'b@example.com', /Malformed from/],
+            ['recipient', 'a@example.com', 'not an address', /Malformed to address/],
+            ['list of recipients', 'a@example.com', [], /No recipients for email/],
+        ]) {
+            it(`logs a bad ${name}`, (tc) => {
+                const error = tc.mock.method(logger, 'error', () => {})
+                outbound.send_email(from, to, sent)
+                assert.equal(error.mock.callCount(), 1)
+                assert.match(error.mock.calls[0].arguments[0], expected)
+            })
+        }
+
+        it('logs a stream that fails', async (tc) => {
+            const logged = new Promise((resolve) => tc.mock.method(logger, 'error', resolve))
+            const contents = new Readable({ read: () => contents.destroy(new Error('disk gone')) })
+            outbound.send_email('a@example.com', 'b@example.com', contents)
+            assert.match(await logged, /Error queueing the message: Error: disk gone/)
+        })
+
+        it('queues the message', async (tc) => {
+            const queued = new Promise((resolve) => tc.mock.method(outbound, 'send_trans_email', resolve))
+            outbound.send_email('a@example.com', 'b@example.com', sent)
+            assert.equal((await queued).rcpt_to.toString(), '<b@example.com>')
         })
     })
 

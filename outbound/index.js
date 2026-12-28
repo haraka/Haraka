@@ -91,6 +91,9 @@ outbound.send_email = function (from, to, contents, next, options = {}) {
     const dot_stuffed = options.dot_stuffed ?? false
     const notes = options.notes ?? null
     const origin = options.origin ?? outbound
+    next ??= (code, msg) => {
+        if (code !== constants.ok) logger.error(`send_email failed: ${msg}`, origin)
+    }
 
     logger.info('Sending email via params', origin)
 
