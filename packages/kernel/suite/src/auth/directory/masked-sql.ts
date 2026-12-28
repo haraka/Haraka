@@ -74,6 +74,8 @@ export interface SqlMaskedEmailsOptions {
   readonly now: () => number
   readonly newId: (prefix: string) => string
   readonly random: MaskedRandom
+  /** How often a watched principal's state is read to see another process's writes; default 3 s. */
+  readonly pollMs?: number
 }
 
 /**
@@ -84,6 +86,7 @@ export interface SqlMaskedEmailsOptions {
 export class SqlMaskedEmails implements MaskedEmailStore {
   readonly #o: SqlMaskedEmailsOptions
   readonly #watchers = new Map<PrincipalId, Set<() => void>>()
+  readonly #polls = new Map<PrincipalId, NodeJS.Timeout>()
 
   constructor(options: SqlMaskedEmailsOptions) {
     this.#o = options
@@ -93,14 +96,49 @@ export class SqlMaskedEmails implements MaskedEmailStore {
     return this.#o.db
   }
 
+  /**
+   * Calls `changed` after each write to the principal's addresses, also one made by another process (`haraka masked`,
+   * a plugin): while watched, the principal's state is read every `pollMs`, since every write moves it.
+   */
   watch(principal: PrincipalId, changed: () => void): () => void {
     const set = this.#watchers.get(principal) ?? new Set()
     set.add(changed)
     this.#watchers.set(principal, set)
+    if (!this.#polls.has(principal)) this.#poll(principal)
     return () => {
       set.delete(changed)
-      if (!set.size && this.#watchers.get(principal) === set) this.#watchers.delete(principal)
+      if (set.size || this.#watchers.get(principal) !== set) return
+      this.#watchers.delete(principal)
+      clearInterval(this.#polls.get(principal))
+      this.#polls.delete(principal)
     }
+  }
+
+  #poll(principal: PrincipalId): void {
+    let seen: number | null = null
+    let reading = false
+    const timer = setInterval(() => {
+      if (reading) return
+      reading = true
+      this.#state(principal)
+        .then((now) => {
+          if (seen !== null && now !== seen) this.#changed(principal)
+          seen = now
+        })
+        .catch(() => {})
+        .finally(() => {
+          reading = false
+        })
+    }, this.#o.pollMs ?? 3000)
+    timer.unref()
+    this.#polls.set(principal, timer)
+    // the baseline: a write before the first tick must not read as the state it started from
+    void this.#state(principal).then(
+      (now) => {
+        seen ??= now
+      },
+      () => {},
+    )
   }
 
   #changed(principal: PrincipalId): void {

@@ -218,6 +218,11 @@ describe('onboard API', () => {
     assert.equal((await op.get('/api/v1/onboard/domains/not_a_domain/records')).status, 400)
     assert.equal((await op.get('/api/v1/onboard/domains/ghost.test/doctor')).status, 404)
     assert.equal((await op.post('/api/v1/onboard/domains/ghost.test/dkim')).status, 404)
+    assert.notEqual(
+      (await op.get('/api/v1/onboard/domains/ghost.test/dns-host')).status,
+      404,
+      'a host name needs no domain',
+    )
     assert.equal((await op.get('/api/v1/onboard/domains/%ZZ/records')).status, 400)
     assert.equal((await op.get('/api/v1/onboard/nothing')).status, 404)
     assert.equal((await op.put('/api/v1/onboard/domains/example.test/records')).status, 405)

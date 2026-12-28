@@ -34,7 +34,7 @@ export const adminEgress = defineNamespace('admin-egress', {
   loading: 'Loading traffic shaping…',
   intro:
     'The addresses outbound mail leaves from, their pools and warm-up. A quarantined source sends nothing; its pools send from their other members.',
-  'intro.workers': 'Sent counts are those of the worker that answered (one of {count}).',
+  'intro.workers': 'Sent counts are approximate: each of the {count} workers reserves up to 100 sends ahead of use.',
   'sources.label': 'Egress sources',
   'col.source': 'Source',
   'col.address': 'Address',

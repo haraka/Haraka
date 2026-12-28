@@ -54,6 +54,8 @@ export interface SqlDirectoryOptions {
   readonly newId?: (prefix: string) => string
   /** Masked address words and digits; default `crypto.randomInt`. */
   readonly random?: MaskedRandom
+  /** How often a watched principal's masked addresses are read for another process's writes; default 3 s. */
+  readonly maskedPollMs?: number
 }
 
 const KINDS: readonly PrincipalKind[] = ['individual', 'group', 'list', 'shared', 'resource', 'domain', 'tenant']
@@ -156,6 +158,7 @@ export class SqlDirectory implements DirectoryBackend, ResolveSource {
       now: this.#now,
       newId: this.#newId,
       random: options.random ?? ((n) => randomInt(n)),
+      ...(options.maskedPollMs !== undefined && { pollMs: options.maskedPollMs }),
     })
     this.webauthn = {
       find: async (credentialId, signal) => {

@@ -6,7 +6,9 @@ import {
   type HeldPost as Held,
   type MailingList as List,
   type MailingListSettings,
+  type SettingsProblem,
   settingsFromForm,
+  settingsProblem,
 } from '../../src/admin-ui/lists.ts'
 import { formatRoute } from '../../src/admin-ui/routes.ts'
 import { emailAddress, formatBytes } from '../../src/admin-ui/validate.ts'
@@ -76,8 +78,25 @@ export function MailingList({ id, showHeld }: { id: string; showHeld: boolean })
       </Card>
     )
   const { settings, members, subscribers, held, homepage } = loaded.data
+  const problemText = (p: SettingsProblem): string => {
+    switch (p.kind) {
+      case 'size':
+        return t('problem.size', { min: formatBytes(p.min), max: formatBytes(p.max) })
+      case 'text':
+        return t('problem.text', { field: t(`settings.${p.field}`), count: p.max })
+      case 'address':
+        return t('problem.address', { field: t(`settings.${p.field}`), address: p.address })
+      case 'addresses':
+        return t('problem.addresses', { field: t(`settings.${p.field}`), count: p.max })
+    }
+  }
   const save = (e: Event) =>
-    void run(settingsAction, t('saved'), () => session.lists.put(id, settingsFromForm(formValues(e))))
+    void run(settingsAction, t('saved'), () =>
+      session.lists.put(id, settingsFromForm(formValues(e))).catch((err: unknown) => {
+        const problem = settingsProblem(err)
+        throw problem ? new Error(problemText(problem)) : err
+      }),
+    )
   const add = (e: Event) => {
     const form = e.currentTarget as HTMLFormElement
     const address = emailAddress(formValues(e).address ?? '')

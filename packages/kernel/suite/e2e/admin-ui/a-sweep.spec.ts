@@ -4,7 +4,7 @@ import { bareTexts, screenText } from '../support/screen-text.ts'
 import { adminScreens, DATA, isServerText, showAdmin, TOKENS } from './sweep.ts'
 import { OPERATOR, signIn } from './support.ts'
 
-// The file name sorts first: the sweeps meet the seeded data, before other specs add queue items, lists and tenants of their own.
+// The `sweeps` project runs before the rest (playwright.config.ts): the sweeps meet the seeded data, before other specs add queue items, lists and tenants of their own.
 
 test('every screen of the admin UI fits at four widths in French', async ({ page }) => {
   test.setTimeout(600_000)
