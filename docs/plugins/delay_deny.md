@@ -4,6 +4,11 @@ Delays all pre-DATA 'deny' results until the recipients are sent
 and all post-DATA commands until all hook_data_post plugins have run.
 This allows relays and authenticated users to bypass pre-DATA rejections.
 
+When they do, the message gets an `X-Haraka-Fail-Pre` header with the names of
+the plugins whose rejections were bypassed.
+
+A recipient that the backend of `queue/smtp_proxy` refuses is always refused.
+
 ## Configuration
 
 Configuration options are in config/delay_deny.ini.

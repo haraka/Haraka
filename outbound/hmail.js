@@ -74,6 +74,11 @@ function status_for(action, status) {
     return status ? `${status}`.replace(/^\d/, status_class) : `${status_class}.0.0`
 }
 
+// a bounce reports the attempt that failed, not the reply to an earlier one
+function forget_reply(rcpt) {
+    for (const key of ['reason', ...Object.keys(rcpt).filter((k) => k.startsWith('dsn_'))]) rcpt[key] = undefined
+}
+
 function has_non_ascii(string) {
     return [...string].some((char) => char.charCodeAt(0) > 127)
 }
@@ -232,6 +237,7 @@ class HMailItem extends events.EventEmitter {
     }
 
     _send() {
+        for (const rcpt of this.todo.rcpt_to) forget_reply(rcpt)
         plugins.run_hooks('send_email', this)
     }
 
@@ -1044,6 +1050,8 @@ class HMailItem extends events.EventEmitter {
                     bounce_recips.push(last_recip)
                 } else {
                     for (const rcpt of recipients) {
+                        if (bounce_recips.includes(rcpt)) continue
+                        rcpt.reason = reason
                         set_reply_dsn(rcpt, 'failed', code, extc, response.join(' '))
                     }
                     send_command('QUIT')
@@ -1511,11 +1519,12 @@ class HMailItem extends events.EventEmitter {
                         from,
                         recip,
                         data_lines.join(''),
-                        (code) => {
+                        (code, msg) => {
                             if (code === constants.deny) {
                                 // failed to even queue the mail
                                 return this.double_bounce('Unable to queue the bounce message. Not sending bounce!')
                             }
+                            if (code === constants.denysoft) return this.retry_bounce(msg)
                             this.discard()
                         },
                         { origin: this },
@@ -1526,6 +1535,37 @@ class HMailItem extends events.EventEmitter {
             },
             (err2) => this.double_bounce(`Error populating bounce message: ${err2}`),
         )
+    }
+
+    // The queue couldn't take the bounce, e.g. on a full disk. Without this message
+    // its sender would never hear of the failure, so it goes through delivery again.
+    async retry_bounce(err) {
+        this.logerror(`Unable to queue the bounce message, will retry: ${err}`)
+        try {
+            await this.save_todo()
+        } catch (err2) {
+            this.logerror(`A restart will resend ${this.path} to all of its recipients: ${err2.message}`)
+        }
+        this.num_failures++
+        const intervals = obc.cfg.temp_fail_intervals
+        const delay = intervals[Math.min(this.num_failures, intervals.length) - 1] ?? 300
+        return this.deferred_respond(constants.cont, null, { delay, err })
+    }
+
+    // split_failed() leaves fewer recipients than the queue file has. Overwrites the todo in
+    // place, padded to its old length, as that also works on a full disk.
+    async save_todo() {
+        const todo = Buffer.alloc(this.data_start - 4, ' ')
+        const json = JSON.stringify(this.todo)
+        if (Buffer.byteLength(json) > todo.length) throw new Error('the todo has grown')
+        todo.write(json)
+        const file = await fs.open(this.path, 'r+')
+        try {
+            await file.write(todo, 0, todo.length, 4)
+            await file.sync()
+        } finally {
+            await file.close()
+        }
     }
 
     double_bounce(err) {

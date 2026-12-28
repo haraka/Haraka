@@ -42,8 +42,15 @@ export function load_smtp_proxy_ini() {
     }
 }
 
+// outbound delivers this message, so the backend has no say in its recipients
+export function is_for_outbound(connection) {
+    return Boolean(connection.relaying && !this.cfg.main.enable_outbound)
+}
+
 export function hook_mail(next, connection) {
     const c = this.cfg.main
+    if (this.is_for_outbound(connection)) return next()
+
     connection.loginfo(
         this,
         `forwarding to ${c.forwarding_host_pool ? 'configured forwarding_host_pool' : new net_utils.Endpoint({ host: c.host, port: c.port })}`,
@@ -91,6 +98,8 @@ export function hook_mail(next, connection) {
 export function hook_rcpt_ok(next, connection, recipient) {
     const { smtp_client } = connection.notes
     if (!smtp_client) return next()
+    // a rcpt plugin can turn relaying on after hook_mail
+    if (this.is_for_outbound(connection)) return hook_rset(next, connection)
     if (smtp_client.is_dead_sender(this, connection)) {
         delete connection.notes.smtp_client
         return

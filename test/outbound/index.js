@@ -421,6 +421,22 @@ describe('outbound', () => {
                 )
             })
 
+            for (const odd of ['>From a@b Mon Jan 1', 'From a@b Mon Jan 1']) {
+                it(`keeps the headers of ${name} contents after "${odd}"`, async () => {
+                    assert.equal(
+                        await queued_bytes(contents(`${odd}\nSubject: x\n\nhi\n`)),
+                        `${odd}\r\nSubject: x\r\n\r\nhi\r\n`,
+                    )
+                })
+            }
+
+            it(`queues ${name} contents without headers as the body`, async () => {
+                assert.equal(
+                    await queued_bytes(contents('hello\n.world\n\nbye\n')),
+                    '\r\nhello\r\n..world\r\n\r\nbye\r\n',
+                )
+            })
+
             it(`separates headers and body of ${name} contents without a blank line`, async () => {
                 assert.equal(
                     await queued_bytes(contents('Subject: x\nhello\n.world\n')),

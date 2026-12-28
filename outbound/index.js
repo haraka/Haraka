@@ -135,9 +135,9 @@ outbound.send_email = function (from, to, contents, next, options = {}) {
 
     let read
     if (typeof contents == 'string') {
-        for (const line of contents.match(/[^\n]*\n|[^\n]+$/g) ?? []) {
-            add_queue_lines(transaction, Buffer.from(line), dot_stuffed)
-        }
+        const writer = new ContentWriter(transaction, dot_stuffed)
+        for (const line of contents.match(/[^\n]*\n|[^\n]+$/g) ?? []) writer.add(Buffer.from(line))
+        writer.end()
     } else {
         // Assume a stream
         read = stream_line_reader(contents, transaction, dot_stuffed)
@@ -159,6 +159,40 @@ function queue_sent_email(transaction, options, next) {
     }
 
     outbound.send_trans_email(transaction, next)
+}
+
+// Contents without headers get the blank line that says so, or their first line would be
+// taken for a header. An odd line before real headers, such as an mbox "From ", doesn't count.
+class ContentWriter {
+    #undecided = []
+
+    constructor(transaction, dot_stuffed) {
+        this.transaction = transaction
+        this.dot_stuffed = dot_stuffed
+    }
+
+    add(line) {
+        if (!this.#undecided) return add_queue_lines(this.transaction, line, this.dot_stuffed)
+
+        this.#undecided.push(line)
+        const start = line.toString('latin1', 0, 1000)
+        if (/^[^\s:]+[ \t]*:/.test(start)) return this.#flush()
+        const is_blank = /^\r*\n?$/.test(start)
+        if (is_blank && this.#undecided.length === 1) return this.#flush()
+        if (is_blank || this.#undecided.length >= 1000) this.end()
+    }
+
+    end() {
+        if (!this.#undecided?.length) return
+        this.transaction.add_data(CRLF)
+        this.#flush()
+    }
+
+    #flush() {
+        const lines = this.#undecided
+        this.#undecided = null
+        for (const line of lines) add_queue_lines(this.transaction, line, this.dot_stuffed)
+    }
 }
 
 // hmail sends the queue file to the MX byte for byte, so each line must already be in
@@ -191,6 +225,7 @@ function wire_line(text, already_stuffed) {
 // string chunk can end in half of a UTF-16 surrogate pair, which only encodes whole.
 /** @returns {Promise<void>} resolves once stream is read into transaction */
 async function stream_line_reader(stream, transaction, dot_stuffed) {
+    const writer = new ContentWriter(transaction, dot_stuffed)
     let current_data = EMPTY
     let high_surrogate = ''
 
@@ -213,7 +248,7 @@ async function stream_line_reader(stream, transaction, dot_stuffed) {
         current_data = Buffer.concat([current_data, to_bytes(data)])
         let lf
         while ((lf = current_data.indexOf(0x0a)) !== -1) {
-            add_queue_lines(transaction, current_data.subarray(0, lf + 1), dot_stuffed)
+            writer.add(current_data.subarray(0, lf + 1))
             current_data = current_data.subarray(lf + 1)
         }
     }
@@ -225,7 +260,8 @@ async function stream_line_reader(stream, transaction, dot_stuffed) {
     })
 
     if (high_surrogate) current_data = Buffer.concat([current_data, Buffer.from(high_surrogate)])
-    if (current_data.length) add_queue_lines(transaction, current_data, dot_stuffed)
+    if (current_data.length) writer.add(current_data)
+    writer.end()
 }
 
 function get_deliveries(transaction) {

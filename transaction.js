@@ -154,7 +154,8 @@ class Transaction {
             // only recognizes \r\n as EOH, so normalize or it will skip body text.
             if (line.length > 2) line = Buffer.from('\r\n')
             this.header.parse(this.header_lines)
-            this.header_pos = this.header.header_list ? this.header.header_list.length : -1
+            // 0 would take the lines of a message without headers for more of them
+            this.header_pos = this.header.header_list?.length || -1
             this.found_hb_sep = true
             if (this.parse_body) this.ensure_body()
         } else if (this.header_pos === 0) {

@@ -1148,20 +1148,75 @@ describe('smtp_forward queue_forward', () => {
         done()
     })
 
-    it('dot event sends RSET when more rcpts remain (multi-rcpt, one_message_per_rcpt)', (t, done) => {
-        connection.transaction.rcpt_to = [new Address('<a@example.com>'), new Address('<b@example.com>')]
-        const client = new MockSMTPClient()
-        restore = stubGetClientPlugin((plug, conn, cfg, cb) => cb(null, client))
+    describe('one_message_per_rcpt', () => {
+        let client, verdicts
 
-        plugin.queue_forward(() => {}, connection)
-        client.emit('mail') // sends RCPT TO for index 0
-        client.emit('rcpt') // one_message_per_rcpt → sends DATA
-        client.emit('data')
-        client.commands = [] // clear to observe next commands
-        client.emit('dot') // more rcpts remain → RSET
+        const forward = (count) => {
+            const users = count ? Array.from({ length: count }, (_, i) => `r${i}`) : ['a', 'b']
+            connection.transaction.rcpt_to = users.map((user) => new Address(`<${user}@example.com>`))
+            client = new MockSMTPClient()
+            restore = stubGetClientPlugin((plug, conn, c, cb) => cb(null, client))
+            verdicts = []
+            plugin.queue_forward((...args) => verdicts.push(args), connection)
+        }
+        const check_both = () => {
+            for (const event of ['mail', 'rcpt', 'rset', 'mail', 'rcpt', 'rset']) client.emit(event)
+        }
 
-        assert.ok(client.commands.includes('RSET'))
-        done()
+        it('checks every recipient before it sends a copy to each', () => {
+            forward()
+            check_both()
+            for (const event of ['mail', 'rcpt', 'data', 'dot', 'rset', 'mail', 'rcpt', 'data', 'dot']) {
+                client.emit(event)
+            }
+            const mail = 'MAIL FROM:<sender@example.com>'
+            const [a, b] = ['RCPT TO:<a@example.com>', 'RCPT TO:<b@example.com>']
+            assert.deepEqual(client.commands, [
+                ...[a, 'RSET', mail, b, 'RSET', mail],
+                ...[a, 'DATA', 'RSET', mail, b, 'DATA'],
+            ])
+            assert.equal(verdicts[0][0], OK)
+        })
+
+        for (const [code, verdict] of [
+            ['550', DENY],
+            ['450', DENYSOFT],
+        ]) {
+            it(`sends no copy when the backend answers ${code} to a later recipient`, () => {
+                forward()
+                for (const event of ['mail', 'rcpt', 'rset', 'mail']) client.emit(event)
+                client.emit('bad_code', code, 'no')
+                assert.ok(!client.commands.includes('DATA'))
+                assert.deepEqual(verdicts, [[verdict, 'no']])
+            })
+        }
+
+        it('sends the copies unchecked to more recipients than a server may allow RSETs for', () => {
+            forward(9)
+            client.emit('mail')
+            client.emit('rcpt')
+            assert.deepEqual(client.commands, ['RCPT TO:<r0@example.com>', 'DATA'])
+        })
+
+        it('stops checking a slow backend', (tc) => {
+            tc.mock.timers.enable({ apis: ['Date'] })
+            forward(3)
+            client.emit('mail')
+            client.emit('rcpt')
+            tc.mock.timers.tick(5001)
+            for (const event of ['rset', 'mail', 'rcpt']) client.emit(event)
+            const mail = 'MAIL FROM:<sender@example.com>'
+            const rcpt = 'RCPT TO:<r0@example.com>'
+            assert.deepEqual(client.commands, [rcpt, 'RSET', mail, rcpt, 'DATA'])
+        })
+
+        it('downgrades the sender in every MAIL to a backend without SMTPUTF8', () => {
+            connection.transaction.mail_from = new Address('<a@b\u00fccher.example>')
+            forward()
+            check_both()
+            const mails = client.commands.filter((c) => c.startsWith('MAIL'))
+            assert.deepEqual(new Set(mails), new Set(['MAIL FROM:<a@xn--bcher-kva.example>']))
+        })
     })
 
     it('rset event sends MAIL FROM', (t, done) => {

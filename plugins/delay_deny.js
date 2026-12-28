@@ -34,8 +34,9 @@ export function hook_deny(next, connection, params) {
     // Don't delay ourselves...
     if (pi_name == 'delay_deny') return next()
 
-    // Overriding this would accept the recipient, then defer the next one in its place.
-    if (pi_name === 'queue/smtp_forward' && pi_hook === 'rcpt_ok') return next()
+    // Overriding these would accept a recipient that smtp_forward can't deliver to in this
+    // transaction, or that the backend of smtp_proxy refused and will never get.
+    if (['queue/smtp_forward', 'queue/smtp_proxy'].includes(pi_name) && pi_hook === 'rcpt_ok') return next()
 
     // Too late to delay: hook_rcpt_ok won't run again for this recipient
     if (pi_hook === 'rcpt_ok' && !connection.relaying && transaction) {
@@ -158,6 +159,9 @@ export function hook_rcpt_ok(next, connection) {
 export const hook_data = (next, connection) => {
     const transaction = connection?.transaction
     if (!transaction) return next()
+
+    // Without relaying, hook_rcpt_ok applied every rejection, so these refused some other recipient
+    if (!connection.relaying) return next()
 
     // Add a header showing all pre-DATA rejections
     const fails = []

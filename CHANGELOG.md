@@ -12,11 +12,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 #### Fixed
 
 - fix(block_me): don't relay the block request after acting on it
-- fix(delay_deny): add the X-Haraka-Fail-Pre header, naming the plugins that objected
+- fix(delay_deny): add the X-Haraka-Fail-Pre header, naming the plugins whose rejections were bypassed
 - fix(smtp_client): apply connect_timeout from smtp_forward.ini and smtp_proxy.ini
-- fix(outbound): send_email keeps headers when the body is missing
+- fix(outbound): send_email keeps headers without a body, and a body without headers
 - fix(outbound): a bounce for some recipients says why each failed
 - fix(delay_deny): refuse only the recipient that was denied
+- fix(delay_deny): a recipient the smtp_proxy backend refused is refused, not lost
+- fix(smtp_forward): one_message_per_rcpt checks up to 8 recipients before sending a copy
+- fix(smtp_forward): one_message_per_rcpt downgrades the sender in each MAIL FROM
+- fix(outbound): keep a message when its bounce can't be queued
+- fix(outbound): a bounce reports the last attempt, not an earlier reply
+- fix(smtp_proxy): enable_outbound=false leaves relayed mail to outbound
 
 ### [3.6.1] - 2026-12-28
 
