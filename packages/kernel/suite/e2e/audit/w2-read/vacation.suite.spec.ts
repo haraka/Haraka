@@ -1,4 +1,3 @@
-import type { Locator } from '@playwright/test'
 import { suiteTest as test, expect } from './fixtures.ts'
 import { ALICE, accountId, jmap, loginSuite, openTab } from './suite.ts'
 
@@ -21,15 +20,6 @@ async function stored(): Promise<Vacation> {
   const [[, res]] = await jmap(base(), ALICE, [['VacationResponse/get', { accountId: id }, 'v']])
   return res.list[0] as Vacation
 }
-
-/** Playwright's `fill('')` leaves WebKit's date editor half-cleared, so the browser blocks the submit; a retyped input starts clean. */
-const clearDate = (field: Locator) =>
-  field.evaluate((el: HTMLInputElement) => {
-    el.type = 'text'
-    el.value = ''
-    el.type = 'datetime-local'
-    el.dispatchEvent(new Event('input', { bubbles: true }))
-  })
 
 /** Starts from a state with a value in every field. */
 async function seed(patch: Partial<Vacation>): Promise<void> {
@@ -123,7 +113,7 @@ test('WM-VAC-005: on, with a subject, a message and an end date, saves', async (
   await f.getByLabel('Subject').fill('Out until Monday')
   await f.getByLabel('Message').fill('I will reply when I am back.')
   await f.getByLabel('Until').fill('2026-12-07T09:00')
-  await clearDate(f.getByLabel('From'))
+  await f.getByLabel('From').fill('')
   await f.getByRole('button', { name: 'Save' }).click()
   await expect(f.getByText('Saved')).toBeVisible()
   expect(await stored()).toMatchObject({ isEnabled: true, subject: 'Out until Monday', toDate: '2026-12-07T08:00:00Z' })
@@ -195,8 +185,8 @@ test('WM-VAC-009: emptying both dates stores none', async ({ page, browserName }
   await seed({ isEnabled: true, fromDate: '2026-12-01T10:00:00Z', toDate: '2026-12-08T10:00:00Z' })
   await loginSuite(page, browserName)
   await page.goto(TAB)
-  await clearDate(form(page).getByLabel('From'))
-  await clearDate(form(page).getByLabel('Until'))
+  await form(page).getByLabel('From').fill('')
+  await form(page).getByLabel('Until').fill('')
   await form(page).getByRole('button', { name: 'Save' }).click()
   await expect(form(page).getByText('Saved')).toBeVisible()
   expect(await stored()).toMatchObject({ isEnabled: true, fromDate: null, toDate: null })

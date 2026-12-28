@@ -46,6 +46,7 @@ const fr: Translation<typeof adminErrors.en> = {
   'error.reauth-required': 'Ce changement exige une connexion récente. Confirmez votre mot de passe, puis réessayez.',
   'error.totp-unsupported': 'Cet annuaire ne prend pas en charge la connexion en deux étapes.',
   'error.unsupported-media-type': 'Le serveur ne peut pas lire ce type de données.',
+  'error.network': 'Impossible de joindre le serveur. Vérifiez votre connexion, puis réessayez.',
   'error.unmapped': 'Réponse du serveur\u00a0: {status} ({detail})',
   'error.status': 'Le serveur a répondu {status}.',
   'error.withDetail': '{message} ({detail})',

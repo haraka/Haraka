@@ -224,7 +224,7 @@ function Vacation(): JSX.Element {
     }
   }
   return (
-    <form class="card" onSubmit={submit} aria-label={t('tab.vacation')}>
+    <form class="card" onSubmit={submit} aria-label={t('tab.vacation')} noValidate>
       <h2>{t('tab.vacation')}</h2>
       <label class="check">
         <input type="checkbox" name="enabled" defaultChecked={v.isEnabled} /> {t('vacation.enabled')}

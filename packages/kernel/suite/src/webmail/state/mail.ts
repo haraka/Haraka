@@ -1086,16 +1086,25 @@ export class MailModel {
     await this.move(reps, archive.id, mailModel.t('toast.archived', { count: reps.length }))
   }
 
-  /** True where `remove` destroys for good: in Trash and Junk, or with no Trash to move to. */
-  get removeDestroys(): boolean {
-    const role = this.state.mailboxes.find((m) => m.id === this.state.view.mailboxId)?.role
-    return this.mailbox('trash') === undefined || role === 'trash' || role === 'junk'
+  /**
+   * True where `remove` destroys `reps` for good: with no Trash to move to, in the Trash and Junk folders, and in a
+   * search when every message found is in one of them (a search has no folder of its own).
+   */
+  removeDestroys(reps = this.targets()): boolean {
+    if (this.mailbox('trash') === undefined) return true
+    const final = (id: Id | null): boolean => {
+      const role = this.state.mailboxes.find((m) => m.id === id)?.role
+      return role === 'trash' || role === 'junk'
+    }
+    if (this.state.view.search === '') return final(this.state.view.mailboxId)
+    const found = this.threadEmails(reps).flatMap((id) => this.emails.get(id) ?? [])
+    return found.length > 0 && found.every((e) => Object.keys(e.mailboxIds).some(final))
   }
 
   /** Moves to Trash; where `removeDestroys`, destroys for good. */
   async remove(reps = this.targets()): Promise<void> {
     const trash = this.mailbox('trash')
-    if (trash !== undefined && !this.removeDestroys) {
+    if (trash !== undefined && !this.removeDestroys(reps)) {
       await this.move(reps, trash.id, mailModel.t('toast.deleted', { count: reps.length }))
       return
     }
@@ -1234,7 +1243,7 @@ export class MailModel {
           this.emails.clear()
           this.threads.clear()
           this.#emailState = null
-          return this.#reload()
+          return this.#reload(true)
         }
         throw err
       }
@@ -1268,12 +1277,12 @@ export class MailModel {
       })
     } catch (err) {
       if (err instanceof JmapError && (err.type === 'cannotCalculateChanges' || err.type === 'unknownMethod'))
-        return this.#reload()
+        return this.#reload(true)
       throw err
     }
     if (list.key !== this.state.list.key) return
     const next = applyQueryChanges(list.ids, res)
-    if (next === undefined) return this.#reload()
+    if (next === undefined) return this.#reload(true)
     const missing = res.added.map((a) => a.id).filter((id) => !this.emails.has(id))
     if (missing.length) await this.#fetchRows(missing)
     const kept = new Set(next)
@@ -1302,10 +1311,16 @@ export class MailModel {
    * Reloads the list from the top, keeping the cursor and the open thread. The old rows stay until the first page
    * arrives, so the list does not flash and keys pressed meanwhile still find their rows.
    */
-  async #reload(): Promise<void> {
+  async #reload(pruneSelection = false): Promise<void> {
     this.#pages.clear()
     this.#pages.add(0)
     await this.#loadPage(0, this.state.list.key, true)
+    if (!pruneSelection) return
+    const kept = new Set(this.state.list.ids)
+    this.store.set((s) => ({
+      selected: new Set([...s.selected].filter((x) => kept.has(x))),
+      rangeBase: new Set([...s.rangeBase].filter((x) => kept.has(x))),
+    }))
   }
 
   // Toasts

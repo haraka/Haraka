@@ -56,15 +56,14 @@ export async function revealed(view: FilesView, error: SetError, signal: MethodC
   return seen ? error : new SetError('forbidden', 'the name is taken by a node you cannot see')
 }
 
-/** `shareWith` of a directory as the user may read it: null without `a` or when nothing is shared. */
+/** `shareWith` of a directory as the user may read it: null without `a` (or on the Trash), `{}` when nothing is shared. */
 export async function shareWithFor(
   view: FilesView,
   node: VisibleNode,
   signal: MethodContext['signal'],
 ): Promise<Record<string, RightsObject> | null> {
   if (node.type === 'file' || node.role === 'trash' || !node.myRights.includes('a')) return null
-  const shares = shareWithOf('files', await view.getAcl(node.id, signal))
-  return shares && Object.keys(shares).length ? shares : null
+  return shareWithOf('files', await view.getAcl(node.id, signal))
 }
 
 /**

@@ -231,7 +231,7 @@ export function FilesScreen({ route }: { route: FilesRoute }): JSX.Element {
 
   const inTrash = place.kind === 'trash'
   const limits = files.limits
-  const canAdd = !inTrash && place.kind === 'folder' && canAddHere(folder, limits)
+  const canAdd = canAddHere(place, folder, limits)
   const detailsId = route.node ?? (pane ? (cursor ?? (selected.size === 1 ? ([...selected][0] ?? null) : null)) : null)
 
   // The route is the place: show it, once the model has started.
@@ -352,8 +352,8 @@ export function FilesScreen({ route }: { route: FilesRoute }): JSX.Element {
       copyLink: (node) => void copyText(linkTo(route(node)), files.notify.bind(files), 'Link'),
       newTab: (node) => openInNewTab(route(node)),
       shareTarget: (node) => {
-        if (node['@type'] === 'Directory') return node
         if (place.kind === 'trash') return null
+        if (node['@type'] === 'Directory') return node
         const open = path.at(-1)
         const dir = open?.id == null ? undefined : files.nodes.get(open.id)
         return dir ?? null
@@ -667,7 +667,7 @@ export function FilesScreen({ route }: { route: FilesRoute }): JSX.Element {
               <Icon name="download" />
             </button>
           ) : null}
-          {dir && node.myRights?.mayShare ? (
+          {dir && actions.shareTarget(node)?.myRights?.mayShare ? (
             <button
               type="button"
               class="icon-btn row-act"
@@ -1200,7 +1200,7 @@ function FileDetails({
             {t('action.moveTo')}
           </button>
         ) : null}
-        {dir && node.myRights?.mayShare ? (
+        {dir && actions.shareTarget(node)?.myRights?.mayShare ? (
           <button type="button" onClick={() => actions.share(node)}>
             {t('action.shareEllipsis')}
           </button>

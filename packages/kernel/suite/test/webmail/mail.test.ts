@@ -330,11 +330,28 @@ describe('MailModel', () => {
   })
 
   test('Delete means Delete forever in Trash and Junk only', async () => {
-    assert.equal(m.removeDestroys, false)
+    assert.equal(m.removeDestroys(), false)
     await m.setView({ mailboxId: box('trash'), search: '' })
-    assert.equal(m.removeDestroys, true)
+    assert.equal(m.removeDestroys(), true)
     await m.setView({ mailboxId: box('junk'), search: '' })
-    assert.equal(m.removeDestroys, true)
+    assert.equal(m.removeDestroys(), true)
+  })
+
+  test('in a search, Delete follows the folders of the messages found, not the folder the search began in', async () => {
+    const rep = m.state.list.ids[0] as string
+    await m.remove([rep])
+    await m.setView({ mailboxId: box('trash'), search: 'in:inbox' })
+    const inInbox = m.state.list.ids[0] as string
+    assert.equal(m.removeDestroys([inInbox]), false)
+    await m.remove([inInbox])
+    for (const id of m.threadEmails([inInbox]))
+      assert.ok(box('trash') in (f.fake.account().emails.get(id)?.mailboxIds ?? {}))
+    await m.setView({ mailboxId: box('inbox'), search: 'in:trash' })
+    const trashed = m.state.list.ids[0] as string
+    assert.equal(m.removeDestroys([trashed]), true)
+    assert.equal(m.removeDestroys([trashed, inInbox]), true)
+    await m.remove([trashed])
+    assert.equal(f.fake.account().emails.has(trashed), false)
   })
 
   test('a push that removes a selected conversation drops it from the selection', async () => {
@@ -548,6 +565,18 @@ describe('MailModel', () => {
     acct.state.Email = 0
     await m.resync()
     assert.ok(m.state.list.total > 0)
+  })
+
+  test('a reload after cannotCalculateChanges drops the conversations that are gone from the selection', async () => {
+    const ids = m.state.list.ids as string[]
+    m.select('toggle', ids[1] as string)
+    m.select('toggle', ids[2] as string)
+    for (const id of m.threadEmails([ids[2] as string], true)) f.fake.account().destroyEmail(id)
+    f.fake.account().querySnapshots.clear()
+    await m.resync()
+    assert.equal(m.state.list.ids.includes(ids[2]), false)
+    assert.deepEqual([...m.state.selected], [ids[1]])
+    assert.deepEqual([...m.state.rangeBase], [ids[1]])
   })
 
   test('resync refreshes folder counts for mail delivered while no push arrived', async () => {

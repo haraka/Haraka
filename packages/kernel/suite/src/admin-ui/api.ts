@@ -38,6 +38,18 @@ export class ApiError extends Error {
   }
 }
 
+/** The problem type of a request that got no answer (offline, refused, reset): the browser's own message is English-only and cryptic. */
+export const NETWORK_ERROR = 'network'
+
+/** `fetch`, with a request that gets no answer thrown as an `ApiError` of type {@link NETWORK_ERROR}. */
+export async function reach(fetchImpl: FetchLike, url: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetchImpl(url, init)
+  } catch {
+    throw new ApiError(0, NETWORK_ERROR)
+  }
+}
+
 const SAFE = new Set(['GET', 'HEAD'])
 
 export interface ApiClientOptions {
@@ -64,6 +76,9 @@ export class ApiClient {
     this.#onUnauthenticated = opts.onUnauthenticated ?? (() => {})
   }
 
+  /** The address of `path` (below the base), for a link the browser follows with the session cookie. */
+  url = (path: string): string => `${this.#base}${path}`
+
   /**
    * The raw response for `path` (below the base); throws `ApiError` unless 2xx. `body` is sent as JSON, or as it is
    * with `contentType` (a CSV upload).
@@ -73,7 +88,7 @@ export class ApiClient {
     if (body !== undefined) headers['content-type'] = contentType ?? 'application/json'
     const token = this.#csrf()
     if (!SAFE.has(method) && token !== null) headers['x-csrf-token'] = token
-    const res = await this.#fetch(`${this.#base}${path}`, {
+    const res = await reach(this.#fetch, `${this.#base}${path}`, {
       method,
       headers,
       credentials: 'same-origin',

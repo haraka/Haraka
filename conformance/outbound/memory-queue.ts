@@ -82,6 +82,7 @@ export function memoryQueue(opts: { readonly now?: () => number } = {}): MemoryQ
     return e
   }
   const matches = (item: QueueItem, f: QueueFilter, at: number, e: Entry) =>
+    (f.id === undefined || item.id === f.id) &&
     (f.class === undefined || item.destination.class === f.class) &&
     (f.domain === undefined || item.destination.domain === f.domain) &&
     (f.tenant === undefined || item.tenant === f.tenant) &&
@@ -248,8 +249,14 @@ export function memoryQueue(opts: { readonly now?: () => number } = {}): MemoryQ
       const at = now()
       let n = 0
       for (const e of items.values()) {
-        if (e.item.quarantined || !matches(e.item, filter, at, e) || e.item.nextAttemptAt <= at) continue
-        e.item = { ...e.item, nextAttemptAt: at }
+        if (!matches(e.item, filter, at, e)) continue
+        if (e.item.quarantined) {
+          // as the stores do, only a filter that names the quarantined state releases them
+          if (filter.state !== 'quarantined') continue
+          const { quarantined: _q, ...released } = e.item
+          e.item = { ...released, nextAttemptAt: at }
+        } else if (e.item.nextAttemptAt <= at) continue
+        else e.item = { ...e.item, nextAttemptAt: at }
         n++
         queueMicrotask(() => notify(e.item.destination))
       }

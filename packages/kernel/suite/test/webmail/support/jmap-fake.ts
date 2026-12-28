@@ -233,6 +233,8 @@ export interface FakeOptions {
    * against one Quota; `'separate'` gives the files their own, of `limit` octets (default 1 GiB).
    */
   readonly files?: false | { readonly pool?: 'shared' | 'separate'; readonly limit?: number }
+  /** The calendars capability with one empty default calendar (no event can be made); off by default. */
+  readonly calendar?: boolean
 }
 
 interface EventStream {
@@ -245,6 +247,26 @@ interface EventStream {
 interface AuthSession {
   readonly username: string
   readonly csrf: string
+}
+
+const CALENDAR = {
+  id: 'cal1',
+  name: 'Calendar',
+  color: '#3366cc',
+  sortOrder: 0,
+  isSubscribed: true,
+  isVisible: true,
+  isDefault: true,
+  myRights: {
+    mayReadFreeBusy: true,
+    mayReadItems: true,
+    mayWriteAll: true,
+    mayWriteOwn: true,
+    mayUpdatePrivate: true,
+    mayRSVP: true,
+    mayShare: false,
+    mayDelete: true,
+  },
 }
 
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}): Response =>
@@ -407,6 +429,7 @@ export class JmapFake {
       ...(this.#options.vacation === false ? {} : { 'urn:ietf:params:jmap:vacationresponse': {} }),
       ...(this.#options.quota === false ? {} : { 'urn:ietf:params:jmap:quota': {} }),
       'urn:ietf:params:jmap:contacts': {},
+      ...(this.#options.calendar ? { 'urn:ietf:params:jmap:calendars': {} } : {}),
       ...(account.files === undefined ? {} : { 'urn:ietf:params:jmap:filenode': {} }),
       ...(this.#options.imageProxy
         ? {
@@ -438,6 +461,7 @@ export class JmapFake {
               submissionExtensions: { FUTURERELEASE: [] },
             },
             ...(this.#options.vacation === false ? {} : { 'urn:ietf:params:jmap:vacationresponse': {} }),
+            ...(this.#options.calendar ? { 'urn:ietf:params:jmap:calendars': {} } : {}),
             ...(account.files === undefined ? {} : { 'urn:ietf:params:jmap:filenode': FILENODE_CAPABILITY }),
           },
         },
@@ -698,6 +722,15 @@ export class JmapFake {
       case 'FileNode/queryChanges':
         if (a.files === undefined) throw new MethodError('unknownMethod', name)
         return [[name, a.files.method(name, args, created)]]
+      case 'Calendar/get':
+      case 'CalendarEvent/get':
+      case 'CalendarEvent/query': {
+        if (!this.#options.calendar) throw new MethodError('unknownMethod', name)
+        if (name === 'CalendarEvent/query')
+          return [[name, { accountId: a.id, queryState: '0', canCalculateChanges: false, position: 0, ids: [] }]]
+        const list = name === 'Calendar/get' ? [CALENDAR] : []
+        return [[name, { accountId: a.id, state: '0', list, notFound: [] }]]
+      }
       case 'ContactCard/get':
         return [[name, get(a, 'Mailbox', args, a.cards)]]
       case 'ContactCard/query': {

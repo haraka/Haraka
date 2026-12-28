@@ -3,6 +3,7 @@ import type { RefObject } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { type AdminLinks, adminLinks } from '../../src/webmail/admin-link.ts'
 import { emptyDraft } from '../../src/webmail/compose.ts'
+import { canAddHere } from '../../src/webmail/files.ts'
 import { formatRoute, type Route } from '../../src/webmail/routes.ts'
 import { byRole } from '../../src/webmail/state/mailboxes.ts'
 import { calendarQuery } from './calendar.tsx'
@@ -149,9 +150,7 @@ function NewButton({ account }: { account: Route['account'] }): JSX.Element | nu
   const t = useT(shell)
   const place = useStore(files.store, (s) => s.place)
   const folder = useStore(files.store, (s) => s.folder)
-  const canAdd =
-    place.kind === 'folder' &&
-    (place.id === null ? files.limits.mayCreateTopLevelFileNode : folder?.mayAddChildren === true)
+  const canAdd = canAddHere(place, folder, files.limits)
   return (
     <button
       type="button"

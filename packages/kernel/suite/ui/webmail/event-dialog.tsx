@@ -146,8 +146,17 @@ export function EventDialog({
     <Dialog title={dialogTitle} onClose={onClose} wide>
       <form
         class="event-form"
+        noValidate
         onSubmit={(e) => {
           e.preventDefault()
+          // WebKit calls an emptied optional date invalid with no message and blocks the submit silently: only a
+          // field that names a problem blocks it, and an emptied Last date means no end
+          const blocked = [...e.currentTarget.elements].find(
+            (el): el is HTMLInputElement =>
+              el instanceof HTMLInputElement &&
+              ((el.required && el.value === '') || (!el.validity.valid && el.validationMessage !== '')),
+          )
+          if (blocked) return void blocked.reportValidity()
           save()
         }}
       >

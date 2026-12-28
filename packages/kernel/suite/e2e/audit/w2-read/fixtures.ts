@@ -105,14 +105,6 @@ export const instantTest = base2.extend({
   serviceWorkers: async ({ browserName }, use) => use(browserName === 'webkit' ? 'block' : 'allow'),
 })
 
-/**
- * Marks the test as failing for a product bug, so the run stays green and goes red when the bug is fixed.
- * `W2_RAW_BUGS=1` runs the same test as an ordinary one, to read the failure itself.
- */
-export function knownBug(description: string): void {
-  base2.fail(process.env.W2_RAW_BUGS === undefined, description)
-}
-
 const EVIDENCE = '/Users/matt/Dev/research/haraka-e2e-audit-2026/evidence/w2-read'
 
 /** The screenshot a bug report points at. */

@@ -89,10 +89,7 @@ export function confirmText(
   const values = { count: n, scope: t(group.of), key }
   const counted = category ? t('confirm.itemsUpTo', values) : t('confirm.items', values)
   const items = category ? t('confirm.failing', { items: counted, category }) : counted
-  if (action === 'rebind') {
-    if (to === undefined) return t('confirm.moveOther', { items })
-    return to ? t('confirm.movePool', { items, pool: to }) : t('confirm.moveDefault', { items })
-  }
+  if (action === 'rebind') return to ? t('confirm.movePool', { items, pool: to }) : t('confirm.moveDefault', { items })
   return t(action === 'retry' ? 'confirm.retry' : 'confirm.bounce', { items })
 }
 

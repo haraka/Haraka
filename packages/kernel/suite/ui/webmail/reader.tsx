@@ -86,7 +86,7 @@ function ActionButtons({ onMove, more }: { onMove: () => void; more?: readonly M
   }
   const anyUnread = model.targets().some((id) => model.row(model.indexOf(id))?.unread)
   const spam = rights.mayRemoveItems && role !== 'junk'
-  const destroys = useStore(model.store, () => model.removeDestroys)
+  const destroys = useStore(model.store, () => model.removeDestroys())
   const markSpam = act(() => model.markSpam())
   const flag = act(() => model.toggleFlag())
   return (

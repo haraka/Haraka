@@ -11,8 +11,12 @@ export function addressText(a: unknown): string {
   return '<>'
 }
 
-/** What the list shows; a leased item is not distinguishable from the item alone, so it reads as ready. */
-export function itemState(item: QueueItem, now: number): Exclude<QueueState, 'leased'> {
+/**
+ * What the list shows. The API does not mark an item being delivered (leased), so it reads as ready unless the list
+ * was asked for one `state`, which every item of it then has.
+ */
+export function itemState(item: QueueItem, now: number, listed?: QueueState): QueueState {
+  if (listed) return listed
   if (item.quarantined) return 'quarantined'
   return item.attempts > 0 && item.nextAttemptAt > now ? 'deferred' : 'ready'
 }

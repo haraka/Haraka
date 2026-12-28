@@ -7,6 +7,7 @@ import { formatTime } from '../../src/admin-ui/format.ts'
 import { canManageDomains } from '../../src/admin-ui/nav.ts'
 import { type DkimAlgorithm, type DkimKey, type DoctorReport, sortKeys } from '../../src/admin-ui/onboard.ts'
 import { formatRoute } from '../../src/admin-ui/routes.ts'
+import { domainName } from '../../src/admin-ui/validate.ts'
 import { OnboardingWizard, STEPS, type Step } from '../../src/admin-ui/wizard.ts'
 import { adminDns } from '../../src/admin-ui/dns.i18n.ts'
 import { BlocklistsCard } from './blocklists.tsx'
@@ -238,6 +239,16 @@ export function DomainDetail({
         <ErrorText error={check.error ?? latest.error} />
         {report ? <DoctorTable report={report} highlight={focus} /> : null}
       </Card>
+      {domain.data && access.operator ? <TenantCard domain={domain.data} onSaved={domain.reload} /> : null}
+      {domain.data && access.operator ? <RoutingCard domain={domain.data} onSaved={domain.reload} /> : null}
+      {domain.data?.kind === 'local' ? (
+        <CatchAllCard
+          domain={domain.data}
+          current={catchAll.data?.emails[0] ?? catchAll.data?.name ?? domain.data.catchAll ?? ''}
+          manage={manage}
+          onSaved={domain.reload}
+        />
+      ) : null}
       {domain.data?.kind === 'local' ? (
         <SubaddressCard domain={domain.data} manage={manage} onSaved={domain.reload} />
       ) : null}
@@ -263,6 +274,154 @@ export function DomainDetail({
         {records.data ? <RecordsTable records={records.data} /> : <Loading message={t('records.loading')} />}
       </Card>
     </Page>
+  )
+}
+
+const ROUTING = [
+  ['local', 'route.local'],
+  ['relay', 'route.relay'],
+  ['alias', 'route.alias'],
+] as const
+
+/** What the domain does with its mail, and for an alias the domain it delivers to. */
+function RoutingFields({
+  kind,
+  aliasOf,
+  onKind,
+}: {
+  kind: Domain['kind']
+  aliasOf?: string | undefined
+  onKind: (kind: Domain['kind']) => void
+}): JSX.Element {
+  const t = useT(adminDomains)
+  return (
+    <>
+      <label>
+        {t('route.kind')}
+        <select name="kind" value={kind} onChange={(e) => onKind(e.currentTarget.value as Domain['kind'])}>
+          {ROUTING.map(([value, label]) => (
+            <option key={value} value={value}>
+              {t(label)}
+            </option>
+          ))}
+        </select>
+      </label>
+      {kind === 'alias' ? (
+        <label>
+          {t('route.aliasOf')}
+          <input
+            name="aliasOf"
+            class="mono"
+            required
+            defaultValue={aliasOf ?? ''}
+            autocapitalize="off"
+            spellcheck={false}
+            placeholder="example.com"
+          />
+        </label>
+      ) : null}
+    </>
+  )
+}
+
+/** Local, relay or alias (`DomainInfo.kind`): only an operator may change it. The directory replaces the whole domain. */
+function RoutingCard({ domain, onSaved }: { domain: Domain; onSaved: () => void }): JSX.Element {
+  const t = useT(adminDomains)
+  const dns = useT(adminDns)
+  const { session, notify } = useApp()
+  const action = useAction()
+  const [kind, setKind] = useState(domain.kind)
+  const [problem, setProblem] = useState<string | null>(null)
+  const save = (e: Event) => {
+    const typed = formValues(e).aliasOf ?? ''
+    const target = kind === 'alias' ? domainName(typed) : undefined
+    if (target === null) return setProblem(dns('wizard.invalidName', { name: typed.trim() }))
+    setProblem(null)
+    const { aliasOf: _old, ...rest } = domain
+    void action.run(async () => {
+      await session.directory.putDomain({ ...rest, kind, ...(target ? { aliasOf: target } : {}) })
+      notify(t('route.saved', { domain: domain.name }))
+      onSaved()
+    })
+  }
+  return (
+    <Card title={t('route.title')}>
+      <ErrorText error={problem ?? action.error} />
+      <form class="form" onSubmit={save}>
+        <RoutingFields kind={kind} aliasOf={domain.aliasOf} onKind={setKind} />
+        <button class="primary" type="submit" disabled={action.busy}>
+          {t('save')}
+        </button>
+      </form>
+    </Card>
+  )
+}
+
+/** The account that gets mail for addresses of the domain nobody holds (`DomainInfo.catchAll`); `current` is its address. */
+function CatchAllCard({
+  domain,
+  current,
+  manage,
+  onSaved,
+}: {
+  domain: Domain
+  current: string
+  manage: boolean
+  onSaved: () => void
+}): JSX.Element {
+  const t = useT(adminDomains)
+  const { session, notify } = useApp()
+  const action = useAction()
+  const { catchAll: _old, ...rest } = domain
+  const save = (e: Event) => {
+    const typed = (formValues(e).account ?? '').trim()
+    void action.run(async () => {
+      if (typed === '') return
+      const found = await session.directory.findAddress(typed)
+      if (found === undefined) throw new Error(t('catchAll.notFound', { address: typed }))
+      await session.directory.putDomain({ ...rest, catchAll: found.id })
+      notify(t('catchAll.saved', { domain: domain.name }))
+      onSaved()
+    })
+  }
+  const clear = () =>
+    action.run(async () => {
+      await session.directory.putDomain(rest)
+      notify(t('catchAll.cleared', { domain: domain.name }))
+      onSaved()
+    })
+  return (
+    <Card title={t('catchAll.title')}>
+      <ErrorText error={action.error} />
+      <form class="form" onSubmit={save}>
+        <label>
+          {t('catchAll.label')}
+          <input
+            key={current}
+            name="account"
+            class="mono"
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck={false}
+            defaultValue={current}
+            disabled={!manage}
+          />
+        </label>
+        <p class="muted">{t('catchAll.help')}</p>
+        {manage ? (
+          <div class="buttons">
+            <button class="primary" type="submit" disabled={action.busy}>
+              {t('save')}
+            </button>
+            {domain.catchAll ? (
+              <button type="button" disabled={action.busy} onClick={clear}>
+                {t('catchAll.clear')}
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+      </form>
+    </Card>
   )
 }
 
@@ -320,6 +479,45 @@ function SubaddressCard({
             {t('save')}
           </button>
         ) : null}
+      </form>
+    </Card>
+  )
+}
+
+/** The tenant that owns the domain (`DomainInfo.tenant`); only an operator may change it. The directory replaces the whole domain, so the form sends it all. */
+function TenantCard({ domain, onSaved }: { domain: Domain; onSaved: () => void }): JSX.Element {
+  const t = useT(adminDomains)
+  const { session, notify } = useApp()
+  const action = useAction()
+  const tenants = useLoad(() => session.directory.tenants(), [])
+  const [choice, setChoice] = useState<string>(domain.tenant ?? '')
+  const save = (e: Event) => {
+    e.preventDefault()
+    void action.run(async () => {
+      await session.directory.putDomain({ ...domain, tenant: choice || null })
+      notify(t('tenant.saved', { domain: domain.name }))
+      onSaved()
+    })
+  }
+  return (
+    <Card title={t('tenant.title')}>
+      <ErrorText error={action.error ?? tenants.error} />
+      <form class="form" onSubmit={save}>
+        <label>
+          {t('wizard.tenant')}
+          <select name="tenant" value={choice} onChange={(e) => setChoice(e.currentTarget.value)}>
+            <option value="">{t('wizard.tenant.none')}</option>
+            {(tenants.data ?? []).map((tenant) => (
+              <option key={tenant.id} value={tenant.id}>
+                {tenant.name} ({tenant.id})
+              </option>
+            ))}
+          </select>
+        </label>
+        <p class="muted">{t('tenant.help')}</p>
+        <button class="primary" type="submit" disabled={action.busy}>
+          {t('save')}
+        </button>
       </form>
     </Card>
   )
@@ -694,7 +892,8 @@ const STEP_LABEL = {
 
 export function DomainWizard({ domain }: { domain: string | null }): JSX.Element {
   const t = useT(adminDomains)
-  const { session, access, notify } = useApp()
+  const { session, access, notify, navigate } = useApp()
+  const [kind, setKind] = useState<Domain['kind']>('local')
   const wizard = useMemo(() => new OnboardingWizard(session.directory, session.onboard), [session])
   useEffect(() => {
     if (domain !== null) void wizard.resume(domain)
@@ -703,6 +902,18 @@ export function DomainWizard({ domain }: { domain: string | null }): JSX.Element
   const tenants = useLoad(() => (access.operator ? session.directory.tenants() : Promise.resolve([])), [])
   const create = async (e: Event) => {
     const f = formValues(e)
+    if (kind !== 'local') {
+      const made = await wizard.createRouted({
+        name: f.name ?? '',
+        tenant: f.tenant || null,
+        kind,
+        aliasOf: f.aliasOf ?? '',
+      })
+      if (made === null) return
+      notify(t('wizard.created', { domain: made }))
+      navigate(formatRoute({ view: 'domains', id: made }))
+      return
+    }
     if (await wizard.create({ name: f.name ?? '', tenant: f.tenant || null, kind: 'local' })) {
       history.replaceState(null, '', formatRoute({ view: 'domains', id: wizard.state.domain, sub: 'setup' }))
       notify(t('wizard.ready', { domain: wizard.state.domain ?? '' }))
@@ -764,6 +975,7 @@ export function DomainWizard({ domain }: { domain: string | null }): JSX.Element
                   </select>
                 </label>
               ) : null}
+              {access.operator ? <RoutingFields kind={kind} onKind={setKind} /> : null}
               <button class="primary" type="submit" disabled={state.busy}>
                 {t('wizard.create')}
               </button>

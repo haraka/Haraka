@@ -129,7 +129,11 @@ export async function setup(
   const sent: ListMail[] = []
   const archived: { list: PrincipalId; text: string }[] = []
   const { log, lines } = logger()
-  const limiter = limits && createRequestLimiter({ kv: new SqlKeyValueStore(db, now, 'list_kv'), log, limits })
+  const limiterOf = (scope?: string) =>
+    limits &&
+    createRequestLimiter({ kv: new SqlKeyValueStore(db, now, 'list_kv'), log, limits, ...(scope && { scope }) })
+  const limiter = limiterOf()
+  const heldLimiter = limiterOf('held')
   const directory = {
     async principal(id: PrincipalId) {
       return [LIST, OWNER].find((p) => p.id === id) ?? null
@@ -157,6 +161,7 @@ export async function setup(
     log,
     now,
     ...(limiter && { limiter }),
+    ...(heldLimiter && { heldLimiter }),
     ...extra,
   })
   const deliver = (

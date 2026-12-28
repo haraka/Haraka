@@ -31,7 +31,9 @@ const zeros = {
 const mockTodo = (page: Page, over: Record<string, unknown>) =>
   page.route('**/api/v1/todo', (route) => route.fulfill({ json: { ...zeros, ...over } }))
 
-test('AD-DASH-001: Refresh reads health, metrics and the queue again, and nothing else', async ({ page }) => {
+test('AD-DASH-001: Refresh reads health, metrics, the queue, the storage jobs and the to-do counts again', async ({
+  page,
+}) => {
   const reads: Record<string, number> = {}
   await page.route('**/api/v1/**', (route) => {
     const path = new URL(route.request().url()).pathname.replace('/api/v1/', '')
@@ -48,9 +50,9 @@ test('AD-DASH-001: Refresh reads health, metrics and the queue again, and nothin
   await expect.poll(() => reads.metrics).toBe((before.metrics ?? 0) + 1)
   await expect.poll(() => reads['queue/stats']).toBe((before['queue/stats'] ?? 0) + 1)
   await page.waitForLoadState('networkidle')
-  expect(reads.todo).toBe(before.todo)
-  expect(reads['store/maintenance']).toBe(before['store/maintenance'])
-  expect(reads['onboard/dns-status']).toBe(before['onboard/dns-status'])
+  await expect.poll(() => reads['store/maintenance']).toBe((before['store/maintenance'] ?? 0) + 1)
+  await expect.poll(() => reads.todo).toBe((before.todo ?? 0) + 1)
+  await expect.poll(() => reads['onboard/dns-status']).toBe((before['onboard/dns-status'] ?? 0) + 1)
 })
 
 test('AD-DASH-003: the banner has a row for each count, each opening the place that deals with it', async ({

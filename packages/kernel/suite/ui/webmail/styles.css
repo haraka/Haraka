@@ -769,10 +769,13 @@ time,
   display: inline-flex;
 }
 
-/* A touch screen has no hover and no right-click: Share is the one row action it shows. */
+/* A touch screen has no hover and no right-click: the row's icons stay in view, each a 44px tap target (WCAG 2.5.5). */
 @media (hover: none) {
-  .folder-delete.folder-share {
+  .folder-delete {
     display: inline-flex;
+    width: 44px;
+    height: 44px;
+    margin-right: 0;
   }
 }
 

@@ -227,6 +227,7 @@ export function createRetention(o: RetentionOptions): Retention {
 
   const handle = retentionHandler({
     state,
+    archive: o.archive,
     holds: hold,
     now,
     principal: o.principal,

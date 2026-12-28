@@ -12,6 +12,7 @@ import {
   route53Provider,
 } from '#onboard'
 import { clockServiceRef, dnsServiceRef, type LogRecord, type Server } from 'haraka'
+import { createFsQueueStore, queueStoreRef } from 'haraka/queue'
 import { createServer } from 'haraka-suite'
 import {
   type FakeRoute53,
@@ -137,7 +138,6 @@ export async function startSuite(opts: SuiteOptions = {}): Promise<Suite> {
             ...(opts.adminToken ? { admin: { token: opts.adminToken } } : {}),
           },
           store: { main: { driver: 'memory', blob: 'memory' }, search: { dir: path.join(tmp, 'search') } },
-          queue: { main: { dir: path.join(tmp, 'queue'), fsync: false } },
           retention: { main: { enabled: opts.retention !== false }, archive: { dir: path.join(tmp, 'archive') } },
           outbound: { main: { me: ME }, shaping: { enabled: opts.shaping !== false } },
           // two sources from the system's address; ip2 is warming up for ten years, so its caps always show
@@ -182,6 +182,17 @@ export async function startSuite(opts: SuiteOptions = {}): Promise<Suite> {
       services: [
         { ref: dnsServiceRef, impl: zone },
         { ref: clockServiceRef, impl: clock },
+        // the server's own queue store reads the system clock: the test clock ages mail only through this one
+        {
+          ref: queueStoreRef,
+          impl: createFsQueueStore({
+            dir: path.join(tmp, 'queue'),
+            fsync: false,
+            clock,
+            exclusive: true,
+            watch: false,
+          }),
+        },
         { ref: fakeRoute53Ref, impl: route53 },
         // the zone's name servers answer as published, whatever the resolver holds (`zone.hold`)
         {

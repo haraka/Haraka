@@ -119,6 +119,7 @@ const fr: Translation<typeof adminRetention.en> = {
     one: '{count} élément de calendrier ou de contacts',
     other: '{count} éléments de calendrier ou de contacts',
   },
+  'exports.download': 'Télécharger l’archive tar',
   'exports.refresh': 'Actualiser',
   'exports.start': 'Exporter',
   'exports.started': 'Exportation lancée pour «\u00a0{name}\u00a0»',

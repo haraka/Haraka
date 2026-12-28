@@ -661,7 +661,7 @@ test('WM-SHR-005: OBSERVATION a new calendar is already shared with Everyone for
   await signIn(owner)
   await obj.open()
   const dialog = shareDialog(page, 'calendar', obj.name)
-  const row = dialog.getByRole('listitem')
+  const row = dialog.getByRole('list', { name: 'People with access' }).getByRole('listitem')
   await expect(row).toHaveCount(1)
   await expect(row.getByLabel('Access for Everyone')).toHaveValue('freeBusy')
   await expect(dialog.getByText('Only you.')).toHaveCount(0)

@@ -23,8 +23,13 @@ import { Icon } from './icons.tsx'
 import { useT } from './i18n.tsx'
 import { Badge, Breadcrumb, Card, ConfirmButton, EmptyState, ErrorText, Loading, Page, Table } from './widgets.tsx'
 
-const STATE_KIND = { ready: 'ok', deferred: 'warn', quarantined: 'error' } as const
-const ITEM_STATE = { ready: 'item.ready', deferred: 'item.deferred', quarantined: 'item.quarantined' } as const
+const STATE_KIND = { ready: 'ok', deferred: 'warn', leased: 'muted', quarantined: 'error' } as const
+const ITEM_STATE = {
+  ready: 'item.ready',
+  deferred: 'item.deferred',
+  leased: 'item.leased',
+  quarantined: 'item.quarantined',
+} as const
 const RCPT_STATUS = {
   pending: 'rcpt.pending',
   delivered: 'rcpt.delivered',
@@ -118,6 +123,7 @@ export function Queue(): JSX.Element {
           <button type="submit">{t('filter.apply')}</button>
         </form>
       </search>
+      {filter.state ? null : <p class="muted">{t('state.note')}</p>}
       <ErrorText error={list.error ?? action.error} />
       {list.data === undefined ? (
         list.error ? null : (
@@ -143,7 +149,7 @@ export function Queue(): JSX.Element {
           </thead>
           <tbody>
             {list.data.items.map((it) => {
-              const state = itemState(it, at)
+              const state = itemState(it, at, filter.state)
               return (
                 <tr key={it.id} data-queue-id={it.id}>
                   <th scope="row" class="mono">
@@ -161,6 +167,19 @@ export function Queue(): JSX.Element {
                   <td class="break">{lastError(it)}</td>
                   <td>
                     <div class="actions">
+                      {state === 'quarantined' ? (
+                        <ConfirmButton
+                          label={t('release')}
+                          confirm={t('release.confirm')}
+                          onConfirm={() =>
+                            action.run(async () => {
+                              await session.server.release(it.id)
+                              notify(t('release.done'))
+                              list.reload()
+                            })
+                          }
+                        />
+                      ) : null}
                       <ConfirmButton
                         label={t('delete')}
                         confirm={t('delete.confirm')}
@@ -308,6 +327,19 @@ export function QueueDetail({ id, explain }: { id: string; explain: boolean }): 
             <a class="button" href={formatRoute({ view: 'queue', id: it.id, sub: explain ? null : 'explain' })}>
               {explain ? t('detail.hideExplain') : t('detail.explain')}
             </a>
+            {it.quarantined ? (
+              <ConfirmButton
+                label={t('release')}
+                confirm={t('release.confirm')}
+                onConfirm={() =>
+                  action.run(async () => {
+                    await session.server.release(it.id)
+                    notify(t('release.done'))
+                    item.reload()
+                  })
+                }
+              />
+            ) : null}
             <ConfirmButton
               label={t('delete')}
               confirm={t('delete.confirm')}

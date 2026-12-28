@@ -222,11 +222,13 @@ export class FileTree {
     }
     if (n.type === 'File')
       return { ...base, blobId: n.blobId, size: n.size, mediaType: n.mediaType, executable: n.executable ?? false }
+    const myRights = this.rightsOf(n)
     return {
       ...base,
       isSubscribed: n.isSubscribed,
-      myRights: this.rightsOf(n),
-      shareWith: pathOnly ? null : n.shareWith,
+      myRights,
+      // as the server answers: {} where the user may read it and nobody is shared with, null where it may not be read
+      shareWith: pathOnly ? null : (n.shareWith ?? (myRights.mayShare && n.role === null ? {} : null)),
       role: pathOnly ? null : n.role,
       ...(n.role === null ? {} : {}),
     }

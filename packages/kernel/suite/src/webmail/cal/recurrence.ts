@@ -105,6 +105,9 @@ const sameDays = (a: readonly NDay[] | undefined, b: readonly NDay[] | undefined
   JSON.stringify((a ?? []).map((d) => [d.day, d.nthOfPeriod ?? 0])) ===
   JSON.stringify((b ?? []).map((d) => [d.day, d.nthOfPeriod ?? 0]))
 
+/** The last day a new rule offers: 30 days after the event starts (`start` local ms). */
+export const defaultUntil = (start: number): string => toLocal(start + 30 * DAY_MS).slice(0, 10)
+
 /** The editable form of a rule (`null`: does not repeat). Rules the presets cannot say are `custom`. */
 export function repeatOf(rule: RecurrenceRule | null | undefined, start: number): Repeat {
   const day = WEEKDAYS[weekday(start)] as Weekday
@@ -114,7 +117,7 @@ export function repeatOf(rule: RecurrenceRule | null | undefined, start: number)
     interval: 1,
     byDay: [day],
     ends: 'never',
-    until: toLocal(start + 30 * DAY_MS).slice(0, 10),
+    until: defaultUntil(start),
     count: 10,
   }
   if (rule === null || rule === undefined) return base
