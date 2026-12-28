@@ -139,6 +139,7 @@ test('WM-SHR-015: with a long list of people the Done button is still reachable 
   await drawer(page)
   await openShareFromMenu(page, `.folder[data-mailbox="${folder}"]`)
   const dialog = page.getByRole('dialog', { name: `Share folder “${folder}”` })
+  await dialog.getByLabel('Find people or groups').fill('crowd')
   await expect(dialog.getByRole('list', { name: 'People and groups' }).getByRole('listitem')).toHaveCount(20)
   const done = dialog.getByRole('button', { name: 'Done' })
   await done.scrollIntoViewIfNeeded()
