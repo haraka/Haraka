@@ -35,7 +35,7 @@ export async function admin(method: string, path: string, body?: unknown): Promi
 
 let seq = 0
 /** A name that is unique in this run and in every later run of the same server. */
-export const unique = (label: string): string => `${label}${Date.now().toString(36)}${++seq}`
+export const unique = (label: string): string => `${label}${Date.now().toString(36)}${process.pid.toString(36)}${++seq}`
 
 /** A fresh account, so a test starts with no contacts, no shares and no notices of other tests. */
 export async function newUser(label: string): Promise<User> {

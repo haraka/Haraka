@@ -9,7 +9,6 @@ import {
   resetFilters,
   scripts,
   scriptText,
-  bobCount,
   sentOn,
   smtp,
   tag,

@@ -170,7 +170,7 @@ function MailSidebar({ route, onPick }: { route: Route; onPick: () => void }): J
               <input
                 class="rename"
                 aria-label={t('folder.name')}
-                value={m.name}
+                defaultValue={m.name}
                 ref={(el) => el?.focus()}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') e.currentTarget.blur()
