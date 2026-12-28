@@ -70,6 +70,9 @@ export const hook_queue = (next, connection) => {
     next()
 }
 
+// hook_data_post requires relaying, and relayed mail is queued by this hook
+export { hook_queue as hook_queue_outbound }
+
 // Example: From: 	Site Tucano Gold <contato@tucanogold.com.br>
 function extract_from_line(body) {
     const matches = body.bodytext.match(/\bFrom:[^<\n]*<([^>\n]*)>/)
