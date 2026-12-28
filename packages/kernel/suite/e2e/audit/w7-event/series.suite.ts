@@ -147,9 +147,10 @@ test('WM-EVT-054: Cancel in the scope question returns to the form with the edit
 })
 
 test('WM-EVT-055: scope "This event" changes that occurrence only', async ({ page }) => {
-  const id = await createEvent(ALICE, weekly('EVT-055 one', '2030-04-01T09:00:00'))
+  // no other test has events on these Mondays: a month cell shows four events and hides the rest
+  const id = await createEvent(ALICE, weekly('EVT-055 one', '2030-09-30T09:00:00'))
   const edit = await (async () => {
-    await login(page, '#/calendar/week/2030-04-08')
+    await login(page, '#/calendar/week/2030-10-07')
     return openEdit(page, box(page, 'EVT-055 one'))
   })()
   await edit.getByLabel('Title').fill('EVT-055 only this')
@@ -159,9 +160,9 @@ test('WM-EVT-055: scope "This event" changes that occurrence only', async ({ pag
   await expect(box(page, 'EVT-055 only this')).toHaveCount(1)
   const stored = await eventOf(ALICE, id)
   expect(stored.title).toBe('EVT-055 one')
-  expect(stored.recurrenceOverrides?.['2030-04-08T09:00:00']?.title).toBe('EVT-055 only this')
-  expect(Object.keys(stored.recurrenceOverrides ?? {})).toEqual(['2030-04-08T09:00:00'])
-  await page.goto('/webmail/#/calendar/month/2030-04-15')
+  expect(stored.recurrenceOverrides?.['2030-10-07T09:00:00']?.title).toBe('EVT-055 only this')
+  expect(Object.keys(stored.recurrenceOverrides ?? {})).toEqual(['2030-10-07T09:00:00'])
+  await page.goto('/webmail/#/calendar/month/2030-10-15')
   await expect(page.locator('.month-event', { hasText: 'EVT-055 one' })).toHaveCount(4)
   await expect(page.locator('.month-event', { hasText: 'EVT-055 only this' })).toHaveCount(1)
 })
