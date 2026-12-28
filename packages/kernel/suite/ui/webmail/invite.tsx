@@ -9,7 +9,7 @@ import {
   trustedAuthservIds,
 } from '../../src/webmail/cal/invite.ts'
 import { describeRule } from '../../src/webmail/cal/recurrence.ts'
-import { inviteState, myParticipant, type Partstat, statusWords } from '../../src/webmail/cal/rsvp.ts'
+import { type InviteCardState, myParticipant, type Partstat, statusWords } from '../../src/webmail/cal/rsvp.ts'
 import { localMs, toDate } from '../../src/webmail/cal/time.ts'
 import type { CalendarEvent, ParticipantIdentity } from '../../src/webmail/cal/types.ts'
 import type { Email } from '../../src/webmail/jmap/types.ts'
@@ -48,6 +48,7 @@ export function InviteCards({ email }: { email: Email }): JSX.Element | null {
 interface Loaded {
   readonly event: CalendarEvent
   readonly stored: CalendarEvent | null
+  readonly state: InviteCardState
   readonly identities: readonly ParticipantIdentity[]
 }
 
@@ -62,8 +63,8 @@ function InviteCard({ blobId, from, authenticated }: { blobId: string } & Invite
     // the main event of a series comes first; overrides of single occurrences travel with it
     const event = list.find((x) => !x.recurrenceId) ?? list[0]
     if (event === undefined) return null
-    const [{ stored }, identities] = await Promise.all([calendar.invitation(event, sender), calendar.identities()])
-    return { event, stored, identities }
+    const [{ stored, state }, identities] = await Promise.all([calendar.invitation(event, sender), calendar.identities()])
+    return { event, stored, state, identities }
   }, [calendar, blobId, sender])
   useEffect(() => {
     let live = true
@@ -76,8 +77,7 @@ function InviteCard({ blobId, from, authenticated }: { blobId: string } & Invite
     }
   }, [load])
   if (loaded === null) return null
-  const { event: e, stored, identities } = loaded
-  const state = inviteState(e, stored)
+  const { event: e, stored, state, identities } = loaded
   const span = eventSpan(e, calendar.zone)
   const location = Object.values(e.locations ?? {})[0]?.name
   const organizer = organizerOf(e)
@@ -95,8 +95,16 @@ function InviteCard({ blobId, from, authenticated }: { blobId: string } & Invite
       setBusy(false)
     }
   }
-  const join = state === 'cancelled' ? null : joinCall(e)
-  const label = state === 'cancelled' ? t('invite.cancelled') : state === 'updated' ? t('invite.updated') : null
+  const withdrawn = state === 'cancelled' || state === 'unverified'
+  const join = withdrawn ? null : joinCall(e)
+  const label =
+    state === 'cancelled'
+      ? t('invite.cancelled')
+      : state === 'unverified'
+        ? t('invite.unverified')
+        : state === 'updated'
+          ? t('invite.updated')
+          : null
   const date = fmt({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(span.start)
   const time = fmt({ hour: 'numeric', minute: '2-digit' })
   return (
@@ -117,12 +125,13 @@ function InviteCard({ blobId, from, authenticated }: { blobId: string } & Invite
         {location ? <div class="muted">{location}</div> : null}
         {organizer ? <div class="muted">{t('invite.organizer', { name: organizer })}</div> : null}
         {state === 'outdated' ? <div class="muted">{t('invite.newer')}</div> : null}
+        {state === 'unverified' ? <div class="muted">{t('invite.unverifiedNote')}</div> : null}
         {invited && answer !== undefined && answer !== 'needs-action' ? (
           <div>{t('invite.yourReply', { status: statusWords(answer) })}</div>
         ) : null}
         {join ? <JoinCall call={join} /> : null}
         <div class="form-foot">
-          {invited && state !== 'cancelled' && state !== 'outdated' ? (
+          {invited && !withdrawn && state !== 'outdated' ? (
             <fieldset class="rsvp" aria-label={t('invite.going')}>
               <span>{t('invite.going')}</span>
               {RSVP_CHOICES.map(([status, text]) => (

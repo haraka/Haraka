@@ -167,7 +167,8 @@ export class BookingModel {
   }
 
   get supported(): boolean {
-    return this.#client.hasCapability(CAPABILITY.booking)
+    if (!this.#client.hasCapability(CAPABILITY.booking)) return false
+    return (this.#client.session.capabilities[CAPABILITY.booking] as BookingCapability).pages !== false
   }
 
   /** Where the user's new pages are served: their mail domain's `/book/`. */

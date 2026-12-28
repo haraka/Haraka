@@ -526,7 +526,7 @@ test('WM-INV-019: a cancellation with no stored copy shows the badge only', asyn
   await expect(card.getByRole('button', { name: 'Show in calendar' })).toHaveCount(0)
 })
 
-test('WM-INV-020: a cancellation without authentication is labelled Cancelled but does not offer to remove the stored copy', async ({
+test('WM-INV-020: a cancellation without authentication is labelled Not verified and does not offer to remove the stored copy', async ({
   page,
   browserName,
 }) => {
@@ -545,9 +545,27 @@ test('WM-INV-020: a cancellation without authentication is labelled Cancelled bu
   await card.getByRole('button', { name: 'Yes' }).click()
   await expect(card).toContainText('Your reply: Accepted')
   card = await openInvite(page, forged)
-  await expect(card.locator('.badge')).toHaveText('Cancelled')
+  await expect(card.locator('.badge')).toHaveText('Not verified')
+  await expect(card).toContainText('did not come from the organiser')
   await expect(card.getByRole('button', { name: 'Remove from calendar' })).toHaveCount(0)
   expect(await stored(m, uid), 'the stored copy is untouched').toHaveLength(1)
+})
+
+test('WM-INV-020: a cancellation of an event the user has no copy of, without authentication, is labelled Not verified', async ({
+  page,
+  browserName,
+}) => {
+  const m = await mailbox()
+  const forged = sub('Forged cancel alone')
+  await deliver(m.jmap, {
+    subject: forged,
+    authResults: null,
+    parts: [request(m, 'inv-020b@example.net', { method: 'CANCEL' })],
+  })
+  await suiteLogin(page, browserName, m.user)
+  const card = await openInvite(page, forged)
+  await expect(card.locator('.badge')).toHaveText('Not verified')
+  await expect(card.getByRole('button', { name: /^(Yes|Maybe|No)$/ })).toHaveCount(0)
 })
 
 test('WM-INV-021: an invitation for someone else, a PUBLISH and a file with no METHOD are added with "Add to calendar", and a newer one updates', async ({

@@ -381,13 +381,13 @@ describe('CalendarModel against the real server (JMAP Calendars on the groupware
     assert.equal(await m.answer(request, 'accepted', olga), id)
     const update = await parse(ics('REQUEST', 2))
     const cancel = await parse(ics('CANCEL', 3))
-    // an update or a cancel not from the organizer, or unauthenticated, is a new invitation beside the stored event
+    // an update not from the organizer, or unauthenticated, is a new invitation beside the stored event; a cancel is no cancel
     for (const sender of [
       { ...olga, authenticated: false },
       { from: 'mallory@x.test', authenticated: true },
     ]) {
       assert.deepEqual(await m.invitation(update, sender), { stored: null, state: 'new' })
-      assert.deepEqual(await m.invitation(cancel, sender), { stored: null, state: 'cancelled' })
+      assert.deepEqual(await m.invitation(cancel, sender), { stored: null, state: 'unverified' })
     }
     const copy = await m.answer(update, 'declined', { from: 'mallory@x.test', authenticated: true })
     assert.notEqual(copy, id)
@@ -405,6 +405,10 @@ describe('CalendarModel against the real server (JMAP Calendars on the groupware
     assert.equal((await m.invitation(cancel, olga)).state, 'cancelled')
     await m.removeCancelled(id)
     assert.equal((await m.invitation(request, olga)).stored, null)
+    // with no stored copy a cancel counts only from the organizer it names
+    assert.equal((await m.invitation(cancel, olga)).state, 'cancelled')
+    assert.equal((await m.invitation(cancel, mallory)).state, 'unverified')
+    assert.equal((await m.invitation(cancel, { ...olga, authenticated: false })).state, 'unverified')
   })
 
   it('turns a CalendarAlert into a notification and acknowledges it on dismiss (draft-35 §6)', async () => {

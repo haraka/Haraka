@@ -52,6 +52,14 @@ test('a server without the capability has no pages', async () => {
   assert.deepEqual(model.store.get().pages, [])
 })
 
+test('a domain that refuses pages leaves the settings without them, though its events keep video calls', () => {
+  const model = new BookingModel({
+    hasCapability: () => true,
+    session: { capabilities: { [CAPABILITY.booking]: { url: 'https://mail.test/book/', videoCalls: true, pages: false } } },
+  } as unknown as JmapClient)
+  assert.equal(model.supported, false)
+})
+
 describe('BookingModel against the server', () => {
   let gw: GroupwareServer
   let client: JmapClient

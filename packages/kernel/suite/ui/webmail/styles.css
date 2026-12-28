@@ -1791,7 +1791,8 @@ time,
   margin: 12px 16px;
 }
 
-.invite.cancelled {
+.invite.cancelled,
+.invite.unverified {
   border-left-color: var(--danger);
 }
 
@@ -1875,7 +1876,8 @@ time,
   color: var(--accent-ink);
 }
 
-.invite.cancelled .badge {
+.invite.cancelled .badge,
+.invite.unverified .badge {
   background: var(--danger-soft);
   color: var(--danger);
 }

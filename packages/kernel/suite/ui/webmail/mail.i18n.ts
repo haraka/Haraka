@@ -117,6 +117,9 @@ export const mail = defineNamespace('webmail-mail', {
   'folder.delete': 'Delete…',
   'invite.label': 'Invitation',
   'invite.cancelled': 'Cancelled',
+  'invite.unverified': 'Not verified',
+  'invite.unverifiedNote':
+    'This message says the event was cancelled, but it did not come from the organiser. Your calendar is unchanged.',
   'invite.updated': 'Updated',
   'invite.noTitle': '(No title)',
   'invite.allDay': '{date}, all day',

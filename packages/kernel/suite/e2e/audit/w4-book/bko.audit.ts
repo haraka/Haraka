@@ -12,6 +12,7 @@ import {
   pageIdOf,
   reachDomain,
   reachMailDomain,
+  setDomain,
   suiteLogin,
   test,
   unusedSlug,
@@ -780,19 +781,30 @@ test("WM-BKO-036: the 51st page is refused with the server's text", async ({ pag
   await expect(editor(page)).toBeVisible()
 })
 
-test("WM-BKO-036: on a domain that switched booking pages off, creating a page is refused with the server's text", async ({
+test('WM-BKO-036: on a domain that switched booking pages off, the tab says the server offers none', async ({
   page,
   browserName,
 }) => {
   const { user } = await newDomainUser('nobook', { bookingPages: false })
   await suiteLogin(page, browserName, user, '#/settings/booking')
+  await expect(page.getByText('This server does not offer booking pages.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'New booking page' })).toHaveCount(0)
+  await evidence(page, 'w4-book-05')
+})
+
+test("WM-BKO-036: when the domain switches pages off while the editor is open, Save is refused with the server's text", async ({
+  page,
+  browserName,
+}) => {
+  const { user, domain } = await newDomainUser('nobookrace')
+  await suiteLogin(page, browserName, user, '#/settings/booking')
   await expect(page.getByRole('heading', { name: 'Booking pages' })).toBeVisible()
   const form = await openEditor(page)
+  await setDomain(domain, { bookingPages: false })
   await form.getByLabel('Title').fill('Not allowed')
   await form.getByLabel('Address').fill(unusedSlug('denied'))
   await form.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByRole('status').last()).toBeVisible()
-  await evidence(page, 'w4-book-05')
   await expect(page.getByRole('status').last()).toContainText('booking pages are not allowed for this account')
 })
 

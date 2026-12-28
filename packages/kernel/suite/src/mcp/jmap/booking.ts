@@ -105,8 +105,13 @@ function fromJmap(page: Readonly<Record<string, unknown>>, base: string): Record
 /** Booking pages and their bookings through the in-process JMAP BookingPage and Booking methods. */
 export function bookingTools(backend: JmapBackend): Tool[] {
   const open = (ctx: ToolContext) => jmapFor(backend, ctx)
-  const pagesUrl = async (jmap: Jmap, ctx: ToolContext) =>
-    ((await backend.session(jmap.principal, ctx.signal)).capabilities[BOOKING_CAPABILITY] as { url: string }).url
+  const pagesUrl = async (jmap: Jmap, ctx: ToolContext) => {
+    const cap = (await backend.session(jmap.principal, ctx.signal)).capabilities[BOOKING_CAPABILITY] as
+      | { url: string }
+      | undefined
+    if (!cap) throw new ToolError('booking pages are not allowed for this account')
+    return cap.url
+  }
   const pages = async (jmap: Jmap, ctx: ToolContext, ids: readonly string[] | null) => {
     const r = get(await jmap.run(USING, [['BookingPage/get', { ids, properties: BOOKING_PAGE_PROPERTIES }, 'g']]), 'g')
     const base = await pagesUrl(jmap, ctx)

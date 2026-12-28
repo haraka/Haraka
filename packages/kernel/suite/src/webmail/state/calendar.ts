@@ -11,7 +11,7 @@ import {
 } from '../cal/layout.ts'
 import { endBefore, shiftOverrides, splitOverrides } from '../cal/recurrence.ts'
 import { fromOrganizer, type InviteSender } from '../cal/invite.ts'
-import { inviteState, myParticipant, type Partstat } from '../cal/rsvp.ts'
+import { type InviteCardState, inviteState, myParticipant, type Partstat } from '../cal/rsvp.ts'
 import { DAY_MS, localMs, localZone, startOfDay, toDate, toLocal, toUtcDate, utcOf, wallOf } from '../cal/time.ts'
 import type { Calendar, CalendarAlert, CalendarEvent, ParticipantIdentity, RecurrenceRule } from '../cal/types.ts'
 import { type JmapClient, JmapError, setResponseError } from '../jmap/client.ts'
@@ -564,19 +564,20 @@ export class CalendarModel {
   }
 
   /**
-   * The copy in the calendar of a parsed invitation, if any, and how the invitation compares to it. An update or a
-   * cancel its organizer did not send is shown as an invitation of its own, never against the stored event; an update
-   * already added beside it is its copy.
+   * The copy in the calendar of a parsed invitation, if any, and how the invitation compares to it. An update its
+   * organizer did not send is shown as an invitation of its own, never against the stored event; an update already
+   * added beside it is its copy. A cancel is `unverified` unless its authenticated sender is the organizer.
    */
   async invitation(
     parsed: CalendarEvent,
     sender: InviteSender,
-  ): Promise<{ stored: CalendarEvent | null; state: ReturnType<typeof inviteState> }> {
+  ): Promise<{ stored: CalendarEvent | null; state: InviteCardState }> {
     const id = parsed.uid === undefined ? null : await this.findUid(parsed.uid)
     const stored = id === null ? null : await this.event(id)
     const state = inviteState(parsed, stored)
-    if (stored !== null && (state === 'updated' || state === 'cancelled') && !fromOrganizer(stored, sender)) {
-      const copyId = state === 'updated' ? await this.findUid(copyUid(stored.uid as string, sender)) : null
+    if (state === 'cancelled' && !fromOrganizer(stored ?? parsed, sender)) return { stored: null, state: 'unverified' }
+    if (stored !== null && state === 'updated' && !fromOrganizer(stored, sender)) {
+      const copyId = await this.findUid(copyUid(stored.uid as string, sender))
       const copy = copyId === null ? null : await this.event(copyId)
       return { stored: copy, state: inviteState(parsed, copy) }
     }

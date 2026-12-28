@@ -117,6 +117,9 @@ const fr: Translation<typeof mail.en> = {
   'folder.delete': 'Supprimer…',
   'invite.label': 'Invitation',
   'invite.cancelled': 'Annulée',
+  'invite.unverified': 'Non vérifiée',
+  'invite.unverifiedNote':
+    'Ce message indique que l’événement est annulé, mais il ne provient pas de la personne organisatrice. Votre calendrier reste inchangé.',
   'invite.updated': 'Modifiée',
   'invite.noTitle': '(Sans titre)',
   'invite.allDay': '{date}, toute la journée',
