@@ -2134,6 +2134,36 @@ describe('connection', () => {
             assert.equal(t.connection.current_data, null, 'not run')
         })
 
+        it('a plugin that pauses and resumes after end of DATA does not reopen the message', async () => {
+            enterDataWindow()
+            const conn = t.connection
+            const added = []
+            conn.transaction.add_data = (line) => added.push(line.toString())
+            const socket = { pause: 0, written: '' }
+            conn.client.pause = () => socket.pause++
+            conn.client.write = (buf) => (socket.written += buf)
+
+            conn.process_data(Buffer.from('body\r\n.\r\nEVIL\r\n'))
+            conn.pause()
+            conn.process_data(Buffer.from('MAIL FROM:<evil@example.com>\r\n.\r\n'))
+            conn.resume()
+            conn.resume()
+            await new Promise((resolve) => setImmediate(resolve))
+            assert.equal(conn.state, states.PAUSE_DATA)
+            assert.deepEqual(added, ['body\r\n'])
+            assert.equal(socket.pause, 0, 'the socket keeps reading, so the reply can count the commands')
+
+            conn.respond(250, 'Message Queued')
+            assert.deepEqual(
+                socket.written
+                    .trim()
+                    .split('\r\n')
+                    .map((r) => r.slice(0, 3)),
+                ['250', '503', '503', '503'],
+            )
+            assert.equal(conn.state, states.CMD)
+        })
+
         it('answers only the DATA reply when a compliant client pipelines nothing', () => {
             const calls = armReply()
             t.connection.respond(250, 'Message Queued')

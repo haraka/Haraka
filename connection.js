@@ -841,6 +841,8 @@ class Connection {
     }
     pause() {
         if (this.state >= states.DISCONNECTING) return
+        // data_done has paused already, and pausing the socket would hide pipelined commands
+        if (this.awaiting_data_reply) return
         this.client.pause()
         if (this.state !== states.PAUSE_DATA) this.prev_state = this.state
         this.state = states.PAUSE_DATA
@@ -848,6 +850,8 @@ class Connection {
     resume() {
         if (this.state >= states.DISCONNECTING) return
         this.client.resume()
+        // the message is complete: respond() ends this pause, or what follows would be read as DATA
+        if (this.awaiting_data_reply) return
         if (this.prev_state && this.state === states.PAUSE_DATA) {
             this.state = this.prev_state
         }
