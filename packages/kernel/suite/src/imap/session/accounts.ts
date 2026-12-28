@@ -30,6 +30,10 @@ export class SessionAccounts {
   readonly #ns: SharedNamespaces
   readonly #signal: Cancellable
   readonly #views = new Map<AccountId, MailView>()
+  /** `#changes` when each open view was last checked against the account's read/unread mode. */
+  readonly #checked = new Map<AccountId, number>()
+  /** Views a mode change replaced: the selected mailbox or a NOTIFY watch may still hold one. */
+  readonly #replaced: MailView[] = []
   #list: readonly AccessibleAccount[] | null = null
   /** Grant changes seen; a list read across one is not kept. */
   #changes = 0
@@ -90,16 +94,28 @@ export class SessionAccounts {
     return `${this.#ns[a.namespace as 'other' | 'shared']}${DELIMITER}${a.owner.name}${DELIMITER}`
   }
 
-  /** The account's view, opened once per session; null when the actor knows nothing there (rule 2). */
+  /**
+   * The account's view, opened once per session; null when the actor knows nothing there (rule 2). A view keeps the
+   * account's read/unread mode it opened with, so after a grant change one that differs replaces it.
+   */
   async view(account: AccountId): Promise<MailView | null> {
     const open = this.#views.get(account)
-    if (open) return open
+    if (open && this.#checked.get(account) === this.#changes) return open
+    const changes = this.#changes
     try {
       const view = await this.#sharing.openMail(this.#actor, account, this.#signal)
+      const current = this.#views.get(account)
+      if (current && view.settings.seen === current.settings.seen) {
+        await view.close()
+        this.#checked.set(account, changes)
+        return current
+      }
+      if (current) this.#replaced.push(current)
       this.#views.set(account, view)
+      this.#checked.set(account, changes)
       return view
     } catch (err) {
-      if (hidden(err)) return null
+      if (hidden(err)) return open ?? null
       throw err
     }
   }
@@ -137,7 +153,7 @@ export class SessionAccounts {
 
   async close(): Promise<void> {
     this.#unwatch?.()
-    const views = [...this.#views.values()]
+    const views = [...this.#views.values(), ...this.#replaced.splice(0)]
     this.#views.clear()
     await Promise.all([this.own.close(), ...views.map((v) => v.close())])
   }

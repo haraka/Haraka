@@ -1,4 +1,4 @@
-import type { ApiClient } from './api.ts'
+import { ApiError, type ApiClient } from './api.ts'
 import type { ServerApi } from './server-api.ts'
 
 const seg = encodeURIComponent
@@ -89,6 +89,26 @@ export function settingsFromForm(f: Readonly<Record<string, string>>): Partial<M
     archiveAccess: f.archiveAccess as MailingListSettings['archiveAccess'],
     language: f.language as MailingListSettings['language'],
   }
+}
+
+/** What the lists API refused in the settings form; it states the field first (`maxSize: bytes from 1024 to 52428800`). */
+export type SettingsProblem =
+  | { readonly kind: 'size'; readonly min: number; readonly max: number }
+  | { readonly kind: 'text'; readonly field: 'subjectPrefix' | 'description'; readonly max: number }
+  | { readonly kind: 'address'; readonly field: 'owners' | 'moderators'; readonly address: string }
+  | { readonly kind: 'addresses'; readonly field: 'owners' | 'moderators'; readonly max: number }
+
+export function settingsProblem(err: unknown): SettingsProblem | null {
+  if (!(err instanceof ApiError) || err.status !== 400 || err.detail === undefined) return null
+  const size = /^maxSize: bytes from (\d+) to (\d+)$/.exec(err.detail)
+  if (size) return { kind: 'size', min: Number(size[1]), max: Number(size[2]) }
+  const text = /^(subjectPrefix|description): text up to (\d+) characters$/.exec(err.detail)
+  if (text) return { kind: 'text', field: text[1] as 'subjectPrefix' | 'description', max: Number(text[2]) }
+  const address = /^(owners|moderators): not an address: (.*)$/s.exec(err.detail)
+  if (address) return { kind: 'address', field: address[1] as 'owners' | 'moderators', address: address[2] as string }
+  const many = /^(owners|moderators): up to (\d+) addresses$/.exec(err.detail)
+  if (many) return { kind: 'addresses', field: many[1] as 'owners' | 'moderators', max: Number(many[2]) }
+  return null
 }
 
 /**

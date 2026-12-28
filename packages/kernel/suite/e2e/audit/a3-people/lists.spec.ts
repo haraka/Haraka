@@ -585,9 +585,9 @@ test.describe('AD-ML-006 settings form', () => {
     await expect(form.getByRole('button', { name: 'Save' })).toBeVisible()
     await field(form, 'Largest post (MB)').fill('60')
     await form.getByRole('button', { name: 'Save' }).click()
-    await expect(page.getByRole('alert')).toContainText('maxSize')
+    await expect(page.getByRole('alert')).toContainText('The largest post must be from 1 KB to 50 MB')
     expect((await lists.list(list.id)).settings.maxSize).toBe(10 * 1024 * 1024)
-    await expect(form.getByRole('alert')).toContainText('maxSize', { timeout: 2000 })
+    await expect(form.getByRole('alert')).toContainText('The largest post', { timeout: 2000 })
   })
 
   test('AD-ML-006 (validation): an owner that is not an address is refused', async ({ page }) => {
@@ -600,7 +600,7 @@ test.describe('AD-ML-006 settings form', () => {
     await expect(form.getByRole('button', { name: 'Save' })).toBeVisible()
     await field(form, 'Owners').fill('not an address')
     await form.getByRole('button', { name: 'Save' }).click()
-    await expect(page.getByRole('alert')).toContainText('owners')
+    await expect(page.getByRole('alert')).toContainText('Owners: “not” is not an email address')
     expect((await lists.list(list.id)).settings.owners).toEqual([])
     expect(errors).toEqual([])
   })
