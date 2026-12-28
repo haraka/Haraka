@@ -1056,7 +1056,7 @@
   },
   {
     "file": "packages/kernel/suite/ui/webmail/calendar-alerts.tsx",
-    "text": "if (!('Notification' in window) || Notification.permission !== 'granted') continue",
+    "text": "if (!('Notification' in window) || Notification.permission !== 'granted' || pushOff()) continue",
     "why": "browser API name"
   },
   {
