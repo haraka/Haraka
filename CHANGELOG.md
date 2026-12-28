@@ -4,6 +4,38 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+### [3.6.1] - 2026-12-28
+
+#### Fixed
+
+- refuse stray replies around STARTTLS (#3834)
+- a plugin's pause and resume after end-of-DATA doesn't reopen the message (#3833)
+- AUTH exchanges that don't end, disconnects that don't finish (#3831)
+- read certs w/o openssl, keep one until its replacement works (#3832)
+- late AUTH results, bounces lost to a hook timeout (#3830)
+- split requeue hang, relay AUTH kept after XCLIENT (#3829)
+- keep case and decode xtext (#3824)
+- add the missing Status to bounces (#3823)
+- declare SMTPUTF8 for recipients (#3826)
+- drop Message-Id from envelope ID (#3825)
+- ignore extensions in a 4xx EHLO (#3828)
+- reset PLAIN challenge after a failed response (#3827)
+- defer when a queue file rename fails (#3822)
+- hand challenge lines to SASL (#3821)
+- flush skips mail in delivery (#3815)
+- return 454 when backend is unavailable (#3814)
+- release the loader slot on a stat error (#3818)
+- return 504 for unknown AUTH mechanisms (#3813)
+- discard clear-text capabilities after TLS upgrade (#3820)
+- close multipart/related in a bounce without an image (#3819)
+- drop certs removed from config/tls (#3811)
+- reject STARTTLS with parameters (#3817)
+- keep teardown state on late responses (#3816)
+- preserve active hook on late callback (#3812)
+- bounce refused rcpts on a 4xx to DATA (#3810)
+- make queue stats idempotent (#3809)
+
+
 #### Fixed
 
 - fix(auth): AUTH exchanges start, cancel and end per RFC 4954 #3767, #3783
@@ -2251,3 +2283,4 @@ config files.
 [3.5.4]: https://github.com/haraka/Haraka/releases/tag/v3.5.4
 [3.5.5]: https://github.com/haraka/Haraka/releases/tag/v3.5.5
 [3.6.0]: https://github.com/haraka/Haraka/releases/tag/v3.6.0
+[3.6.1]: https://github.com/haraka/Haraka/releases/tag/v3.6.1
