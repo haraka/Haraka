@@ -259,12 +259,15 @@ describe('delay_deny', () => {
             }, conn)
         })
 
-        it('calls next with no action when transaction has pre-DATA failures', (t, done) => {
-            // Note: fails.push.apply(Object.keys(...)) in the plugin is a pre-existing bug —
-            // the array receives no items so the header is never added.
+        it('adds a header that names the plugins of the pre-DATA failures', (t, done) => {
+            conn.notes.delay_deny_pre_fail = { helo_plugin: 1 }
             conn.transaction.notes.delay_deny_pre_fail = { bad_plugin: 1, another_plugin: 1 }
             plugin.hook_data((rc) => {
                 assert.equal(rc, undefined)
+                assert.equal(
+                    conn.transaction.header.get('X-Haraka-Fail-Pre').trim(),
+                    'helo_plugin bad_plugin another_plugin',
+                )
                 done()
             }, conn)
         })

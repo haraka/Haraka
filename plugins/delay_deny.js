@@ -145,10 +145,10 @@ export const hook_data = (next, connection) => {
     // Add a header showing all pre-DATA rejections
     const fails = []
     if (connection.notes?.delay_deny_pre_fail) {
-        fails.push.apply(Object.keys(connection.notes.delay_deny_pre_fail))
+        fails.push(...Object.keys(connection.notes.delay_deny_pre_fail))
     }
     if (transaction.notes?.delay_deny_pre_fail) {
-        fails.push.apply(Object.keys(transaction.notes.delay_deny_pre_fail))
+        fails.push(...Object.keys(transaction.notes.delay_deny_pre_fail))
     }
     if (fails.length) transaction.add_header('X-Haraka-Fail-Pre', fails.join(' '))
 
