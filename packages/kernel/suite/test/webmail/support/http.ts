@@ -56,6 +56,8 @@ export async function serve(
     }
     res.end()
   })
+  // A loaded client reusing a connection at Node's 5 s keep-alive limit gets ECONNRESET.
+  server.keepAliveTimeout = 120_000
   server.on('connection', (s) => {
     sockets.add(s)
     s.on('close', () => sockets.delete(s))

@@ -31,10 +31,13 @@ export function service(ctx: ServiceContext): HarakaService {
       if (spec.ageMs !== undefined) clock.freeze(clock.now() - spec.ageMs)
       const items = await store.enqueue(queueRequest(spec)).finally(() => clock.run())
       let leased = 0
-      for (const it of items) {
-        if (spec.quarantine !== undefined) await store.quarantine(it.id, spec.quarantine)
-        if (spec.leaseMs !== undefined) leased += (await store.lease(it.destination, items.length, spec.leaseMs)).length
-      }
+      // a request of 10 000 items quarantined one by one outlasts a loaded machine's test timeout
+      const reason = spec.quarantine
+      if (reason !== undefined)
+        for (let i = 0; i < items.length; i += 50)
+          await Promise.all(items.slice(i, i + 50).map((it) => store.quarantine(it.id, reason)))
+      if (spec.leaseMs !== undefined)
+        for (const it of items) leased += (await store.lease(it.destination, items.length, spec.leaseMs)).length
       return Response.json({ queued: items.length, ids: items.map((i) => i.id), leased })
     }
     if (request.method === 'POST' && path === '/__test/dns') {

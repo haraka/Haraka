@@ -1,0 +1,4 @@
+{
+  "extends": "../../webmail/tsconfig.json",
+  "include": ["./**/*.ts"]
+}

@@ -489,6 +489,7 @@ function CardEditor({
   const [f, setF] = useState(initial)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [uploading, setUploading] = useState(false)
   const [preview, setPreview] = useState<string | null>(null)
   const first = useRef<HTMLInputElement>(null)
   useEffect(() => first.current?.focus(), [])
@@ -506,6 +507,7 @@ function CardEditor({
     setF((x) => ({ ...x, addresses: x.addresses.map((v, j) => (j === i ? { ...v, ...p } : v)) }))
 
   const save = async (): Promise<void> => {
+    if (uploading) return
     const errors = cardErrors(f)
     if (errors.length) return setError(errors.join('. '))
     setBusy(true)
@@ -519,12 +521,16 @@ function CardEditor({
   }
   const upload = async (file: File | undefined): Promise<void> => {
     if (file === undefined) return
+    // a card saved before the upload ends would lose the photo
+    setUploading(true)
     try {
       const photo = await contacts.uploadPhoto(file)
       set({ photo })
       setPreview(URL.createObjectURL(file))
     } catch (err) {
       setError(errorText(err))
+    } finally {
+      setUploading(false)
     }
   }
 
@@ -684,7 +690,7 @@ function CardEditor({
         </p>
       ) : null}
       <div class="form-foot">
-        <button type="submit" class="primary" disabled={busy}>
+        <button type="submit" class="primary" disabled={busy || uploading}>
           {t('editor.save')}
         </button>
         <button type="button" onClick={onCancel}>
