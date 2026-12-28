@@ -1,10 +1,13 @@
 import { expect, type APIRequestContext, type Page } from '@playwright/test'
 
-/** `defaultLanguage`: what the server's session names as the default language of the user (their domain's, else the server's). */
+/**
+ * `defaultLanguage`: what the server's session names as the default language of the user (their domain's, else the
+ * server's). `calendar`: the fake offers the calendars capability with one empty calendar.
+ */
 export async function reset(
   request: APIRequestContext,
   count = 60,
-  options: { defaultLanguage?: string } = {},
+  options: { defaultLanguage?: string; calendar?: boolean } = {},
 ): Promise<void> {
   const r = await request.post('/__test/reset', { data: { count, ...options } })
   expect(r.ok()).toBe(true)

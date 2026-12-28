@@ -20,3 +20,18 @@ test('days the user picked stay when Starts changes', () => {
 test('a cleared Starts leaves the repeat alone', () => {
   assert.deepEqual(followStart(opened, { ...opened, startDate: '' }).repeat.byDay, ['su'])
 })
+
+test('the weekday and the last date still follow the first date picked after Starts was cleared', () => {
+  const cleared = followStart(opened, { ...opened, startDate: '' })
+  const picked = followStart(cleared, { ...cleared, startDate: '2029-06-04' })
+  assert.deepEqual(picked.repeat.byDay, ['mo'])
+  assert.equal(picked.repeat.until, '2029-07-04')
+})
+
+test('the default last date is 30 days after Starts, and follows it until the user sets one', () => {
+  assert.equal(opened.repeat.until, '2027-01-26')
+  const moved = followStart(opened, { ...opened, startDate: '2029-06-04' })
+  assert.equal(moved.repeat.until, '2029-07-04')
+  const set = { ...moved, repeat: { ...moved.repeat, until: '2030-01-01' } }
+  assert.equal(followStart(set, { ...set, startDate: '2029-06-06' }).repeat.until, '2030-01-01')
+})
