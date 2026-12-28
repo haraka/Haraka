@@ -13,7 +13,7 @@ const MAIL: Rows = [
   ['r', 'Reply'],
   ['a', 'Reply all'],
   ['f', 'Forward'],
-  ['e', 'Archive'],
+  ['e / y', 'Archive'],
   ['#', 'Delete'],
   ['s', 'Flag or unflag'],
   ['Shift+I', 'Mark read'],
@@ -42,10 +42,12 @@ const CALENDAR: Rows = [
   ['a / 4', 'Agenda'],
   ['c', 'New event'],
   ['/', 'Search calendar'],
+  ['Esc', 'Close the open event'],
 ]
 const CONTACTS: Rows = [
   ['c', 'New contact'],
   ['/', 'Search contacts'],
+  ['Esc', 'Close the open contact'],
 ]
 const FILES: Rows = [
   ['j / ↓, k / ↑', 'Move down, up'],
@@ -108,12 +110,12 @@ test('WM-SET-018: the Mail group lists the 25 mail shortcuts', async ({ page }) 
   expect(await group(table(page), 'Mail')).toEqual(MAIL)
 })
 
-test('WM-SET-019: the Calendar group lists the 9 calendar shortcuts', async ({ page }) => {
+test('WM-SET-019: the Calendar group lists the 10 calendar shortcuts', async ({ page }) => {
   await signIn(page, ALICE, '#/settings/shortcuts')
   expect(await group(table(page), 'Calendar')).toEqual(CALENDAR)
 })
 
-test('WM-SET-020: the Contacts group lists the 2 contact shortcuts', async ({ page }) => {
+test('WM-SET-020: the Contacts group lists the 3 contact shortcuts', async ({ page }) => {
   await signIn(page, ALICE, '#/settings/shortcuts')
   expect(await group(table(page), 'Contacts')).toEqual(CONTACTS)
 })

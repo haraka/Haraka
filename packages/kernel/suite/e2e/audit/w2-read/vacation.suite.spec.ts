@@ -160,6 +160,8 @@ test('WM-VAC-007: the From date is stored in UTC and shown again in local time',
   await loginSuite(page, browserName)
   await page.goto(TAB)
   await form(page).getByLabel('From').fill('2026-12-01T18:30')
+  // the seeded end is in November: a response cannot end before it starts
+  await form(page).getByLabel('Until').fill('2026-12-08T18:30')
   await form(page).getByRole('button', { name: 'Save' }).click()
   await expect(form(page).getByText('Saved')).toBeVisible()
   expect((await stored()).fromDate).toBe('2026-12-01T17:30:00Z')

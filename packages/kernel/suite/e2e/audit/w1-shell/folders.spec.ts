@@ -191,7 +191,7 @@ test('WM-FLD-005: New folder inside… is left out of the menu of a folder the s
   await expect(item(page, 'New folder inside…')).toBeVisible()
 })
 
-test('WM-FLD-006: rename in place: Enter saves, Escape cancels, blur cancels; role folders cannot be renamed', async ({
+test('WM-FLD-006: rename in place: Enter saves, Escape cancels, blur saves; role folders cannot be renamed', async ({
   page,
 }) => {
   await fakeLogin(page)
@@ -209,8 +209,12 @@ test('WM-FLD-006: rename in place: Enter saves, Escape cancels, blur cancels; ro
   await input.fill('Blurred')
   await page.locator('.list-head').click()
   await expect(input).toHaveCount(0)
+  await expect(folder(page, 'Blurred')).toBeVisible()
+  await expect(folder(page, 'Projects')).toHaveCount(0)
+  await folder(page, 'Blurred').locator('.folder-link').dblclick()
+  await input.fill('Projects')
+  await page.keyboard.press('Enter')
   await expect(folder(page, 'Projects')).toBeVisible()
-  await expect(folder(page, 'Blurred')).toHaveCount(0)
 
   await folder(page, 'Projects').locator('.folder-link').dblclick()
   await input.fill('Same')

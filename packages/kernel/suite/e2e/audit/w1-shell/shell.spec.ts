@@ -387,15 +387,15 @@ test('WM-SHL-024: the shortcut help lists the keys of the four apps', async ({ p
   )
   expect(sections.map((s) => [s.name, s.rows.length])).toEqual([
     ['Mail', 25],
-    ['Calendar', 9],
-    ['Contacts', 2],
+    ['Calendar', 10],
+    ['Contacts', 3],
     ['Files', 21],
   ])
   expect(sections[0]?.rows).toEqual(MAIL)
   expect(sections[1]?.rows).toEqual(CALENDAR)
   expect(sections[2]?.rows).toEqual(CONTACTS)
   expect(sections[3]?.rows).toEqual(FILES)
-  await expect(dialog.locator('kbd')).toHaveCount(57)
+  await expect(dialog.locator('kbd')).toHaveCount(59)
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
 })
@@ -475,7 +475,7 @@ const MAIL = [
   ['r', 'Reply'],
   ['a', 'Reply all'],
   ['f', 'Forward'],
-  ['e', 'Archive'],
+  ['e / y', 'Archive'],
   ['#', 'Delete'],
   ['s', 'Flag or unflag'],
   ['Shift+I', 'Mark read'],
@@ -504,10 +504,12 @@ const CALENDAR = [
   ['a / 4', 'Agenda'],
   ['c', 'New event'],
   ['/', 'Search calendar'],
+  ['Esc', 'Close the open event'],
 ]
 const CONTACTS = [
   ['c', 'New contact'],
   ['/', 'Search contacts'],
+  ['Esc', 'Close the open contact'],
 ]
 const FILES = [
   ['j / ↓, k / ↑', 'Move down, up'],

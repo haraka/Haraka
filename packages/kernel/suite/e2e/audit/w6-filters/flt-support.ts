@@ -306,6 +306,11 @@ export async function openFilters(page: Page, browserName = 'chromium'): Promise
 export const rulesForm = (page: Page): Locator => page.getByRole('form', { name: 'Filter rules' })
 export const ruleCard = (page: Page, n: number): Locator => rulesForm(page).getByRole('group', { name: `Rule ${n}` })
 export const status = (page: Page): Locator => page.getByRole('status')
+
+/** Gives every condition a value: the form refuses a rule whose value is empty. */
+export async function fillValues(page: Page, value = 'x'): Promise<void> {
+  for (const field of await rulesForm(page).getByLabel('Value', { exact: true }).all()) await field.fill(value)
+}
 export const scriptTable = (page: Page): Locator => page.getByRole('table', { name: 'Filter scripts' })
 
 export async function save(page: Page): Promise<void> {

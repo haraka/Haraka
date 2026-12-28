@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test'
 import {
   evidence,
   expect,
+  fillValues,
   login,
   openFilters,
   putScript,
@@ -130,6 +131,7 @@ test('WM-FLT-006: the rule name is stored in the script and comes back after a r
 }) => {
   await openFilters(page, browserName)
   await rulesForm(page).getByRole('button', { name: 'Add rule' }).click()
+  await fillValues(page)
   const name = 'Café "Bills" \\ 100% → Ünïcode'
   await ruleCard(page, 1).getByLabel('Rule name', { exact: true }).fill(name)
   await save(page)
@@ -198,6 +200,7 @@ test('WM-FLT-028: Move up / WM-FLT-029: Move down reorder the rules; the end but
   await ruleCard(page, 1).getByRole('button', { name: 'Move down' }).click()
   await ruleCard(page, 2).getByRole('button', { name: 'Move down' }).click()
   expect(await names()).toEqual(['Rule 2', 'Rule 3', 'Rule 1'])
+  await fillValues(page)
   await save(page)
   await page.reload()
   await expect(ruleCard(page, 3).getByLabel('Rule name', { exact: true })).toHaveValue('Rule 1')
@@ -215,6 +218,7 @@ test('WM-FLT-030: Remove rule removes one; saving writes the rest; the last one 
   await ruleCard(page, 1).getByRole('button', { name: 'Remove rule' }).click()
   await expect(rulesForm(page).getByRole('group')).toHaveCount(1)
   await expect(ruleCard(page, 1).getByLabel('Rule name', { exact: true })).toHaveValue('Rule 2')
+  await fillValues(page)
   await save(page)
   expect(await scriptText((await scripts())[0] as never)).toContain('"name":"Rule 2"')
   await page.reload()
@@ -237,6 +241,7 @@ test('WM-FLT-031: Save filters says Saving, then done; the script is webmail-fil
   await add.click()
   await ruleCard(page, 1).getByLabel('Rule name', { exact: true }).fill('First')
   await ruleCard(page, 2).getByLabel('Rule name', { exact: true }).fill('Second')
+  await ruleCard(page, 1).getByLabel('Value', { exact: true }).fill('def')
   await ruleCard(page, 2).getByLabel('Value', { exact: true }).fill('abc')
   await save(page)
   await expect(scriptTable(page)).toContainText('webmail-filters')
@@ -249,17 +254,18 @@ test('WM-FLT-031: Save filters says Saving, then done; the script is webmail-fil
   await expect(ruleCard(page, 2).getByLabel('Value', { exact: true })).toHaveValue('abc')
 })
 
-test('WM-FLT-024: Forward to with an empty address is refused by the server and nothing is saved; a bad address is stopped by the browser', async ({
+test('WM-FLT-024: Forward to with an empty or a bad address is stopped by the browser and nothing is saved', async ({
   page,
   browserName,
 }) => {
   await openFilters(page, browserName)
   await rulesForm(page).getByRole('button', { name: 'Add rule' }).click()
+  await fillValues(page)
   const rule = ruleCard(page, 1)
   await rule.getByLabel('Action', { exact: true }).selectOption('redirect')
   await rulesForm(page).getByRole('button', { name: 'Save filters' }).click()
-  await expect(status(page)).toContainText('bad redirect address')
-  await expect(status(page)).not.toContainText('Saving: done')
+  await expect(rule.getByLabel('Forward address', { exact: true })).toBeFocused()
+  await expect(page.getByRole('status').filter({ hasText: 'Saving' })).toHaveCount(0)
   expect(await scripts()).toEqual([])
   await rule.getByLabel('Forward address', { exact: true }).fill('not-an-address')
   expect(
@@ -273,6 +279,7 @@ test('WM-FLT-024: Forward to with an empty address is refused by the server and 
 async function refusal(page: Page, browserName: string, type: string, description: string): Promise<string> {
   await openFilters(page, browserName)
   await rulesForm(page).getByRole('button', { name: 'Add rule' }).click()
+  await fillValues(page)
   await answerJmap(page, 'SieveScript/set', 'SieveScript/set', {
     accountId: 'x',
     notCreated: { s: { type, description } },
@@ -312,6 +319,7 @@ test('WM-FLT-032: with the most scripts the server allows, a save says why', asy
   for (let i = 0; i < 64; i++) await putScript(`s${i}`, 'keep;\n', false)
   await openFilters(page, browserName)
   await rulesForm(page).getByRole('button', { name: 'Add rule' }).click()
+  await fillValues(page)
   await rulesForm(page).getByRole('button', { name: 'Save filters' }).click()
   await expect(status(page)).not.toHaveText(/^(Saving…)?$/)
   await evidence(page, 'w6-filters-01')
