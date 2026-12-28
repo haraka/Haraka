@@ -7,6 +7,7 @@
 // in "host" and "port" (see host_pool.js).
 
 import events from 'node:events'
+import net from 'node:net'
 
 import * as constants from '@haraka/constants'
 import * as net_utils from '@haraka/net-utils'
@@ -372,7 +373,8 @@ client_lib.onCapabilitiesOutbound = (smtp_client, secured, connection, config, o
     for (const line in smtp_client.response) {
         if (/^XCLIENT(?:\s|$)/i.test(smtp_client.response[line])) {
             if (!smtp_client.xclient && !smtp_client.xclient_rejected) {
-                smtp_client.send_command('XCLIENT', `ADDR=${connection.remote.ip}`)
+                const { ip } = connection.remote
+                smtp_client.send_command('XCLIENT', `ADDR=${net.isIPv6(ip) ? 'IPV6:' : ''}${ip}`)
                 return
             }
         }
@@ -564,14 +566,6 @@ client_lib.get_client_plugin = (plugin, connection, c, callback) => {
         if (['starttls', 'ehlo'].includes(smtp_client.command)) defer_if_tls_required()
         smtp_client.call_next()
     })
-
-    if (smtp_client.connected) {
-        if (smtp_client.xclient) {
-            smtp_client.send_command('XCLIENT', `ADDR=${connection.remote.ip}`)
-        } else {
-            smtp_client.emit('helo')
-        }
-    }
 
     callback(null, smtp_client)
 }
