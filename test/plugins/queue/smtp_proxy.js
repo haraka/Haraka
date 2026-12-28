@@ -327,6 +327,42 @@ describe('queue/smtp_proxy', () => {
             })
         }
 
+        for (const [desc, username, password] of [
+            ['User Name and Password', base64('User Name\0'), base64('Password\0')],
+            ['lower case', base64('username:'), base64('password:')],
+            ['empty', '', ''],
+        ]) {
+            it(`answers AUTH LOGIN prompts by position: ${desc}`, async () => {
+                await connectBackend({
+                    EHLO: '250-backend\r\n250 AUTH LOGIN',
+                    AUTH: `334 ${username}`,
+                    [base64('user').toUpperCase()]: `334 ${password}`,
+                    [base64('123456').toUpperCase()]: '235 ok',
+                })
+                // the ini reader makes a number of an all-digit password
+                Object.assign(plugin.cfg.main, { auth_type: 'login', auth_user: 'user', auth_pass: 123456 })
+                assert.deepEqual(await callHook(plugin, 'hook_mail', conn), { rc: undefined, msg: undefined })
+                assert.deepEqual(backend.lines.slice(1), [
+                    'AUTH LOGIN',
+                    base64('user'),
+                    base64('123456'),
+                    'MAIL FROM:<sender@example.com>',
+                ])
+            })
+        }
+
+        it('defers when the backend asks for more than a username and password', async () => {
+            const again = `334 ${base64('Password:')}`
+            await connectBackend({
+                EHLO: '250-backend\r\n250 AUTH LOGIN',
+                AUTH: '334 VXNlcm5hbWU6',
+                [base64('user').toUpperCase()]: again,
+                [base64('s3cret').toUpperCase()]: '334 more',
+            })
+            Object.assign(plugin.cfg.main, { auth_type: 'login', auth_user: 'user', auth_pass: 's3cret' })
+            assert.equal((await callHook(plugin, 'hook_mail', conn)).rc, DENYSOFT)
+        })
+
         it('denies the sender when the backend refuses AUTH LOGIN', async () => {
             await connectBackend({ EHLO: '250-backend\r\n250 AUTH LOGIN', AUTH: '535 5.7.8 no' })
             Object.assign(plugin.cfg.main, { auth_type: 'login', auth_user: 'user', auth_pass: 's3cret' })

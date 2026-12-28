@@ -101,6 +101,12 @@ class SMTPClient extends events.EventEmitter {
                     client.emit('auth_password')
                     return
                 }
+                // AUTH LOGIN has no standard, so servers word the prompts differently
+                const prompt = client.command === 'auth' ? 'auth_username' : 'auth_password'
+                if (/^3/.test(code) && client.authenticating && client.listenerCount(prompt)) {
+                    client.emit(prompt)
+                    return
+                }
                 if (/^2/.test(code) && client.authenticating) {
                     logger.info('AUTHENTICATED')
                     client.authenticating = false
@@ -526,8 +532,8 @@ client_lib.get_client_plugin = (plugin, connection, c, callback) => {
                     return smtp_client.emit('error', 'Must include auth.user and auth.pass for LOGIN auth.')
                 }
                 smtp_client.authenticating = true
-                smtp_client.on('auth_username', () => smtp_client.send_command(utils.base64(c.auth.user)))
-                smtp_client.on('auth_password', () => smtp_client.send_command(utils.base64(c.auth.pass)))
+                smtp_client.once('auth_username', () => smtp_client.send_command(utils.base64(String(c.auth.user))))
+                smtp_client.once('auth_password', () => smtp_client.send_command(utils.base64(String(c.auth.pass))))
                 smtp_client.send_command('AUTH', 'LOGIN')
                 break
             case 'cram-md5':
