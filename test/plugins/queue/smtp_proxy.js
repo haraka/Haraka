@@ -90,6 +90,28 @@ describe('queue/smtp_proxy', () => {
         }
     })
 
+    it('leaves relayed mail to outbound when enable_outbound=false', async () => {
+        const plugin = makePlugin('queue/smtp_proxy', { register: false })
+        // no host: opening a backend session would throw
+        plugin.cfg = { main: { enable_outbound: false } }
+        const conn = makeConnection({ withTxn: true })
+        conn.relaying = true
+        assert.equal((await callHook(plugin, 'hook_mail', conn)).rc, undefined)
+        assert.equal(conn.notes.smtp_client, undefined)
+    })
+
+    it('releases the backend when a rcpt plugin turns relaying on, with enable_outbound=false', async () => {
+        const plugin = makePlugin('queue/smtp_proxy', { register: false })
+        plugin.cfg = { main: { enable_outbound: false } }
+        const conn = makeConnection({ withTxn: true })
+        const calls = []
+        conn.notes.smtp_client = { release: () => calls.push('release'), send_command: (c) => calls.push(c) }
+        conn.relaying = true
+        assert.equal((await callHook(plugin, 'hook_rcpt_ok', conn, new Address('<a@example.com>'))).rc, undefined)
+        assert.deepEqual(calls, ['release'])
+        assert.equal(conn.notes.smtp_client, undefined)
+    })
+
     describe('hook_rset', () => {
         it('calls next() when no smtp_client in notes', (t, done) => {
             plugin.hook_rset((rc) => {

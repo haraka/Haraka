@@ -7,6 +7,7 @@ import os from 'node:os'
 import path from 'node:path'
 
 import { Address } from '@haraka/email-address'
+import { Header } from '@haraka/email-message'
 
 import { HMailItem as Hmail, outbound } from '../fixtures/outbound.js'
 import client_pool from '../../outbound/client_pool.js'
@@ -1655,6 +1656,44 @@ describe('outbound/hmail.HMailItem — queue file loading', () => {
             assert.match(bounce, /550 5\.1\.1 User unknown/)
         })
 
+        it('starts an attempt without the replies of the one before', (tc) => {
+            Object.assign(first, { reason: '450 greylisted', dsn_smtp_code: '450', dsn_remote_mta: 'mx.example.com' })
+            tc.mock.method(plugins, 'run_hooks', () => {})
+            h._send()
+            h.extend_rcpt_with_dsn(first, { code: 550, msg: 'No Such Domain', cls: 5, sub: 1, det: 2 })
+            const bounce = h
+                .populate_bounce_message_with_headers(new Address('<>'), first, 'No Such Domain', new Header())
+                .join('')
+            assert.match(bounce, /^Status: 5\.1\.2/m)
+            assert.doesNotMatch(bounce, /greylisted|Diagnostic-Code|Remote-MTA/)
+        })
+
+        it('reports the 5xx that refused the whole message as the reason for each recipient', () => {
+            first.reason = '450 greylisted'
+            const socket = new EventEmitter()
+            Object.assign(socket, { writable: true, write() {}, destroy() {}, end() {}, setTimeout() {}, name: 'mock' })
+            h.bounce = () => {}
+            h.try_deliver_host_on_socket({ exchange: 'mx.example.com', bind_helo: 'me' }, 'mx.example.com', 25, socket)
+            for (const line of ['220 hi', '250 mx', '550 5.7.1 blocked']) socket.emit('line', line)
+            for (const rcpt of h.todo.rcpt_to) assert.equal(rcpt.reason, '550 5.7.1 blocked')
+        })
+
+        it('keeps the reply to a refused recipient when the message is refused later', () => {
+            const socket = new EventEmitter()
+            Object.assign(socket, { writable: true, write() {}, destroy() {}, end() {}, setTimeout() {}, name: 'mock' })
+            h.bounce = () => {}
+            h.try_deliver_host_on_socket({ exchange: 'mx.example.com', bind_helo: 'me' }, 'mx.example.com', 25, socket)
+            const lines = ['220 hi', '250 mx', '250 ok', '550 5.1.1 User unknown', '250 ok', '554 5.7.1 Spam']
+            for (const line of lines) socket.emit('line', line)
+            assert.deepEqual(
+                h.todo.rcpt_to.map((r) => [r.reason, r.dsn_status]),
+                [
+                    ['550 5.1.1 User unknown', '5.1.1'],
+                    ['554 5.7.1 Spam', '5.7.1'],
+                ],
+            )
+        })
+
         it('returns itself with another reference for all of its recipients', async () => {
             const refcount = h.refcount
             assert.equal(await h.split_to_new_recipients(h.todo.rcpt_to, 'test'), h)
@@ -1770,6 +1809,47 @@ describe('outbound/hmail.HMailItem — queue file loading', () => {
                 assert.equal(outcome, sent ? 'sent' : 'suppressed')
             })
         }
+
+        for (const [intervals, delay] of [
+            [[60, 120], 120],
+            [[], 300],
+        ]) {
+            it(`keeps the message when its bounce cannot be queued, intervals=[${intervals}]`, async (tc) => {
+                tc.mock.property(obc.cfg, 'temp_fail_intervals', intervals)
+                tc.mock.method(outbound, 'process_delivery', async () => {
+                    throw new Error('ENOSPC')
+                })
+                h = await h.split_to_new_recipients([first], 'test')
+                h.num_failures = 5
+                h.bounce_error = new Error('550 no such user')
+                const retry = await new Promise((resolve) => {
+                    tc.mock.method(queuelib.temp_fail_queue, 'add', (file, ms) => resolve({ file, ms }))
+                    h.bounce_respond(constants.cont)
+                })
+                created.push(h.path)
+                assert.deepEqual(retry, { file: h.filename, ms: delay * 1000 })
+                const reloaded = new Hmail(h.filename, h.path, {})
+                await onEvent(reloaded, 'ready')
+                assert.deepEqual(reloaded.todo.rcpt_to.map(String), h.todo.rcpt_to.map(String))
+                assert.equal(await body(reloaded), await body(h))
+            })
+        }
+
+        it('saves only the recipients it still has to answer for', async () => {
+            h = await h.split_to_new_recipients([first], 'test')
+            created.push(h.path)
+            const second = new Address('<second@example.com>')
+            h.todo.rcpt_to = [second]
+            const before = await body(h)
+            await h.save_todo()
+            const reloaded = new Hmail(h.filename, h.path, {})
+            await onEvent(reloaded, 'ready')
+            assert.deepEqual(reloaded.todo.rcpt_to.map(String), [String(second)])
+            assert.equal(await body(reloaded), before)
+
+            h.todo.notes.set('grown', 'x'.repeat(h.data_start))
+            await assert.rejects(h.save_todo(), /has grown/)
+        })
 
         it('rejects when the queue file cannot be written', async () => {
             const orig = queuelib.queue_dir

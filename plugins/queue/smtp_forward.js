@@ -393,6 +393,13 @@ export function restore_rcpts(next, connection) {
     next()
 }
 
+// Each check costs a RSET, and a server may end a session over too many without a delivery:
+// Exim after 10 (smtp_accept_max_nonmail), Postfix after 100 (smtpd_junk_command_limit).
+// The copies for more recipients go out unchecked.
+const MAX_CHECKED_RCPTS = 8
+// a slow backend must have time left to take the copies before the queue hook times out
+const MAX_CHECK_MS = 5000
+
 export function forward_session(next, connection, txn, cfg, rcpts) {
     const plugin = this
 
@@ -400,6 +407,10 @@ export function forward_session(next, connection, txn, cfg, rcpts) {
         smtp_client.next = next
 
         let rcpt = 0
+        // The client gets one answer for the whole message, so ask about every recipient before
+        // sending any copy. One per MAIL, as the backend may take no more than that.
+        let checking = cfg.one_message_per_rcpt && rcpts.length > 1 && rcpts.length <= MAX_CHECKED_RCPTS
+        const started = Date.now()
 
         if (cfg.auth_user) plugin.auth(cfg, connection, smtp_client)
 
@@ -440,7 +451,8 @@ export function forward_session(next, connection, txn, cfg, rcpts) {
 
         if (cfg.one_message_per_rcpt) {
             smtp_client.on('rcpt', () => {
-                smtp_client.send_command('DATA')
+                if (dead_sender()) return
+                smtp_client.send_command(checking ? 'RSET' : 'DATA')
             })
         } else {
             smtp_client.on('rcpt', send_rcpt)
@@ -465,7 +477,11 @@ export function forward_session(next, connection, txn, cfg, rcpts) {
 
         smtp_client.on('rset', () => {
             if (dead_sender() || !txn) return
-            smtp_client.send_command('MAIL', `FROM:${txn.mail_from}`)
+            if (checking && (rcpt === rcpts.length || Date.now() - started > MAX_CHECK_MS)) {
+                checking = false
+                rcpt = 0
+            }
+            smtp_client.send_command('MAIL', `FROM:${txn.mail_from.format(!smtp_client.smtputf8)}`)
         })
 
         smtp_client.on('bad_code', (code, msg) => {

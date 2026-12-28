@@ -36,16 +36,18 @@ describe('delay_deny', () => {
             )
         })
 
-        it('does not delay a smtp_forward split deferral', () => {
-            const calls = []
-            plugin.hook_deny(
-                (...args) => calls.push(args),
-                conn,
-                makeParams({ code: DENYSOFT, name: 'queue/smtp_forward', hook: 'rcpt_ok' }),
-            )
-            assert.deepEqual(calls, [[]])
-            assert.equal(conn.transaction.notes.delay_deny_pre, undefined)
-        })
+        for (const [what, name, code] of [
+            ['a smtp_forward split deferral', 'queue/smtp_forward', DENYSOFT],
+            ['a recipient refused by the smtp_proxy backend', 'queue/smtp_proxy', DENY],
+        ]) {
+            it(`does not delay ${what}, even when relaying`, () => {
+                conn.relaying = true
+                const calls = []
+                plugin.hook_deny((...args) => calls.push(args), conn, makeParams({ code, name, hook: 'rcpt_ok' }))
+                assert.deepEqual(calls, [[]])
+                assert.equal(conn.transaction.notes.delay_deny_pre, undefined)
+            })
+        }
 
         it('stores connection-level pre-DATA deny for ehlo hook', (t, done) => {
             const params = makeParams({ hook: 'ehlo' })
@@ -380,7 +382,15 @@ describe('delay_deny', () => {
             }, conn)
         })
 
-        it('adds a header that names the plugins of the pre-DATA failures', (t, done) => {
+        it('does not label a message with the failures of refused recipients', () => {
+            conn.relaying = false
+            conn.transaction.notes.delay_deny_pre_fail = { bad_plugin: 1 }
+            plugin.hook_data(() => {}, conn)
+            assert.equal(conn.transaction.header.get('X-Haraka-Fail-Pre'), '')
+        })
+
+        it('adds a header that names the plugins of the bypassed pre-DATA failures', (t, done) => {
+            conn.relaying = true
             conn.notes.delay_deny_pre_fail = { helo_plugin: 1 }
             conn.transaction.notes.delay_deny_pre_fail = { bad_plugin: 1, another_plugin: 1 }
             plugin.hook_data((rc) => {

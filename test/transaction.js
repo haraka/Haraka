@@ -577,6 +577,21 @@ describe('transaction', () => {
             await assert.rejects(t.transaction.end_data(), /ENOSPC/)
         })
 
+        for (const parse_body of [false, true]) {
+            it(`keeps the body of a message that starts with a blank line, parse_body=${parse_body}`, async () => {
+                t.transaction.parse_body = parse_body
+                addLines(t.transaction, ['\r\n', 'To: you\r\n', '\r\n', 'bye\r\n'])
+                await endData(t.transaction)
+                t.transaction.add_header('X-Late', 'yes')
+                assert.equal(t.transaction.header.get('To'), '')
+                assert.equal(
+                    (await getData(t.transaction.message_stream)).toString(),
+                    'X-Late: yes\r\n\r\nTo: you\r\n\r\nbye\r\n',
+                )
+                if (parse_body) assert.equal(t.transaction.body.bodytext, 'To: you\n\nbye\n')
+            })
+        }
+
         it('refuses a callback', async () => {
             await assert.rejects(
                 t.transaction.end_data(() => {}),
