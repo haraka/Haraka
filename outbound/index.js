@@ -175,11 +175,12 @@ class ContentWriter {
         if (!this.#undecided) return add_queue_lines(this.transaction, line, this.dot_stuffed)
 
         this.#undecided.push(line)
-        const start = line.toString('latin1', 0, 1000)
-        if (/^[^\s:]+[ \t]*:/.test(start)) return this.#flush()
-        const is_blank = /^\r*\n?$/.test(start)
-        if (is_blank && this.#undecided.length === 1) return this.#flush()
-        if (is_blank || this.#undecided.length >= 1000) this.end()
+        // add_queue_lines() breaks lines at a lone CR too
+        const [head, after_blank] = line.toString('latin1', 0, 1000).split(/\r\r+(?=[^\r\n])/, 2)
+        if (/(?:^|\r)[^\s:]+[ \t]*:/.test(head)) return this.#flush()
+        const starts_blank = /^[\r\n]/.test(head)
+        if (starts_blank && this.#undecided.length === 1) return this.#flush()
+        if (starts_blank || after_blank !== undefined || this.#undecided.length >= 1000) this.end()
     }
 
     end() {

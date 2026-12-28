@@ -430,6 +430,16 @@ describe('outbound', () => {
                 })
             }
 
+            for (const [text, queued] of [
+                ['From x\rSubject: y\r\rhello\r', 'From x\r\nSubject: y\r\n\r\nhello\r\n'],
+                ['hello\r\rNote: bye\r', '\r\nhello\r\n\r\nNote: bye\r\n'],
+                ['\rhello\r', '\r\nhello\r\n'],
+            ]) {
+                it(`finds the headers of ${name} contents with lone CRs: ${JSON.stringify(text)}`, async () => {
+                    assert.equal(await queued_bytes(contents(text)), queued)
+                })
+            }
+
             it(`queues ${name} contents without headers as the body`, async () => {
                 assert.equal(
                     await queued_bytes(contents('hello\n.world\n\nbye\n')),
