@@ -878,6 +878,17 @@ describe('smtp_client.onCapabilitiesOutbound', () => {
         assert.ok(written.some((l) => /XCLIENT ADDR=/.test(l)))
     })
 
+    for (const [ip, addr] of [
+        ['192.0.2.1', '192.0.2.1'],
+        ['2001:db8::1', 'IPV6:2001:db8::1'],
+    ]) {
+        it(`sends ${ip} as ADDR=${addr}`, () => {
+            client.response = ['XCLIENT ADDR']
+            smtp_client_module.onCapabilitiesOutbound(client, false, makeConnection({ remote: { ip } }), {})
+            assert.deepEqual(written, [`XCLIENT ADDR=${addr}\r\n`])
+        })
+    }
+
     it('skips XCLIENT when already performed', () => {
         client.response = ['XCLIENT ADDR']
         client.xclient = true
