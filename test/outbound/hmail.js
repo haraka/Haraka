@@ -1737,7 +1737,7 @@ describe('outbound/hmail.HMailItem — queue file loading', () => {
             const orig = queuelib.queue_dir
             queuelib.queue_dir = path.resolve('test', 'no-such-queue-dir')
             try {
-                await assert.rejects(h.split_to_new_recipients([first], 'test'), /queue file writer/)
+                await assert.rejects(h.split_to_new_recipients([first], 'test'), /ENOENT/)
             } finally {
                 queuelib.queue_dir = orig
             }
