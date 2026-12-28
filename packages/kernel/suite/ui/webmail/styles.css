@@ -3809,6 +3809,15 @@ a.button.join-call {
   width: auto;
 }
 
+/* The people list can run longer than the screen; Done stays in reach. */
+.share-dialog .form-foot {
+  position: sticky;
+  bottom: 0;
+  margin-top: 8px;
+  padding-bottom: 4px;
+  background: var(--bg);
+}
+
 .delegates {
   width: 100%;
   border-collapse: collapse;

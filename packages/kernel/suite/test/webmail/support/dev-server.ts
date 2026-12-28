@@ -81,6 +81,7 @@ export async function devServer(opts: DevServerOptions = {}): Promise<DevServer>
     return fake.handle(req)
   }, opts.port ?? 0)
   let pixelFetches = 0
+  let delivered = 0
   // Test-only controls for the Playwright run: reset the mailbox, deliver a message, read the outbox.
   async function testHook(path: string, req: Request): Promise<Response> {
     if (path === '/__test/reset') {
@@ -113,7 +114,8 @@ export async function devServer(opts: DevServerOptions = {}): Promise<DevServer>
         keywords: read ? { $seen: true } : {},
         receivedAt: when,
         sentAt: when,
-        messageId: [`${Date.now()}@push.example`],
+        // Two deliveries in one millisecond must not share an id: one would join the other's conversation.
+        messageId: [`${Date.now()}.${++delivered}@push.example`],
         inReplyTo: inReplyTo === undefined ? null : [inReplyTo],
         references: inReplyTo === undefined ? null : [inReplyTo],
         from: [{ name: from ?? 'Pusher', email: fromEmail ?? 'push@example.net' }],
