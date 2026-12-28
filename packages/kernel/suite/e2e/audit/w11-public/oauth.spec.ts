@@ -85,7 +85,7 @@ test('WM-PUB-005: a plain user who asks only for admin is told no scope is avail
   await expect(h1(page)).toHaveText('Cannot authorize this application')
 })
 
-test('WM-PUB-006: the sign-in page names the application and offers only a password @phone', async ({
+test('WM-PUB-006: the sign-in page names the application and offers a password or a passkey @phone', async ({
   page,
   browserName,
 }, info) => {
@@ -98,7 +98,7 @@ test('WM-PUB-006: the sign-in page names the application and offers only a passw
   await expect(page.getByLabel('Email address')).toBeVisible()
   await expect(page.getByLabel('Password')).toHaveAttribute('type', 'password')
   await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible()
-  await expect(page.getByText(/passkey/i)).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Use a passkey' })).toBeVisible()
   await expect(page.getByText(/keep me signed in|stay signed in/i)).toHaveCount(0)
   await expect(page.getByLabel('Code')).toBeHidden()
   const fit = await measureFit(page, 'button, input', 'main')

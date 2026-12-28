@@ -51,7 +51,7 @@ test('WM-FLT-033: on a phone, a rule made in the editor files the next message; 
     rule.getByLabel('Size in KB', { exact: true }),
     rule.getByLabel('Forward address', { exact: true }),
     rule.getByRole('button', { name: 'Move up' }),
-    rulesForm(page).getByRole('button', { name: 'Save filters' }),
+    rulesForm(page).getByRole('button', { name: 'Save and turn on' }),
   ])
   const subject = tag('phone-token')
   await smtp({ subject })

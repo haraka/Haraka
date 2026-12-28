@@ -29,7 +29,7 @@ const ENGLISH = [
   'Add rule',
   'Add condition',
   'Add action',
-  'Save filters',
+  'Save and turn on',
   'Edit as Sieve',
   'Edit',
   'Turn on',
@@ -106,7 +106,7 @@ test('French: scripts, status words, the rule editor and the name a new rule is 
   ])
     expect(texts.join('\n')).toContain(french)
 
-  await rules.getByRole('button', { name: 'Enregistrer les filtres' }).click()
+  await rules.getByRole('button', { name: 'Enregistrer et activer' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Enregistrement\u00a0: terminé' })).toBeVisible()
   await expect(table).toContainText('Actif')
 })

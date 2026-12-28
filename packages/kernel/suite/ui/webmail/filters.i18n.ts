@@ -38,7 +38,7 @@ export const filters = defineNamespace('webmail-filters', {
   'rules.empty.title': 'No rules yet.',
   'rules.empty.hint': 'Add a rule to sort, flag, or file incoming mail automatically.',
   'rules.add': 'Add rule',
-  'rules.save': 'Save filters',
+  'rules.save': 'Save and turn on',
   'rules.editRaw': 'Edit as Sieve',
   'rule.default': 'Rule {n}',
   'rule.label': 'Rule {n}',

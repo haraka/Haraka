@@ -21,6 +21,8 @@ export const settingsText = defineNamespace('webmail-settings', {
   'signout.message': 'You will need to sign in again on every device.',
   'signout.help':
     'Signs out every browser and device on this account, this one too, disconnects connected apps and revokes app passwords. Your password stays. Use it when a device is lost or you think someone else signed in.',
+  'account.unavailable':
+    'To change your password, or to set up two-step sign-in, passkeys or app passwords, ask the operator of this server.',
   save: 'Save',
   saving: 'Saving…',
   saved: 'Saved',
@@ -44,6 +46,7 @@ export const settingsText = defineNamespace('webmail-settings', {
   'theme.system': 'Match the system',
   'theme.light': 'Light',
   'theme.dark': 'Dark',
+  'theme.hint': 'The theme is kept on this device; the language follows your account.',
   'images.unsupported': 'This server does not load remote images.',
   'images.title': 'Load remote images',
   'images.ask': 'Ask',

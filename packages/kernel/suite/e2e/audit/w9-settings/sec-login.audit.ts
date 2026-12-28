@@ -291,9 +291,8 @@ test('WM-SEC-017: ?return= sends a signed-in user to a same-origin path and igno
   }
 })
 
-test('WM-SEC-020: the webmail sign-in offers no passkey', async ({ page }) => {
+test('WM-SEC-020: the webmail sign-in offers a passkey', async ({ page }) => {
   await page.goto('/webmail/')
   await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: /passkey/i })).toHaveCount(0)
-  await expect(page.getByText(/passkey/i)).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Use a passkey' })).toBeVisible()
 })
