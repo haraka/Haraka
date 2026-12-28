@@ -16,7 +16,10 @@ import {
   sameSelector,
 } from './model.ts'
 import type { HoldGuard } from './hold.ts'
+import { type ArchiveStore, checkKey, listAll, segment } from './archive.ts'
+import { exportBase } from './export.ts'
 import { newId, type RetentionState } from './state.ts'
+import { tarStream } from './tar.ts'
 
 /** A principal as the API names it: by id, login or address. */
 export interface PrincipalRef {
@@ -28,6 +31,8 @@ export interface PrincipalRef {
 
 export interface RetentionApi {
   readonly state: RetentionState
+  /** Where exports are kept. */
+  readonly archive: ArchiveStore
   readonly holds: HoldGuard
   readonly now: () => number
   readonly principal: (ref: string, signal?: Cancellable) => Promise<PrincipalRef | null>
@@ -184,7 +189,12 @@ export function retentionHandler(api: RetentionApi) {
     if (id !== undefined) {
       if (request.method !== 'GET') return problem(405, 'method-not-allowed')
       const rec = await state.exportRecord(id, signal)
-      return rec ? json(rec) : problem(404, 'not-found', `no export ${id}`)
+      if (!rec) return problem(404, 'not-found', `no export ${id}`)
+      if (rest.length === 1) return json(rec)
+      if (rest.length > 2 || rest[1] !== 'download') return problem(404, 'not-found')
+      if (rec.status !== 'done') return problem(409, 'not-done', `export ${id} is ${rec.status}`)
+      await state.audit({ at: api.now(), actor, action: 'export-download', target: rec.id, detail: rec.name }, signal)
+      return download(rec, signal)
     }
     if (request.method === 'GET')
       return json({ items: (await state.exports(signal)).sort((a, b) => b.createdAt - a.createdAt) })
@@ -195,6 +205,25 @@ export function retentionHandler(api: RetentionApi) {
     if (!p) throw new InvalidInput(`principal: no principal ${JSON.stringify(ref)}`)
     if (!p.account) throw new InvalidInput(`principal ${p.name} has no mailbox`)
     return json(await api.startExport({ ...p, account: p.account }, actor), 202)
+  }
+
+  /** The files under the export's own key prefix as a tar archive, named by their keys below it. */
+  function download(rec: ExportRecord, signal?: Cancellable): Response {
+    const prefix = `${exportBase(rec.id)}/`
+    async function* files() {
+      for (const key of await listAll(api.archive, prefix, signal)) {
+        const bytes = await api.archive.get(checkKey(key), signal)
+        if (bytes) yield { name: key.slice(prefix.length), bytes }
+      }
+    }
+    return new Response(tarStream(files(), rec.updatedAt), {
+      headers: {
+        'content-type': 'application/x-tar',
+        'content-disposition': `attachment; filename="export-${segment(rec.name)}-${rec.id}.tar"`,
+        'x-content-type-options': 'nosniff',
+        ...NO_STORE,
+      },
+    })
   }
 
   async function runs(request: Request, rest: string[], url: URL, actor: string, signal?: Cancellable) {
@@ -217,7 +246,8 @@ export function retentionHandler(api: RetentionApi) {
     if (!segments) return problem(400, 'invalid', 'malformed percent-encoding')
     const [section, ...rest] = segments
     try {
-      const actor = request.method === 'GET' ? '' : await api.actor(request, client, signal)
+      const reads = request.method === 'GET' && !url.pathname.endsWith('/download')
+      const actor = reads ? '' : await api.actor(request, client, signal)
       switch (section) {
         case 'status':
           return json(await api.status())

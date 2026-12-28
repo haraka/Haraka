@@ -71,6 +71,7 @@ const fr: Translation<typeof adminDns.en> = {
   'banner.item': '{domain}\u00a0: {record}',
   'wizard.invalidName': '«\u00a0{name}\u00a0» n’est pas un nom de domaine valide.',
   'wizard.emptyName': 'Un nom vide n’est pas un nom de domaine valide.',
+  'wizard.exists': '«\u00a0{name}\u00a0» existe déjà. Changez le traitement de son courrier sur sa page.',
   'wizard.noDomain': 'Aucun domaine pour le moment.',
   'wizard.needKey': 'Générez d’abord une clé DKIM\u00a0: son enregistrement fait partie de ceux à publier.',
   'wizard.notRight':

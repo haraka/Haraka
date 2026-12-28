@@ -239,6 +239,36 @@ describe('admin API: the queue by site, domain, tenant, campaign and pool (/api/
       ['warm', 1],
     ])
   })
+
+  it('releases one quarantined item, and no other', async () => {
+    const hold = async (rcpt: string) => {
+      const [item] = await queue.enqueue({
+        ...request({ rcpts: [rcpt], campaign: 'quar' }),
+        holdUntil: Date.now() + 3_600_000,
+      })
+      await queue.quarantine((item as QueueItem).id, 'virus found')
+      return (item as QueueItem).id
+    }
+    const [first, second] = [await hold('q1@h.example'), await hold('q2@h.example')]
+    const quarantined = async () => (await queue.list({ state: 'quarantined' }, { limit: 10 })).items.map((i) => i.id)
+    assert.deepEqual((await quarantined()).sort(), [first, second].sort())
+
+    assert.deepEqual(await call(`/queue/${first}/release`, { method: 'POST' }), { status: 200, body: { released: 1 } })
+    assert.deepEqual(await quarantined(), [second])
+    assert.equal((await queue.get(first as never))?.quarantined, undefined)
+    assert.deepEqual(await call('/queue/retry?state=quarantined&campaign=quar', { method: 'POST' }), {
+      status: 200,
+      body: { retried: 1 },
+    })
+    assert.deepEqual(await quarantined(), [])
+
+    assert.equal((await call(`/queue/${first}/release`, { method: 'POST' })).status, 409, 'no longer quarantined')
+    assert.equal((await call('/queue/q-none/release', { method: 'POST' })).status, 404)
+    assert.match(
+      await (await fetch(`http://127.0.0.1:${server.http?.port}/api/v1/metrics`)).text(),
+      /admin_actions_total\{action="queue.release"\} 1/,
+    )
+  })
 })
 
 describe('siteGroups', () => {

@@ -75,7 +75,7 @@ haraka command (npx haraka), not src/cli.ts`. So do a suite plugin in `config/pl
 - The shared HTTP(S) listener: WHATWG Request/Response, longest-prefix mounts, WebSocket upgrades, the operator token
   for `operator` mounts.
 - Admin API core under `/api/v1`: `livez`, `readyz`, `metrics` (Prometheus; with `nodes` > 0 the supervisor aggregates snapshots across all ready workers over IPC so scrapes see server-wide totals even under SO_REUSEPORT; every metric is listed in docs/METRICS.md), `explain/:id`, `queue`, `queue/stats`,
-  `queue/:id` (get, delete), `queue/retry`, `queue/suspend`, `queue/resume`, `queue/rebind`, `queue/bounce`,
+  `queue/:id` (get, delete), `queue/:id/release`, `queue/retry`, `queue/suspend`, `queue/resume`, `queue/rebind`, `queue/bounce`,
   `queue/summary`, `outbound/shaping` (and its `overrides`),
   `outbound/sources/:name/quarantine` (`haraka/outbound` README); more routes through `adminRoutesExtensionPoint`.
   Each change is audited: an `[admin]` log line `admin <who> <action> <what> -> <items>` (`who`: `token` or the
@@ -89,7 +89,9 @@ haraka command (npx haraka), not src/cli.ts`. So do a suite plugin in `config/pl
   and `queue/resume` (one of site, domain, campaign (one tenant's, or without `tenant` every tenant's) or pool; `until` ms or null; a site is a
   `suspend_site` shaping override of at most 30 days; a site action takes the domains the site view shows), `queue/rebind` (`to`: a pool, or null) and `queue/bounce`
   (`reason`, one line of 1 to 512 characters). Rebind and bounce refuse a request without a selector. Each answers
-  the number of items it matched.
+  the number of items it matched. `POST queue/:id/release` takes one quarantined item out of quarantine and retries it
+  now (404: no such item; 409: not quarantined); `queue/retry?state=quarantined` releases every quarantined item that
+  matches.
 - Supervisor for `nodes` > 0: SO_REUSEPORT workers on Linux, cluster round-robin elsewhere, restart with backoff,
   SIGTERM drain, SIGHUP reload (held for a starting worker until it reports ready), SIGUSR2 rolling restart. Every TCP
   listener (the protocol listeners and the shared HTTP listener) binds through `haraka/wire` `listenTcp`, so each

@@ -5,6 +5,21 @@ import { type ExportRecord, listAll, readJson } from '#retention'
 import { waitFor } from '@haraka/testing'
 import { ALICE, raw, setup } from './support.ts'
 
+/** The files of a tar archive by name; every entry here has a name that fits the ustar header. */
+function untar(bytes: Uint8Array): Map<string, string> {
+  const out = new Map<string, string>()
+  for (let at = 0; at + 512 <= bytes.length && bytes[at] !== 0; ) {
+    const field = (from: number, to: number) =>
+      Buffer.from(bytes.subarray(at + from, at + to))
+        .toString()
+        .replace(/\0.*/s, '')
+    const size = Number.parseInt(field(124, 136), 8)
+    out.set(field(0, 100), Buffer.from(bytes.subarray(at + 512, at + 512 + size)).toString())
+    at += 512 + Math.ceil(size / 512) * 512
+  }
+  return out
+}
+
 describe('retention API', () => {
   it('validates policies and holds, answers 404, 405 and 409', async () => {
     const t = await setup()
@@ -185,6 +200,35 @@ describe('retention API', () => {
       assert.equal((await listAll(t.archive, `exports/${rec.id}/held/`)).length, 2)
       assert.equal((await t.api('GET', '/exports')).body.items[0].id, rec.id)
       assert.equal(t.counts.get('retention_exports_total{"result":"done"}'), 1)
+
+      const res = await t.retention.handle(new Request(`http://admin/api/v1/retention/exports/${rec.id}/download`))
+      assert.equal(res.status, 200)
+      assert.equal(res.headers.get('content-type'), 'application/x-tar')
+      assert.equal(
+        res.headers.get('content-disposition'),
+        `attachment; filename="export-alice=40one.test-${rec.id}.tar"`,
+      )
+      const files = untar(new Uint8Array(await res.arrayBuffer()))
+      const own = (key: string) => key.slice(`exports/${rec.id}/`.length)
+      const everything = [
+        ...manifest.held,
+        ...manifest.objects.map((o) => o.file),
+        ...manifest.mailboxes.flatMap((m) => m.messages.map((x) => x.file)),
+      ].map(own)
+      everything.push('manifest.json')
+      assert.deepEqual([...files.keys()].sort(), everything.sort())
+      assert.equal(files.get(own(inbox?.messages[1]?.file ?? '')), raw(2))
+      assert.equal(files.get(own(manifest.objects[0]?.file ?? '')), card.toString())
+      const trail = (await t.api('GET', '/audit')).body.items as { action: string; target: string }[]
+      assert.ok(trail.some((a) => a.action === 'export-download' && a.target === rec.id))
+
+      const get = (route: string, method = 'GET') =>
+        t.retention.handle(new Request(`http://admin/api/v1/retention/exports${route}`, { method }))
+      assert.equal((await get('/nope/download')).status, 404)
+      assert.equal((await get('/..%2F..%2Fstate%2Fpolicies/download')).status, 404)
+      assert.equal((await get(`/${rec.id}/files`)).status, 404)
+      assert.equal((await get(`/${rec.id}/download/x`)).status, 404)
+      assert.equal((await get(`/${rec.id}/download`, 'POST')).status, 405)
     } finally {
       await t.close()
     }
@@ -200,6 +244,9 @@ describe('retention API', () => {
       const started = await t.api('POST', '/exports', { principal: 'carol@three.test' })
       await waitFor(async () => (await t.api('GET', `/exports/${started.body.id}`)).body.status === 'failed', 'failure')
       assert.equal((await t.api('GET', `/exports/${started.body.id}`)).body.error, 'store away')
+      const download = await t.api('GET', `/exports/${started.body.id}/download`)
+      assert.equal(download.status, 409)
+      assert.equal(download.body.type, 'not-done')
       t.store.open = get
     } finally {
       await t.close()

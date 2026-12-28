@@ -157,7 +157,7 @@ test("AD-RET-007: an export lists the account's mail and where it is, and a refu
     await expect(row.locator('td').nth(0)).toHaveText('done', { timeout: 1000 })
   }).toPass({ timeout: 20_000 })
   await expect(row.locator('td').nth(1)).toHaveText(/^3 messages, 0 calendar and contact items, \d+ B$/)
-  const where = (await row.locator('td').nth(2).textContent()) ?? ''
+  const where = (await row.locator('td').nth(2).locator('.mono').textContent()) ?? ''
   expect(fs.existsSync(where.trim())).toBe(true)
   // an unknown account
   await exports.getByLabel('Account (login or address)').fill(`nobody-${unique('x')}@admin.test`)

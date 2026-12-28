@@ -633,6 +633,28 @@ describe('onboarding', () => {
     await s.directory.deleteDomain(domain)
   })
 
+  test('wizard: a relay or alias domain is created without the DKIM steps, and an existing one is not changed', async () => {
+    const s = await signedIn()
+    const [relay, alias] = [`${unique('r')}.test`, `${unique('a')}.test`]
+    const w = new OnboardingWizard(s.directory, s.onboard)
+    assert.equal(await w.createRouted({ name: relay, kind: 'relay' }), relay)
+    assert.equal(await w.createRouted({ name: alias, kind: 'alias', aliasOf: relay }), alias)
+    const made = (await s.directory.domains()).filter((d) => [relay, alias].includes(d.name))
+    assert.deepEqual(Object.fromEntries(made.map((d) => [d.name, [d.kind, d.aliasOf]])), {
+      [relay]: ['relay', undefined],
+      [alias]: ['alias', relay],
+    })
+    assert.equal(w.state.step, 'domain')
+    assert.equal(await w.createRouted({ name: relay, kind: 'alias', aliasOf: alias }), null)
+    assert.match(w.state.error ?? '', /already exists/)
+    assert.equal((await s.directory.domain(relay)).kind, 'relay')
+    assert.equal(await w.createRouted({ name: `${unique('x')}.test`, kind: 'alias', aliasOf: 'not a domain' }), null)
+    assert.match(w.state.error ?? '', /not a domain is not a valid domain name/)
+    assert.equal(await w.createRouted({ name: `${unique('x')}.test`, kind: 'alias' }), null)
+    assert.match(w.state.error ?? '', /empty name/)
+    for (const d of [alias, relay]) await s.directory.deleteDomain(d)
+  })
+
   test('publishing: credentials, preview with a conflict, apply, and the check sees the records', async () => {
     const s = await signedIn()
     const domain = `${unique('p')}.test`
@@ -762,6 +784,8 @@ describe('server core', () => {
     assert.equal((await s.server.item(one.id)).id, one.id)
     assert.equal((await s.server.queue({ domain: 'a.defer.test', state: 'deferred' }, { limit: 10 })).items.length, 1)
     assert.equal(await s.server.retry({ domain: 'a.defer.test' }), 1)
+    await assert.rejects(s.server.release(one.id), (e: ApiError) => e.status === 409)
+    await assert.rejects(s.server.release('no-such-item'), (e: ApiError) => e.status === 404)
     const explained = await s.server.explain(one.id)
     assert.equal(explained.id, one.id)
     assert.ok(explained.decisions.length > 0)

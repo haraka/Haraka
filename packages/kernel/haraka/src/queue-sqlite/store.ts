@@ -210,6 +210,10 @@ function filterSql(
 ): { where: string; params: SQLInputValue[] } {
   const parts: string[] = []
   const params: SQLInputValue[] = []
+  if (f.id !== undefined) {
+    parts.push('i.id = ?')
+    params.push(f.id)
+  }
   if (f.class !== undefined) {
     parts.push('d.class = ?')
     params.push(f.class)

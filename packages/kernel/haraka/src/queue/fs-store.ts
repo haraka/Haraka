@@ -1837,6 +1837,7 @@ export class FsQueueStore implements QueueStore {
 
   #matches(e: Entry, f: QueueFilter, now: number): boolean {
     const i = e.item
+    if (f.id !== undefined && i.id !== f.id) return false
     if (f.class !== undefined && i.destination.class !== f.class) return false
     if (f.domain !== undefined && i.destination.domain !== f.domain.toLowerCase()) return false
     if (f.tenant !== undefined && i.tenant !== f.tenant) return false

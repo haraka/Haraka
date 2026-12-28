@@ -24,6 +24,8 @@ export interface DomainInput {
   readonly name: string
   readonly tenant?: string | null
   readonly kind?: Domain['kind']
+  /** The domain an `alias` domain delivers to. */
+  readonly aliasOf?: string
 }
 
 /**
@@ -80,6 +82,36 @@ export class OnboardingWizard {
         await this.#dir.putDomain({ name, tenant: input.tenant ?? null, kind: input.kind ?? 'local' })
       return { domain: name, step: 'dkim', keys: sortKeys(await this.#onboard.dkim(name)) }
     })
+  }
+
+  /**
+   * Creates a relay or alias domain. It has no DKIM keys or records to set up, so the steps are skipped; one that
+   * exists is not changed.
+   */
+  createRouted(input: DomainInput & { readonly kind: 'relay' | 'alias' }): Promise<string | null> {
+    const name = domainName(input.name)
+    const aliasOf = input.kind === 'alias' ? domainName(input.aliasOf ?? '') : undefined
+    const bad = name === null ? input.name : aliasOf === null ? (input.aliasOf ?? '') : null
+    if (bad !== null) {
+      const typed = bad.trim()
+      this.store.set({
+        error: typed ? adminDns.t('wizard.invalidName', { name: typed }) : adminDns.t('wizard.emptyName'),
+      })
+      return Promise.resolve(null)
+    }
+    let created: string | null = null
+    return this.#run(async () => {
+      if ((await this.#dir.domains()).some((d) => d.name === name))
+        throw new Error(adminDns.t('wizard.exists', { name: name as string }))
+      await this.#dir.putDomain({
+        name: name as string,
+        tenant: input.tenant ?? null,
+        kind: input.kind,
+        ...(aliasOf ? { aliasOf } : {}),
+      })
+      created = name
+      return {}
+    }).then(() => created)
   }
 
   /** Opens the wizard on an existing domain. */
