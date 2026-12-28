@@ -67,7 +67,7 @@ const fr: Translation<typeof smime.en> = {
   'cert.expired': '{name} · émis par {issuer} · expiré le {date}',
   'cert.remove': 'Retirer',
   'cert.removeLabel': 'Retirer {name}',
-  'cert.removeKey.title': 'Retirer le certificat de {name} ?',
+  'cert.removeKey.title': 'Retirer le certificat de {name}?',
   'cert.removeKey.message':
     'Sa clé privée est supprimée de ce navigateur. S’il s’agit de la seule copie, vous ne pourrez plus ouvrir les courriels chiffrés pour ce certificat.',
   'error.locked': 'Déverrouillez d’abord votre clé S/MIME',
