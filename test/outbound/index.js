@@ -290,6 +290,14 @@ describe('outbound', () => {
             }
         })
 
+        it('replaces an empty Message-Id', async (tc) => {
+            const sent = new Promise((resolve) => tc.mock.method(plugins, 'run_hooks', (hook, conn) => resolve(conn)))
+            outbound.send_email('a@example.com', 'b@example.com', 'Message-Id: <>\r\nSubject: x\r\n\r\nbody\r\n')
+            const { transaction } = await sent
+            assert.equal(transaction.header.get_all('Message-Id').length, 1)
+            assert.match(transaction.header.get('Message-Id'), new RegExp(`^<${transaction.uuid}@.+>`))
+        })
+
         it('adds missing Message-Id/Date and prepends Received before queueing', async () => {
             process.env.HARAKA_TEST_DIR = path.resolve('test')
 
