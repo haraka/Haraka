@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import { describe, it } from 'node:test'
 
 import { authenticate, forward, proxy } from './fixtures/backend.js'
 
 const DEFAULTS = { connect: '220 mx', EHLO: '250 mx', MAIL: '250 ok', RCPT: '250 ok', DATA: '354 go', '.': '250 ok' }
 const STEPS = Object.keys(DEFAULTS)
+const ca = fs.readFileSync(new URL('./config/tls_cert.pem', import.meta.url))
 const STARTTLS = ['250-mx', '250 STARTTLS']
 
 // where the backend's answer to a step ends the smtp_proxy session
@@ -35,6 +37,8 @@ for (const [name, run] of Object.entries({ forward, proxy })) {
         it('delivers a large message', (tc) => delivers(tc, {}, { size: 5e6 }))
         it('delivers after EHLO is refused', (tc) => delivers(tc, { EHLO: '500 what' }))
         it('delivers over TLS', (tc) => delivers(tc, { EHLO: STARTTLS }, { tls: 'opportunistic' }))
+        it('delivers over TLS to an IP address in the certificate', (tc) =>
+            delivers(tc, { EHLO: STARTTLS }, { tls: 'verified', ca }))
         it('delivers a large message over TLS', (tc) =>
             delivers(tc, { EHLO: STARTTLS }, { tls: 'opportunistic', size: 5e6 }))
 

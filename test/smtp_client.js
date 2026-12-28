@@ -611,6 +611,14 @@ describe('SMTPClient#load_tls_options', () => {
         assert.equal(client.tls_options.servername, 'mx.example.com')
     })
 
+    for (const host of ['127.0.0.1', '::1']) {
+        it(`names no server for ${host}`, () => {
+            const client = makeClient({ host })
+            client.load_tls_options({})
+            assert.deepEqual(client.tls_options, { host })
+        })
+    }
+
     it('merges additional opts into tls_options', () => {
         const client = makeClient()
         client.load_tls_options({ key: Buffer.from('secret'), minVersion: 'TLSv1.3' })

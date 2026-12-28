@@ -38,6 +38,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix(outbound): AUTH LOGIN with an all-digit user or password
 - fix(smtp_client): two replies at once no longer shift the replies after them
 - fix(smtp_client): an acceptance sent before the end of the message doesn't count as delivery
+- fix(smtp_client): on Node 26, STARTTLS with a backend at an IP address no longer crashes
 - fix(auth_proxy): a 235 sent along with an earlier reply doesn't accept a password
 - fix(auth_proxy): stop reading after a reply that is garbled or too long
 - fix(auth_proxy): accept replies without text

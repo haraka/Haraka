@@ -69,9 +69,10 @@ function make_plugin(name, main) {
     return plugin
 }
 
-export function forward(tc, script, { rcpts = ['a'], size, ...cfg } = {}) {
+export function forward(tc, script, { rcpts = ['a'], size, ca, ...cfg } = {}) {
     return with_servers(tc, [script], async ([{ port }]) => {
         const plugin = make_plugin('queue/smtp_forward', { host: '127.0.0.1', port, ...cfg })
+        if (ca) plugin.tls_options.ca = ca
         const connection = make_connection(rcpts, size)
         const calls = { count: 0 }
         const result = await call((next) => plugin.queue_forward(next, connection), calls)
@@ -79,9 +80,10 @@ export function forward(tc, script, { rcpts = ['a'], size, ...cfg } = {}) {
     })
 }
 
-export function proxy(tc, script, { rcpts = ['a'], size, ...cfg } = {}) {
+export function proxy(tc, script, { rcpts = ['a'], size, ca, ...cfg } = {}) {
     return with_servers(tc, [script], async ([{ port }]) => {
         const plugin = make_plugin('queue/smtp_proxy', { host: '127.0.0.1', port, enable_outbound: true, ...cfg })
+        if (ca) plugin.tls_options.ca = ca
         const connection = make_connection(rcpts, size)
         const outcome = {}
         const calls = { count: 0 }

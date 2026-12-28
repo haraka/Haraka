@@ -273,7 +273,10 @@ class SMTPClient extends events.EventEmitter {
     }
 
     load_tls_options(opts = {}) {
-        this.tls_options = { servername: this.host, ...opts }
+        // RFC 6066 §3: a server name is never an IP address, and Node 26 throws on one.
+        // The certificate is checked against host then.
+        const peer = net.isIP(this.host) ? { host: this.host } : { servername: this.host }
+        this.tls_options = { ...peer, ...opts }
     }
 
     send_command(command, data) {
