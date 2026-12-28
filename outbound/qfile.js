@@ -10,6 +10,11 @@ const _qfile = {
         return hostname.replace(/\\/g, '\\057').replace(/:/g, '\\072').replace(/_/g, '\\137')
     },
 
+    // inverse of hostname(): parts() must hand back the raw host, or
+    // name(parts) escapes the escapes again on every queue rename
+    unescape_host: (host) =>
+        host.replace(/\\(057|072|137)/g, (match, octal) => ({ '057': '\\', '072': ':', 137: '_' })[octal]),
+
     name(overrides) {
         const o = overrides || {}
         const time = _qfile.time()
@@ -82,7 +87,7 @@ const _qfile = {
             pid: parseInt(p[3]),
             uid: p[4],
             counter: parseInt(p[5]),
-            host: p[6],
+            host: _qfile.unescape_host(p[6]),
             age: time - parseInt(p[0]),
         }
     },

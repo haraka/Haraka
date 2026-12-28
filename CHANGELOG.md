@@ -25,6 +25,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix(smtp_proxy): enable_outbound=false leaves relayed mail to outbound
 - fix(outbound): split mail keeps its retry count
 - fix(outbound): send_email works without a callback
+- fix(outbound): stable host in queue renames
 
 ### [3.6.1] - 2026-12-28
 
