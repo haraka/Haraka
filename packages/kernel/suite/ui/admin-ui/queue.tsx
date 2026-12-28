@@ -161,6 +161,19 @@ export function Queue(): JSX.Element {
                   <td class="break">{lastError(it)}</td>
                   <td>
                     <div class="actions">
+                      {state === 'quarantined' ? (
+                        <ConfirmButton
+                          label={t('release')}
+                          confirm={t('release.confirm')}
+                          onConfirm={() =>
+                            action.run(async () => {
+                              await session.server.release(it.id)
+                              notify(t('release.done'))
+                              list.reload()
+                            })
+                          }
+                        />
+                      ) : null}
                       <ConfirmButton
                         label={t('delete')}
                         confirm={t('delete.confirm')}
@@ -308,6 +321,19 @@ export function QueueDetail({ id, explain }: { id: string; explain: boolean }): 
             <a class="button" href={formatRoute({ view: 'queue', id: it.id, sub: explain ? null : 'explain' })}>
               {explain ? t('detail.hideExplain') : t('detail.explain')}
             </a>
+            {it.quarantined ? (
+              <ConfirmButton
+                label={t('release')}
+                confirm={t('release.confirm')}
+                onConfirm={() =>
+                  action.run(async () => {
+                    await session.server.release(it.id)
+                    notify(t('release.done'))
+                    item.reload()
+                  })
+                }
+              />
+            ) : null}
             <ConfirmButton
               label={t('delete')}
               confirm={t('delete.confirm')}

@@ -1,4 +1,4 @@
-import { BOUNCE_CATEGORIES, type BounceCategory, type TenantId } from '#core'
+import { BOUNCE_CATEGORIES, type BounceCategory, type QueueId, type TenantId } from '#core'
 import { type EgressAdmin, ShapingError } from '#outbound'
 import {
   checkBounceReason,
@@ -344,6 +344,21 @@ export function queueBulkRoutes(core: QueueAdminCore): AdminRoute[] {
         const filter = queueFilter(url)
         return changed(req, 'queue.retry', t, {}, 'retried', () => each(q, t, (f) => q.retryNow({ ...filter, ...f })))
       }),
+    },
+    {
+      method: 'POST',
+      path: '/queue/:id/release',
+      scope: 'operator',
+      handle: (req, p) =>
+        run(async (q) => {
+          const id = p.id as QueueId
+          const item = await q.get(id)
+          if (item === null) return json({ error: 'not found' }, 404)
+          if (!item.quarantined) return json({ error: 'the item is not quarantined' }, 409)
+          const released = await q.retryNow({ id, state: 'quarantined' })
+          core.audit(req, 'queue.release', JSON.stringify({ id, reason: item.quarantined.reason }), released)
+          return json({ released })
+        })(req),
     },
     {
       method: 'POST',

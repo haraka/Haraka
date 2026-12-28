@@ -336,6 +336,7 @@ function filterSql(
     params.push(v)
     return `$${first + params.length - 1}`
   }
+  if (f.id !== undefined) parts.push(`i.id = ${p(f.id)}`)
   if (f.class !== undefined) parts.push(`d.class = ${p(f.class)}`)
   // a domain is matched by its `dests` ids, looked up first: with `i.dest_id = <one id>` the planner walks `items_dest`
   // in age order; given the domain (or a subquery) it walked the whole age index (80-120 ms at a million items)

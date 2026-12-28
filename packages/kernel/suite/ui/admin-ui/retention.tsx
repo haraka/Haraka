@@ -395,7 +395,14 @@ function Exports(): JSX.Element {
                     formatBytes(x.bytes),
                   ].join(', ')}
                 </td>
-                <td class="mono">{x.location}</td>
+                <td>
+                  <div class="mono">{x.location}</div>
+                  {x.status === 'done' ? (
+                    <a href={session.api.url(session.retention.exportDownloadPath(x.id))} download>
+                      {t('exports.download')}
+                    </a>
+                  ) : null}
+                </td>
               </tr>
             ))}
           </tbody>

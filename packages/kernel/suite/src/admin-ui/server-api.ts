@@ -180,6 +180,9 @@ export class ServerApi {
   /** Makes matching deferred items ready now; the number retried. */
   retry = async (filter: QueueFilter = {}): Promise<number> =>
     (await this.#call(() => this.#api.post<{ retried: number }>(`/queue/retry${queueQuery(filter)}`))).retried
+  /** Takes a quarantined item out of quarantine and retries it now. */
+  release = (id: string): Promise<void> =>
+    this.#call(async () => void (await this.#api.post(`/queue/${seg(id)}/release`)))
   /** `'pending'`: the item is under delivery, and goes when that attempt ends. */
   remove = (id: string): Promise<'removed' | 'pending'> =>
     this.#call(async () =>
