@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix(block_me): don't relay the block request after acting on it
 - fix(delay_deny): add the X-Haraka-Fail-Pre header, naming the plugins that objected
 - fix(smtp_client): apply connect_timeout from smtp_forward.ini and smtp_proxy.ini
+- fix(outbound): send_email keeps headers when the body is missing
 
 ### [3.6.1] - 2026-12-28
 

@@ -133,21 +133,20 @@ outbound.send_email = function (from, to, contents, next, options = {}) {
 
     transaction.rcpt_to = to
 
-    // Set data_lines to lines in contents
+    let read
     if (typeof contents == 'string') {
         for (const line of contents.match(/[^\n]*\n|[^\n]+$/g) ?? []) {
             add_queue_lines(transaction, Buffer.from(line), dot_stuffed)
         }
     } else {
         // Assume a stream
-        stream_line_reader(contents, transaction, dot_stuffed)
-            .then(() => queue_sent_email(transaction, options, next))
-            .catch((err) => next(constants.denysoft, `Error queueing the message: ${err}`))
-        return
+        read = stream_line_reader(contents, transaction, dot_stuffed)
     }
 
-    transaction.message_stream.add_line_end()
-    queue_sent_email(transaction, options, next)
+    Promise.resolve(read)
+        .then(() => transaction.end_data())
+        .then(() => queue_sent_email(transaction, options, next))
+        .catch((err) => next(constants.denysoft, `Error queueing the message: ${err}`))
 }
 
 function queue_sent_email(transaction, options, next) {
@@ -227,7 +226,6 @@ async function stream_line_reader(stream, transaction, dot_stuffed) {
 
     if (high_surrogate) current_data = Buffer.concat([current_data, Buffer.from(high_surrogate)])
     if (current_data.length) add_queue_lines(transaction, current_data, dot_stuffed)
-    transaction.message_stream.add_line_end()
 }
 
 function get_deliveries(transaction) {
