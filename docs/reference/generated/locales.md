@@ -32,7 +32,7 @@ The locales with a catalog. Any `fr` or `fr-*` tag resolves to `fr-CA`; any othe
 
 ## Namespaces
 
-62 namespaces and 2,972 keys in English. A namespace is `agent` until people of the community review its French and record it in `docs/l10n/fr-CA/review.json` ([how to review](../../dev/localization.md#review-a-translation)).
+62 namespaces and 2,988 keys in English. A namespace is `agent` until people of the community review its French and record it in `docs/l10n/fr-CA/review.json` ([how to review](../../dev/localization.md#review-a-translation)).
 
 | Namespace | Keys | fr-CA review | Module |
 | --- | --- | --- | --- |
@@ -79,22 +79,22 @@ The locales with a catalog. Any `fr` or `fr-*` tag resolves to `fr-CA`; any othe
 | `webmail-boot` | 2 | agent | [suite/ui/webmail/boot.i18n.ts](../../../packages/kernel/suite/ui/webmail/boot.i18n.ts) |
 | `webmail-calendar` | 176 | agent | [suite/src/webmail/cal/calendar.i18n.ts](../../../packages/kernel/suite/src/webmail/cal/calendar.i18n.ts) |
 | `webmail-compose` | 80 | agent | [suite/src/webmail/compose.i18n.ts](../../../packages/kernel/suite/src/webmail/compose.i18n.ts) |
-| `webmail-contacts` | 102 | agent | [suite/src/webmail/contacts.i18n.ts](../../../packages/kernel/suite/src/webmail/contacts.i18n.ts) |
+| `webmail-contacts` | 103 | agent | [suite/src/webmail/contacts.i18n.ts](../../../packages/kernel/suite/src/webmail/contacts.i18n.ts) |
 | `webmail-core` | 5 | agent | [suite/ui/webmail/core.i18n.ts](../../../packages/kernel/suite/ui/webmail/core.i18n.ts) |
 | `webmail-dialogs` | 7 | agent | [suite/ui/webmail/dialogs.i18n.ts](../../../packages/kernel/suite/ui/webmail/dialogs.i18n.ts) |
 | `webmail-files` | 207 | agent | [suite/src/webmail/files.i18n.ts](../../../packages/kernel/suite/src/webmail/files.i18n.ts) |
-| `webmail-filters` | 76 | agent | [suite/ui/webmail/filters.i18n.ts](../../../packages/kernel/suite/ui/webmail/filters.i18n.ts) |
+| `webmail-filters` | 80 | agent | [suite/ui/webmail/filters.i18n.ts](../../../packages/kernel/suite/ui/webmail/filters.i18n.ts) |
 | `webmail-folders` | 6 | agent | [suite/src/webmail/folders.i18n.ts](../../../packages/kernel/suite/src/webmail/folders.i18n.ts) |
 | `webmail-jmap` | 3 | agent | [suite/src/webmail/jmap/client.i18n.ts](../../../packages/kernel/suite/src/webmail/jmap/client.i18n.ts) |
-| `webmail-keys` | 61 | agent | [suite/src/webmail/keys.i18n.ts](../../../packages/kernel/suite/src/webmail/keys.i18n.ts) |
-| `webmail-mail` | 134 | agent | [suite/ui/webmail/mail.i18n.ts](../../../packages/kernel/suite/ui/webmail/mail.i18n.ts) |
+| `webmail-keys` | 63 | agent | [suite/src/webmail/keys.i18n.ts](../../../packages/kernel/suite/src/webmail/keys.i18n.ts) |
+| `webmail-mail` | 136 | agent | [suite/ui/webmail/mail.i18n.ts](../../../packages/kernel/suite/ui/webmail/mail.i18n.ts) |
 | `webmail-mail-model` | 40 | agent | [suite/src/webmail/state/mail-model.i18n.ts](../../../packages/kernel/suite/src/webmail/state/mail-model.i18n.ts) |
-| `webmail-masked` | 20 | agent | [suite/ui/webmail/masked.i18n.ts](../../../packages/kernel/suite/ui/webmail/masked.i18n.ts) |
+| `webmail-masked` | 24 | agent | [suite/ui/webmail/masked.i18n.ts](../../../packages/kernel/suite/ui/webmail/masked.i18n.ts) |
 | `webmail-notifications` | 13 | agent | [suite/ui/webmail/notifications.i18n.ts](../../../packages/kernel/suite/ui/webmail/notifications.i18n.ts) |
-| `webmail-settings` | 48 | agent | [suite/ui/webmail/settings.i18n.ts](../../../packages/kernel/suite/ui/webmail/settings.i18n.ts) |
+| `webmail-settings` | 49 | agent | [suite/ui/webmail/settings.i18n.ts](../../../packages/kernel/suite/ui/webmail/settings.i18n.ts) |
 | `webmail-sharing` | 88 | agent | [suite/src/webmail/sharing.i18n.ts](../../../packages/kernel/suite/src/webmail/sharing.i18n.ts) |
 | `webmail-shell` | 68 | agent | [suite/ui/webmail/shell.i18n.ts](../../../packages/kernel/suite/ui/webmail/shell.i18n.ts) |
 | `webmail-signin` | 16 | agent | [suite/src/webmail/auth.i18n.ts](../../../packages/kernel/suite/src/webmail/auth.i18n.ts) |
-| `webmail-smime` | 85 | agent | [suite/src/webmail/smime/smime.i18n.ts](../../../packages/kernel/suite/src/webmail/smime/smime.i18n.ts) |
+| `webmail-smime` | 87 | agent | [suite/src/webmail/smime/smime.i18n.ts](../../../packages/kernel/suite/src/webmail/smime/smime.i18n.ts) |
 | `webmail-sw` | 8 | agent | [suite/src/webmail/sw.i18n.ts](../../../packages/kernel/suite/src/webmail/sw.i18n.ts) |
 | `webmail-uploads` | 32 | agent | [suite/src/webmail/state/uploads.i18n.ts](../../../packages/kernel/suite/src/webmail/state/uploads.i18n.ts) |
