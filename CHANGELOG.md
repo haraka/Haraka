@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix(smtp_client): apply connect_timeout from smtp_forward.ini and smtp_proxy.ini
 - fix(outbound): send_email keeps headers when the body is missing
 - fix(outbound): a bounce for some recipients says why each failed
+- fix(delay_deny): refuse only the recipient that was denied
 
 ### [3.6.1] - 2026-12-28
 
