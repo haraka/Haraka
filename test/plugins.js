@@ -489,3 +489,126 @@ describe('run_hooks cancellation', () => {
         assert.deepEqual(responses, [])
     })
 })
+
+describe('next.signal and next.deadline', () => {
+    let saved, conn, responses
+
+    beforeEach(() => {
+        saved = { hooks: plugin.registered_hooks, plugins: plugin.registered_plugins }
+        plugin.registered_hooks = {}
+        plugin.registered_plugins = {}
+        responses = []
+        const log = () => {}
+        conn = {
+            notes: {},
+            hooks_to_run: [],
+            logdebug: log,
+            loginfo: log,
+            logcrit: log,
+            logerror: log,
+            lognotice: log,
+            mail_respond: (retval) => responses.push(retval),
+            disconnect_respond: log,
+        }
+    })
+
+    afterEach(() => {
+        plugin.registered_hooks = saved.hooks
+        plugin.registered_plugins = saved.plugins
+    })
+
+    const run = (handler, timeout = 0) => {
+        const pi = new plugin.Plugin('test')
+        pi.timeout = timeout
+        pi.handler = handler
+        plugin.registered_plugins.test = pi
+        plugin.registered_hooks.mail = [{ plugin: 'test', method: 'handler' }]
+        plugin.run_hooks('mail', conn, [])
+    }
+
+    it('aborts when the hook times out, and a listener cannot change the answer', (tc) => {
+        tc.mock.timers.enable({ apis: ['setTimeout'] })
+        let next
+        run((n) => {
+            next = n
+            n.signal.addEventListener('abort', () => n(constants.ok))
+        }, 2)
+        tc.mock.timers.tick(1999)
+        assert.equal(next.signal.aborted, false)
+        tc.mock.timers.tick(1)
+        assert.equal(next.signal.aborted, true)
+        assert.deepEqual(responses, [constants.denysoft])
+    })
+
+    it('aborts on a timeout while the client is disconnecting', (tc) => {
+        tc.mock.timers.enable({ apis: ['setTimeout'] })
+        class Connection {}
+        conn = Object.assign(new Connection(), conn)
+        let aborted = false
+        run((next) => next.signal.addEventListener('abort', () => (aborted = true)), 2)
+        conn.state = constants.connection.state.DISCONNECTING
+        tc.mock.timers.tick(2000)
+        assert.equal(aborted, true)
+        assert.deepEqual(responses, [])
+    })
+
+    it('aborts when a disconnect cancels the hook', () => {
+        let signal
+        run((next) => (signal = next.signal))
+        plugin.run_hooks('disconnect', conn, [])
+        assert.equal(signal.aborted, true)
+        assert.deepEqual(responses, [])
+    })
+
+    it('aborts when the plugin throws without answering', () => {
+        let signal
+        run((next) => {
+            signal = next.signal
+            throw new Error('oops')
+        })
+        assert.equal(signal.aborted, true)
+        assert.deepEqual(responses, [constants.cont])
+    })
+
+    it('does not abort when the plugin throws after answering', () => {
+        let signal
+        run((next) => {
+            signal = next.signal
+            next(constants.ok)
+            throw new Error('oops')
+        })
+        assert.equal(signal.aborted, false)
+        assert.deepEqual(responses, [constants.ok])
+    })
+
+    it('is already aborted when first read after the hook ended', () => {
+        let next
+        run((n) => (next = n))
+        plugin.run_hooks('disconnect', conn, [])
+        assert.equal(next.signal.aborted, true)
+    })
+
+    it('does not abort when the plugin answers', () => {
+        let signal
+        run((next) => {
+            signal = next.signal
+            next(constants.ok)
+        })
+        plugin.run_hooks('disconnect', conn, [])
+        assert.equal(signal.aborted, false)
+        assert.deepEqual(responses, [constants.ok])
+    })
+
+    for (const [timeout, deadline] of [
+        [30, 31_000],
+        [0, undefined],
+    ]) {
+        it(`deadline is ${deadline} with a timeout of ${timeout}`, (tc) => {
+            tc.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1000 })
+            let next
+            run((n) => (next = n), timeout)
+            assert.equal(next.deadline, deadline)
+            next()
+        })
+    }
+})

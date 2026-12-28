@@ -450,11 +450,18 @@ plugins.run_next_hook = (hook, object, params) => {
     let timed_out = false
     let cancelled = false
     let item
+    let gave_up = false
+    let abort_controller
 
+    function give_up() {
+        gave_up = true
+        abort_controller?.abort()
+    }
     function cancel() {
         if (timeout_id) clearTimeout(timeout_id)
         cancelled = true
         if (object.current_hook === item) object.current_hook = null
+        give_up()
     }
     function callback(retval, msg) {
         if (timeout_id) clearTimeout(timeout_id)
@@ -494,6 +501,15 @@ plugins.run_next_hook = (hook, object, params) => {
         }
     }
 
+    // created on demand: hooks run far more often than plugins need a signal
+    Object.defineProperty(callback, 'signal', {
+        get() {
+            abort_controller ??= new AbortController()
+            if (gave_up) abort_controller.abort()
+            return abort_controller.signal
+        },
+    })
+
     if (!object.hooks_to_run.length) return callback()
 
     // shift the next one off the stack and run it.
@@ -505,7 +521,10 @@ plugins.run_next_hook = (hook, object, params) => {
             timed_out = true
             object.logcrit(`Plugin ${item[0].name} timed out on hook ${hook} - make sure it calls the callback`)
             callback(constants.denysoft, 'plugin timeout')
+            // last, so a listener that calls next() can't replace that answer
+            give_up()
         }, item[0].timeout * 1000)
+        callback.deadline = Date.now() + item[0].timeout * 1000
     }
 
     if (hook !== 'log') {
@@ -525,7 +544,9 @@ plugins.run_next_hook = (hook, object, params) => {
         if (hook !== 'log') {
             object.logcrit(`Plugin ${item[0].name} failed:`, err)
         }
+        const answered = called_once
         callback()
+        if (!answered) give_up()
     }
 }
 

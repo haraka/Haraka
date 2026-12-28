@@ -4,6 +4,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+#### Added
+
+- feat(plugins): next.signal and next.deadline tell a plugin when Haraka stops waiting
+
 #### Changed
 
 - change(outbound): a split message no longer keeps its parent in memory
