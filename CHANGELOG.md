@@ -24,8 +24,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### [3.6.1] - 2026-12-28
 
-#### Fixed
-
 - fix(auth): AUTH exchanges start, cancel and end per RFC 4954 #3767, #3783
 - fix(auth): 504 to an unknown AUTH mechanism #3784
 - fix(auth): 454 when an AUTH hook times out, and ignore its late result #3770
