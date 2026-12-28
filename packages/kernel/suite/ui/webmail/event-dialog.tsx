@@ -149,12 +149,14 @@ export function EventDialog({
         noValidate
         onSubmit={(e) => {
           e.preventDefault()
-          // WebKit calls an emptied optional date invalid and blocks the submit with no message: only the
-          // required fields are checked here, and an emptied Last date means no end
-          const empty = [...e.currentTarget.querySelectorAll<HTMLInputElement>('input[required]')].find(
-            (input) => input.value === '',
+          // WebKit calls an emptied optional date invalid with no message and blocks the submit silently: only a
+          // field that names a problem blocks it, and an emptied Last date means no end
+          const blocked = [...e.currentTarget.elements].find(
+            (el): el is HTMLInputElement =>
+              el instanceof HTMLInputElement &&
+              ((el.required && el.value === '') || (!el.validity.valid && el.validationMessage !== '')),
           )
-          if (empty) return void empty.reportValidity()
+          if (blocked) return void blocked.reportValidity()
           save()
         }}
       >
