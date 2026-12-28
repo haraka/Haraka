@@ -35,6 +35,7 @@ export const sharingText = defineNamespace('webmail-sharing', {
     'Everything inside this folder gets the same access. People need to sign in. Only people you share with can open it.',
   'share.people': 'People with access',
   'share.empty': 'Only you.',
+  'share.hidden': 'You cannot see who has access.',
   'share.accessFor': 'Access for {name}',
   'share.removeLabel': 'Remove {name}',
   'share.add': 'Add people or groups',

@@ -1,6 +1,6 @@
 import { formatAddress, invalidAddresses, parseAddresses } from '../compose.ts'
 import { calendarText as cal } from './calendar.i18n.ts'
-import { type Repeat, repeatOf, ruleOf, WEEKDAYS } from './recurrence.ts'
+import { defaultUntil, type Repeat, repeatOf, ruleOf, WEEKDAYS } from './recurrence.ts'
 import { DAY_MS, durationMs, formatDuration, localMs, parseDuration, toLocal, weekday } from './time.ts'
 import type { Alert, CalendarEvent, Participant, Weekday } from './types.ts'
 
@@ -23,6 +23,8 @@ export interface EventForm {
   readonly alerts: readonly number[]
   /** Addresses, comma separated. */
   readonly participants: string
+  /** The Starts (local ms) the repeat's weekday and last date follow: kept while Starts is cleared. */
+  readonly repeatStart: number
   /** The video call checkbox; null until the user touches it, so a new event's default follows its invitees. */
   readonly video: boolean | null
 }
@@ -120,6 +122,7 @@ export function newForm(start: number, opts: { calendarId: string; zone: string;
     repeat: repeatOf(null, start),
     alerts: [],
     participants: '',
+    repeatStart: start,
     video: null,
   }
 }
@@ -150,6 +153,7 @@ export function formOf(e: CalendarEvent, zone: string): EventForm {
       .filter((p) => p.email ?? p.calendarAddress)
       .map((p) => formatAddress({ name: p.name ?? null, email: participantEmail(p) }))
       .join(', '),
+    repeatStart: start,
     video: e[VIDEO_PROPERTY] === true,
   }
 }
@@ -164,16 +168,22 @@ export function formStart(f: EventForm): number {
 }
 
 /**
- * `after` with the custom repeat's weekday moved to the new Starts, while it is still the one of the old Starts: the
- * form opens with the weekday of the day it was opened on, before the user picks the real date.
+ * `after` with the repeat's weekday and last date moved to the new Starts, while they are still the defaults of the
+ * Starts they were made for: the form opens with those of the day it was opened on, before the user picks the real
+ * date. A cleared Starts moves nothing; the next date picked does, from the last one.
  */
 export function followStart(before: EventForm, after: EventForm): EventForm {
-  const from = formStart(before)
   const to = formStart(after)
-  if (Number.isNaN(from) || Number.isNaN(to)) return after
-  const { byDay } = after.repeat
-  if (byDay.length !== 1 || byDay[0] !== WEEKDAYS[weekday(from)]) return after
-  return { ...after, repeat: { ...after.repeat, byDay: [WEEKDAYS[weekday(to)] as Weekday] } }
+  if (Number.isNaN(to)) return after
+  const from = before.repeatStart
+  const { byDay, until } = after.repeat
+  const weekdayFollows = byDay.length === 1 && byDay[0] === WEEKDAYS[weekday(from)]
+  const repeat = {
+    ...after.repeat,
+    byDay: weekdayFollows ? [WEEKDAYS[weekday(to)] as Weekday] : byDay,
+    until: until === defaultUntil(from) ? defaultUntil(to) : until,
+  }
+  return { ...after, repeatStart: to, repeat }
 }
 
 export function formEnd(f: EventForm): number {

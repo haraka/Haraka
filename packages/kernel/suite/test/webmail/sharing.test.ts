@@ -382,10 +382,16 @@ describe('files sharing against the suite server', () => {
       ['Can view'],
     )
 
+    assert.deepEqual(
+      await a.shareWith('files', a.client.ownAccountId, middle),
+      {},
+      'nobody has access: empty, not hidden',
+    )
     const b = new SharingModel(client(BOB))
     await b.load()
     const shared = b.state.accounts.find((x) => x.name === ALICE.username)
     assert.ok(shared)
+    assert.equal(await b.shareWith('files', shared.accountId, leaf), null, 'a reader may not see who has access')
     assert.deepEqual(
       shared.files.map((f) => f.name),
       ['Leaf'],

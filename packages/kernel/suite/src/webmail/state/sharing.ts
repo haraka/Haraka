@@ -273,7 +273,7 @@ export class SharingModel {
     return cap?.currentUserPrincipalId ?? null
   }
 
-  /** A folder's, calendar's or address book's `shareWith` (null when the user may not share it). */
+  /** A folder's, calendar's or address book's `shareWith`: null when the user may not see it, `{}` when nobody has access. */
   async shareWith(kind: ShareKind, accountId: Id, id: Id): Promise<Readonly<Record<Id, JmapRightsObject>> | null> {
     const res = await this.client.call<GetResponse<{ id: Id; shareWith: Record<Id, JmapRightsObject> | null }>>(
       `${TYPE[kind]}/get`,

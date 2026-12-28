@@ -25,17 +25,10 @@ const go = (page: Page, hash: string) =>
   }, hash)
 const menu = (page: Page, name: string) => page.getByRole('menu', { name, exact: true })
 const item = (page: Page, name: string) => page.getByRole('menuitem', { name, exact: true })
-/**
- * Opens a popover and checks that the focus is on Edit. Other tests of the run change alice's calendar, the page
- * reloads on each push, and a reload moves the focus off Edit (BUG w3-cal-22); so the opening is retried as a whole.
- */
-async function opensFocused(page: Page, pop: Locator, open: () => Promise<void>): Promise<void> {
-  await expect(async () => {
-    if (await pop.count()) await page.keyboard.press('Escape')
-    await expect(pop).toHaveCount(0)
-    await open()
-    await expect(pop.getByRole('button', { name: 'Edit' })).toBeFocused({ timeout: 2000 })
-  }).toPass()
+/** Opens a popover and checks that the focus is on Edit. */
+async function opensFocused(pop: Locator, open: () => Promise<void>): Promise<void> {
+  await open()
+  await expect(pop.getByRole('button', { name: 'Edit' })).toBeFocused()
 }
 const confirm = (page: Page, title: string) => page.getByRole('dialog', { name: `Delete "${title}"?` })
 
@@ -98,7 +91,7 @@ test('WM-CAL-036: a click on an event box, all-day bar, month chip or agenda row
     await ready(page)
     const anchor = page.locator(selector).first()
     const pop = popover(page, name)
-    await opensFocused(page, pop, () => anchor.click())
+    await opensFocused(pop, () => anchor.click())
     await page.keyboard.press('Escape')
     await expect(pop).toHaveCount(0)
   }
@@ -615,7 +608,7 @@ test('WM-CAL-052: Enter and Space on a focused event open the popover', async ({
   await ready(page)
   const anchor = box(page, title)
   for (const key of ['Enter', 'Space']) {
-    await opensFocused(page, popover(page, title), async () => {
+    await opensFocused(popover(page, title), async () => {
       await anchor.focus()
       await page.keyboard.press(key)
     })

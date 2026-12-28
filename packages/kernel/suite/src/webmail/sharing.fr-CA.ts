@@ -36,6 +36,7 @@ const fr: Translation<typeof sharingText.en> = {
     'Tout le contenu de ce dossier a le même accès. Les personnes doivent se connecter. Seules les personnes avec qui vous le partagez peuvent l’ouvrir.',
   'share.people': 'Personnes ayant accès',
   'share.empty': 'Vous seulement.',
+  'share.hidden': 'Vous ne pouvez pas voir qui a accès.',
   'share.accessFor': 'Accès pour {name}',
   'share.removeLabel': 'Retirer {name}',
   'share.add': 'Ajouter des personnes ou des groupes',

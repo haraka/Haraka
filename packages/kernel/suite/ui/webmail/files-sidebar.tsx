@@ -1,6 +1,6 @@
 import type { JSX } from 'preact'
 import { useState } from 'preact/hooks'
-import { quotaLevel } from '../../src/webmail/files.ts'
+import { canAddHere, quotaLevel } from '../../src/webmail/files.ts'
 import { filesText } from '../../src/webmail/files.i18n.ts'
 import { formatSize } from '../../src/webmail/format.ts'
 import type { Route } from '../../src/webmail/routes.ts'
@@ -24,9 +24,7 @@ export function FilesSidebar({ route, onPick }: { route: Route; onPick: () => vo
   const [over, setOver] = useState<string | null>(null)
   const inRoute = route.kind === 'files' ? route : null
   const own = route.account === undefined
-  const canAdd =
-    place.kind === 'folder' &&
-    (place.id === null ? shown.limits.mayCreateTopLevelFileNode : folder?.mayAddChildren === true)
+  const canAdd = canAddHere(place, folder, shown.limits)
   const at = (hash: string) => () => {
     navigate(hash)
     onPick()

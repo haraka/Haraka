@@ -238,8 +238,9 @@ node exists. An upload that no node references is removed after 24 hours.
 moves when a file changes. A write that would exceed either is `overQuota`; a direct write answers 507.
 
 **Sharing.** `shareWith`, `myRights` and `isSubscribed` are on directories. A direct grant to one user subscribes them;
-a grant to a group or `anyone` does not. A share notification has `objectType` `FileNode`. The owner's account appears
-in the sharee's session with `mayCreateTopLevelFileNode: false`.
+a grant to a group or `anyone` does not. `shareWith` is `{}` for a directory nobody shares with, and null where the user
+may not read it. A share notification has `objectType` `FileNode`. The owner's account appears in the sharee's session
+with `mayCreateTopLevelFileNode: false`.
 
 **Push.** A file change reaches EventSource and WebSocket subscribers as a `FileNode` state change.
 

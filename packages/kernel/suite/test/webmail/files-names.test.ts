@@ -144,12 +144,17 @@ describe('rightsFor and canAddHere', () => {
     assert.equal(rightsFor(dir(null), ALL).mayRead, false)
   })
 
-  test('canAddHere: mayAddChildren in a folder, mayCreateTopLevelFileNode at the root', () => {
+  test('canAddHere: mayAddChildren in a folder, mayCreateTopLevelFileNode at the root, nothing elsewhere', () => {
     const cap = { mayCreateTopLevelFileNode: false } as FileNodeCapability
-    assert.equal(canAddHere(ALL, cap), true)
-    assert.equal(canAddHere(VIEW, cap), false)
-    assert.equal(canAddHere(null, cap), false)
-    assert.equal(canAddHere(null, { mayCreateTopLevelFileNode: true } as FileNodeCapability), true)
+    const root = { kind: 'folder', id: null } as const
+    const inside = { kind: 'folder', id: 'd' } as const
+    assert.equal(canAddHere(inside, ALL, cap), true)
+    assert.equal(canAddHere(inside, VIEW, cap), false)
+    assert.equal(canAddHere(inside, null, { mayCreateTopLevelFileNode: true } as FileNodeCapability), false)
+    assert.equal(canAddHere(root, null, cap), false)
+    assert.equal(canAddHere(root, null, { mayCreateTopLevelFileNode: true } as FileNodeCapability), true)
+    assert.equal(canAddHere({ kind: 'trash' }, ALL, cap), false)
+    assert.equal(canAddHere({ kind: 'shared' }, ALL, cap), false)
   })
 })
 

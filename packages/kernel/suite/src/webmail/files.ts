@@ -177,12 +177,17 @@ export function rightsFor(node: FileNode, folder: FileNodeRights | null): FileNo
   return folder ?? ALL_RIGHTS
 }
 
-/** New items may go into the folder on screen (`folder`; null at the top level, which `mayCreateTopLevelFileNode` governs). */
+/**
+ * New items may go into the place on screen: its rights (`folder`, still null while a folder loads) or, at the top
+ * level, `mayCreateTopLevelFileNode`. The Trash and "Shared with me" take none.
+ */
 export function canAddHere(
+  place: { readonly kind: 'folder'; readonly id: string | null } | { readonly kind: 'trash' | 'shared' },
   folder: FileNodeRights | null,
   limits: Pick<FileNodeCapability, 'mayCreateTopLevelFileNode'>,
 ): boolean {
-  return folder === null ? limits.mayCreateTopLevelFileNode : folder.mayAddChildren
+  if (place.kind !== 'folder') return false
+  return place.id === null ? limits.mayCreateTopLevelFileNode : folder?.mayAddChildren === true
 }
 
 /** A refusal in plain words. Names go through `safeText`. */

@@ -192,6 +192,17 @@ describe('FileNode rights and sharing (FILENODE.md §14.14)', () => {
     assert.ok(t.share in r.updated)
   })
 
+  it('R16a answers {} for a Directory nobody shares with and null where shareWith may not be read', async () => {
+    const { alice, bob } = await world()
+    const t = await tree(alice)
+    assert.deepEqual((await alice.node(t.share, ['shareWith'])).shareWith, {})
+    await alice.share(t.share, bob, READ)
+    assert.equal((await bob.node(t.share, null, alice.acc)).shareWith, null)
+    await alice.share(t.share, bob, only('mayRead', 'mayShare'))
+    await alice.set({ update: { [t.share]: { [`shareWith/${bob.pid}`]: null } } })
+    assert.deepEqual((await alice.node(t.share, ['shareWith'])).shareWith, {})
+  })
+
   it('R16 shows shareWith only with mayShare, without the owner', async () => {
     const { alice, bob, carol } = await world()
     const t = await tree(alice)
