@@ -424,7 +424,7 @@ client_lib.get_client_plugin = (plugin, connection, c, callback) => {
     }
 
     const hostport = get_hostport(connection, c)
-    const smtp_client = new SMTPClient(hostport)
+    const smtp_client = new SMTPClient({ ...hostport, connect_timeout: c.connect_timeout })
     logger.info(`[smtp_client] uuid=${smtp_client.uuid} host=${hostport.host} port=${hostport.port} created`)
 
     connection.logdebug(plugin, `Got smtp_client: ${smtp_client.uuid}`)
