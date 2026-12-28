@@ -4,6 +4,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+### [3.6.1] - 2026-12-28
+
 #### Fixed
 
 - fix(auth): AUTH exchanges start, cancel and end per RFC 4954 #3767, #3783
@@ -2251,3 +2253,5 @@ config files.
 [3.5.4]: https://github.com/haraka/Haraka/releases/tag/v3.5.4
 [3.5.5]: https://github.com/haraka/Haraka/releases/tag/v3.5.5
 [3.6.0]: https://github.com/haraka/Haraka/releases/tag/v3.6.0
+[3.6.1]: https://github.com/haraka/Haraka/releases/tag/v3.6.1
+[3.5.6]: https://github.com/haraka/Haraka/releases/tag/v3.5.6
