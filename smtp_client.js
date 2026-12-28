@@ -567,14 +567,6 @@ client_lib.get_client_plugin = (plugin, connection, c, callback) => {
         smtp_client.call_next()
     })
 
-    if (smtp_client.connected) {
-        if (smtp_client.xclient) {
-            smtp_client.send_command('XCLIENT', `ADDR=${connection.remote.ip}`)
-        } else {
-            smtp_client.emit('helo')
-        }
-    }
-
     callback(null, smtp_client)
 }
 

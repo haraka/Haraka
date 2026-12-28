@@ -1447,44 +1447,6 @@ describe('smtp_client.get_client_plugin', () => {
         assert.equal(client.smtputf8, false)
         assert.ok(written.includes('EHLO relay.example.com\r\n'))
     })
-
-    it('connected + xclient: sends XCLIENT immediately', (tc, done) => {
-        // Make the mock socket emit a 220 greeting synchronously during SMTPClient construction
-        // so smtp_client.connected is true before get_client_plugin's check runs
-        const origConnect = tls_socket.connect
-        tls_socket.connect = () => {
-            const s = makeSocket()
-            net_utils.add_line_processor(s)
-            const origOn = s.on.bind(s)
-            let lineHandlerRegistered = false
-            s.on = function (event, handler) {
-                origOn(event, handler)
-                if (event === 'line' && !lineHandlerRegistered) {
-                    lineHandlerRegistered = true
-                    // emit greeting synchronously so connected becomes true before callback
-                    handler('220 ready\r\n')
-                }
-                return s
-            }
-            return s
-        }
-
-        const mockPlugin = makePlugin()
-
-        smtp_client_module.get_client_plugin(
-            mockPlugin,
-            conn,
-            { host: 'relay.example.com', port: 25 },
-            (err, client) => {
-                tls_socket.connect = origConnect
-                // If connected=true and xclient=true, XCLIENT was sent
-                // If connected=true and xclient=false, helo was emitted
-                // Either way connected path was exercised — just verify no crash
-                assert.ok(client instanceof SMTPClient)
-                done()
-            },
-        )
-    })
 })
 
 // ─── Full SMTP session (integration) ─────────────────────────────────────────
