@@ -20,6 +20,16 @@ import plugins from '../../plugins.js'
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 const onEvent = (emitter, event) => new Promise((resolve) => emitter.once(event, resolve))
+const tick = () => new Promise(setImmediate)
+
+/** Each line waits until the one before it was acted on, as a reply does for its command. */
+const say = async (socket, ...lines) => {
+    for (const line of lines) {
+        await tick()
+        socket.emit('line', `${line}\r\n`)
+    }
+    await tick()
+}
 
 // ── Tests ─────────────────────────────────────────────────────────────────────
 
@@ -86,12 +96,13 @@ describe('outbound/hmail', () => {
             assert.doesNotThrow(() => socket.emit('timeout'), 'second timeout must not crash')
         })
 
-        it('records socket error, timeout, and close in mx_errors', () => {
+        it('records socket error, timeout, and close in mx_errors', async () => {
             for (const event of ['error', 'timeout', 'close']) {
                 const socket = makeSocket()
                 hmail.try_deliver_host_on_socket(mx, '1.2.3.4', 25, socket)
                 socket.emit(event, event === 'error' ? new Error('boom') : undefined)
                 socket.emit('close')
+                await tick()
             }
             assert.deepEqual(hmail.mx_errors, [
                 '1.2.3.4:25 Error: boom',
@@ -100,25 +111,22 @@ describe('outbound/hmail', () => {
             ])
         })
 
-        it('records an unwritable socket in mx_errors', () => {
+        it('records an unwritable socket in mx_errors', async () => {
             const socket = makeSocket()
             hmail.try_deliver_host_on_socket(mx, '1.2.3.4', 25, socket)
             socket.writable = false
-            socket.send_command('EHLO', 'test')
+            await say(socket, '220 hi')
             assert.deepEqual(hmail.mx_errors, ['1.2.3.4:25 socket not writable'])
         })
 
-        it('parses a lower-case AUTH keyword', () => {
+        it('parses a lower-case AUTH keyword', async () => {
             const writes = []
             const socket = makeSocket()
             socket.write = (line) => writes.push(line)
             hmail.todo = { rcpt_to: [], mail_from: { format: () => '<>' }, domain: 'example.com' }
             const auth_mx = { ...mx, tls: 'none', auth_user: 'u', auth_pass: 'p' }
             hmail.try_deliver_host_on_socket(auth_mx, '127.0.0.1', 25, socket)
-            socket.emit('line', '220 hi\r\n')
-            for (const line of ['250-smarthost', '250-size 1000', '250 auth plain login']) {
-                socket.emit('line', `${line}\r\n`)
-            }
+            await say(socket, '220 hi', '250-smarthost', '250-size 1000', '250 auth plain login')
             assert.equal(writes.at(-1), `AUTH PLAIN ${Buffer.from('\0u\0p').toString('base64')}\r\n`)
         })
 
@@ -128,7 +136,7 @@ describe('outbound/hmail', () => {
             ['ASCII addresses', 'a@example.com', 'b@example.com', 'SMTPUTF8', ''],
             ['a server without SMTPUTF8', 'a@example.com', 'b@exämple.com', '8BITMIME', ''],
         ]) {
-            it(`MAIL FROM ${params ? 'declares' : 'omits'} SMTPUTF8 for ${desc}`, () => {
+            it(`MAIL FROM ${params ? 'declares' : 'omits'} SMTPUTF8 for ${desc}`, async () => {
                 const writes = []
                 const socket = makeSocket()
                 socket.write = (line) => writes.push(line)
@@ -138,7 +146,7 @@ describe('outbound/hmail', () => {
                     domain: 'example.com',
                 }
                 hmail.try_deliver_host_on_socket({ ...mx, tls: 'none' }, '127.0.0.1', 25, socket)
-                for (const line of ['220 hi', '250-relay', `250 ${ehlo}`]) socket.emit('line', `${line}\r\n`)
+                await say(socket, '220 hi', '250-relay', `250 ${ehlo}`)
                 assert.equal(writes.at(-1), `MAIL FROM:<${from}>${params}\r\n`)
             })
         }
@@ -148,22 +156,20 @@ describe('outbound/hmail', () => {
             ['login', ['334 VXNlcm5hbWU6', '334 UGFzc3dvcmQ6'], ['C: AUTH LOGIN', 'C: [redacted]', 'C: [redacted]']],
             ['cram-md5', ['334 PDEyMzQ1QGV4YW1wbGUuY29tPg=='], ['C: AUTH CRAM-MD5', 'C: [redacted]']],
         ]) {
-            it(`keeps AUTH ${auth_type} credentials out of the protocol log`, () => {
+            it(`keeps AUTH ${auth_type} credentials out of the protocol log`, async () => {
                 const logged = []
                 hmail.logprotocol = (msg) => logged.push(msg)
                 const socket = makeSocket()
                 hmail.todo = { rcpt_to: [], mail_from: { format: () => '<>' }, domain: 'example.com' }
                 const auth_mx = { ...mx, tls: 'none', auth_user: 'alice', auth_pass: 's3cret', auth_type }
                 hmail.try_deliver_host_on_socket(auth_mx, '127.0.0.1', 25, socket)
-                for (const line of ['220 hi', '250-smarthost', '250 AUTH PLAIN LOGIN CRAM-MD5', ...steps]) {
-                    socket.emit('line', `${line}\r\n`)
-                }
+                await say(socket, '220 hi', '250-smarthost', '250 AUTH PLAIN LOGIN CRAM-MD5', ...steps)
                 const sent = logged.filter((l) => l.startsWith('C: '))
                 assert.deepEqual(sent.slice(-expected.length), expected)
             })
         }
 
-        it('redacts an AUTH LOGIN credential whose base64 looks like AUTH', () => {
+        it('redacts an AUTH LOGIN credential whose base64 looks like AUTH', async () => {
             const logged = []
             hmail.logprotocol = (msg) => logged.push(msg)
             const socket = makeSocket()
@@ -171,38 +177,37 @@ describe('outbound/hmail', () => {
             // base64('iKa') is 'aUth'
             const auth_mx = { ...mx, tls: 'none', auth_user: 'iKa', auth_pass: 'iKa', auth_type: 'login' }
             hmail.try_deliver_host_on_socket(auth_mx, '127.0.0.1', 25, socket)
-            for (const line of ['220 hi', '250-smarthost', '250 AUTH LOGIN', '334 VXNlcm5hbWU6', '334 UGFzc3dvcmQ6']) {
-                socket.emit('line', `${line}\r\n`)
-            }
+            await say(socket, '220 hi', '250-smarthost', '250 AUTH LOGIN', '334 VXNlcm5hbWU6', '334 UGFzc3dvcmQ6')
             const sent = logged.filter((l) => l.startsWith('C: '))
             assert.deepEqual(sent.slice(-3), ['C: AUTH LOGIN', 'C: [redacted]', 'C: [redacted]'])
         })
 
-        it('drops an MX that streams continuation lines', () => {
+        it('drops an MX that streams continuation lines', async () => {
             let next_mx = 0
             hmail.try_deliver = () => next_mx++
             const socket = makeSocket()
             hmail.try_deliver_host_on_socket(mx, '1.2.3.4', 25, socket)
-            socket.emit('line', '220 hi\r\n')
+            await say(socket, '220 hi')
             for (let i = 0; i < 101; i++) socket.emit('line', `250-cap ${i}\r\n`)
+            await tick()
             assert.equal(next_mx, 1)
             assert.deepEqual(hmail.mx_errors, ['1.2.3.4:25 oversized reply'])
         })
 
-        it('accepts a multi-line reply under the cap', () => {
+        it('accepts a multi-line reply under the cap', async () => {
             const writes = []
             const socket = makeSocket()
             socket.write = (line) => writes.push(line)
             hmail.todo = { rcpt_to: [], mail_from: { format: () => '<>' } }
             hmail.try_deliver_host_on_socket(mx, '1.2.3.4', 25, socket)
-            socket.emit('line', '220 hi\r\n')
+            await say(socket, '220 hi')
             for (let i = 0; i < 99; i++) socket.emit('line', `250-cap ${i}\r\n`)
-            socket.emit('line', '250 OK\r\n')
+            await say(socket, '250 OK')
             assert.deepEqual(hmail.mx_errors, [])
             assert.equal(writes.at(-1), 'MAIL FROM:<>\r\n')
         })
 
-        it('waits for each reply as long as RFC 5321 §4.5.3.2 says', () => {
+        it('waits for each reply as long as RFC 5321 §4.5.3.2 says', async () => {
             const timeouts = []
             const socket = makeSocket()
             socket.setTimeout = (ms) => timeouts.push(ms / 1000)
@@ -224,62 +229,61 @@ describe('outbound/hmail', () => {
             const seen = {}
             for (const [name, line] of steps) {
                 seen[name] = timeouts.at(-1)
-                socket.emit('line', `${line}\r\n`)
+                await say(socket, line)
             }
-            seen.block = timeouts.at(-1)
-            return new Promise((resolve) => setImmediate(resolve)).then(() => {
-                seen.dot = timeouts.at(-1)
-                assert.deepEqual(seen, {
-                    greeting: 300,
-                    EHLO: 300,
-                    MAIL: 300,
-                    RCPT: 300,
-                    DATA: 120,
-                    block: 180,
-                    dot: 600,
-                })
+            await tick()
+            ;[seen.block, seen.dot] = timeouts.slice(-2)
+            assert.deepEqual(seen, {
+                greeting: 300,
+                EHLO: 300,
+                MAIL: 300,
+                RCPT: 300,
+                DATA: 120,
+                block: 180,
+                dot: 600,
             })
         })
 
-        it('accepts a reply line with no text (RFC 5321 §4.2)', () => {
+        it('accepts a reply line with no text (RFC 5321 §4.2)', async () => {
             const writes = []
             const socket = makeSocket()
             socket.write = (line) => writes.push(line)
             hmail.todo = { rcpt_to: [], mail_from: { format: () => '<>' } }
             hmail.try_deliver_host_on_socket(mx, '1.2.3.4', 25, socket)
-            socket.emit('line', '220\r\n')
-            socket.emit('line', '250\r\n')
+            await say(socket, '220', '250')
             assert.deepEqual(hmail.mx_errors, [])
             assert.deepEqual(writes, ['EHLO test\r\n', 'MAIL FROM:<>\r\n'])
         })
 
-        it('tries the next MX after a reply it cannot parse', () => {
+        it('tries the next MX after a reply it cannot parse', async () => {
             let next_mx = 0
             let bounced = 0
             hmail.try_deliver = () => next_mx++
             hmail.bounce = () => bounced++
             const socket = makeSocket()
             hmail.try_deliver_host_on_socket(mx, '1.2.3.4', 25, socket)
-            socket.emit('line', 'SSH-2.0-OpenSSH_9.6\r\n')
+            await say(socket, 'SSH-2.0-OpenSSH_9.6')
             assert.equal(bounced, 0)
             assert.equal(next_mx, 1)
             assert.deepEqual(hmail.mx_errors, ['1.2.3.4:25 unrecognized response: SSH-2.0-OpenSSH_9.6'])
         })
 
-        it('brackets IPv6 hosts in mx_errors', () => {
+        it('brackets IPv6 hosts in mx_errors', async () => {
             const socket = makeSocket()
             hmail.try_deliver_host_on_socket(mx, '2001:db8::1', 25, socket)
             socket.emit('close')
+            await tick()
             assert.deepEqual(hmail.mx_errors, ['[2001:db8::1]:25 closed connection'])
         })
 
-        it('brackets IPv6 hosts in log messages', () => {
+        it('brackets IPv6 hosts in log messages', async () => {
             const logged = []
             hmail.logerror = (msg) => logged.push(msg)
             const socket = makeSocket()
             hmail.try_deliver_host_on_socket(mx, '2001:db8::1', 25, socket)
             socket.emit('close')
-            assert.match(logged[0], /^Remote end \[2001:db8::1\]:25 closed connection/)
+            await tick()
+            assert.match(logged[0], /^\[2001:db8::1\]:25 closed connection/)
         })
     })
 
@@ -693,11 +697,7 @@ describe('outbound/hmail', () => {
         const converse = async (mx, lines, tls = 'opportunistic') => {
             obc.cfg.tls = tls
             hmail.try_deliver_host_on_socket({ bind_helo: 'h', exchange: 'relay', ...mx }, '192.0.2.1', 25, socket)
-            for (const line of lines) {
-                await new Promise(setImmediate)
-                socket.emit('line', `${line}\r\n`)
-            }
-            await new Promise(setImmediate)
+            await say(socket, ...lines)
         }
         const auth_mx = { auth_user: 'u', auth_pass: 'p' }
 
@@ -713,7 +713,7 @@ describe('outbound/hmail', () => {
             await converse({}, ['220 hi'])
             socket.emit('line', '250 STARTTLS\r\n')
             socket.emit('line', '250 STARTTLS\r\n')
-            await new Promise(setImmediate)
+            await tick()
             assert.ok(!writes.includes('STARTTLS\r\n'))
             assert.deepEqual(hmail.mx_errors, ['192.0.2.1:25 sent a reply to no command'])
             assert.equal(next_mx, 1)
@@ -731,8 +731,7 @@ describe('outbound/hmail', () => {
         it('opportunistic: sends AUTH once STARTTLS has secured the session', async () => {
             await converse(auth_mx, ['220 hi', '250-relay', '250-STARTTLS', '250 AUTH PLAIN', '220 go ahead'])
             assert.equal(writes.at(-1), 'EHLO h\r\n')
-            socket.emit('line', '250-relay\r\n')
-            socket.emit('line', '250 AUTH PLAIN\r\n')
+            await say(socket, '250-relay', '250 AUTH PLAIN')
             assert.equal(writes.at(-1), auth)
         })
 
@@ -806,6 +805,7 @@ describe('outbound/hmail', () => {
                 try {
                     await converse({}, ['220 hi'], tls)
                     socket.emit('error', Object.assign(new Error('handshake failed'), { source: 'tls' }))
+                    await tick()
                 } finally {
                     hmail.obtls.mark_tls_nogo = orig_mark
                 }
@@ -830,6 +830,15 @@ describe('outbound/hmail', () => {
             assert.equal(next_mx, 1)
         })
 
+        it('opportunistic: tries the next MX when the connection is lost during the TLS NO-GO check', async (t) => {
+            t.mock.method(hmail.obtls, 'check_tls_nogo', () => new Promise(() => {}))
+            await converse({}, ['220 hi', '250 STARTTLS'])
+            socket.emit('close')
+            await tick()
+            assert.deepEqual(hmail.mx_errors, ['192.0.2.1:25 closed connection'])
+            assert.equal(next_mx, 1)
+        })
+
         it('opportunistic: a TLS handshake error marks the host non-TLS', async () => {
             const orig_mark = hmail.obtls.mark_tls_nogo
             let marked = null
@@ -839,7 +848,7 @@ describe('outbound/hmail', () => {
             try {
                 await converse({}, ['220 hi'])
                 socket.emit('error', Object.assign(new Error('handshake failed'), { source: 'tls' }))
-                await new Promise(setImmediate)
+                await tick()
             } finally {
                 hmail.obtls.mark_tls_nogo = orig_mark
             }
@@ -865,11 +874,12 @@ describe('outbound/hmail', () => {
                 hmail.obtls.mark_tls_nogo = orig_mark
             })
 
-            it('with TLS NO-GO on, redelivers to the same MX without TLS and leaves it unmarked', () => {
+            it('with TLS NO-GO on, redelivers to the same MX without TLS and leaves it unmarked', async () => {
                 hmail.obtls.cfg = { redis: { disable_for_failed_hosts: true } }
                 const mx = { bind_helo: 'h', exchange: 'relay' }
                 hmail.try_deliver_host_on_socket(mx, '192.0.2.1', 25, socket)
                 socket.emit('error', config_error())
+                await tick()
                 assert.equal(marked, null)
                 assert.equal(next_mx, 1)
                 assert.equal(hmail.mxlist.length, 1)
@@ -887,6 +897,7 @@ describe('outbound/hmail', () => {
             it('with TLS NO-GO off, tries the next MX', async () => {
                 await converse({}, ['220 hi'])
                 socket.emit('error', config_error())
+                await tick()
                 assert.equal(marked, null)
                 assert.equal(next_mx, 1)
                 assert.deepEqual(hmail.mxlist, [])
@@ -897,6 +908,7 @@ describe('outbound/hmail', () => {
                     hmail.obtls.cfg = { redis: { disable_for_failed_hosts: true } }
                     await converse({}, ['220 hi'], tls)
                     socket.emit('error', config_error())
+                    await tick()
                     assert.equal(marked, null)
                     assert.deepEqual(hmail.mxlist, [])
                 })
@@ -984,8 +996,8 @@ describe('outbound/hmail', () => {
                 socket.setTimeout = () => {}
                 socket.write = (line) => {
                     if (line !== '.\r\n') return
-                    setImmediate(() => {
-                        socket.emit('line', '250 queued\r\n')
+                    setImmediate(async () => {
+                        await say(socket, '250 queued')
                         resolve()
                     })
                 }
@@ -994,10 +1006,10 @@ describe('outbound/hmail', () => {
                 // each reply waits for the TLS NO-GO lookup and other pending work
                 ;(async () => {
                     for (const line of replies) {
-                        await new Promise(setImmediate)
+                        await tick()
                         socket.emit('line', `${line}\r\n`)
                     }
-                    await new Promise(setImmediate)
+                    await tick()
                     if (result.next_mx) resolve()
                 })()
             })
@@ -1219,18 +1231,18 @@ describe('outbound/hmail', () => {
                     if (line === 'QUIT\r\n' && !(data_sent && data_reply.startsWith('3')))
                         return setImmediate(resolve, result)
                     if (line !== '.\r\n') return
-                    setImmediate(() => {
+                    setImmediate(async () => {
                         for (const reply of replies) socket.emit('line', `${reply}\r\n`)
+                        await tick()
                         then(socket)
+                        await tick()
                         resolve(result)
                     })
                 }
                 const mx = { bind_helo: 'h', exchange: 'mx', using_lmtp: lmtp }
                 hmail.try_deliver_host_on_socket(mx, '192.0.2.1', lmtp ? 24 : 25, socket)
                 rcpt_replies ??= rcpts.map(() => '250 ok')
-                for (const line of ['220 hi', '250 hello', '250 ok', ...rcpt_replies, data_reply]) {
-                    socket.emit('line', `${line}\r\n`)
-                }
+                say(socket, '220 hi', '250 hello', '250 ok', ...rcpt_replies, data_reply)
             })
 
         it('attributes a failure after a success to the right recipient', async () => {
@@ -1252,7 +1264,7 @@ describe('outbound/hmail', () => {
             hmail.split_to_new_recipients = () => Promise.reject(new Error('disk full'))
             hmail.bounce = (msg) => bounces.push([msg, hmail.todo.rcpt_to.map(String)])
             await deliver(3, ['250 ok', '450 later', '550 no'])
-            await new Promise(setImmediate)
+            await tick()
             assert.deepEqual(bounces, [
                 ['Error splitting to new recipients: disk full; disk full', ['<r1@example.com>', '<r2@example.com>']],
             ])
@@ -1270,7 +1282,7 @@ describe('outbound/hmail', () => {
                     : Promise.reject(new Error('disk full'))
             hmail.bounce = (msg) => bounces.push([msg, hmail.todo.rcpt_to.map(String)])
             await deliver(3, ['250 ok', '450 later', '550 no'])
-            await new Promise(setImmediate)
+            await tick()
             assert.deepEqual(bounces, [['Error splitting to new recipients: disk full', ['<r2@example.com>']]])
         })
 
@@ -1455,11 +1467,30 @@ describe('outbound/hmail', () => {
                     return try_deliver_host_on_socket.call(this, mx, host, port, s)
                 }
                 deliver(1, [], undefined, { lmtp: false })
-                await new Promise(setImmediate)
-                await new Promise(setImmediate)
+                await onEvent(body, 'close')
                 assert.equal(body.destroyed, true)
             })
         }
+
+        it('never ends a message that it could not read in full', async () => {
+            const written = []
+            hmail.data_stream = () =>
+                new Readable({
+                    read() {
+                        this.destroy(new Error('EIO'))
+                    },
+                })
+            const { try_deliver_host_on_socket } = hmail
+            hmail.try_deliver_host_on_socket = function (mx, host, port, s) {
+                const { write } = s
+                s.write = (line) => write(written.push(line) && line)
+                return try_deliver_host_on_socket.call(this, mx, host, port, s)
+            }
+            deliver(1, [], undefined, { lmtp: false })
+            for (let i = 0; i < 20 && !result.next_mx; i++) await tick()
+            assert.equal(result.next_mx, true)
+            assert.equal(written.at(-1), 'DATA\r\n')
+        })
 
         it('releases the socket when the server is gone before QUIT', async () => {
             let released = 0
@@ -1678,23 +1709,23 @@ describe('outbound/hmail.HMailItem — queue file loading', () => {
             assert.doesNotMatch(bounce, /greylisted|Diagnostic-Code|Remote-MTA/)
         })
 
-        it('reports the 5xx that refused the whole message as the reason for each recipient', () => {
+        it('reports the 5xx that refused the whole message as the reason for each recipient', async () => {
             first.reason = '450 greylisted'
             const socket = new EventEmitter()
             Object.assign(socket, { writable: true, write() {}, destroy() {}, end() {}, setTimeout() {}, name: 'mock' })
             h.bounce = () => {}
             h.try_deliver_host_on_socket({ exchange: 'mx.example.com', bind_helo: 'me' }, 'mx.example.com', 25, socket)
-            for (const line of ['220 hi', '250 mx', '550 5.7.1 blocked']) socket.emit('line', line)
+            await say(socket, '220 hi', '250 mx', '550 5.7.1 blocked')
             for (const rcpt of h.todo.rcpt_to) assert.equal(rcpt.reason, '550 5.7.1 blocked')
         })
 
-        it('keeps the reply to a refused recipient when the message is refused later', () => {
+        it('keeps the reply to a refused recipient when the message is refused later', async () => {
             const socket = new EventEmitter()
             Object.assign(socket, { writable: true, write() {}, destroy() {}, end() {}, setTimeout() {}, name: 'mock' })
             h.bounce = () => {}
             h.try_deliver_host_on_socket({ exchange: 'mx.example.com', bind_helo: 'me' }, 'mx.example.com', 25, socket)
             const lines = ['220 hi', '250 mx', '250 ok', '550 5.1.1 User unknown', '250 ok', '554 5.7.1 Spam']
-            for (const line of lines) socket.emit('line', line)
+            await say(socket, ...lines)
             assert.deepEqual(
                 h.todo.rcpt_to.map((r) => [r.reason, r.dsn_status]),
                 [

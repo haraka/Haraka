@@ -18,15 +18,16 @@ import * as utils from '@haraka/utils'
 
 import logger from '../logger.js'
 import plugins from '../plugins.js'
-import smtp_client from '../smtp_client.js'
 
 import client_pool from './client_pool.js'
+import { Conversation, SessionError } from './conversation.js'
 import _qfile from './qfile.js'
 import outbound from './index.js'
 import queuelib from './queue.js'
 import tls_socket from '../tls_socket.js'
 import obc from './config.js'
 import obtls from './tls.js'
+import { Wire } from './wire.js'
 
 const FsyncWriteStream = utils.FsyncWriteStream
 
@@ -34,12 +35,6 @@ const FsyncWriteStream = utils.FsyncWriteStream
 // HMailItem - encapsulates an individual outbound mail item
 
 function dummy_func() {}
-
-// RFC 5321 §4.5.3.2, in seconds. The DATA termination wait is the long one:
-// giving up while the server is still accepting the message duplicates it.
-const reply_timeouts = { data: 120, dot: 600, dot_lmtp: 600, quit: 30 }
-const default_reply_timeout = 300
-const data_block_timeout = 180
 
 const preferred_family = { v4: net.isIPv4, v6: net.isIPv6 }
 
@@ -77,6 +72,19 @@ function status_for(action, status) {
 // a bounce reports the attempt that failed, not the reply to an earlier one
 function forget_reply(rcpt) {
     for (const key of ['reason', ...Object.keys(rcpt).filter((k) => k.startsWith('dsn_'))]) rcpt[key] = undefined
+}
+
+function set_reply_dsn(rcpt, fate, reply, mx) {
+    const { code, extc, text } = reply
+    forget_reply(rcpt)
+    rcpt.reason = `${reply}`
+    rcpt.dsn_action = fate === 'bounced' ? 'failed' : 'delayed'
+    rcpt.dsn_smtp_code = code
+    rcpt.dsn_smtp_extc = extc
+    // a DSN with a 2.x.x status reports success (RFC 3463 §2)
+    rcpt.dsn_status = extc?.startsWith('2') ? '4.5.0' : extc
+    rcpt.dsn_smtp_response = text
+    rcpt.dsn_remote_mta = mx.exchange
 }
 
 function has_non_ascii(string) {
@@ -490,694 +498,125 @@ class HMailItem extends events.EventEmitter {
         this.try_deliver_host_on_socket(mx, host, mx.port, socket)
     }
 
-    try_deliver_host_on_socket(mx, host, port, socket) {
-        const self = this
-        let processing_mail = true
-        let command = mx.using_lmtp ? 'connect_lmtp' : 'connect'
-        let data_stream = null
-
-        // Neither releasing the socket nor QUIT ends the pipe, which would hold the queue file open
-        function stop_data() {
-            data_stream?.unpipe(socket)
-            data_stream?.destroy()
-        }
-
-        function release() {
-            stop_data()
-            client_pool.release_client(socket, mx)
-        }
-
-        const endpoint = new net_utils.Endpoint(mx.path ? { path: host } : { host, port })
-
-        for (const l of ['error', 'timeout', 'close', 'end']) {
-            socket.removeAllListeners(l)
-        }
-
-        socket.setTimeout(default_reply_timeout * 1000)
-        socket.once('timeout', function () {
-            socket.emit('error', `socket timeout waiting on ${command}`)
-        })
-
-        socket.on('error', (err) => {
-            if (!processing_mail) return release()
-
-            self.logerror(`Ongoing connection failed to ${endpoint} : ${err}`)
-            if (settle_lmtp(`connection failed: ${err}`)) return
-            self.mx_errors.push(`${endpoint} ${err}`)
-            processing_mail = false
-            release()
-            // With TLS NO-GO on, a broken local TLS config must not hold mail. The host isn't
-            // at fault, so redeliver to it without TLS rather than marking it for disable_expiry.
-            // A copy, because a plugin may reuse its mx objects across messages.
-            if (err.source === 'tls_config' && !requires_tls && obtls.cfg?.redis?.disable_for_failed_hosts) {
-                self.logwarn(`Outbound TLS config failed (${err.message}); delivering to ${host} without TLS`)
-                self.mxlist.unshift(Object.assign(Object.create(Object.getPrototypeOf(mx)), mx, { without_tls: true }))
-                return self.try_deliver()
-            }
-            // A plaintext retry can't satisfy a mandatory mode, and marking would
-            // downgrade this host for opportunistic deliveries too.
-            if (err.source === 'tls' && !requires_tls) return obtls.mark_tls_nogo(host).then(() => self.try_deliver())
-            self.try_deliver() // try the next MX
-        })
-
-        socket.once('close', () => {
-            if (!processing_mail) return release()
-
-            self.logerror(`Remote end ${endpoint} closed connection while we were processing mail`)
-            if (settle_lmtp('connection closed')) return
-            self.mx_errors.push(`${endpoint} closed connection`)
-            processing_mail = false
-            release()
-            self.try_deliver()
-        })
-
-        socket.once('end', () => {
-            socket.writable = false
-            if (!processing_mail) release()
-        })
-
-        let response = []
-        let earlier_extc
-
-        let recip_index = 0
-        const recipients = this.todo.rcpt_to
-        let lmtp_rcpt_idx = 0
-
-        let last_recip = null
-        const ok_recips = []
-        const fail_recips = []
-        const bounce_recips = []
+    /** Delivers over this connection, or tries the next server when nothing was decided. */
+    async try_deliver_host_on_socket(mx, host, port, socket) {
+        const wire = new Wire(socket, this)
         const tls_mode = this.get_tls_mode(mx, host)
-        const requires_tls = tls_socket.is_tls_mandatory(tls_mode)
-        let secured = false
-        let tls_nogo_since = null
-        let authenticating = false
-        let authenticated = false
-        let smtp_properties = {
-            tls: false,
-            max_size: 0,
-            eightbitmime: false,
-            enh_status_codes: false,
-            auth: [],
+        let result
+        try {
+            result = await new Conversation({
+                wire,
+                mx,
+                host,
+                tls_mode,
+                todo: this.todo,
+                open_body: () => this.data_stream(),
+                log: this,
+            }).run()
+        } catch (err) {
+            wire.quit()
+            const endpoint = new net_utils.Endpoint(mx.path ? { path: host } : { host, port })
+            return this.session_failed(err, { mx, host, endpoint, tls_mode })
         }
 
-        const meets_tls_mode = () => (tls_mode === 'verified' ? socket.isSecure() : socket.isEncrypted())
+        try {
+            this.settle(result, { mx, host, port })
+        } finally {
+            wire.quit()
+        }
+    }
 
-        const send_command = (socket.send_command = (cmd, data) => {
-            if (!socket.writable) {
-                self.logerror('Socket writability went away')
-                if (processing_mail) {
-                    self.mx_errors.push(`${endpoint} socket not writable`)
-                    processing_mail = false
-                    release()
-                    return self.try_deliver()
-                }
-                return release()
-            }
-            if (
-                requires_tls &&
-                !['EHLO', 'LHLO', 'STARTTLS', 'QUIT'].includes(cmd.toUpperCase()) &&
-                !meets_tls_mode()
-            ) {
-                // For safety against programming mistakes
-                self.logerror(
-                    'Blocking attempt to send unencrypted data to forced TLS socket. This message indicates a programming error in the software.',
-                )
-                return abandon_mx(`${cmd} blocked, tls=${tls_mode} session not secured`)
-            }
+    async session_failed(err, { mx, host, endpoint, tls_mode }) {
+        this.logerror(`${endpoint} ${err instanceof SessionError ? err.message : err.stack}, trying next MX`)
+        this.mx_errors.push(`${endpoint} ${err.message}`)
 
-            if (cmd === 'QUIT') stop_data()
+        // A plaintext retry can't satisfy a mandatory mode, and marking would
+        // downgrade this host for opportunistic deliveries too.
+        const source = tls_socket.is_tls_mandatory(tls_mode) ? undefined : err.cause?.source
+        // With TLS NO-GO on, a broken local TLS config must not hold mail. The host isn't
+        // at fault, so redeliver to it without TLS rather than marking it for disable_expiry.
+        // A copy, because a plugin may reuse its mx objects across messages.
+        if (source === 'tls_config' && obtls.cfg?.redis?.disable_for_failed_hosts) {
+            this.logwarn(`Outbound TLS config failed (${err.message}); delivering to ${host} without TLS`)
+            this.mxlist.unshift(Object.assign(Object.create(Object.getPrototypeOf(mx)), mx, { without_tls: true }))
+        }
+        if (source === 'tls') await obtls.mark_tls_nogo(host)
+        return this.try_deliver()
+    }
 
-            let line = `${cmd}${data ? ` ${data}` : ''}`
-            if (cmd === 'dot' || cmd === 'dot_lmtp') {
-                line = '.'
-            }
-            // Don't leak SASL credentials (AUTH PLAIN <base64>, the AUTH LOGIN
-            // username and password, the CRAM-MD5 response) into protocol logs.
-            const safe =
-                authenticating && !/^AUTH\s/i.test(line)
-                    ? '[redacted]'
-                    : line.replace(/^(AUTH\s+\S+\s+).+$/i, '$1[redacted]')
-            if (authenticating) cmd = 'auth'
-            self.logprotocol(`C: ${safe}`)
-            socket.write(`${line}\r\n`, 'utf8', (err) => {
-                if (err) {
-                    self.logcrit(`Socket write failed unexpectedly: ${err}`)
-                    // We may want to release client here - but I want to get this
-                    // line of code in before we do that so we might see some logging
-                    // in case of errors.
-                    // release();
-                }
-            })
-            command = cmd.toLowerCase()
-            response = []
-            socket.setTimeout((reply_timeouts[command] ?? default_reply_timeout) * 1000)
-        })
+    /** @param {import('./conversation.js').Result} result */
+    settle({ verdicts, refusal, secured, authenticated }, { mx, host, port }) {
+        const rcpts = { delivered: [], deferred: [], bounced: [] }
+        let accepted
+        for (const [rcpt, { fate, reply }] of verdicts) {
+            rcpts[fate].push(rcpt)
+            if (fate === 'delivered') accepted = reply
+            else set_reply_dsn(rcpt, fate, reply, mx)
+        }
+        const { delivered, deferred, bounced } = rcpts
 
-        function set_ehlo_props() {
-            for (let i = 0, l = response.length; i < l; i++) {
-                const r = response[i]
-                if (r.toUpperCase() === '8BITMIME') {
-                    smtp_properties.eightbitmime = true
-                } else if (r.toUpperCase() === 'STARTTLS') {
-                    smtp_properties.tls = true
-                } else if (r.toUpperCase() === 'ENHANCEDSTATUSCODES') {
-                    smtp_properties.enh_status_codes = true
-                } else if (r.toUpperCase() === 'SMTPUTF8') {
-                    smtp_properties.smtputf8 = true
-                } else {
-                    // Check for SIZE parameter and limit
-                    let matches = r.match(/^SIZE\s+(\d+)$/i)
-                    if (matches) {
-                        smtp_properties.max_size = matches[1]
-                    }
-                    // Check for AUTH
-                    matches = r.match(/^AUTH\s+(.+)$/i)
-                    if (matches) {
-                        smtp_properties.auth = matches[1].toUpperCase().split(/\s+/)
-                    }
-                }
-            }
+        if (refusal) {
+            if (refusal.is_permanent) return this.bounce(`${refusal}`, { mx })
+            if (!bounced.length) return this.temp_fail(`Upstream error: ${refusal}`)
         }
 
-        function get_reverse_path_with_params() {
-            const rp = self.todo.mail_from.format(!smtp_properties.smtputf8)
-            // RFC 6531 §3.4: a non-ASCII RCPT TO needs the parameter too
-            const needs_smtputf8 =
-                smtp_properties.smtputf8 &&
-                (has_non_ascii(rp) || recipients.some((rcpt) => has_non_ascii(rcpt.format(false))))
-            return `FROM:${rp}${needs_smtputf8 ? ' SMTPUTF8' : ''}`
-        }
+        this.requeue_refused(deferred, bounced, mx)
+        if (!accepted) return this.discard()
 
-        function abandon_mx(reason) {
-            self.logerror(`${endpoint}: ${reason}, trying next MX`)
-            self.mx_errors.push(`${endpoint} ${reason}`)
-            processing_mail = false
-            socket.write('QUIT\r\n', 'utf8') // courtesy
-            socket.end()
-            release()
-            return self.try_deliver()
-        }
+        const is_ip_from_dns = net.isIP(mx.exchange) && mx.from_dns && !net.isIP(mx.from_dns)
+        this.delivered(
+            host,
+            port,
+            mx.using_lmtp ? 'LMTP' : 'SMTP',
+            is_ip_from_dns ? mx.from_dns : mx.exchange,
+            accepted.text,
+            delivered,
+            deferred,
+            bounced,
+            secured,
+            authenticated,
+        )
+    }
 
-        function auth_and_mail_phase() {
-            if (!authenticated && mx.auth_user && mx.auth_pass) {
-                if (!secured && tls_mode !== 'none') {
-                    if (tls_nogo_since) {
-                        return abandon_mx(
-                            `AUTH requires TLS, but ${host} is marked non-TLS since ${tls_nogo_since}. To allow plaintext AUTH, add it to no_tls_hosts`,
-                        )
-                    }
-                    return abandon_mx('AUTH requires TLS')
-                }
-
-                if (!(Array.isArray(smtp_properties.auth) && smtp_properties.auth.length)) {
-                    // AUTH not offered
-                    self.logwarn(
-                        `AUTH configured for domain ${self.todo.domain} but host ${host} did not advertise AUTH capability`,
-                    )
-                    // Try and send the message without authentication
-                    return send_command('MAIL', get_reverse_path_with_params())
-                }
-
-                if (!mx.auth_type) {
-                    // User hasn't specified an authentication type, so we pick one
-                    // We'll prefer CRAM-MD5 as it's the most secure that we support.
-                    if (smtp_properties.auth.includes('CRAM-MD5')) {
-                        mx.auth_type = 'CRAM-MD5'
-                    }
-                    // PLAIN requires less round-trips compared to LOGIN
-                    else if (smtp_properties.auth.includes('PLAIN')) {
-                        // PLAIN requires less round trips compared to LOGIN
-                        // So we'll make this our 2nd pick.
-                        mx.auth_type = 'PLAIN'
-                    } else if (smtp_properties.auth.includes('LOGIN')) {
-                        mx.auth_type = 'LOGIN'
-                    }
-                }
-
-                if (!mx.auth_type || (mx.auth_type && !smtp_properties.auth.includes(mx.auth_type.toUpperCase()))) {
-                    // No compatible authentication types offered by the server
-                    self.logwarn(
-                        `AUTH configured for domain ${self.todo.domain} but host ${host}did not offer any compatible types${mx.auth_type ? ` (requested: ${mx.auth_type})` : ''} (offered: ${smtp_properties.auth.join(',')})`,
-                    )
-                    // Proceed without authentication
-                    return send_command('MAIL', get_reverse_path_with_params())
-                }
-
-                switch (mx.auth_type.toUpperCase()) {
-                    case 'PLAIN':
-                        return send_command('AUTH', `PLAIN ${utils.base64(`\0${mx.auth_user}\0${mx.auth_pass}`)}`)
-                    case 'LOGIN':
-                        authenticating = true
-                        return send_command('AUTH', 'LOGIN')
-                    case 'CRAM-MD5':
-                        authenticating = true
-                        return send_command('AUTH', 'CRAM-MD5')
-                    default:
-                        // Unsupported AUTH type
-                        self.logwarn(
-                            `Unsupported authentication type ${mx.auth_type.toUpperCase()} requested for domain ${self.todo.domain}`,
-                        )
-                        return send_command('MAIL', get_reverse_path_with_params())
-                }
-            }
-
-            return send_command('MAIL', get_reverse_path_with_params())
-        }
-
-        function start_tls() {
-            socket.once('secure', () => {
-                // Set this flag so we don't try STARTTLS again if it
-                // is incorrectly offered at EHLO once we are secured.
-                secured = true
-                send_command(mx.using_lmtp ? 'LHLO' : 'EHLO', mx.bind_helo)
-            })
-            send_command('STARTTLS')
-        }
-
-        // IMPORTANT: do STARTTLS before AUTH for security
-        function process_ehlo_data() {
-            set_ehlo_props()
-
-            if (secured) return auth_and_mail_phase() // TLS already negotiated
-
-            if (requires_tls) {
-                self.logdebug(`Using TLS for domain: ${self.todo.domain}, host: ${host}`)
-
-                if (!smtp_properties.tls) return abandon_mx(`STARTTLS not offered, tls=${tls_mode}`)
-
-                return start_tls()
-            }
-            if (tls_mode === 'none' || mx.without_tls) return auth_and_mail_phase()
-            if (!smtp_properties.tls) return auth_and_mail_phase() // TLS not advertised by remote
-
-            if (obtls.cfg === undefined) {
-                self.logerror(`Oops, TLS config not loaded yet!`)
-                return auth_and_mail_phase() // no outbound TLS config
-            }
-
-            // TLS is configured and available
-
-            // Check Redis and skip for hosts that failed past TLS upgrade
-            command = 'tls_nogo_check'
-            return obtls
-                .check_tls_nogo(host)
-                .then((when) => {
-                    if (!processing_mail) return
-                    if (when) {
-                        self.loginfo(`TLS disabled for ${host} because it was marked as non-TLS on ${when}`)
-                        tls_nogo_since = when
-                        return auth_and_mail_phase()
-                    }
-
-                    self.logdebug(`Trying TLS for domain: ${self.todo.domain}, host: ${host}`)
-                    start_tls()
-                })
-                .catch((err) => {
-                    if (processing_mail) abandon_mx(`session setup failed: ${err.message}`)
-                })
-        }
-
-        let fp_called = false
-
-        // Once a recipient has its final LMTP reply, trying the next MX would
-        // deliver the message to it again. Settle the replied recipients and
-        // temp-fail the rest. Before any final reply, the next MX is safe.
-        function settle_lmtp(reason) {
-            if (command !== 'dot_lmtp' || lmtp_rcpt_idx === 0) return false
-            for (const rcpt of ok_recips.slice(lmtp_rcpt_idx)) {
-                rcpt.reason = reason
-                rcpt.dsn_action = 'delayed'
-                rcpt.dsn_smtp_response = reason
-                rcpt.dsn_remote_mta = mx.exchange
-                fail_recips.push(rcpt)
-            }
-            finish_lmtp()
-            release()
-            return true
-        }
-
-        function finish_lmtp() {
-            const rejected = new Set([...fail_recips, ...bounce_recips])
-            for (let i = ok_recips.length - 1; i >= 0; i--) {
-                if (rejected.has(ok_recips[i])) ok_recips.splice(i, 1)
-            }
-            finish_processing_mail(ok_recips.length > 0)
-        }
-
-        /** @returns {Promise<{ err: Error, recipients: object[] } | null>} the failure, when the requeue fails */
-        function requeue(recipients, reason, hand_off) {
-            self.refcount++
-            return self.split_to_new_recipients(recipients, reason).then(
-                (hmail) => {
-                    self.discard()
-                    try {
-                        hand_off(hmail)
-                    } catch (err) {
-                        self.logerror(`Handing off the requeued recipients failed: ${err.message}`)
-                    }
-                    return null
-                },
-                (err) => ({ err, recipients }),
+    /** Each group goes on as a queue item of its own. */
+    async requeue_refused(fail_recips, bounce_recips, mx) {
+        const requeues = []
+        if (fail_recips.length) {
+            requeues.push(
+                this.requeue(fail_recips, 'Some recipients temporarily failed', (hmail) =>
+                    hmail.temp_fail(`Some recipients temp failed: ${fail_recips.join(', ')}`, { fail_recips, mx }),
+                ),
             )
         }
-
-        function set_reply_dsn(rcpt, action, code, extc, reply) {
-            rcpt.dsn_action = action
-            rcpt.dsn_smtp_code = code
-            rcpt.dsn_smtp_extc = extc
-            rcpt.dsn_status = extc
-            rcpt.dsn_smtp_response = reply
-            rcpt.dsn_remote_mta = mx.exchange
-            // extend_rcpt_with_dsn() may have set these in an earlier attempt
-            rcpt.dsn_code = undefined
-            rcpt.dsn_msg = undefined
+        if (bounce_recips.length) {
+            requeues.push(
+                this.requeue(bounce_recips, 'Some recipients rejected', (hmail) =>
+                    hmail.bounce(`Some recipients failed: ${bounce_recips.join(', ')}`, { bounce_recips, mx }),
+                ),
+            )
         }
-
-        // Recipients the server already refused at RCPT keep that reply, and bounce if it was a 5yz
-        function defer_message(code, extc, reason) {
-            const refused = new Set([...fail_recips, ...bounce_recips])
-            const deferred = recipients.filter((rcpt) => !refused.has(rcpt))
-            for (const rcpt of deferred) {
-                rcpt.reason = reason
-                set_reply_dsn(rcpt, 'delayed', code, extc, reason)
-                // a DSN with a 2.x.x status reports success (RFC 3463 §2)
-                if (extc?.startsWith('2')) rcpt.dsn_status = '4.5.0'
-            }
-            if (bounce_recips.length) {
-                fail_recips.push(...deferred)
-                return finish_processing_mail(false)
-            }
-            send_command('QUIT')
-            processing_mail = false
-            return self.temp_fail(`Upstream error: ${code} ${extc ? `${extc} ` : ''}${reason}`)
+        try {
+            const failures = (await Promise.all(requeues)).filter(Boolean)
+            if (failures.length) this.split_failed(failures)
+        } catch (err) {
+            this.logerror(`Bouncing the unrequeued recipients failed: ${err.message}`)
         }
+    }
 
-        function finish_processing_mail(success) {
-            if (fp_called) {
-                return self.logerror(`finish_processing_mail called multiple times! Stack: ${new Error().stack}`)
-            }
-            fp_called = true
-            const requeues = []
-            if (fail_recips.length) {
-                requeues.push(
-                    requeue(fail_recips, 'Some recipients temporarily failed', (hmail) =>
-                        hmail.temp_fail(`Some recipients temp failed: ${fail_recips.join(', ')}`, {
-                            fail_recips,
-                            mx,
-                        }),
-                    ),
-                )
-            }
-            if (bounce_recips.length) {
-                requeues.push(
-                    requeue(bounce_recips, 'Some recipients rejected', (hmail) =>
-                        hmail.bounce(`Some recipients failed: ${bounce_recips.join(', ')}`, {
-                            bounce_recips,
-                            mx,
-                        }),
-                    ),
-                )
-            }
-            if (requeues.length) {
-                Promise.all(requeues)
-                    .then((results) => {
-                        const failures = results.filter(Boolean)
-                        if (failures.length) self.split_failed(failures)
-                    })
-                    .catch((err) => self.logerror(`Bouncing the unrequeued recipients failed: ${err.message}`))
-            }
-            processing_mail = false
-            if (success) {
-                const reason = response.join(' ')
-
-                let hostname = mx.exchange
-                if (net.isIP(hostname) && mx.from_dns && !net.isIP(mx.from_dns)) {
-                    hostname = mx.from_dns
-                }
-
-                self.delivered(
-                    host,
-                    port,
-                    mx.using_lmtp ? 'LMTP' : 'SMTP',
-                    hostname,
-                    reason,
-                    ok_recips,
-                    fail_recips,
-                    bounce_recips,
-                    secured,
-                    authenticated,
-                )
-            } else {
-                self.discard()
-            }
-
-            send_command('QUIT')
+    /** @returns {Promise<{ err: Error, recipients: object[] } | undefined>} the failure, when the requeue fails */
+    async requeue(recipients, reason, hand_off) {
+        this.refcount++
+        let hmail
+        try {
+            hmail = await this.split_to_new_recipients(recipients, reason)
+        } catch (err) {
+            return { err, recipients }
         }
-
-        socket.on('line', (line) => {
-            if (!processing_mail && command !== 'rset') {
-                // the server may answer QUIT without closing its side
-                if (command === 'quit') return release()
-                self.logprotocol(`Received data after stopping processing: ${line}`)
-                return
-            }
-            self.logprotocol(`S: ${line}`)
-            // no command is outstanding, and a second EHLO reply would start TLS twice
-            if (command === 'tls_nogo_check') return abandon_mx('sent a reply to no command')
-            const matches = smtp_regexp.exec(line)
-            if (!matches) {
-                self.logerror(`Unrecognized response from upstream server: ${line}`)
-                if (settle_lmtp('unrecognized response')) return
-                self.mx_errors.push(`${endpoint} unrecognized response: ${utils.sanitize(line)}`)
-                processing_mail = false
-                release()
-                return self.try_deliver()
-            }
-
-            let reason
-            const code = matches[1]
-            const cont = matches[2] ?? ' '
-            // RFC 2034 §4 wants the code on every line; some servers send it on the first only
-            const extc = matches[3] ?? earlier_extc
-            earlier_extc = cont === ' ' ? undefined : extc
-            const rest = matches[4] ?? ''
-            response.push(rest)
-            if (smtp_client.is_oversized_reply(response)) {
-                self.logerror(`Oversized reply from ${endpoint} to ${command}`)
-                if (settle_lmtp('oversized reply')) return
-                self.mx_errors.push(`${endpoint} oversized reply`)
-                processing_mail = false
-                release()
-                return self.try_deliver()
-            }
-            if (cont !== ' ') return
-
-            // RFC 3207's refusal is 454; some servers send 5xx. A 421 closes
-            // the session (RFC 5321 §3.8), so it takes the usual 4xx path.
-            if (command === 'starttls' && code !== '421' && !smtp_client.is_accepted(command, code)) {
-                if (!/^[45]/.test(code)) return abandon_mx(`unexpected reply to STARTTLS (${code})`)
-                if (requires_tls) return abandon_mx(`STARTTLS refused (${code}), tls=${tls_mode}`)
-                return auth_and_mail_phase()
-            }
-
-            if (smtp_client.is_accepted(command, code)) {
-                // Successful command, fall through
-            } else if (!/^[45]/.test(code)) {
-                if (authenticating && code.startsWith('3')) {
-                    const resp = response.join(' ')
-                    switch (mx.auth_type.toUpperCase()) {
-                        case 'LOGIN':
-                            if (resp === 'VXNlcm5hbWU6') {
-                                // Username:
-                                return send_command(utils.base64(mx.auth_user))
-                            } else if (resp === 'UGFzc3dvcmQ6') {
-                                // Password:
-                                return send_command(utils.base64(mx.auth_pass))
-                            }
-                            break
-                        case 'CRAM-MD5':
-                            // The response is our challenge
-                            return send_command(utils.cram_md5_response(mx.auth_user, mx.auth_pass, resp))
-                        default:
-                        // This shouldn't happen...
-                    }
-                }
-                // Error
-                reason = response.join(' ')
-                if (settle_lmtp(`unexpected reply: ${code} ${reason}`)) return
-                return defer_message(code, extc, reason)
-            } else if (code.match(/^4/) || (code === '552' && command === 'rcpt')) {
-                // RFC 5321 §4.5.3.1.10: some servers refuse recipients past their
-                // per-message limit with 552 instead of 452, so retry them later
-                authenticating = false
-                if (/^rcpt/.test(command) || command === 'dot_lmtp') {
-                    if (command === 'dot_lmtp') last_recip = ok_recips[lmtp_rcpt_idx]
-                    // this recipient was rejected
-                    reason = `${code} ${extc ? `${extc} ` : ''}${response.join(' ')}`
-                    self.lognotice(`recipient ${last_recip} deferred: ${reason}`)
-                    last_recip.reason = reason
-
-                    set_reply_dsn(last_recip, 'delayed', code, extc, response.join(' '))
-
-                    fail_recips.push(last_recip)
-                } else if (processing_mail) {
-                    return defer_message(code, extc, response.join(' '))
-                } else {
-                    reason = response.join(' ')
-                    self.lognotice(`Error - but not processing mail: ${code} ${extc ? `${extc} ` : ''}${reason}`)
-                    return release()
-                }
-            } else if (code.match(/^5/)) {
-                authenticating = false
-                if (command === 'ehlo') {
-                    // HELO has no STARTTLS, so it can't satisfy a mandatory TLS mode
-                    if (requires_tls && !secured) return abandon_mx(`EHLO rejected, tls=${tls_mode} needs STARTTLS`)
-                    return send_command('HELO', mx.bind_helo)
-                }
-                if (command === 'rset') {
-                    // Broken server doesn't accept RSET, terminate the connection
-                    return release()
-                }
-                reason = `${code} ${extc ? `${extc} ` : ''}${response.join(' ')}`
-                if (/^rcpt/.test(command) || command === 'dot_lmtp') {
-                    if (command === 'dot_lmtp') last_recip = ok_recips[lmtp_rcpt_idx]
-                    self.lognotice(`recipient ${last_recip} rejected: ${reason}`)
-                    last_recip.reason = reason
-
-                    set_reply_dsn(last_recip, 'failed', code, extc, response.join(' '))
-
-                    bounce_recips.push(last_recip)
-                } else {
-                    for (const rcpt of recipients) {
-                        if (bounce_recips.includes(rcpt)) continue
-                        rcpt.reason = reason
-                        set_reply_dsn(rcpt, 'failed', code, extc, response.join(' '))
-                    }
-                    send_command('QUIT')
-                    processing_mail = false
-                    return self.bounce(reason, { mx })
-                }
-            }
-
-            switch (command) {
-                case 'connect':
-                    send_command('EHLO', mx.bind_helo)
-                    break
-                case 'connect_lmtp':
-                    send_command('LHLO', mx.bind_helo)
-                    break
-                case 'lhlo':
-                case 'ehlo':
-                    process_ehlo_data()
-                    break
-                case 'starttls': {
-                    const tls_options = obtls.get_tls_options(mx)
-                    if (tls_mode === 'verified') tls_options.rejectUnauthorized = true
-
-                    smtp_properties = {}
-                    socket.upgrade(tls_options, (authorized, verifyError, cert, cipher) => {
-                        const loginfo = {
-                            verified: authorized,
-                        }
-                        if (cipher) {
-                            loginfo.cipher = cipher.name
-                            loginfo.version = cipher.version
-                        }
-                        if (verifyError) loginfo.error = verifyError
-                        if (cert?.subject) {
-                            loginfo.cn = cert.subject.CN
-                            loginfo.organization = cert.subject.O
-                        }
-                        if (cert?.issuer) loginfo.issuer = cert.issuer.O
-                        if (cert?.valid_to) loginfo.expires = cert.valid_to
-                        if (cert?.fingerprint) loginfo.fingerprint = cert.fingerprint
-                        self.loginfo('secured', loginfo)
-
-                        if (tls_mode === 'verified' && !authorized) {
-                            processing_mail = false
-                            socket.end()
-                            self.temp_fail('Host failed TLS verification required by configuration.')
-                            release()
-                        }
-                    })
-                    break
-                }
-                case 'auth':
-                    authenticating = false
-                    authenticated = true
-                    send_command('MAIL', get_reverse_path_with_params())
-                    break
-                case 'helo':
-                    // a rejected EHLO must not skip the AUTH credentials' TLS check
-                    auth_and_mail_phase()
-                    break
-                case 'mail':
-                    last_recip = recipients[recip_index]
-                    recip_index++
-                    send_command('RCPT', `TO:${last_recip.format(!smtp_properties.smtputf8)}`)
-                    break
-                case 'rcpt':
-                    // RFC 5321 §4.2.1: any 2yz accepts the recipient, e.g. 251 (will forward)
-                    if (last_recip && code.startsWith('2')) {
-                        ok_recips.push(last_recip)
-                    }
-                    if (recip_index === recipients.length) {
-                        // End of RCPT TOs
-                        if (ok_recips.length > 0) {
-                            send_command('DATA')
-                        } else {
-                            finish_processing_mail(false)
-                        }
-                    } else {
-                        last_recip = recipients[recip_index]
-                        recip_index++
-                        send_command('RCPT', `TO:${last_recip.format(!smtp_properties.smtputf8)}`)
-                    }
-                    break
-                case 'data': {
-                    data_stream = self.data_stream()
-                    data_stream.on('data', (data) => {
-                        self.logdata(`C: ${data}`)
-                    })
-                    data_stream.on('error', (err) => {
-                        self.logerror(`Reading from the data stream failed: ${err}`)
-                    })
-                    data_stream.on('end', () => {
-                        send_command(mx.using_lmtp ? 'dot_lmtp' : 'dot')
-                    })
-                    socket.setTimeout(data_block_timeout * 1000)
-                    data_stream.pipe(socket, { end: false })
-                    break
-                }
-                case 'dot':
-                    finish_processing_mail(true)
-                    break
-                case 'dot_lmtp':
-                    // RFC 2033 §4.2: one reply per accepted recipient, in RCPT order
-                    lmtp_rcpt_idx++
-                    if (lmtp_rcpt_idx < ok_recips.length) {
-                        response = []
-                        break
-                    }
-                    finish_lmtp()
-                    break
-                case 'quit':
-                case 'rset':
-                    release()
-                    break
-                default:
-                    // should never get here - means we did something
-                    // wrong.
-                    throw new Error(`Unknown command: ${command}`)
-            }
-        })
-
-        if (socket.__fromPool) {
-            logger.debug(this, 'got socket, trying to deliver')
-            secured = socket.isEncrypted()
-            logger.debug(this, `got ${secured ? 'TLS ' : ''}socket, trying to deliver`)
-            send_command('MAIL', get_reverse_path_with_params())
+        this.discard()
+        try {
+            hand_off(hmail)
+        } catch (err) {
+            this.logerror(`Handing off the requeued recipients failed: ${err.message}`)
         }
     }
 
@@ -1808,6 +1247,3 @@ export default HMailItem
 export { HMailItem as 'module.exports' }
 
 logger.add_log_methods(HMailItem)
-
-// RFC 5321 §4.2: the text after the code is optional
-const smtp_regexp = /^([2345]\d\d)(?:([ -])#?(?:(\d\.\d{1,3}\.\d{1,3})\s)?(.*)|\r?\n?$)/

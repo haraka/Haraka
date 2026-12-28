@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 - change(outbound): a split message no longer keeps its parent in memory
 - change: simplify code added in 3.6.1
+- change(outbound): hold each SMTP conversation in awaited steps, apart from the queue
+- change(outbound): sockets no longer have send_command
 
 #### Fixed
 
@@ -28,6 +30,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix(smtp_client): prefix IPv6 in XCLIENT ADDR
 - fix(outbound): split mail keeps its retry count
 - fix(outbound): send_email works without a callback
+- fix(outbound): two replies at once no longer shift the replies after them
+- fix(outbound): report a refusal that comes before the end of the message as it was sent
+- fix(outbound): answer a repeated AUTH prompt once
+- fix(outbound): AUTH LOGIN with an all-digit user or password
 
 ### [3.6.1] - 2026-12-28
 
