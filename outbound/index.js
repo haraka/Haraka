@@ -297,7 +297,9 @@ outbound.send_trans_email = function (transaction, next) {
         transaction.add_header('Message-Id', `<${transaction.uuid}@${net_utils.get_primary_host_name()}>`)
     }
     // the value of a parsed header ends with a newline
-    if (transaction.header.get('Message-Id')?.trim() === '<>') {
+    const has_empty_id = transaction.header.get('Message-Id')?.trim() === '<>'
+    // a new Message-Id would break a DKIM signature that covers the old one
+    if (has_empty_id && !transaction.header.get_all('DKIM-Signature').length) {
         logger.info(outbound, 'Replacing empty Message-Id header')
         transaction.remove_header('Message-Id')
         transaction.add_header('Message-Id', `<${transaction.uuid}@${net_utils.get_primary_host_name()}>`)
