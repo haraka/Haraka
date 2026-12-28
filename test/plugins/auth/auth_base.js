@@ -357,6 +357,34 @@ describe('auth_base', () => {
         })
     })
 
+    describe('failed login delay', () => {
+        for (const [name, seconds] of [
+            ['a fast backend', 0],
+            ['a slow backend', 5],
+            ['a backend that used up the hook timeout', 29.5],
+        ]) {
+            it(`answers 535 before the hook times out, after ${name}`, () => {
+                mock.timers.enable({ apis: ['setTimeout', 'Date'] })
+                try {
+                    _set_up()
+                    t.plugin.timeout = 30
+                    t.connection.notes.auth_fails = 8
+                    let refuse
+                    t.plugin.check_plain_passwd = (_conn, _user, _pass, cb) => (refuse = cb)
+                    let code
+                    t.connection.respond = (c) => (code = c)
+                    t.plugin.check_user(() => {}, t.connection, ['test', 'wrong'], 'PLAIN')
+                    mock.timers.tick(seconds * 1000)
+                    refuse(false)
+                    mock.timers.tick(29900 - seconds * 1000)
+                    assert.equal(code, 535)
+                } finally {
+                    mock.timers.reset()
+                }
+            })
+        }
+    })
+
     describe('check_user rejects line breaks in credentials', () => {
         beforeEach(_set_up_custom_pwcb_opts)
 
@@ -531,6 +559,62 @@ describe('auth_base', () => {
                 t.connection,
                 [utils.base64('discard\0test\0testpass')],
             )
+        })
+    })
+
+    describe('cancelling and restarting an exchange (RFC 4954 §4)', () => {
+        let replies
+        beforeEach(() => {
+            _set_up()
+            replies = []
+            t.connection.notes.allowed_auth_methods = ['PLAIN', 'LOGIN', 'CRAM-MD5']
+            t.connection.respond = (code, msg, cb) => {
+                replies.push(code)
+                cb()
+            }
+        })
+        const send = (...params) =>
+            new Promise((resolve) => t.plugin.hook_unrecognized_command(resolve, t.connection, params))
+
+        for (const [name, lines] of [
+            ['PLAIN', []],
+            ['LOGIN, at the username', []],
+            ['LOGIN, at the password', [utils.base64('test')]],
+            ['CRAM-MD5', []],
+        ]) {
+            it(`501 to "*" during ${name}`, async () => {
+                await send('AUTH', name.split(',')[0])
+                for (const line of lines) await send(line, '')
+                assert.equal(await send('*', ''), OK)
+                assert.equal(replies.at(-1), 501)
+                assert.equal(t.connection.notes.authenticating, false)
+                assert.equal(t.connection.notes.auth_fails, undefined)
+
+                await send('AUTH', 'PLAIN', utils.base64('\0test\0testpass'))
+                assert.equal(replies.at(-1), 235)
+            })
+        }
+
+        for (const [method, lines] of [
+            ['PLAIN', [utils.base64('\0test\0testpass')]],
+            ['LOGIN', [utils.base64('test'), utils.base64('testpass')]],
+        ]) {
+            it(`${method} starts over after an exchange that was refused part way`, async () => {
+                await send('AUTH', method)
+                if (method === 'LOGIN') await send(lines[0], '')
+                t.connection.notes.authenticating = false // as unrecognized_command_respond does
+                await send('AUTH', method)
+                for (const line of lines) await send(line, '')
+                assert.equal(replies.at(-1), 235)
+            })
+        }
+
+        it('an empty LOGIN username still ends at the password', async () => {
+            await send('AUTH', 'LOGIN')
+            await send('=', '')
+            await send(utils.base64('testpass'), '')
+            assert.deepEqual(replies, [334, 334, 504])
+            assert.equal(t.connection.notes.authenticating, false)
         })
     })
 

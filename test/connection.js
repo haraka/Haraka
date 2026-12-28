@@ -631,8 +631,7 @@ describe('connection', () => {
             reply('AUTH')
             reply('AUTHFOO')
             reply('AUTH PLAIN abc') // offered, but the plugin threw
-            reply('AUTH FOO', constants.denysoft) // plugin timeout
-            assert.deepEqual(codes, [500, 504, 504, 500, 500, 500, 500])
+            assert.deepEqual(codes, [500, 504, 504, 500, 500, 500])
         })
 
         it('501 to VRFY with no argument; hooks get the argument (§4.1.1.6)', () => {
@@ -2668,6 +2667,71 @@ describe('connection', () => {
         })
     })
 
+    describe('AUTH exchange state (RFC 4954)', () => {
+        const { CMD } = constants.connection.state
+        let answer
+
+        beforeEach(setUp)
+
+        const send = (tc, line) => {
+            const seen = recordVerdicts(tc)
+            t.connection.state = CMD
+            t.connection.process_line(Buffer.from(`${line}\r\n`))
+            const { hooks } = seen
+            t.connection.unrecognized_command_respond(...answer)
+            return { hooks, codes: seen.codes }
+        }
+
+        for (const [name, retval] of [
+            ['an unhandled line', constants.cont],
+            ['a DENY', constants.deny],
+            ['a plugin timeout', constants.denysoft],
+        ]) {
+            it(`${name} ends the exchange`, (tc) => {
+                t.connection.notes.authenticating = true
+                answer = [retval]
+                send(tc, 'AUTH FOO')
+                assert.equal(t.connection.notes.authenticating, false)
+            })
+        }
+
+        it('454 when a hook times out on an AUTH command or a challenge response', (tc) => {
+            answer = [constants.denysoft, 'plugin timeout']
+            assert.deepEqual(send(tc, 'AUTH PLAIN abc').codes, [454])
+            t.connection.notes.authenticating = true
+            assert.deepEqual(send(tc, 'c2VjcmV0').codes, [454])
+            assert.equal(t.connection.errors, 0)
+        })
+
+        it('500 when a hook times out on another unrecognized command', (tc) => {
+            answer = [constants.denysoft]
+            assert.deepEqual(send(tc, 'BOGUS').codes, [500])
+        })
+    })
+
+    describe('HELO and EHLO session state', () => {
+        beforeEach(setUp)
+
+        it('HELO drops the extensions an earlier EHLO offered', (tc) => {
+            const conn = t.connection
+            const seen = recordVerdicts(tc)
+            conn.esmtp = true
+            conn.capabilities = ['mx.example Hello', 'SIZE 1000']
+            conn.cmd_helo('client.example')
+            assert.equal(conn.esmtp, false)
+            assert.deepEqual(conn.capabilities, []) // a late capabilities hook may still push
+            conn.cmd_mail('FROM:<a@example.com> SIZE=100')
+            assert.deepEqual(seen.codes, [555])
+        })
+
+        it('EHLO decodes UTF-8 again after MAIL in a HELO session', (tc) => {
+            recordVerdicts(tc)
+            t.connection.encoding = 'binary'
+            t.connection.cmd_ehlo('client.example')
+            assert.equal(t.connection.encoding, 'utf8')
+        })
+    })
+
     describe('process_line', () => {
         const { CMD, PAUSE, PAUSE_SMTP, DISCONNECTING } = constants.connection.state
         beforeEach(setUp)
@@ -2826,6 +2890,19 @@ describe('connection', () => {
             assert.equal(conn.state, CMD)
         })
 
+        it('destroys the message when a disconnect interrupts the reset_transaction hook', (tc) => {
+            const conn = t.connection
+            conn.transaction = transaction.createTransaction('txn-1', connection.cfg)
+            const destroy = tc.mock.method(conn.transaction.message_stream, 'destroy')
+            const hooks = []
+            tc.mock.method(plugins, 'run_hooks', (hook) => hooks.push(hook))
+            conn.reset_transaction()
+            conn.disconnect()
+            assert.equal(destroy.mock.callCount(), 1)
+            assert.equal(conn.transaction, null)
+            assert.deepEqual(hooks, ['reset_transaction', 'disconnect'])
+        })
+
         it('answers 421 and disconnects on a message_stream error', async (tc) => {
             const seen = recordVerdicts(tc)
             await t.connection.init_transaction()
@@ -2844,6 +2921,7 @@ describe('connection', () => {
             none: ['', () => {}],
             loop: [', then loops', () => assert.equal(t.connection.state, LOOP)],
             disconnect: [', then disconnects', (seen) => assert.equal(seen.disconnect, 1)],
+            keep: [', and keeps the transaction', (seen) => assert.equal(seen.reset, 0)],
             reset: [', then resets the transaction', (seen) => assert.equal(seen.reset, 1)],
             forget_hello: [
                 ', then forgets the greeting',
@@ -2868,9 +2946,9 @@ describe('connection', () => {
             ['ehlo_respond', deny, 550, 'forget_hello'],
             ['ehlo_respond', denydisconnect, 550, 'disconnect'],
             ['ehlo_respond', denysoft, 450, 'forget_hello'],
-            ['vrfy_respond', deny, 550, 'reset'],
+            ['vrfy_respond', deny, 550, 'keep'],
             ['vrfy_respond', denydisconnect, 550, 'disconnect'],
-            ['vrfy_respond', denysoft, 450, 'reset'],
+            ['vrfy_respond', denysoft, 450, 'keep'],
             ['vrfy_respond', denysoftdisconnect, 421, 'disconnect'],
             ['vrfy_respond', ok, 250, 'none'],
             ['vrfy_respond', cont, 252, 'none'],
@@ -3178,6 +3256,20 @@ describe('connection', () => {
             t.connection.queue_respond(next_hook, 'odd')
             assert.deepEqual(txn.results.get('queue').msg, ['odd'])
         })
+
+        for (const retval of [constants.ok, constants.deny, constants.denysoft, constants.cont]) {
+            it(`ignores ${constants.translate(retval)} from outbound after a disconnect`, (tc) => {
+                const conn = t.connection
+                withTransaction()
+                let queued
+                tc.mock.method(outbound, 'send_trans_email', (_txn, next) => (queued = next))
+                conn.queue_outbound_respond(constants.cont)
+                conn.state = constants.connection.state.DISCONNECTED
+                conn.transaction = null
+                queued(retval, 'late')
+                assert.deepEqual(conn.msg_count, { accept: 0, tempfail: 0, reject: 0 })
+            })
+        }
 
         it('queue_outbound_respond sends nothing once the client is gone', (tc) => {
             const seen = recordVerdicts(tc)

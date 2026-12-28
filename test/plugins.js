@@ -375,6 +375,56 @@ describe('run_hooks logging', () => {
     })
 })
 
+describe('teardown hooks', () => {
+    const saved = {}
+
+    beforeEach(() => {
+        Object.assign(saved, { hooks: plugin.registered_hooks, plugins: plugin.registered_plugins })
+        plugin.registered_hooks = {}
+        plugin.registered_plugins = {}
+    })
+
+    afterEach(() => {
+        plugin.registered_hooks = saved.hooks
+        plugin.registered_plugins = saved.plugins
+    })
+
+    class Connection {
+        state = constants.connection.state.DISCONNECTING
+        logdebug() {}
+        loginfo() {}
+        logcrit() {}
+    }
+
+    for (const hook of ['reset_transaction', 'disconnect']) {
+        for (const [answer, handler, timeout] of [
+            ['a DENY', (next) => next(constants.deny), 0],
+            ['a timeout', () => {}, 0.01],
+        ]) {
+            it(`${hook} runs every plugin and finishes after ${answer}`, { timeout: 2000 }, async () => {
+                const ran = []
+                const add = (name, fn, seconds) => {
+                    const pi = new plugin.Plugin(name)
+                    pi.timeout = seconds
+                    pi.handler = fn
+                    plugin.registered_plugins[name] = pi
+                    ;(plugin.registered_hooks[hook] ??= []).push({ plugin: name, method: 'handler' })
+                }
+                add('first', handler, timeout)
+                add('second', (next) => next(ran.push('second') && undefined), 0)
+                add('last', handler, timeout)
+
+                const conn = new Connection()
+                await new Promise((resolve) => {
+                    conn[`${hook}_respond`] = resolve
+                    plugin.run_hooks(hook, conn)
+                })
+                assert.deepEqual(ran, ['second'])
+            })
+        }
+    }
+})
+
 describe('run_hooks cancellation', () => {
     let saved
 

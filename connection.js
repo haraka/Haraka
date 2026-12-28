@@ -124,6 +124,7 @@ const rcpt_replies = new Set([
 
 class Connection {
     #postmaster_rcpt = false
+    #auth_line = false
 
     constructor(client, server) {
         this.client = client
@@ -431,6 +432,7 @@ class Connection {
             // RFC 4954 §4: during an AUTH challenge every line except QUIT is
             // SASL continuation data, even when it starts with a command verb.
             const isCommand = this[method] && !(this.notes.authenticating && method !== 'cmd_quit')
+            this.#auth_line = Boolean(this.notes.authenticating) || method === 'cmd_auth'
             if (isCommand) {
                 try {
                     this[method](remaining)
@@ -802,15 +804,17 @@ class Connection {
             this.transaction.resetting = true
             plugins.run_hooks('reset_transaction', this, cb)
         } else {
-            this.transaction = null
+            // a disconnect cancels a running reset_transaction hook, so its respond never runs
+            this.drop_transaction()
             if (cb) cb()
         }
     }
+    drop_transaction() {
+        this.transaction?.message_stream?.destroy()
+        this.transaction = null
+    }
     reset_transaction_respond(retval, msg, cb) {
-        if (this.transaction) {
-            this.transaction.message_stream.destroy()
-            this.transaction = null
-        }
+        this.drop_transaction()
         if (cb) cb()
         // Allow the connection to continue
         this.resume()
@@ -920,6 +924,8 @@ class Connection {
         return Boolean(offered && mechanism && !offered.includes(mechanism))
     }
     unrecognized_command_respond(retval, msg) {
+        // an error reply ends an AUTH exchange, or the next command would be read as SASL data
+        if (retval !== constants.ok && this.notes.authenticating) this.notes.authenticating = false
         switch (retval) {
             case constants.ok:
                 // response already sent, cool...
@@ -936,6 +942,13 @@ class Connection {
                     this.disconnect()
                 })
                 break
+            case constants.denysoft:
+                // RFC 4954 §6: the credentials were never judged, e.g. the hook timed out
+                if (this.#auth_line) {
+                    this.respond(454, msg || '4.7.0 Temporary authentication failure')
+                    break
+                }
+            // falls through
             default:
                 this.errors++
                 // RFC 5321 §3.5.2: EXPN is a known command Haraka doesn't implement
@@ -1091,9 +1104,7 @@ class Connection {
     vrfy_respond(retval, msg) {
         switch (retval) {
             case constants.deny:
-                this.respond(550, msg || 'Access Denied', () => {
-                    this.reset_transaction()
-                })
+                this.respond(550, msg || 'Access Denied')
                 break
             case constants.denydisconnect:
                 this.respond(550, msg || 'Access Denied', () => {
@@ -1101,9 +1112,7 @@ class Connection {
                 })
                 break
             case constants.denysoft:
-                this.respond(450, msg || 'Lookup Failed', () => {
-                    this.reset_transaction()
-                })
+                this.respond(450, msg || 'Lookup Failed')
                 break
             case constants.denysoftdisconnect:
                 this.respond(421, msg || 'Lookup Failed', () => {
@@ -1563,6 +1572,12 @@ class Connection {
         }
 
         this.reset_transaction(() => {
+            // cmd_mail sets binary for a HELO session
+            this.encoding = 'utf8'
+            if (verb === 'HELO') {
+                this.esmtp = false
+                this.capabilities = []
+            }
             this.set('hello', 'verb', verb)
             this.set('hello', 'host', host)
             this.results.add({ name: 'helo' }, this.hello)
@@ -2165,6 +2180,8 @@ class Connection {
                 break
             default:
                 outbound.send_trans_email(this.transaction, (retval2, msg2) => {
+                    // the client may have disconnected while the message was queued
+                    if (!this.transaction) return
                     switch (retval2) {
                         case constants.ok:
                             plugins.run_hooks('queue_ok', this, msg2 || msg)
