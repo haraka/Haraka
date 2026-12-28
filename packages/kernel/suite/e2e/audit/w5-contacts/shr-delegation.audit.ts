@@ -226,6 +226,7 @@ test('WM-SHR-030: a delegate is changed, then removed; the person loses the addr
   await expect(table(page)).toHaveCount(0)
   expect(await delegations(j)).toEqual([])
   await other.reload()
+  await expect(other.locator('.app[data-status=ready]')).toBeAttached()
   await other.keyboard.press('c')
   const again = other.getByRole('region', { name: 'Compose' }).getByLabel('From')
   await expect(again).toBeVisible()

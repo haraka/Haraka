@@ -7,6 +7,9 @@ interface Spot {
   readonly frame?: boolean
 }
 
+/** A touch that moves farther than this is no long press (Android's slop, as ui/webmail/long-press.ts). */
+const LEAVE_PX = 12
+
 /**
  * One or two fingers on the page, moved step by step with real pauses between the steps.
  *
@@ -20,7 +23,7 @@ export class Finger {
   #x: number
   #y: number
   #second: { x: number; y: number } | null = null
-  /** The protocol's clock for the events, in seconds: the pauses are exact, however slow the round trips are. */
+  /** The clock of the events, in seconds: the pauses are exact, however slow the round trips are. */
   #clock = Date.now() / 1000
 
   private constructor(page: Page, cdp: CDPSession | null, at: Spot) {
@@ -51,10 +54,17 @@ export class Finger {
     await this.#send('touchMove')
   }
 
-  /** A straight path of equal steps taking about `ms`. */
+  /**
+   * A straight path taking about `ms`, in equal steps after a first one that leaves the long-press slop at once: the
+   * page's hold timer runs on the wall clock, which a loaded machine stretches past the finger's own.
+   */
   async drag(dx: number, dy: number, ms: number, steps = 12): Promise<void> {
     const [x, y] = [this.#x, this.#y]
-    for (let i = 1; i <= steps; i++) await this.to(x + (dx * i) / steps, y + (dy * i) / steps, ms / steps)
+    const length = Math.hypot(dx, dy)
+    const lead = length > 2 * LEAVE_PX ? LEAVE_PX / length : 0
+    if (lead > 0) await this.to(x + dx * lead, y + dy * lead, 0)
+    for (let i = 1; i <= steps; i++)
+      await this.to(x + dx * (lead + ((1 - lead) * i) / steps), y + dy * (lead + ((1 - lead) * i) / steps), ms / steps)
   }
 
   async up(): Promise<void> {
@@ -99,7 +109,7 @@ export class Finger {
       return
     }
     await this.#page.evaluate(
-      ({ type, points, landing }) => {
+      ({ type, points, landing, stamp }) => {
         const w = window as unknown as { __finger?: { target: Element | Document; box: { left: number; top: number } } }
         if (type === 'touchStart' && landing !== undefined && w.__finger === undefined) {
           const frame = landing.frame ? document.querySelector<HTMLIFrameElement>('iframe[title="Message body"]') : null
@@ -123,13 +133,15 @@ export class Finger {
         const ended = type === 'touchEnd' || type === 'touchCancel'
         const e = new Event(type.toLowerCase(), { bubbles: true, cancelable: true })
         Object.defineProperties(e, {
+          // The page measures speed with the events' timestamps, which a loaded machine would stretch.
+          timeStamp: { value: stamp },
           touches: { value: ended ? [] : points.map(touchOf) },
           changedTouches: { value: points.slice(-1).map(touchOf) },
         })
         target.dispatchEvent(e)
         if (ended) w.__finger = undefined
       },
-      { type, points, landing },
+      { type, points, landing, stamp: this.#clock * 1000 },
     )
   }
 }
