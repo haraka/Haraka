@@ -1483,7 +1483,8 @@ class HMailItem extends events.EventEmitter {
     }
 
     bounce_respond(retval) {
-        if (retval !== constants.cont) {
+        // DENYSOFT is also a plugin timeout, which must not lose the bounce
+        if (retval !== constants.cont && retval !== constants.denysoft) {
             this.loginfo(`Plugin responded with: ${retval}. Not sending bounce.`)
             return this.discard() // calls next_cb
         }

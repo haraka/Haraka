@@ -100,9 +100,19 @@ export function check_user(next, connection, credentials, method) {
         return
     }
 
+    // plugins.js moves on when a hook times out, and by then the client has its reply
+    const hook = connection.current_hook
+    function hook_ended() {
+        if (connection.current_hook === hook) return false
+        connection.lognotice(plugin, 'ignoring an AUTH result that came after the hook ended')
+        return true
+    }
+
     // valid: (true|false)
     // opts: ({ message, code }|String)
     function passwd_ok(valid, opts) {
+        if (hook_ended()) return
+
         const status_code = (typeof opts === 'object' && opts.code) || (valid ? 235 : 535)
         const status_message =
             (typeof opts === 'object' ? opts.message : opts) ||
@@ -159,6 +169,7 @@ export function check_user(next, connection, credentials, method) {
         connection.lognotice(plugin, `delaying for ${delay} seconds`)
         connection.auth_results(`auth=fail (${method.toLowerCase()}) smtp.auth=${utils.auth_results_value(safe_user)}`)
         setTimeout(() => {
+            if (hook_ended()) return
             connection.respond(status_code, status_message, () => {
                 connection.reset_transaction(() => next(OK))
             })
