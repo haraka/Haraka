@@ -28,6 +28,8 @@ export const adminQueue = defineNamespace('admin-queue', {
   'col.lastError': 'Last error',
   'item.ready': 'ready',
   'item.deferred': 'deferred',
+  'item.leased': 'being delivered',
+  'state.note': 'A message being delivered shows as ready here. Set State to Being delivered to list those.',
   'item.quarantined': 'quarantined',
   'rcpt.pending': 'pending',
   'rcpt.delivered': 'delivered',

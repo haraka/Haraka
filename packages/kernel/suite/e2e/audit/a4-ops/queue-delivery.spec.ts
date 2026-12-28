@@ -28,12 +28,10 @@ async function underDelivery(page: Page, prefix: string) {
   return { sender, domain, row: table(page).locator('tbody tr') }
 }
 
-test('AD-Q-009: an item under delivery is found by State "Being delivered" but its badge reads ready', async ({
-  page,
-}) => {
+test('AD-Q-009: an item under delivery is found by State "Being delivered" and its badge says so', async ({ page }) => {
   const { row, domain } = await underDelivery(page, 'q9')
   await expect(row.locator('td').nth(1)).toHaveText(`remote → ${domain}`)
-  await expect(row.locator('td').nth(2)).toHaveText('ready')
+  await expect(row.locator('td').nth(2)).toHaveText('being delivered')
   await expect(row.locator('td').nth(3)).toHaveText('0')
 })
 

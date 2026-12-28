@@ -35,7 +35,6 @@ export const adminBulk = defineNamespace('admin-bulk', {
   'confirm.bounce': 'Bounce {items}?',
   'confirm.movePool': 'Move {items} to pool {pool}?',
   'confirm.moveDefault': 'Move {items} to the default pool selection?',
-  'confirm.moveOther': 'Move {items} to another pool?',
   done: {
     one: '{action}: {count} item of {group}',
     other: '{action}: {count} items of {group}',

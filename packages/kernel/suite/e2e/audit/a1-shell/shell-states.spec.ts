@@ -152,7 +152,7 @@ test('AD-SHELL-025: a time near now reads "just now", then minutes and hours as 
   await expect(page.getByRole('definition').filter({ hasText: /UTC/ }).first()).toContainText(/\(\d+ h ago\)/)
 })
 
-test('AD-SHELL-031: no service worker or manifest; a failed call shows the browser text; reload after the network returns restores the view', async ({
+test('AD-SHELL-031: no service worker or manifest; a failed call says the server cannot be reached; reload after the network returns restores the view', async ({
   page,
   context,
   watch,
@@ -166,7 +166,7 @@ test('AD-SHELL-031: no service worker or manifest; a failed call shows the brows
 
   await context.setOffline(true)
   await page.getByRole('link', { name: 'Tenants' }).click()
-  await expect(alert(page)).toHaveText(/^(Failed to fetch|Load failed)$/)
+  await expect(alert(page)).toHaveText('Cannot reach the server. Check your connection and try again.')
   // nothing retries by itself
   await context.setOffline(false)
   await page.waitForLoadState('networkidle')
@@ -177,7 +177,7 @@ test('AD-SHELL-031: no service worker or manifest; a failed call shows the brows
   await expect(page.getByRole('alert')).toHaveCount(0)
 })
 
-test('AD-SHELL-031: signing in while the network is down shows the browser error, not a blank page', async ({
+test('AD-SHELL-031: signing in while the network is down says the server cannot be reached, not a blank page', async ({
   page,
   context,
   watch,
@@ -189,7 +189,7 @@ test('AD-SHELL-031: signing in while the network is down shows the browser error
   await page.getByLabel('Username or email').fill(OPERATOR.username)
   await page.getByLabel('Password').fill(OPERATOR.password)
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
-  await expect(alert(page)).toHaveText(/Failed to fetch|Load failed/)
+  await expect(alert(page)).toHaveText('Cannot reach the server. Check your connection and try again.')
   await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeEnabled()
   await context.setOffline(false)
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()

@@ -33,6 +33,9 @@ const fr: Translation<typeof adminQueue.en> = {
   'col.lastError': 'Dernière erreur',
   'item.ready': 'prêt',
   'item.deferred': 'différé',
+  'item.leased': 'en cours de livraison',
+  'state.note':
+    'Un message en cours de livraison s’affiche ici comme prêt. Réglez l’état à «\u00a0En cours de livraison\u00a0» pour les lister.',
   'item.quarantined': 'en quarantaine',
   'rcpt.pending': 'en attente',
   'rcpt.delivered': 'livré',

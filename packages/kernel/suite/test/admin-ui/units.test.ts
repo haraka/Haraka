@@ -173,6 +173,13 @@ test('times', () => {
   assert.equal(relativeTime(now - 2 * 86_400_000, now), '2 d ago')
 })
 
+test('a request that gets no answer is a network error, not the browser message', async () => {
+  const offline = () => Promise.reject(new TypeError('Failed to fetch'))
+  const api = new ApiClient({ base: '/api/v1', csrf: () => null, fetch: offline })
+  await assert.rejects(api.get('/queue'), (e: ApiError) => e.type === 'network' && e.message === 'network')
+  await assert.rejects(new AuthClient('/auth', offline).session(), (e: ApiError) => e.type === 'network')
+})
+
 test('describeError', () => {
   assert.equal(describeError(new Error('boom')), 'boom')
   assert.equal(describeError('plain'), 'plain')
@@ -184,6 +191,10 @@ test('describeError', () => {
   assert.match(describeError(new ApiError(401, OPERATOR_REQUIRED, 'operator credentials required')), /admin token/)
   assert.equal(describeError(new ApiError(418, 'teapot', 'short and stout')), 'short and stout (418)')
   assert.equal(describeError(new ApiError(500, 'http-500')), 'The server answered 500.')
+  assert.equal(
+    describeError(new ApiError(0, 'network')),
+    'Cannot reach the server. Check your connection and try again.',
+  )
   assert.equal(
     describeError(new ApiError(404, 'not-found')),
     'Not found. It may have been deleted, or it belongs to another tenant.',
@@ -418,6 +429,7 @@ test('queue helpers', () => {
   assert.equal(addressText({ original: '<b@example.org>' }), 'b@example.org')
   assert.equal(addressText({ user: '', host: '', original: '<>' }), '<>')
   assert.equal(itemState(item({}), 10), 'ready')
+  assert.equal(itemState(item({}), 10, 'leased'), 'leased')
   assert.equal(itemState(item({ attempts: 1, nextAttemptAt: 100 }), 10), 'deferred')
   assert.equal(itemState(item({ attempts: 1, nextAttemptAt: 5 }), 10), 'ready')
   assert.equal(itemState(item({ quarantined: { reason: 'crash', at: 1 } }), 10), 'quarantined')
@@ -898,7 +910,6 @@ test('bulk queue: names, counts, actions and confirmations', () => {
     'Move 2 items of egress pool bulk to the default pool selection?',
   )
   assert.equal(confirmText('suspend', 'site', 'google', 5), 'Suspend MX site google (5 queued)?')
-  assert.equal(confirmText('rebind', 'pool', 'bulk', 2), 'Move 2 items of egress pool bulk to another pool?')
   assert.equal(
     confirmText('bounce', 'campaign', 'promo', 3, undefined, 'invalid_recipient'),
     'Bounce up to 3 items of campaign promo failing with invalid_recipient?',

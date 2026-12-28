@@ -1,4 +1,4 @@
-import { ApiError, type FetchLike } from './api.ts'
+import { ApiError, type FetchLike, reach } from './api.ts'
 import type { CredentialJson, LoginOptionsJson, RegisterOptionsJson } from './webauthn.ts'
 
 /** What `/auth/login` and `/auth/session` answer for a cookie session. */
@@ -62,7 +62,7 @@ export class AuthClient {
     if (method === 'POST') headers['content-type'] = 'application/json'
     const token = this.csrf()
     if (method === 'POST' && token !== null) headers['x-csrf-token'] = token
-    const res = await this.#fetch(`${this.#base}${path}`, {
+    const res = await reach(this.#fetch, `${this.#base}${path}`, {
       method,
       headers,
       credentials: 'same-origin',

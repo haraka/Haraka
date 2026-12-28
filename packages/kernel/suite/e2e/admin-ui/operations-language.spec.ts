@@ -249,7 +249,9 @@ test.describe('operations in French', () => {
     await filter.getByRole('button', { name: 'Afficher' }).click()
     await expect(table.locator('[data-group=""]')).toContainText('(aucun groupe d’adresses de sortie)')
     await table.locator('[data-group="bulk"]').getByRole('button', { name: 'Déplacer' }).click()
-    await expect(confirm).toContainText('Déplacer 1 élément du groupe d’adresses de sortie bulk vers un autre groupe?')
+    await expect(confirm).toContainText(
+      'Déplacer 1 élément du groupe d’adresses de sortie bulk vers le groupe «\u00a0bulk\u00a0»?',
+    )
     await expect(confirm.getByLabel('Vers le groupe')).toBeVisible()
     await expect(confirm.getByRole('option', { name: 'Choix par défaut du groupe' })).toBeAttached()
     await confirm.getByRole('button', { name: 'Annuler' }).click()

@@ -62,10 +62,6 @@ describe('bulk queue sentences', () => {
       confirmText('rebind', 'pool', 'bulk', 2, null),
       'Déplacer 2 éléments du groupe d’adresses de sortie bulk vers le groupe choisi par défaut?',
     )
-    assert.equal(
-      confirmText('rebind', 'pool', 'bulk', 2),
-      'Déplacer 2 éléments du groupe d’adresses de sortie bulk vers un autre groupe?',
-    )
   })
 
   it('counts the items an action changed in the singular for 0 and 1 and the plural from 2', () => {

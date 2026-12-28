@@ -7,10 +7,10 @@ import { adminNav } from '../../src/admin-ui/nav.i18n.ts'
 import { attention } from '../../src/admin-ui/nav.ts'
 import { adminOperations } from '../../src/admin-ui/operations.i18n.ts'
 import { formatRoute } from '../../src/admin-ui/routes.ts'
-import { jobFailing, jobText } from '../../src/admin-ui/storage.ts'
+import { jobFailing, jobText, type Maintenance } from '../../src/admin-ui/storage.ts'
 import { formatBytes } from '../../src/admin-ui/validate.ts'
 import { adminDashboard } from './dashboard.i18n.ts'
-import { useApp, useLoad } from './hooks.ts'
+import { type Loaded, useApp, useLoad } from './hooks.ts'
 import { useT } from './i18n.tsx'
 import { Icon } from './icons.tsx'
 import { Badge, Card, ErrorText, Loading, Page, Table } from './widgets.tsx'
@@ -72,10 +72,9 @@ const STORE_JOBS = [
 ] as const
 
 /** The store's background jobs: the blob garbage collection that frees deleted mail and files, the Trash sweep and the backup. */
-function StorageJobs(): JSX.Element {
-  const { session, now } = useApp()
+function StorageJobs({ jobs }: { jobs: Loaded<Maintenance> }): JSX.Element {
+  const { now } = useApp()
   const t = useT(adminDashboard)
-  const jobs = useLoad(() => session.storage.maintenance(), [])
   return (
     <Card title={t('storage')}>
       <ErrorText error={jobs.error} />
@@ -101,7 +100,7 @@ function StorageJobs(): JSX.Element {
 }
 
 export function Dashboard(): JSX.Element {
-  const { session, now } = useApp()
+  const { session, now, reloadStatus } = useApp()
   const t = useT(adminDashboard)
   const ops = useT(adminOperations)
   const nav = useT(adminNav)
@@ -109,10 +108,13 @@ export function Dashboard(): JSX.Element {
   const health = useLoad(() => session.server.readyz(), [])
   const metrics = useLoad(async () => parsePrometheus(await session.server.metrics()), [])
   const stats = useLoad(() => session.server.stats(), [])
+  const jobs = useLoad(() => session.storage.maintenance(), [])
   const refresh = () => {
     health.reload()
     metrics.reload()
     stats.reload()
+    jobs.reload()
+    reloadStatus()
   }
   const summary = metrics.data ? summarize(metrics.data) : null
   const healthOk = health.data?.ready ?? null
@@ -222,7 +224,7 @@ export function Dashboard(): JSX.Element {
             <Loading message={t('loading.metrics')} />
           ) : null}
         </Card>
-        <StorageJobs />
+        <StorageJobs jobs={jobs} />
         <Card title={t('queue')}>
           <ErrorText error={stats.error} />
           {stats.data ? (

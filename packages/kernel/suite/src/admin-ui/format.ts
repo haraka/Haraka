@@ -1,5 +1,5 @@
 import { currentLocale, formatDateWith, type PlaceholdersOf } from 'haraka/i18n'
-import { ApiError } from './api.ts'
+import { ApiError, NETWORK_ERROR } from './api.ts'
 import { adminErrors } from './errors.i18n.ts'
 import { adminFormat } from './format.i18n.ts'
 import { OPERATOR_REQUIRED } from './server-api.ts'
@@ -81,6 +81,7 @@ const MESSAGES: Readonly<Record<string, ErrorKey>> = {
   'totp-unsupported': 'error.totp-unsupported',
   'unsupported-media-type': 'error.unsupported-media-type',
   [OPERATOR_REQUIRED]: 'error.operator-required',
+  [NETWORK_ERROR]: 'error.network',
 }
 
 /**
