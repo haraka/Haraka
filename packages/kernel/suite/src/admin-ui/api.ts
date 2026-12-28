@@ -76,6 +76,9 @@ export class ApiClient {
     this.#onUnauthenticated = opts.onUnauthenticated ?? (() => {})
   }
 
+  /** The address of `path` (below the base), for a link the browser follows with the session cookie. */
+  url = (path: string): string => `${this.#base}${path}`
+
   /**
    * The raw response for `path` (below the base); throws `ApiError` unless 2xx. `body` is sent as JSON, or as it is
    * with `contentType` (a CSV upload).

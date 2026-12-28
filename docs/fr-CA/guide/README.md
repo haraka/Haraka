@@ -1,11 +1,11 @@
 ---
-sourceHash: "4131887f1f66"
+sourceHash: "c4826dc80a78"
 sections:
   "haraka-v4-user-guide": "232c0773e51c"
   "install": "7fff35a86a31"
   "ports": "8700220df758"
   "setting-up-dns": "fde13794aa16"
-  "domains-and-users": "57bea458ab35"
+  "domains-and-users": "71b4378d2dce"
   "mail-clients": "fe921737e3f4"
   "calendars-and-contacts": "c6dd2e824a0a"
   "files": "358e8ff5575d"
@@ -18,7 +18,7 @@ sections:
   "bounces-and-auto-replies": "b230e94773c7"
   "ai-assistants-mcp": "aba1823c8dcc"
   "milters-policy-servers-and-scanners": "bd821bd2d5c7"
-  "admin": "d02a2d9b28f6"
+  "admin": "822fe7a3da99"
   "durability-fsync": "fd617f6f7aa1"
   "backups": "d46576c53577"
   "cluster": "55e91d77de32"
@@ -150,6 +150,7 @@ Le serveur vérifie le DNS de chaque domaine toutes les heures (`onboard.ini [mo
 Connectez-vous à `https://<host>/admin/` en tant qu’exploitant.
 
 - **Domaines** : ajoutez un domaine; l’assistant affiche ses enregistrements DNS, les publie là où il le peut (voir [Configurer le DNS](#setting-up-dns)) et les vérifie en direct. La rotation des clés DKIM se fait depuis la même page. Un nouveau domaine est créé avec `postmaster@` et `abuse@` (RFC 5321 §4.5.1, RFC 2142), des alias de sa première personne administratrice. Redirigez-les ou supprimez-les sous **Alias** à votre guise. `npx haraka roles ensure -c <dir>` ajoute ceux qui manquent à chaque domaine local (une installation antérieure à cette version) et affiche ce qu’il a ajouté.
+- **Domaines relais, domaines alias et adresse fourre-tout** : sous **Ajouter un domaine**, une personne exploitante choisit le type. *Relais* : le courrier du domaine est accepté puis transmis. *Alias* : chaque adresse est livrée au même nom dans le domaine dont il est l’alias. La page d’un domaine change le type plus tard (**Traitement du courrier**) et définit ou retire le compte **Adresse fourre-tout**, qui reçoit le courrier adressé à un domaine local qu’aucun compte, alias ou liste ne détient. Sans compte fourre-tout, ce courrier est refusé.
 - **Sous-adresses** : `matt+news@` joint `matt@` (RFC 5233). La page d’un domaine définit les caractères qui introduisent une sous-adresse : avec `+-`, `matt-news@` fonctionne aussi. Vide signifie aucun; non défini suit auth.ini `[main] separators` (`+` par défaut). L’adresse existante la plus longue l’emporte : `mary-jane+news@` joint `mary-jane@` avant `mary@`. Les adresses de liste de diffusion (`team+subscribe@`, les adresses de non-livraison et de désabonnement dans les courriels de liste) joignent la liste quel que soit le paramètre. Depuis un terminal : `haraka auth domain set <domain> --separators <chars>|default`. Les domaines LDAP utilisent ceux de auth.ini.
 - **Comptes** : ajoutez des utilisateurs (avec un mot de passe, un quota et des rôles, donc un exploitant ou une administration du locataire en une seule étape), des alias et des groupes.
 - **Mots de passe d’application** : chaque utilisateur les crée sous **Mon compte** dans l’interface d’administration. Utilisez-en un par client; les portées le limitent à `smtp`, `imap`, `pop3`, `sieve`, `http` ou `files`.
@@ -327,7 +328,7 @@ Des assistants comme Claude, VS Code ou Cursor se connectent à `https://<mail h
 
 ## Administration {#admin}
 
-L’interface d’administration affiche aussi la file d’attente (réessayer, supprimer) et l’envoi en masse (suspendre, reprendre), les bannissements, les certificats et l’état de santé du serveur. Elle existe en anglais et en français canadien : **Mon compte → Langue** ([Langues](languages.md)). Les mêmes actions se trouvent dans l’API HTTP sous `/api/v1` (informations d’identification d’exploitant). Des échecs de connexion répétés bannissent l’adresse IP du client pendant un certain temps (`ban.ini`); levez le bannissement sous Bannissements.
+L’interface d’administration affiche aussi la file d’attente (réessayer, lever la quarantaine d’un élément, supprimer) et l’envoi en masse (suspendre, reprendre), les bannissements, les certificats et l’état de santé du serveur. Elle existe en anglais et en français canadien : **Mon compte → Langue** ([Langues](languages.md)). Les mêmes actions se trouvent dans l’API HTTP sous `/api/v1` (informations d’identification d’exploitant). Des échecs de connexion répétés bannissent l’adresse IP du client pendant un certain temps (`ban.ini`); levez le bannissement sous Bannissements.
 
 Les routes de la file d’attente, de santé et d’explication acceptent `Authorization: Bearer <token>`. Le jeton est `http.ini [admin] token` ou, quand ce champ est vide, celui que le serveur écrit dans `<install dir>/data/admin.token` au premier démarrage avec `http.ini [main] enabled` (lisible seulement par l’utilisateur du serveur). La ligne de commande `haraka` le lit; les scripts sur le serveur le peuvent aussi. Aucune adresse n’est approuvée sans jeton, pas même localhost : un mandataire inverse sur le même hôte fait paraître chaque visiteur comme local. Supprimez le fichier et redémarrez pour le changer. Un jeton dans `<install dir>/admin.token` (4.0.0-alpha.16 et antérieures) passe dans `data/` au prochain démarrage. Le serveur doit pouvoir écrire dans `data/`; le répertoire d’installation lui-même peut appartenir à un autre utilisateur (une image de conteneur).
 

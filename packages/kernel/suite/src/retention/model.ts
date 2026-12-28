@@ -46,6 +46,7 @@ export type AuditAction =
   | 'hold-release'
   | 'held-purge'
   | 'export'
+  | 'export-download'
   | 'run'
 
 export interface AuditEvent {

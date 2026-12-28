@@ -103,6 +103,7 @@ export const adminRetention = defineNamespace('admin-retention', {
   'exports.empty': 'No exports.',
   'exports.messages': { one: '{count} message', other: '{count} messages' },
   'exports.items': { one: '{count} calendar and contact item', other: '{count} calendar and contact items' },
+  'exports.download': 'Download as a tar archive',
   'exports.refresh': 'Refresh',
   'exports.start': 'Export',
   'exports.started': 'Export of {name} started',

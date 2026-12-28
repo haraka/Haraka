@@ -128,6 +128,8 @@ export class RetentionApi {
     (await this.#api.get<{ items: RunReport[] }>('/retention/runs')).items
   exports = async (): Promise<readonly ExportRecord[]> =>
     (await this.#api.get<{ items: ExportRecord[] }>('/retention/exports')).items
+  /** A finished export as a tar archive, relative to the API base. */
+  exportDownloadPath = (id: string): string => `/retention/exports/${seg(id)}/download`
   startExport = (principal: string): Promise<ExportRecord> => this.#api.post('/retention/exports', { principal })
   audit = async (): Promise<readonly AuditEvent[]> =>
     (await this.#api.get<{ items: AuditEvent[] }>('/retention/audit')).items

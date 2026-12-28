@@ -68,6 +68,7 @@ export const adminDns = defineNamespace('admin-dns', {
   'banner.item': '{domain}: {record}',
   'wizard.invalidName': '{name} is not a valid domain name.',
   'wizard.emptyName': 'An empty name is not a valid domain name.',
+  'wizard.exists': '{name} already exists. Change how it handles mail on its own page.',
   'wizard.noDomain': 'No domain yet.',
   'wizard.needKey': 'Generate a DKIM key first: its record is one of those to publish.',
   'wizard.notRight': 'Some required records are not right yet. Fix them and re-check, or finish anyway.',

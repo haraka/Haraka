@@ -2071,6 +2071,7 @@ when `retention.ini [main] enabled` is true; without that the store asks no hold
 | `GET /audit?limit=`                                             | newest first                                                                                                                                                                                                                                                       |
 | `GET, POST /runs`; `GET /runs/:id`                              | `POST {dryRun}` starts a run, 202 `{ id, status: 'running' }` (409 while one runs); `GET /runs/:id`: running, the report with `status: 'done'`, or `{ status: 'failed', error }`                                                                                   |
 | `GET, POST /exports`; `GET /exports/:id`                        | `POST {principal}` answers 202; the record shows progress                                                                                                                                                                                                          |
+| `GET /exports/:id/download`                                     | a `done` export as a tar archive (`application/x-tar`) of its files, named by their paths below `exports/<id>/`; 409 for one that is running or failed; audited as `export-download` |
 
 CLI: `haraka store retention [--dry-run]`, `haraka store export <login>` (haraka-suite).
 
@@ -2465,7 +2466,7 @@ haraka-suite/admin-ui
 - Bans: list, ban an address or CIDR for a duration, unban, unlock an account.
 - Retention (operators, when `retention.ini` enables `haraka-suite/retention`): the last run with a per-mailbox table, dry
   run and run now; policies (everyone, a tenant or an account; a special-use mailbox, all, or one by name; days;
-  archive first); legal holds with reason, who placed and released them; mailbox exports and where they are written;
+  archive first); legal holds with reason, who placed and released them; mailbox exports, where they are written and a download of each finished one as a tar archive;
   the retention audit trail.
 - Suppression (operators, with the `suppression` service): the suppression list per tenant (empty: the server's
   own) with reason, source, added and expiry; filter by reason and text, add an address or domain, remove, import a

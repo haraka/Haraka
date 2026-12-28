@@ -183,6 +183,10 @@ Sign in to `https://<host>/admin/` as the operator.
   A new domain comes with `postmaster@` and `abuse@` (RFC 5321 §4.5.1, RFC 2142), aliases of its first admin. Repoint
   or delete them under **Aliases** as you like. `npx haraka roles ensure -c <dir>` adds the missing ones to every local
   domain (an install from before this release) and prints what it added.
+- **Relay and alias domains, catch-all**: on **Add domain**, an operator picks the kind. *Relay*: mail for the domain is
+  accepted and forwarded. *Alias*: each address is delivered to the same name at the domain it is an alias of. A domain's page changes
+  the kind later (**Mail handling**) and sets or clears the **Catch-all** account, which receives mail for addresses at a
+  local domain that no account, alias or list holds. Without one, that mail is refused.
 - **Subaddresses**: `matt+news@` reaches `matt@` (RFC 5233). A domain's page sets which characters start a tag: with
   `+-`, `matt-news@` does too. Empty means none; unset follows auth.ini `[main] separators` (default `+`). The longest
   existing address wins: `mary-jane+news@` reaches `mary-jane@` before `mary@`. Mailing-list addresses
@@ -544,7 +548,7 @@ section to `config/external.ini`; the [haraka package README](../../packages/ker
 
 ## Admin
 
-The admin UI also shows the queue (retry, delete) and the bulk queue (suspend, resume), bans, certificates and server health. It comes in English and
+The admin UI also shows the queue (retry, release a quarantined item, delete) and the bulk queue (suspend, resume), bans, certificates and server health. It comes in English and
 Canadian French: **My account → Language** ([Languages](languages.md)). The same actions are
 on the HTTP API under `/api/v1` (operator credentials). Repeated failed logins ban the client IP for a while
 (`ban.ini`); unban under Bans.
