@@ -1741,6 +1741,8 @@ class HMailItem extends events.EventEmitter {
         // they would keep this item and todo_json in memory for as long as split_mail is queued
         split_mail.removeAllListeners('error')
         split_mail.removeAllListeners('unreadable')
+        // the queue file holds only their addresses, a bounce also reports the reply to each
+        split_mail.todo.rcpt_to = recipients
         return split_mail
     }
 

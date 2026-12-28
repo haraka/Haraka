@@ -1636,6 +1636,25 @@ describe('outbound/hmail.HMailItem — queue file loading', () => {
             assert.equal(await body(split), await body(h))
         })
 
+        it('keeps the reply to each recipient for the bounce', async () => {
+            Object.assign(first, {
+                reason: '550 5.1.1 User unknown',
+                dsn_action: 'failed',
+                dsn_status: '5.1.1',
+                dsn_smtp_code: 550,
+                dsn_smtp_extc: '5.1.1',
+                dsn_smtp_response: 'User unknown',
+            })
+            const split = await h.split_to_new_recipients([first], 'test')
+            created.push(split.path)
+            const bounce = (
+                await split.populate_bounce_message(new Address('<>'), first, 'Some recipients failed', [])
+            ).join('')
+            assert.match(bounce, /^Action: failed\r$/m)
+            assert.match(bounce, /^Status: 5\.1\.1\r$/m)
+            assert.match(bounce, /550 5\.1\.1 User unknown/)
+        })
+
         it('returns itself with another reference for all of its recipients', async () => {
             const refcount = h.refcount
             assert.equal(await h.split_to_new_recipients(h.todo.rcpt_to, 'test'), h)
