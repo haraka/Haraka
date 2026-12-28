@@ -37,6 +37,7 @@
     "plugins.js",
     "server.js",
     "smtp_client.js",
+    "smtp_reply.js",
     "tls_socket.js",
     "transaction.js",
     "CHANGELOG.md",

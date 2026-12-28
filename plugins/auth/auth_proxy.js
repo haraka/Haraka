@@ -3,12 +3,8 @@
 import * as utils from '@haraka/utils'
 import * as net_utils from '@haraka/net-utils'
 
-import smtp_client from '../../smtp_client.js'
+import { is_accepted, OversizedReply, ReplyReader } from '../../smtp_reply.js'
 import tls_socket from '../../tls_socket.js'
-
-const { is_accepted, is_oversized_reply } = smtp_client
-
-const smtp_regexp = /^(\d{3})([ -])(.*)/
 
 // RFC 4954 §6: a backend that never judged the password is a temporary failure
 const BACKEND_DOWN = { code: 454, message: '4.7.0 Temporary authentication failure' }
@@ -71,7 +67,7 @@ export function try_auth_proxy(connection, hosts, user, passwd, cb, rejected) {
     let auth_complete = false
     let auth_success = false
     let command = 'connect'
-    let response = []
+    const reader = new ReplyReader()
     let secure = false
     // verified by default: Node verified backend certificates before tls= existed
     const tls_mode = tls_socket.get_tls_mode(this.config.get('auth_proxy.ini')?.main, 'verified')
@@ -106,29 +102,38 @@ export function try_auth_proxy(connection, hosts, user, passwd, cb, rejected) {
         const safe = line.replace(/^(AUTH\s+\S+\s+).+$/i, '$1[redacted]')
         connection.logprotocol(self, `C: ${safe}`)
         command = cmd.toLowerCase()
+        reader.sent()
         this.write(`${line}\r\n`)
-        // Clear response buffer from previous command
-        response = []
+    }
+    // written directly, to keep the command at 'auth'
+    const send_credential = (value) => {
+        reader.sent()
+        socket.write(`${utils.base64(value)}\r\n`)
     }
     socket.on('line', function (line) {
         connection.logprotocol(self, `S: ${line}`)
-        const matches = smtp_regexp.exec(line)
-        if (!matches) {
-            connection.logerror(self, `unrecognised response: ${line}`)
-            socket.end()
-            return
-        }
-
-        const code = matches[1]
-        const cont = matches[2]
-        const rest = matches[3]
-        response.push(rest)
-        if (is_oversized_reply(response)) {
-            connection.logerror(self, `oversized reply to ${command} from ${host}`)
+        let reply
+        try {
+            reply = reader.read(line)
+        } catch (err) {
+            connection.logerror(
+                self,
+                err instanceof OversizedReply
+                    ? `oversized reply to ${command} from ${host}`
+                    : `unrecognised response: ${line}`,
+            )
             socket.destroy()
             return
         }
-        if (cont !== ' ') return
+        if (!reply) return
+
+        const { code, lines: response, unasked } = reply
+        // or a stray 235 would accept a password that the backend hasn't seen
+        const is_prompt = command === 'auth' && code.startsWith('3') // both can come at once
+        if (unasked && code !== '421' && !is_prompt) {
+            connection.logerror(self, `ignoring a ${code} reply to no command from ${host}`)
+            return
+        }
 
         connection.logdebug(self, `command state: ${command}`)
         if (command === 'ehlo') {
@@ -174,13 +179,10 @@ export function try_auth_proxy(connection, hosts, user, passwd, cb, rejected) {
         if (command === 'auth') {
             // Handle LOGIN
             if (code.startsWith('3') && response[0] === 'VXNlcm5hbWU6') {
-                // Write to the socket directly to keep the state at 'auth'
-                this.write(`${utils.base64(user)}\r\n`)
-                response = []
+                send_credential(user)
                 return
             } else if (code.startsWith('3') && response[0] === 'UGFzc3dvcmQ6') {
-                this.write(`${utils.base64(passwd)}\r\n`)
-                response = []
+                send_credential(passwd)
                 return
             }
             if (code.startsWith('4')) {

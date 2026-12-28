@@ -15,6 +15,7 @@ import * as utils from '@haraka/utils'
 
 import tls_socket from './tls_socket.js'
 import logger from './logger.js'
+import { is_accepted, OversizedReply, ReplyReader } from './smtp_reply.js'
 
 const client_lib = {}
 const HostPool = net_utils.HostPool
@@ -24,26 +25,6 @@ const LOGIN_PROMPTS = new Map([
     ['dXNlcm5hbWU6', 'auth_username'], // username: (smtp.163.com)
     ['UGFzc3dvcmQ6', 'auth_password'], // Password:
 ])
-
-// RFC 5321 §4.2: the text after the code is optional
-const smtp_regexp = /^(\d{3})(?:([ -])(.*)|\r?\n?$)/
-
-// RFC 5321 §4.5.3.1.5 caps a reply line at 512 octets; real multi-line replies
-// (EHLO, verbose 5xx) run to a few dozen lines. A peer that streams
-// continuation lines must not grow the worker's heap without limit.
-const MAX_REPLY_LINES = 100
-const MAX_REPLY_BYTES = 64 * 1024
-
-const is_oversized_reply = (lines) =>
-    lines.length > MAX_REPLY_LINES ||
-    lines.reduce((bytes, line) => bytes + Buffer.byteLength(line), 0) > MAX_REPLY_BYTES
-
-// RFC 5321 §4.2.1: DATA is accepted with a 3yz, and other commands with a 2yz
-const is_accepted = (command, code) => {
-    // RFC 3207 §4: any other 2yz is a stray reply, and the 220 would land in the TLS handshake
-    if (command === 'starttls') return code === '220'
-    return code[0] === (command === 'data' ? '3' : '2')
-}
 
 const STATE = {
     IDLE: 1,
@@ -60,7 +41,9 @@ class SMTPClient extends events.EventEmitter {
         this.socket.setKeepAlive(true)
         this.state = STATE.IDLE
         this.command = 'greeting'
+        this.reader = new ReplyReader()
         this.response = []
+        this.sending_message = false
         this.connected = false
         this.authenticating = false
         this.authenticated = false
@@ -76,27 +59,27 @@ class SMTPClient extends events.EventEmitter {
             // release() drops the listeners but a buffered reply can still arrive
             if (client.state === STATE.DESTROYED) return
             client.emit('server_protocol', line)
-            const matches = smtp_regexp.exec(line)
-            if (!matches) {
-                client.fail(`${client.uuid}: Unrecognized response from upstream server: ${line}`)
+            let reply
+            try {
+                reply = client.reader.read(line)
+            } catch (err) {
+                client.fail(
+                    err instanceof OversizedReply
+                        ? `${client.uuid}: Oversized reply from upstream server to ${client.loggable_command()}`
+                        : `${client.uuid}: Unrecognized response from upstream server: ${line}`,
+                )
                 return
             }
+            if (!reply || client.is_stray(reply)) return
 
-            const code = matches[1]
-            const cont = matches[2] ?? ' '
-            const msg = matches[3] ?? ''
-
-            client.response.push(msg)
-            if (is_oversized_reply(client.response)) {
-                client.fail(`${client.uuid}: Oversized reply from upstream server to ${client.loggable_command()}`)
-                return
-            }
-            if (cont !== ' ') return
+            const { code } = reply
+            const msg = reply.lines.at(-1)
+            client.response = reply.lines
 
             if (client.command === 'auth' || client.authenticating) {
                 // not client.command: during AUTH LOGIN it holds the base64 username or password
                 logger.info(
-                    `SERVER RESPONSE, CLIENT AUTH, authenticating=${client.authenticating},code=${code},cont=${cont},msg=${msg}`,
+                    `SERVER RESPONSE, CLIENT AUTH, authenticating=${client.authenticating},code=${code},msg=${msg}`,
                 )
                 if (/^3/.test(code)) {
                     const prompt = client.next_login_prompt(msg)
@@ -117,6 +100,12 @@ class SMTPClient extends events.EventEmitter {
                     client.emit('auth')
                     return
                 }
+            }
+
+            // taking it for the verdict on the message would lose the message
+            if (client.sending_message && !/^[45]/.test(code)) {
+                client.defer(`Unexpected reply before the end of the message: ${code} ${client.response.join(' ')}`)
+                return
             }
 
             // a caller running its own SASL exchange answers this from its 'auth' listener
@@ -235,6 +224,16 @@ class SMTPClient extends events.EventEmitter {
         client.socket.on('end', closed('ended'))
     }
 
+    // Taking it for the answer to the command just sent would put every later reply on the wrong
+    // command. A server can hang up, or refuse a message, without waiting to be asked.
+    is_stray({ code, unasked }) {
+        if (!unasked || code === '421' || (this.command === 'dot' && /^[45]/.test(code))) return false
+        // both prompts of AUTH LOGIN can come at once
+        if (this.is_login() && code[0] === '3') return false
+        logger.info(`[smtp_client] ${this.uuid}: ignoring a ${code} reply to no command`)
+        return true
+    }
+
     // callers of other SASL mechanisms listen for 'auth' instead
     is_login() {
         return this.authenticating && this.listenerCount('auth_username') > 0
@@ -282,12 +281,16 @@ class SMTPClient extends events.EventEmitter {
         this.emit('client_protocol', line)
         this.command = command.toLowerCase()
         this.response = []
+        this.reader.sent()
         this.socket.write(`${line}\r\n`)
     }
 
     start_data(data) {
         this.response = []
         this.command = 'dot'
+        this.reader.sent()
+        this.sending_message = true
+        this.socket.once('unpipe', () => (this.sending_message = false))
         data.pipe(this.socket, {
             dot_stuffed: false,
             ending_dot: true,
@@ -364,8 +367,6 @@ class SMTPClient extends events.EventEmitter {
 }
 
 client_lib.smtp_client = SMTPClient
-client_lib.is_oversized_reply = is_oversized_reply
-client_lib.is_accepted = is_accepted
 
 // Get a smtp_client for the given attributes.
 // used only in testing

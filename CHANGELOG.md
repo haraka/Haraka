@@ -10,6 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - change: simplify code added in 3.6.1
 - change(outbound): hold each SMTP conversation in awaited steps, apart from the queue
 - change(outbound): sockets no longer have send_command
+- change: smtp_client, auth_proxy and outbound read replies with smtp_reply.js
+- change(smtp_client): `response` is set when a reply is complete, and `is_accepted` and `is_oversized_reply` move to smtp_reply.js
 
 #### Fixed
 
@@ -34,6 +36,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix(outbound): report a refusal that comes before the end of the message as it was sent
 - fix(outbound): answer a repeated AUTH prompt once
 - fix(outbound): AUTH LOGIN with an all-digit user or password
+- fix(smtp_client): two replies at once no longer shift the replies after them
+- fix(smtp_client): an acceptance sent before the end of the message doesn't count as delivery
+- fix(auth_proxy): a 235 sent along with an earlier reply doesn't accept a password
+- fix(auth_proxy): stop reading after a reply that is garbled or too long
+- fix(auth_proxy): accept replies without text
 
 ### [3.6.1] - 2026-12-28
 
