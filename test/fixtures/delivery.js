@@ -163,7 +163,16 @@ function parse_bounce(text) {
  */
 export async function deliver(
     tc,
-    { servers = [{}], rcpts = ['a'], mx = {}, num_failures = 0, mail_from, big = false } = {},
+    {
+        servers = [{}],
+        rcpts = ['a'],
+        mx = {},
+        num_failures = 0,
+        mail_from,
+        big = false,
+        slow_hook = 0,
+        split_error,
+    } = {},
 ) {
     await cleanQueueDir()
     const lmtp = mx.using_lmtp === true
@@ -181,6 +190,7 @@ export async function deliver(
     }
     const users = (addresses) => addresses.map((a) => a.user)
 
+    const hooks = []
     const recorder = {
         name: 'recorder',
         get_mx: (next) =>
@@ -189,10 +199,12 @@ export async function deliver(
                 running.map(({ port }, i) => ({ exchange: '127.0.0.1', port, priority: i * 10, ...mx })),
             ),
         delivered: (next, hmail, params) => {
+            hooks.push('delivered')
             note(users(params[6]), 'delivered')
-            next()
+            setTimeout(next, slow_hook)
         },
         deferred: (next, hmail, { err }) => {
+            hooks.push('deferred')
             note(users(hmail.todo.rcpt_to), `deferred: ${err}`)
             next()
         },
@@ -209,6 +221,11 @@ export async function deliver(
         for (const [user, status] of Object.entries(parse_bounce(text))) note([user], `bounced: ${status}`)
         setImmediate(() => next(906))
     })
+    if (split_error) {
+        tc.mock.method(HMailItem.prototype, 'split_to_new_recipients', async () => {
+            throw new Error(split_error)
+        })
+    }
     const retries = []
     tc.mock.method(queuelib.temp_fail_queue, 'add', (file) => retries.push(file))
     HMailItem.obtls.cfg ??= undefined // unset until the first delivery, and only a property can be mocked
@@ -265,6 +282,7 @@ export async function deliver(
             retries: retries.length,
             slots: queuelib.get_stats().split('/').slice(0, 2).map(Number),
             servers: running,
+            hooks,
         }
     } finally {
         await Promise.all(running.map((server) => server.close()))

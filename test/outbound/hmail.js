@@ -1202,10 +1202,13 @@ describe('outbound/hmail', () => {
             }
             hmail.try_deliver = () => (result.next_mx = true)
             hmail.discard = () => {}
-            hmail.delivered = (ip, port, mode, host, resp, ok) => (result.delivered = ok.map(String))
-            hmail.split_to_new_recipients = (recips, why) => {
+            hmail.delivered = (ip, port, mode, host, resp, ok) => {
+                result.delivered = ok.map(String)
+                hmail.delivered_respond(constants.cont)
+            }
+            hmail.split_to_new_recipients = async (recips, why) => {
                 result[/temporarily/.test(why) ? 'deferred' : 'bounced'] = recips.map(String)
-                return new Promise(() => {})
+                return { temp_fail() {}, bounce() {} }
             }
             hmail.data_stream = () => Readable.from([])
         })
@@ -1493,21 +1496,20 @@ describe('outbound/hmail', () => {
         })
 
         it('releases the socket when the server is gone before QUIT', async () => {
-            let released = 0
-            client_pool.release_client = () => released++
-            const delivered = hmail.delivered
+            const released = []
+            client_pool.release_client = (s) => released.push(s)
             let socket
-            hmail.delivered = (...args) => {
-                delivered(...args)
-                socket.writable = false
-            }
             const { try_deliver_host_on_socket } = hmail
             hmail.try_deliver_host_on_socket = function (mx, host, port, s) {
                 socket = s
+                s.on('line', (line) => {
+                    if (line.startsWith('250 queued')) s.writable = false
+                })
                 return try_deliver_host_on_socket.call(this, mx, host, port, s)
             }
             await deliver(1, ['250 queued'], undefined, { lmtp: false })
-            assert.equal(released, 1)
+            assert.deepEqual(result.delivered, ['<r0@example.com>'])
+            assert.deepEqual(released, [socket])
         })
 
         it('delivers nobody when every recipient fails', async () => {
@@ -1605,7 +1607,6 @@ describe('outbound/hmail.HMailItem — queue file loading', () => {
             const hmail = Object.create(Hmail.prototype)
             Object.assign(hmail, {
                 path: target,
-                refcount: 1,
                 logerror: (msg) => errors.push(msg),
                 lognotice: () => {},
                 next_cb: () => {},
@@ -1733,12 +1734,6 @@ describe('outbound/hmail.HMailItem — queue file loading', () => {
                     ['554 5.7.1 Spam', '5.7.1'],
                 ],
             )
-        })
-
-        it('returns itself with another reference for all of its recipients', async () => {
-            const refcount = h.refcount
-            assert.equal(await h.split_to_new_recipients(h.todo.rcpt_to, 'test'), h)
-            assert.equal(h.refcount, refcount + 1)
         })
 
         it('rejects, and removes its temp file, when the message cannot be read', async () => {
@@ -1906,7 +1901,6 @@ describe('outbound/hmail.HMailItem — queue file loading', () => {
             const second = h.todo.rcpt_to[1]
             const third = new Address('<third@example.com>')
             h.todo.rcpt_to.push(third)
-            h.refcount = 3
             const bounced = []
             h.bounce = (msg) => bounced.push(msg)
             h.logerror = () => {}
@@ -1918,7 +1912,6 @@ describe('outbound/hmail.HMailItem — queue file loading', () => {
             assert.deepEqual(h.todo.rcpt_to, [second, third])
             for (const rcpt of h.todo.rcpt_to) assert.match(rcpt.dsn_msg, /disk full/)
             assert.equal(first.dsn_msg, undefined)
-            assert.equal(h.refcount, 2)
         })
     })
 

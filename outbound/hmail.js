@@ -117,13 +117,13 @@ class HMailItem extends events.EventEmitter {
         this.num_failures = parts.attempts
         this.pid = parts.pid
         this.notes = notes || new Notes()
-        this.refcount = 1
         this.todo = null
         this.file_size = 0
         this.next_cb = dummy_func
         this.bounce_error = null
         this.hook = null
         this.mx_errors = []
+        this.unsplit = []
         this.size_file()
     }
 
@@ -151,7 +151,7 @@ class HMailItem extends events.EventEmitter {
             const errMsg = `Error obtaining file size: ${err}`
             this.logerror(errMsg)
             this.emit('unreadable', errMsg, err)
-            this.next_cb()
+            this.free_slot()
         }
     }
 
@@ -253,10 +253,7 @@ class HMailItem extends events.EventEmitter {
         if (retval === constants.delay) {
             // Try again in 'delay' seconds.
             this.logdebug(`Delivery of this email delayed for ${delay_seconds} seconds`)
-            this.next_cb()
-            queuelib.temp_fail_queue.add(this.filename, delay_seconds * 1000, () => {
-                queuelib.delivery_queue.push(this)
-            })
+            this.retry_in(delay_seconds * 1000)
         } else {
             this.logdebug(`Sending mail: ${this.filename}`)
             this.find_route()
@@ -519,11 +516,8 @@ class HMailItem extends events.EventEmitter {
             return this.session_failed(err, { mx, host, endpoint, tls_mode })
         }
 
-        try {
-            this.settle(result, { mx, host, port })
-        } finally {
-            wire.quit()
-        }
+        wire.quit()
+        return this.settle(result, { mx, host, port })
     }
 
     async session_failed(err, { mx, host, endpoint, tls_mode }) {
@@ -545,7 +539,7 @@ class HMailItem extends events.EventEmitter {
     }
 
     /** @param {import('./conversation.js').Result} result */
-    settle({ verdicts, refusal, secured, authenticated }, { mx, host, port }) {
+    async settle({ verdicts, refusal, secured, authenticated }, { mx, host, port }) {
         const rcpts = { delivered: [], deferred: [], bounced: [] }
         let accepted
         for (const [rcpt, { fate, reply }] of verdicts) {
@@ -560,64 +554,71 @@ class HMailItem extends events.EventEmitter {
             if (!bounced.length) return this.temp_fail(`Upstream error: ${refusal}`)
         }
 
-        this.requeue_refused(deferred, bounced, mx)
-        if (!accepted) return this.discard()
+        const refused = [
+            {
+                recipients: deferred,
+                reason: 'Some recipients temporarily failed',
+                go_on: (hmail) =>
+                    hmail.temp_fail(`Some recipients temp failed: ${deferred.join(', ')}`, {
+                        fail_recips: deferred,
+                        mx,
+                    }),
+            },
+            {
+                recipients: bounced,
+                reason: 'Some recipients rejected',
+                go_on: (hmail) =>
+                    hmail.bounce(`Some recipients failed: ${bounced.join(', ')}`, { bounce_recips: bounced, mx }),
+            },
+        ].filter(({ recipients }) => recipients.length)
 
-        const is_ip_from_dns = net.isIP(mx.exchange) && mx.from_dns && !net.isIP(mx.from_dns)
-        this.delivered(
-            host,
-            port,
-            mx.using_lmtp ? 'LMTP' : 'SMTP',
-            is_ip_from_dns ? mx.from_dns : mx.exchange,
-            accepted.text,
-            delivered,
-            deferred,
-            bounced,
-            secured,
-            authenticated,
-        )
+        const same_fate = refused.find(({ recipients }) => recipients.length === verdicts.size)
+        if (same_fate) return same_fate.go_on(this)
+
+        // This item's file is the only copy of the message until these are written
+        const splits = await Promise.all(refused.map((group) => this.split_off(group)))
+        this.unsplit = splits.filter(({ err }) => err)
+
+        if (accepted) {
+            const is_ip_from_dns = net.isIP(mx.exchange) && mx.from_dns && !net.isIP(mx.from_dns)
+            this.delivered(
+                host,
+                port,
+                mx.using_lmtp ? 'LMTP' : 'SMTP',
+                is_ip_from_dns ? mx.from_dns : mx.exchange,
+                accepted.text,
+                delivered,
+                deferred,
+                bounced,
+                secured,
+                authenticated,
+            )
+        } else {
+            this.end_split()
+        }
+
+        for (const { hmail, go_on } of splits) {
+            if (!hmail) continue
+            try {
+                go_on(hmail)
+            } catch (err) {
+                this.logerror(`Handing off the requeued recipients failed: ${err.message}`)
+            }
+        }
     }
 
-    /** Each group goes on as a queue item of its own. */
-    async requeue_refused(fail_recips, bounce_recips, mx) {
-        const requeues = []
-        if (fail_recips.length) {
-            requeues.push(
-                this.requeue(fail_recips, 'Some recipients temporarily failed', (hmail) =>
-                    hmail.temp_fail(`Some recipients temp failed: ${fail_recips.join(', ')}`, { fail_recips, mx }),
-                ),
-            )
-        }
-        if (bounce_recips.length) {
-            requeues.push(
-                this.requeue(bounce_recips, 'Some recipients rejected', (hmail) =>
-                    hmail.bounce(`Some recipients failed: ${bounce_recips.join(', ')}`, { bounce_recips, mx }),
-                ),
-            )
-        }
+    async split_off(group) {
         try {
-            const failures = (await Promise.all(requeues)).filter(Boolean)
-            if (failures.length) this.split_failed(failures)
+            return { ...group, hmail: await this.split_to_new_recipients(group.recipients, group.reason) }
         } catch (err) {
-            this.logerror(`Bouncing the unrequeued recipients failed: ${err.message}`)
+            return { ...group, err }
         }
     }
 
-    /** @returns {Promise<{ err: Error, recipients: object[] } | undefined>} the failure, when the requeue fails */
-    async requeue(recipients, reason, hand_off) {
-        this.refcount++
-        let hmail
-        try {
-            hmail = await this.split_to_new_recipients(recipients, reason)
-        } catch (err) {
-            return { err, recipients }
-        }
+    // after the delivered hook, which may read the recipients
+    end_split() {
+        if (this.unsplit.length) return this.split_failed(this.unsplit)
         this.discard()
-        try {
-            hand_off(hmail)
-        } catch (err) {
-            this.logerror(`Handing off the requeued recipients failed: ${err.message}`)
-        }
     }
 
     extend_rcpt_with_dsn(rcpt, dsn) {
@@ -939,7 +940,7 @@ class HMailItem extends events.EventEmitter {
         // DENYSOFT is also a plugin timeout, which must not lose the bounce
         if (retval !== constants.cont && retval !== constants.denysoft) {
             this.loginfo(`Plugin responded with: ${retval}. Not sending bounce.`)
-            return this.discard() // calls next_cb
+            return this.discard()
         }
 
         const err = this.bounce_error
@@ -1009,8 +1010,7 @@ class HMailItem extends events.EventEmitter {
 
     double_bounce(err) {
         this.lognotice(`Double bounce: ${err}`)
-        this.remove_queue_file()
-        this.next_cb()
+        this.discard()
         // TODO: fill this in... ?
         // One strategy is perhaps log to an mbox file. What do other servers do?
         // Another strategy might be delivery "plugins" to cope with this.
@@ -1035,12 +1035,25 @@ class HMailItem extends events.EventEmitter {
         plugins.run_hooks('delivered', this, [host, ip, response, delay, port, mode, ok_recips, secured, authenticated])
     }
 
+    // An item leaves delivery by one of these two: for good, or until the next attempt.
+
     discard() {
-        this.refcount--
-        if (this.refcount === 0) {
-            this.remove_queue_file()
-            this.next_cb()
-        }
+        this.remove_queue_file()
+        this.free_slot()
+    }
+
+    retry_in(delay) {
+        this.free_slot()
+        queuelib.temp_fail_queue.add(this.filename, delay, () => {
+            queuelib.delivery_queue.push(this)
+        })
+    }
+
+    // The queue sets next_cb for each attempt, and counts every call of it
+    free_slot() {
+        const { next_cb } = this
+        this.next_cb = dummy_func
+        next_cb()
     }
 
     remove_queue_file() {
@@ -1077,7 +1090,7 @@ class HMailItem extends events.EventEmitter {
     async deferred_respond(retval, msg, params) {
         if (retval !== constants.cont && retval !== constants.denysoft) {
             this.loginfo(`plugin responded with: ${retval}. Not deferring. Deleting mail.`)
-            return this.discard() // calls next_cb
+            return this.discard()
         }
 
         let delay = Number.isFinite(params?.delay) ? params.delay * 1000 : 0
@@ -1102,11 +1115,7 @@ class HMailItem extends events.EventEmitter {
             this.logerror(`Can't rename ${this.path}, so a restart will retry it early: ${err.message}`)
         }
 
-        this.next_cb()
-
-        queuelib.temp_fail_queue.add(this.filename, delay, () => {
-            queuelib.delivery_queue.push(this)
-        })
+        this.retry_in(delay)
     }
 
     // The following handler impacts outgoing mail. It removes the queue file.
@@ -1114,7 +1123,7 @@ class HMailItem extends events.EventEmitter {
         if (retval !== constants.cont && retval !== constants.ok) {
             this.logwarn('delivered plugin responded', { retval, msg })
         }
-        this.discard()
+        this.end_split()
     }
 
     get_tls_mode(mx, host = mx.exchange) {
@@ -1153,14 +1162,9 @@ class HMailItem extends events.EventEmitter {
     }
 
     /**
-     * @returns {Promise<HMailItem>} the new queue item; this one when it already has
-     *   only these recipients
+     * @returns {Promise<HMailItem>} the new queue item
      */
     async split_to_new_recipients(recipients, reason) {
-        if (recipients.length === this.todo.rcpt_to.length) {
-            this.refcount++
-            return this
-        }
         // the retry schedule and the age of the message go on where they are
         const { arrival } = _qfile.parts(this.filename)
         const fname = _qfile.name({ arrival, attempts: this.num_failures })
@@ -1231,8 +1235,6 @@ class HMailItem extends events.EventEmitter {
     split_failed(failures) {
         const reason = `Error splitting to new recipients: ${failures.map(({ err }) => err.message ?? err).join('; ')}`
         this.logerror(reason)
-        // each failed requeue holds a reference and the one bounce releases one
-        for (let i = 1; i < failures.length; i++) this.discard()
         this.todo.rcpt_to = failures.flatMap(({ recipients }) => recipients)
         for (const rcpt of this.todo.rcpt_to) {
             this.extend_rcpt_with_dsn(rcpt, DSN.sys_unspecified(reason))

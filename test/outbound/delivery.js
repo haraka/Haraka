@@ -127,6 +127,25 @@ describe('outbound delivery', () => {
         )
     })
 
+    describe('a message split in several', () => {
+        const servers = [{ 'RCPT b': BAD, 'RCPT c': FULL }]
+        const split = { a: 'delivered', b: bounced('5.1.1', BAD), c: some_deferred('c') }
+        const delivered_first = ({ hooks }) => assert.deepEqual(hooks, ['delivered', 'deferred'])
+
+        check('runs the delivered hook first', { servers, also: delivered_first }, split, ['a'])
+        check('with a slow delivered hook', { servers, slow_hook: 100, also: delivered_first }, split, ['a'])
+        const reason = 'Error splitting to new recipients: disk full; disk full'
+        const lost = (reply) => `bounced: delayed | 4.3.0 (450 ${reason}) | smtp;${reply}`
+        for (const slow_hook of [0, 100]) {
+            check(
+                `bounces what can't be split off, with a delivered hook of ${slow_hook} ms`,
+                { servers, slow_hook, split_error: 'disk full' },
+                { a: 'delivered', b: lost(BAD), c: lost(FULL) },
+                ['a'],
+            )
+        }
+    })
+
     describe('refused message', () => {
         const [soft, hard] = ['451 4.3.0 error', '554 5.7.1 spam']
         for (const [step, taken] of [
