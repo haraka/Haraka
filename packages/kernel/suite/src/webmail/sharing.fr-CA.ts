@@ -42,6 +42,7 @@ const fr: Translation<typeof sharingText.en> = {
   'share.add': 'Ajouter des personnes ou des groupes',
   'share.find': 'Rechercher des personnes ou des groupes',
   'share.findPlaceholder': 'Nom ou adresse',
+  'share.minLetters': 'Tapez au moins {letters} lettres pour rechercher',
   'share.level': 'Niveau d’accès',
   'share.found': 'Personnes et groupes',
   'share.group': 'Groupe\u00a0: {name}',

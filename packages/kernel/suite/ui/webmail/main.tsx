@@ -15,6 +15,7 @@ import { tabBadge } from './browser-tab.ts'
 import { Login } from './login.tsx'
 import { onReturn, pageVisible } from './page-return.ts'
 import { applyTheme } from './theme.ts'
+import { UpdateNotice } from './update-notice.tsx'
 import { xhrFetch } from './xhr-upload.ts'
 import './styles.css'
 
@@ -44,24 +45,27 @@ function Root({
   useEffect(() => {
     if (model === null) appBadge.signedOut()
   }, [model])
-  if (model === null)
-    return (
-      <Login
-        auth={auth}
-        title={config.title}
-        onDone={() => (target === null ? setModel(newModel()) : location.assign(target))}
-      />
-    )
   return (
-    <App
-      key={String(auth.current?.username)}
-      model={model}
-      auth={auth}
-      config={config}
-      onSignOut={() => {
-        auth.logout().finally(() => setModel(null))
-      }}
-    />
+    <>
+      {model === null ? (
+        <Login
+          auth={auth}
+          title={config.title}
+          onDone={() => (target === null ? setModel(newModel()) : location.assign(target))}
+        />
+      ) : (
+        <App
+          key={String(auth.current?.username)}
+          model={model}
+          auth={auth}
+          config={config}
+          onSignOut={() => {
+            auth.logout().finally(() => setModel(null))
+          }}
+        />
+      )}
+      <UpdateNotice />
+    </>
   )
 }
 

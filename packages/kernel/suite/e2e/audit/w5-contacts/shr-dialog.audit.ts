@@ -224,7 +224,7 @@ test('WM-SHR-006: typing is answered by one search, 150 ms after the last key', 
   await folder.hover()
   await folder.getByRole('button', { name: `Share ${name}` }).click()
   const dialog = shareDialog(page, 'folder', name)
-  await expect(dialog.getByRole('list', { name: 'People and groups' })).toBeVisible()
+  await expect(dialog.getByRole('list', { name: 'People and groups' })).toBeAttached()
   const queries: number[] = []
   page.on('request', (r) => {
     if (r.method() === 'POST' && (r.postData() ?? '').includes('Principal/query')) queries.push(Date.now())
@@ -235,10 +235,7 @@ test('WM-SHR-006: typing is answered by one search, 150 ms after the last key', 
   expect(queries.length - before).toBe(1)
 })
 
-test('WM-SHR-006: OBSERVATION an empty field lists the first 20 principals before anything is typed', async ({
-  page,
-  signIn,
-}) => {
+test('WM-SHR-006: an empty field lists nobody and says how many letters a search needs', async ({ page, signIn }) => {
   const owner = await newUser('shr006e')
   const j = await Jmap.as(owner)
   const name = unique('Empty ')
@@ -248,12 +245,8 @@ test('WM-SHR-006: OBSERVATION an empty field lists the first 20 principals befor
   await folder.hover()
   await folder.getByRole('button', { name: `Share ${name}` }).click()
   const dialog = shareDialog(page, 'folder', name)
-  const items = dialog.getByRole('list', { name: 'People and groups' }).getByRole('listitem')
-  await expect(items.first()).toBeVisible()
-  // the server holds more than twenty principals by now only on a long run: assert the cap, and that it is not empty
-  expect(await items.count()).toBeLessThanOrEqual(20)
-  const q = await j.call('Principal/query', { accountId: j.mail, sort: [{ property: 'name' }], limit: 20 })
-  expect(q.ids.length).toBeGreaterThan(0)
+  await expect(dialog.getByText('Type at least 2 letters to search')).toBeVisible()
+  await expect(dialog.getByRole('list', { name: 'People and groups' }).getByRole('listitem')).toHaveCount(0)
 })
 
 test('WM-SHR-006: a failed search tells the person', async ({ page, signIn, noise }) => {
@@ -267,7 +260,7 @@ test('WM-SHR-006: a failed search tells the person', async ({ page, signIn, nois
   await folder.hover()
   await folder.getByRole('button', { name: `Share ${name}` }).click()
   const dialog = shareDialog(page, 'folder', name)
-  await expect(dialog.getByRole('list', { name: 'People and groups' })).toBeVisible()
+  await expect(dialog.getByRole('list', { name: 'People and groups' })).toBeAttached()
   await page.route('**/jmap/api', (route) =>
     (route.request().postData() ?? '').includes('Principal/query')
       ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"type":"serverFail"}' })

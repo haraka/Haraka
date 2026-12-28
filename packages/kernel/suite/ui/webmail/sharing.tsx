@@ -19,7 +19,14 @@ import {
   type ShareNotification,
 } from '../../src/webmail/sharing.ts'
 import { errorText } from '../../src/webmail/state/mail.ts'
-import { type Delegation, emptyGrant, ownerLabel, type SharedAccount } from '../../src/webmail/state/sharing.ts'
+import {
+  type Delegation,
+  emptyGrant,
+  MIN_SEARCH_LETTERS,
+  ownerLabel,
+  searchable,
+  type SharedAccount,
+} from '../../src/webmail/state/sharing.ts'
 import { askConfirm, Dialog } from './dialogs.tsx'
 import { useApp, useStore } from './hooks.ts'
 import { Icon, roleIcon } from './icons.tsx'
@@ -64,6 +71,11 @@ export function ShareDialog({ target, onClose }: { target: ShareTarget; onClose:
     reload().catch((err) => setError(errorText(err)))
   }, [target.id])
   useEffect(() => {
+    if (!searchable(query)) {
+      setFound([])
+      setSearchError('')
+      return
+    }
     const t = setTimeout(() => {
       sharing.findPrincipals(query).then(
         (people) => {
@@ -183,6 +195,7 @@ export function ShareDialog({ target, onClose }: { target: ShareTarget; onClose:
             ))}
           </select>
         </div>
+        {searchable(query) ? null : <p class="muted">{t('share.minLetters', { letters: MIN_SEARCH_LETTERS })}</p>}
         <ul class="share-found" aria-label={t('share.found')}>
           {found
             .filter((p) => !shared.has(p.id))

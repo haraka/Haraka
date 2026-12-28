@@ -3,6 +3,8 @@ import { defineNamespace, registerCatalog } from 'haraka/i18n'
 export const notificationsText = defineNamespace('webmail-notifications', {
   title: 'Notifications',
   'status.on': 'Notifications are on',
+  'status.off': 'Notifications are off',
+  'status.turningOff': 'Turning off…',
   'status.confirming': 'Confirming…',
   'status.asking': 'Asking…',
   'status.blocked': 'Notifications are blocked in this browser',
@@ -11,6 +13,7 @@ export const notificationsText = defineNamespace('webmail-notifications', {
   intro:
     "Get a notification when new mail arrives or a calendar alert goes off, even when the webmail is closed. Selecting it opens the message or the event's day.",
   enable: 'Turn on notifications',
+  disable: 'Turn off notifications',
   'badge.label': 'Show unread count on the app icon',
   'badge.help': 'iPhone needs notifications allowed for the app.',
   'unsupported.homeScreen':

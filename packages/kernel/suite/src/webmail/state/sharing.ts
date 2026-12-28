@@ -40,6 +40,11 @@ export interface Delegation {
   readonly send: SendRight | null
 }
 
+/** The Share dialog searches from this many typed letters: the server answers with every person of the tenant, not only those the user may see. */
+export const MIN_SEARCH_LETTERS = 2
+
+export const searchable = (text: string): boolean => text.trim().length >= MIN_SEARCH_LETTERS
+
 /** A delegation with no rights and no send right grants nothing, and the server holds none. */
 export const emptyGrant = (rights: Delegation['rights'], send: SendRight | null): boolean =>
   Object.values(rights).every((r) => !r) && send === null

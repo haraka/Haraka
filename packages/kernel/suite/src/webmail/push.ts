@@ -115,6 +115,20 @@ export async function registerPush(
   return { registration: { id: created.id, endpoint: sub.endpoint, at: now }, created: true }
 }
 
+/** Destroys this device's PushSubscriptions on the server: the registered one and any older one. */
+export async function unregisterPush(client: JmapClient, deviceClientId: string): Promise<void> {
+  const res = await client.call<GetResponse<ServerSubscription>>('PushSubscription/get', {
+    accountId: undefined,
+    ids: null,
+    properties: ['deviceClientId'],
+  })
+  const destroy = res.list.filter((s) => s.deviceClientId === deviceClientId).map((s) => s.id)
+  if (!destroy.length) return
+  const set = await client.call<SetResponse<unknown>>('PushSubscription/set', { accountId: undefined, destroy })
+  const [failed] = Object.values(set.notDestroyed ?? {})
+  if (failed !== undefined) throw new JmapError(failed.type, failed.description ?? failed.type)
+}
+
 /** Completes the subscription with the code the server pushed (RFC 8620 §7.2.2). */
 export async function verifyPush(client: JmapClient, id: Id, code: string): Promise<void> {
   const res = await client.call<SetResponse<unknown>>('PushSubscription/set', {

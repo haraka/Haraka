@@ -269,7 +269,8 @@ Settings → Notifications → *Turn on notifications* gives the browser or home
 page closed. It pushes new Inbox mail and the alerts of your events (your own account and subscribed shared calendars)
 as one notification each, with the title and start time of the event. Skipped: drafts, acknowledged alerts, cancelled
 events and events you declined. The server sends alerts that fell due up to 10 minutes before it started. The same
-switch controls both; turn it off in the browser's site settings.
+switch controls both. *Turn off notifications* on the same tab ends the push subscription on the server and in the
+browser; the browser still accepts notifications from the site, so turning them on again asks nothing.
 
 Settings → Notifications → *Show unread count on the app icon* (on by default) puts the number of unread emails in your
 Inbox on the icon of a home-screen or installed app. Other folders and shared accounts do not count. No unread mail, the

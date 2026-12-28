@@ -2162,6 +2162,12 @@ time,
   color: var(--danger-fg);
 }
 
+/* At the top: an undo toast or a pending send may be on screen at the bottom. */
+.toast.update-toast {
+  bottom: auto;
+  top: calc(12px + env(safe-area-inset-top));
+}
+
 /* Messages on their way out. The app pads its bottom by --sends-h (set by PendingSendToasts), so the toasts cover none of it: not the Send button at the foot of the compose pane. */
 .pending-sends {
   position: fixed;
