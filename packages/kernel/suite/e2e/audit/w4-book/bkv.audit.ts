@@ -263,7 +263,7 @@ test("WM-BKV-009: each time button shows the time and is named by the long date 
   )
 })
 
-test('WM-BKV-010: Later and Earlier move the week by 7 days; Earlier is off on the current week; Later has no end', async ({
+test('WM-BKV-010: Later and Earlier move the week by 7 days; Earlier is off on the current week; Later stops at the page’s horizon', async ({
   browser,
   watch,
 }) => {
@@ -284,18 +284,15 @@ test('WM-BKV-010: Later and Earlier move the week by 7 days; Earlier is off on t
   await expect(earlier).toBeDisabled()
   await later.click()
   await expect(range).toHaveText(second)
-  // one week is 7 days: the first day label of week 2 is 7 days after the first of week 1
-  for (let i = 0; i < 12; i++) await later.click()
-  await expect(later).toBeEnabled()
-  await expect(v.getByText('No free times this week.')).toBeVisible()
+  // the page books 10 days ahead: the third week starts on day 14
+  await expect(later).toBeDisabled()
 })
 
 test('WM-BKV-011: a week with no free times says so and disables every day', async ({ browser, watch }) => {
-  const { slug } = await owner({ maxDaysAhead: 1 })
+  // nothing can be booked in the first 8 days
+  const { slug } = await owner({ minNotice: 8 * 24 * 60, maxDaysAhead: 30 })
   const { page: v } = await visitorPage(browser, watch, VISITOR)
   await v.goto(url(slug))
-  await expect(v.locator('.book-times button').first()).toBeVisible()
-  await v.getByRole('button', { name: /Later/ }).click()
   await expect(v.getByText('No free times this week.')).toBeVisible()
   const days = v.getByRole('group', { name: 'Days' }).getByRole('button')
   await expect(days).toHaveCount(7)

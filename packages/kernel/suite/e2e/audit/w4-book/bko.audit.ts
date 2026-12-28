@@ -167,7 +167,7 @@ test('WM-BKO-006: Turn off makes the public page answer 404, Turn on brings it b
   expect((await api.page()).status()).toBe(200)
 })
 
-test('WM-BKO-007: Delete asks first, removes the row and frees the address; its bookings stay in the calendar', async ({
+test('WM-BKO-007: Delete asks first and removes the row; a page without bookings to come frees its address, one with them keeps it; its bookings stay in the calendar', async ({
   page,
   browserName,
 }) => {
@@ -184,7 +184,22 @@ test('WM-BKO-007: Delete asks first, removes the row and frees the address; its 
   await expect(row(page, 'Doomed page')).toHaveCount(0)
   expect((await api.page()).status()).toBe(404)
   expect(await jmap.eventsTitled('Kept Visitor')).toHaveLength(1)
-  await save(page, 'Reborn page', slug)
+  // the booking is still to come: its link keeps working, so nobody can take the address yet
+  const form = await openEditor(page)
+  await form.getByLabel('Title').fill('Reborn page')
+  await form.getByLabel('Address').fill(slug)
+  await form.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByRole('status').last()).toContainText('taken')
+  await form.getByRole('button', { name: 'Cancel' }).click()
+  const empty = unusedSlug('empty')
+  await save(page, 'Empty page', empty)
+  await row(page, 'Empty page').getByRole('button', { name: 'Delete' }).click()
+  await page
+    .getByRole('dialog', { name: 'Delete "Empty page"?' })
+    .getByRole('button', { name: 'Delete', exact: true })
+    .click()
+  await expect(row(page, 'Empty page')).toHaveCount(0)
+  await save(page, 'Reborn page', empty)
 })
 
 test('WM-BKO-008: cancelling the delete question changes nothing', async ({ page, browserName }) => {
@@ -854,7 +869,7 @@ test('WM-BKO-039: the owner has no cancel or move action on a booking row', asyn
   await expect(item.getByRole('link')).toHaveCount(0)
 })
 
-test("WM-BKO-042: after the address of a page with bookings changes, the old public link and the visitors' manage links answer 404", async ({
+test("WM-BKO-042: after the address of a page with bookings changes, the old public link answers 404 and the visitors' manage links keep working", async ({
   page,
   browserName,
   browser,
@@ -873,13 +888,13 @@ test("WM-BKO-042: after the address of a page with bookings changes, the old pub
   await expect(row(page, 'Moving page').locator('a.booking-link')).toHaveText(`${bookOrigin()}/book/${after}`)
   watch.allow(/status of 404/)
   expect((await api.page()).status()).toBe(404)
-  expect((await api.get(`/b/${made.token}/info`)).status()).toBe(404)
+  expect((await api.get(`/b/${made.token}/info`)).status()).toBe(200)
+  expect((await api.get('/slots')).status()).toBe(404)
   const [event] = await jmap.eventsTitled('Moved Visitor')
-  expect(event?.description, 'the event keeps the dead link').toContain(`/book/${slug}/b/${made.token}`)
+  expect(event?.description, 'the event keeps its link').toContain(`/book/${slug}/b/${made.token}`)
   const { page: visitor } = await visitorPage(browser, watch)
   await visitor.goto(`${bookOrigin()}/book/${slug}/b/${made.token}`)
-  await expect(visitor.locator('body')).toContainText('This booking page does not exist.')
-  await evidence(visitor, 'obs-bko-042')
+  await expect(visitor.getByRole('heading', { name: 'Booked' })).toBeVisible()
 })
 
 test('WM-BKO-040: the English settings and editor fit a narrow window without sideways scrolling', async ({
