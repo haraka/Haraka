@@ -187,6 +187,7 @@ describe('SMTPClient line handler', () => {
         ['ehlo', '350'],
         ['helo', '350'],
         ['starttls', '354'],
+        ['starttls', '250'],
         ['xclient', '350'],
         ['auth', '150'],
         ['mail', '354'],
@@ -1693,7 +1694,7 @@ describe('smtp_client', () => {
         client.load_tls_options({ key: Buffer.from('OutboundTlsKeyLoaded') })
 
         client.command = 'starttls'
-        cmds.line('250 Hello client.example.com\r\n')
+        cmds.line('220 go ahead\r\n')
 
         const decoder = new StringDecoder('utf8')
         const cent = Buffer.from(upgradeArgs.key)

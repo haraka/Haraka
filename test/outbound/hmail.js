@@ -708,6 +708,25 @@ describe('outbound/hmail', () => {
             assert.equal(next_mx, 1)
         })
 
+        it('opportunistic: tries the next MX when EHLO is answered twice', async () => {
+            await converse({}, ['220 hi'])
+            socket.emit('line', '250 STARTTLS\r\n')
+            socket.emit('line', '250 STARTTLS\r\n')
+            await new Promise(setImmediate)
+            assert.ok(!writes.includes('STARTTLS\r\n'))
+            assert.deepEqual(hmail.mx_errors, ['192.0.2.1:25 sent a reply to no command'])
+            assert.equal(next_mx, 1)
+        })
+
+        for (const tls of ['opportunistic', 'required', 'verified']) {
+            it(`${tls}: tries the next MX when STARTTLS gets a 250`, async () => {
+                await converse({}, ['220 hi', '250 STARTTLS', '250 STARTTLS'], tls)
+                assert.ok(writes.includes('STARTTLS\r\n'))
+                assert.equal(upgraded, null)
+                assert.equal(next_mx, 1)
+            })
+        }
+
         it('opportunistic: sends AUTH once STARTTLS has secured the session', async () => {
             await converse(auth_mx, ['220 hi', '250-relay', '250-STARTTLS', '250 AUTH PLAIN', '220 go ahead'])
             assert.equal(writes.at(-1), 'EHLO h\r\n')

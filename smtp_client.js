@@ -31,7 +31,11 @@ const is_oversized_reply = (lines) =>
     lines.reduce((bytes, line) => bytes + Buffer.byteLength(line), 0) > MAX_REPLY_BYTES
 
 // RFC 5321 §4.2.1: DATA is accepted with a 3yz, and other commands with a 2yz
-const is_accepted = (command, code) => code[0] === (command === 'data' ? '3' : '2')
+const is_accepted = (command, code) => {
+    // RFC 3207 §4: any other 2yz is a stray reply, and the 220 would land in the TLS handshake
+    if (command === 'starttls') return code === '220'
+    return code[0] === (command === 'data' ? '3' : '2')
+}
 
 const STATE = {
     IDLE: 1,

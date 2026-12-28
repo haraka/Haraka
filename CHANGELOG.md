@@ -26,6 +26,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix(outbound): bounce refused rcpts on a 4xx to DATA
 - fix(outbound): declare SMTPUTF8 for recipients #3787
 - fix(smtp_client): discard clear-text capabilities after TLS upgrade #3788
+- fix(tls): drop a server that sends plaintext after its STARTTLS reply
+- fix(tls): start TLS only after a 220 reply to STARTTLS
+- fix(outbound): try the next MX when a server answers EHLO twice
 - fix(outbound): log a failed queue file removal #3772
 - fix(outbound): defer when a queue file rename fails #3801
 - fix(xclient): keep case, decode xtext, forget the relay's AUTH #3786

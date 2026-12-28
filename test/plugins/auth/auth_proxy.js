@@ -238,6 +238,21 @@ describe('auth/auth_proxy', () => {
             assert.equal(valid, false)
         })
 
+        it('withholds credentials when STARTTLS gets a 250', async () => {
+            socket.upgrade = () => assert.fail('started TLS')
+            const valid = await converse([
+                '220 backend ESMTP',
+                'EHLO haraka.test',
+                '250-AUTH PLAIN LOGIN',
+                '250 STARTTLS',
+                'STARTTLS',
+                '250 backend',
+                'QUIT',
+                '221 bye',
+            ])
+            assert.equal(valid, false)
+        })
+
         it('withholds credentials when the backend does not offer STARTTLS', async () => {
             const valid = await converse([
                 '220 backend ESMTP',

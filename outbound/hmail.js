@@ -768,9 +768,11 @@ class HMailItem extends events.EventEmitter {
             // TLS is configured and available
 
             // Check Redis and skip for hosts that failed past TLS upgrade
+            command = 'tls_nogo_check'
             return obtls
                 .check_tls_nogo(host)
                 .then((when) => {
+                    if (!processing_mail) return
                     if (when) {
                         self.loginfo(`TLS disabled for ${host} because it was marked as non-TLS on ${when}`)
                         tls_nogo_since = when
@@ -786,7 +788,9 @@ class HMailItem extends events.EventEmitter {
                     })
                     send_command('STARTTLS')
                 })
-                .catch((err) => abandon_mx(`session setup failed: ${err.message}`))
+                .catch((err) => {
+                    if (processing_mail) abandon_mx(`session setup failed: ${err.message}`)
+                })
         }
 
         let fp_called = false
@@ -934,6 +938,8 @@ class HMailItem extends events.EventEmitter {
                 return
             }
             self.logprotocol(`S: ${line}`)
+            // no command is outstanding, and a second EHLO reply would start TLS twice
+            if (command === 'tls_nogo_check') return abandon_mx('sent a reply to no command')
             const matches = smtp_regexp.exec(line)
             if (!matches) {
                 self.logerror(`Unrecognized response from upstream server: ${line}`)
@@ -967,6 +973,10 @@ class HMailItem extends events.EventEmitter {
             if (command === 'starttls' && /^[45]/.test(code) && code !== '421') {
                 if (requires_tls) return abandon_mx(`STARTTLS refused (${code}), tls=${tls_mode}`)
                 return auth_and_mail_phase()
+            }
+
+            if (command === 'starttls' && code[0] !== '4' && !smtp_client.is_accepted(command, code)) {
+                return abandon_mx(`unexpected reply to STARTTLS (${code})`)
             }
 
             if (smtp_client.is_accepted(command, code)) {
