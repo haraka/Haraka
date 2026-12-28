@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 #### Fixed
 
 - fix(block_me): don't relay the block request after acting on it
+- fix(delay_deny): add the X-Haraka-Fail-Pre header, naming the plugins that objected
 
 ### [3.6.1] - 2026-12-28
 
