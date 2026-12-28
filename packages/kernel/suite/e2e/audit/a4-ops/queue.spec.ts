@@ -234,7 +234,9 @@ test('AD-Q-007: the item page retries its domain, explains the decisions and del
   await expect(page.getByRole('heading', { level: 1, name: 'Queue' })).toBeVisible()
 })
 
-test('AD-Q-008: a quarantined item shows its reason and no action releases it', async ({ page }) => {
+test('AD-Q-008: a quarantined item shows its reason; the domain-wide retry leaves it, Release returns it to the queue', async ({
+  page,
+}) => {
   const from = `${unique('q8')}@quarantine.example`
   const domain = `${unique('h')}.defer.test`
   await enqueue(suite().url, { from, rcpts: [`a@${domain}`], quarantine: 'held by rule spam-burst' })
@@ -244,12 +246,16 @@ test('AD-Q-008: a quarantined item shows its reason and no action releases it', 
   await table(page).getByRole('link', { name: from }).click()
   await expect(page.locator('dl.fields dt:text-is("State") + dd')).toHaveText('quarantined held by rule spam-burst')
   const actions = page.getByRole('main').getByRole('button')
-  await expect(actions).toHaveText([`Retry ${domain} now`, 'Delete'])
-  await expect(page.getByRole('main').getByText(/release|unquarantine/i)).toHaveCount(0)
+  await expect(actions).toHaveText([`Retry ${domain} now`, 'Release', 'Delete'])
   // the domain-wide retry leaves a quarantined item where it is
   await page.getByRole('button', { name: `Retry ${domain} now` }).click()
   await expect(page.getByRole('status').filter({ hasText: `Retrying 0 items for ${domain} now` })).toBeVisible()
   await expect(page.locator('dl.fields dt:text-is("State") + dd')).toHaveText('quarantined held by rule spam-burst')
+  await page.getByRole('button', { name: 'Release' }).click()
+  await page.getByRole('button', { name: 'Confirm' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Released the item from quarantine' })).toBeVisible()
+  await expect(page.locator('dl.fields dt:text-is("State") + dd')).toHaveText(/^(ready|deferred)$/)
+  await expect(page.getByRole('button', { name: 'Release' })).toHaveCount(0)
 })
 
 test('AD-Q-006: the destination names the transport and the relay of an item', async ({ page }) => {

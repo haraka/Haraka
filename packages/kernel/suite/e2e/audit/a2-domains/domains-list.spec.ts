@@ -185,20 +185,24 @@ test('AD-DOM-006: a tenant admin sees its own domains, no Add/Setup/Delete, no B
   await context.close()
 })
 
-test('AD-DOM-024: no screen creates a relay or alias domain or sets a catch-all', async ({ page, operator }) => {
+test('AD-DOM-024: the Add domain form offers the kind, a local domain by default, and its page has the catch-all', async ({
+  page,
+  operator,
+}) => {
   const domain = `${unique('nocatch')}.test`
   await page.goto('/admin/#/domains/new')
   const form = page.locator('form')
   await expect(form.getByRole('textbox')).toHaveCount(1)
-  await expect(form.getByRole('combobox')).toHaveCount(1)
+  await expect(form.getByRole('combobox')).toHaveCount(2)
   await expect(form.getByLabel('Tenant')).toBeVisible()
-  await expect(form.getByText(/relay|alias|catch-all/i)).toHaveCount(0)
+  await expect(form.getByLabel('Kind')).toHaveValue('local')
+  await expect(form.getByLabel('Alias of')).toHaveCount(0)
   await page.getByLabel('Domain name').fill(domain)
   await page.getByRole('button', { name: 'Create domain' }).click()
   await expect(page).toHaveURL(new RegExp(`#/domains/${domain}/setup$`))
   expect((await operator.directory.domain(domain)).kind).toBe('local')
   await page.goto(`/admin/#/domains/${domain}`)
   await expect(page.getByRole('heading', { level: 1, name: domain })).toBeVisible()
-  await expect(page.getByLabel(/catch-?all/i)).toHaveCount(0)
-  await expect(page.getByRole('region', { name: /catch-?all/i })).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Mail handling' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Catch-all' }).getByLabel(/catch-?all account/i)).toHaveValue('')
 })
