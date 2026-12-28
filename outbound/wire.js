@@ -155,7 +155,9 @@ export class Wire {
      * @returns {Promise<Reply | undefined>} a reply, when the server didn't wait for the end
      */
     async send_body(open_body) {
-        if (this.#is_hanging_up()) return this.reply()
+        this.#body_cut_short = true
+        // unlike after other commands, the server can already be answering what comes next
+        if (this.#replies.length || this.#lines.length) return this.reply()
         this.#expect_silence()
         // an open that fails emits 'error', which without a listener ends the process
         const body = (this.#body = open_body())
@@ -165,7 +167,6 @@ export class Wire {
             body.on('end', resolve)
             body.on('error', (err) => reject(new SessionError(`reading the message failed: ${err}`)))
         })
-        this.#body_cut_short = true
         body.pipe(this.socket, { end: false })
         const reply = this.reply()
         const early_reply = await Promise.race([sent, reply])

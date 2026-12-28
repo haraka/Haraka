@@ -217,6 +217,14 @@ describe('outbound delivery', () => {
         const [soft, hard] = ['451 4.3.0 error', '552 5.3.4 too big']
         check('4xx', { big: true, servers: [{ mid_body: soft }, {}] }, { a: upstream(soft) }, ['', ''])
         check('5xx', { big: true, servers: [{ mid_body: hard }, {}] }, { a: bounced('5.3.4', hard) }, ['', ''])
+        for (const [reply, fate] of [
+            [hard, bounced('5.3.4', hard)],
+            [soft, upstream(soft)],
+            ['250 odd', upstream('250 odd')],
+        ]) {
+            const servers = [{ DATA: `354 go ahead\r\n${reply}` }, {}]
+            check(`${reply}, along with the 354`, { servers }, { a: fate }, ['', ''])
+        }
         check('CLOSE', { big: true, servers: [{ mid_body: 'CLOSE' }, {}] }, { a: 'delivered' }, ['', 'a'])
     })
 
