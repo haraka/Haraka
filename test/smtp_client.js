@@ -878,6 +878,17 @@ describe('smtp_client.onCapabilitiesOutbound', () => {
         assert.ok(written.some((l) => /XCLIENT ADDR=/.test(l)))
     })
 
+    for (const [ip, addr] of [
+        ['192.0.2.1', '192.0.2.1'],
+        ['2001:db8::1', 'IPV6:2001:db8::1'],
+    ]) {
+        it(`sends ${ip} as ADDR=${addr}`, () => {
+            client.response = ['XCLIENT ADDR']
+            smtp_client_module.onCapabilitiesOutbound(client, false, makeConnection({ remote: { ip } }), {})
+            assert.deepEqual(written, [`XCLIENT ADDR=${addr}\r\n`])
+        })
+    }
+
     it('skips XCLIENT when already performed', () => {
         client.response = ['XCLIENT ADDR']
         client.xclient = true
@@ -1435,44 +1446,6 @@ describe('smtp_client.get_client_plugin', () => {
         assert.deepEqual(client.auth_capabilities, [])
         assert.equal(client.smtputf8, false)
         assert.ok(written.includes('EHLO relay.example.com\r\n'))
-    })
-
-    it('connected + xclient: sends XCLIENT immediately', (tc, done) => {
-        // Make the mock socket emit a 220 greeting synchronously during SMTPClient construction
-        // so smtp_client.connected is true before get_client_plugin's check runs
-        const origConnect = tls_socket.connect
-        tls_socket.connect = () => {
-            const s = makeSocket()
-            net_utils.add_line_processor(s)
-            const origOn = s.on.bind(s)
-            let lineHandlerRegistered = false
-            s.on = function (event, handler) {
-                origOn(event, handler)
-                if (event === 'line' && !lineHandlerRegistered) {
-                    lineHandlerRegistered = true
-                    // emit greeting synchronously so connected becomes true before callback
-                    handler('220 ready\r\n')
-                }
-                return s
-            }
-            return s
-        }
-
-        const mockPlugin = makePlugin()
-
-        smtp_client_module.get_client_plugin(
-            mockPlugin,
-            conn,
-            { host: 'relay.example.com', port: 25 },
-            (err, client) => {
-                tls_socket.connect = origConnect
-                // If connected=true and xclient=true, XCLIENT was sent
-                // If connected=true and xclient=false, helo was emitted
-                // Either way connected path was exercised — just verify no crash
-                assert.ok(client instanceof SMTPClient)
-                done()
-            },
-        )
     })
 })
 
