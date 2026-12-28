@@ -11,6 +11,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix(auth): reset PLAIN challenge after a failed response #3767
 - fix(plugins): late cancelled callback keeps current hook #3779
 - fix(tls): drop certs removed from config/tls #3778
+- fix(tls): read certs in config/tls without openssl
+- fix(tls): a cert in config/tls stays until its replacement is usable
+- fix(tls): load certs that have SANs and no CN
 - fix(auth_proxy): 454 when backend is down #3802
 - fix(outbound): add the missing Status to bounces #3773
 - fix(outbound): make queue stats idempotent #3796
