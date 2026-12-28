@@ -52,7 +52,7 @@ export const listsSchema = schema({
   },
   /**
    * Mail sent because a stranger asked (subscribe form, `+subscribe`, `+unsubscribe`, `+help`), counted per `window`.
-   * 0 turns a bound off.
+   * 0 turns a bound off. A stranger's post held for moderation has its own counters with the same bounds.
    */
   limits: {
     /** Per client IP (IPv6: per /64): the web client, or the SMTP client that sent the command. */
@@ -114,16 +114,19 @@ export async function listsService(ctx: ServiceContext): Promise<HarakaService> 
   const dns = ctx.services.get(dnsServiceRef)
   const log = ctx.log.child({ origin: 'lists' })
   const now = clock ? () => clock.now() : undefined
-  const limiter = createRequestLimiter({
-    kv: new SqlKeyValueStore(db, now, 'list_kv'),
-    log,
-    limits: {
-      perIp: cfg.limits.per_ip,
-      perAddress: cfg.limits.per_address,
-      global: cfg.limits.global,
-      windowMs: cfg.limits.window,
-    },
-  })
+  const limiterOf = (scope?: string) =>
+    createRequestLimiter({
+      kv: new SqlKeyValueStore(db, now, 'list_kv'),
+      log,
+      limits: {
+        perIp: cfg.limits.per_ip,
+        perAddress: cfg.limits.per_address,
+        global: cfg.limits.global,
+        windowMs: cfg.limits.window,
+      },
+      ...(scope && { scope }),
+    })
+  const limiter = limiterOf()
   const keys = await dkimKeys(ctx)
   const seal = await arcForwardSeal(ctx)
   const route = async (host: string): Promise<Destination> => {
@@ -179,6 +182,7 @@ export async function listsService(ctx: ServiceContext): Promise<HarakaService> 
     ...(archives && { archive: archives }),
     log,
     limiter,
+    heldLimiter: limiterOf('held'),
     bounceLimit: cfg.main.bounce_limit,
     bounceWindowMs: cfg.main.bounce_window,
     maxHeld: cfg.main.max_held,

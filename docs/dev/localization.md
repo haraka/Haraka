@@ -263,7 +263,7 @@ French text is about a third longer than English. Four sweeps load every screen 
 sideways scroll or on a `button`, `[role=tab]`, `a.rail-app`, chip, table header or calendar gutter label whose text overflows its
 box: `e2e/webmail/suite/a-sweep.suite.ts` (webmail), `e2e/webmail/suite/a-public-sweep.suite.ts` (booking page, OAuth pages,
 unsubscribe page), `e2e/admin-ui/a-sweep.spec.ts` and `e2e/lists/sweep.spec.ts`. The `a-` names sort first, so the sweeps meet the
-seeded data before other specs add their own. The webmail and admin sweeps also load each screen with
+seeded data before other specs add their own; in `e2e/admin-ui` the `sweeps` project does, which the other specs wait for. The webmail and admin sweeps also load each screen with
 `?lang=en-XA` and fail on any visible text, `aria-label`, `title` or `placeholder` that the catalog did not wrap. A new screen goes into
 `WEBMAIL_SCREENS` (`suite/sweep.ts`) or `adminScreens()`. Text that is data goes into `DATA` (selectors) or `TOKENS` (exact texts) with the
 sweep's other data; dates and times are exempt, since `Intl` has no data for the pseudo-locale.

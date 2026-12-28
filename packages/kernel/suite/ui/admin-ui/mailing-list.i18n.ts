@@ -66,6 +66,16 @@ export const adminMailingList = defineNamespace('admin-mailing-list', {
   'settings.language.en': 'English',
   'settings.language.fr-CA': 'Français (Canada)',
   'settings.save': 'Save',
+  'problem.size': 'The largest post must be from {min} to {max}.',
+  'problem.text': {
+    one: '{field}: up to {count} character.',
+    other: '{field}: up to {count} characters.',
+  },
+  'problem.address': '{field}: “{address}” is not an email address.',
+  'problem.addresses': {
+    one: '{field}: up to {count} address.',
+    other: '{field}: up to {count} addresses.',
+  },
   'stop.title': 'Stop being a mailing list',
   'stop.button': 'Back to a plain list',
   'stop.confirm': 'Drop the subscribers and held posts, and deliver posts to the members as they are?',

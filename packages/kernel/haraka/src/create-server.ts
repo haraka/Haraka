@@ -882,10 +882,14 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
   }
   const authorize = async (mount: HttpMount, request: Request, client: HttpClient): Promise<Response | null> => {
     if (mount.auth !== 'operator') return null
-    if (!PROBES.has(new URL(request.url).pathname)) return operatorCheck(request, client)
-    // a probe answers anyone; credentials it carries only show an operator more (readyz's checks)
-    if (request.headers.has('authorization') || request.headers.has('cookie')) await operatorCheck(request, client)
-    return null
+    const { pathname } = new URL(request.url)
+    if (!PROBES.has(pathname)) return operatorCheck(request, client)
+    // a probe answers anyone; credentials only show an operator more of readyz (its checks). A verified person
+    // without the role is refused as on every operator route; credentials that do not verify (401) are not.
+    if (pathname !== '/api/v1/readyz' || !(request.headers.has('authorization') || request.headers.has('cookie')))
+      return null
+    const refused = await operatorCheck(request, client)
+    return refused?.status === 401 ? null : refused
   }
   const IN_PROCESS: HttpClient = { ip: 'in-process', secure: true }
   registry.provide(httpDispatchRef, async (request, signal) => {
