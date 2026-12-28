@@ -24,6 +24,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix(outbound): a bounce reports the last attempt, not an earlier reply
 - fix(smtp_proxy): enable_outbound=false leaves relayed mail to outbound
 - fix(outbound): replace an empty Message-Id
+- fix(outbound): split mail keeps its retry count
 - fix(outbound): send_email works without a callback
 
 ### [3.6.1] - 2026-12-28
