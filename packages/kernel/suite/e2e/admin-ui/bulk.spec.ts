@@ -60,7 +60,7 @@ test('bulk queue: a campaign by group, suspended, resumed, moved and bounced wit
   const bulk = table.locator('[data-group="bulk"]')
   await expect(table.locator('[data-group=""]')).toContainText('(no egress pool)')
   await bulk.getByRole('button', { name: 'Move' }).click()
-  await expect(confirm).toContainText('Move 1 item of egress pool bulk to another pool?')
+  await expect(confirm).toContainText('Move 1 item of egress pool bulk to pool bulk?')
   await confirm.getByLabel('To pool').selectOption('default')
   await confirm.getByRole('button', { name: 'Confirm' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Move: 1 item of bulk' })).toBeVisible()

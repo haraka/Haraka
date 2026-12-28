@@ -218,8 +218,7 @@ test('AD-BULK-004: Move binds the items to the chosen pool', async ({ page }) =>
   const row = groups(page).locator(`[data-group="${campaign}"]`)
   await expect(row).toBeVisible()
   await row.getByRole('button', { name: 'Move' }).click()
-  // the question never names the pool chosen below
-  await expect(confirmCard(page)).toContainText(`Move 1 item of campaign ${campaign} to another pool?`)
+  await expect(confirmCard(page)).toContainText(`Move 1 item of campaign ${campaign} to pool bulk?`)
   await expect(confirmCard(page).getByLabel('To pool').locator('option')).toHaveText([
     'bulk',
     'default',

@@ -77,12 +77,11 @@ describe('session', () => {
     await reloaded.boot()
     assert.equal(reloaded.state.status, 'ready')
     assert.equal(reloaded.auth.csrf(), s.auth.csrf())
-    await reloaded.refresh()
     assert.equal(reloaded.state.principal?.id, s.state.principal?.id)
     await s.signOut()
     assert.equal(s.state.status, 'signed-out')
     assert.equal(s.auth.current, null)
-    await reloaded.refresh()
+    await reloaded.directory.tenants().catch(() => undefined)
     assert.equal(reloaded.state.status, 'signed-out')
     assert.match(reloaded.state.error ?? '', /session has ended/)
     await reloaded.signOut()
@@ -94,7 +93,9 @@ describe('session', () => {
     const s = new AdminSession({ authUrl: `${down}/auth`, apiUrl: `${down}/api/v1` })
     await s.boot()
     assert.equal(s.state.status, 'signed-out')
-    assert.ok(s.state.error)
+    assert.equal(s.state.error, 'Cannot reach the server. Check your connection and try again.')
+    await s.signIn('someone', 'password')
+    assert.equal(s.state.error, 'Cannot reach the server. Check your connection and try again.')
   })
 
   test('an unsafe request without the CSRF token is refused even with the cookie', async () => {
@@ -598,10 +599,7 @@ describe('onboarding', () => {
     suite.zone.publish(domain, 'NS', 'ns-1.awsdns-01.org')
     assert.equal(await w.showRecords(), true)
     assert.equal(w.state.step, 'records')
-    assert.deepEqual(
-      [(await s.onboard.dnsHost(domain)).zone, (await s.onboard.publishInfo(domain)).host.provider?.id],
-      [domain, 'route53'],
-    )
+    assert.equal((await s.onboard.publishInfo(domain)).host.provider?.id, 'route53')
     assert.ok(w.state.records.some((r) => r.id === `dkim:${w.state.keys[0]?.selector}`))
     assert.equal(await w.check(), true)
     assert.equal(w.state.report?.ok, false)

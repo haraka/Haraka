@@ -43,6 +43,8 @@ interface Pending {
   readonly action: BulkAction
   readonly key: string
   readonly n: number
+  /** The pool picked for a move; unset while the select still shows its first option. */
+  readonly to?: string
 }
 
 export function BulkQueue(): JSX.Element {
@@ -61,6 +63,7 @@ export function BulkQueue(): JSX.Element {
   const action = useAction()
   const [pending, setPending] = useState<Pending | null>(null)
   const at = now()
+  const movePool = pending?.to ?? pools[0] ?? ''
   const apply = (e: Event) => {
     const f = formValues(e)
     setBy(f.by as GroupBy)
@@ -224,7 +227,14 @@ export function BulkQueue(): JSX.Element {
         <Card title={core('action.confirm')}>
           <form class="form" onSubmit={confirm}>
             <p class="confirm-prompt">
-              {confirmText(pending.action, by, pending.key, pending.n, undefined, filter.category)}
+              {confirmText(
+                pending.action,
+                by,
+                pending.key,
+                pending.n,
+                pending.action === 'rebind' ? movePool : undefined,
+                filter.category,
+              )}
             </p>
             {pending.action === 'suspend' ? (
               <label>
@@ -241,7 +251,11 @@ export function BulkQueue(): JSX.Element {
             {pending.action === 'rebind' ? (
               <label>
                 {t('toPool')}
-                <select name="to">
+                <select
+                  name="to"
+                  value={movePool}
+                  onChange={(e) => setPending({ ...pending, to: e.currentTarget.value })}
+                >
                   {pools.map((p) => (
                     <option key={p} value={p}>
                       {p}

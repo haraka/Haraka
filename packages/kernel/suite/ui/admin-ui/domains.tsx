@@ -238,6 +238,7 @@ export function DomainDetail({
         <ErrorText error={check.error ?? latest.error} />
         {report ? <DoctorTable report={report} highlight={focus} /> : null}
       </Card>
+      {domain.data && access.operator ? <TenantCard domain={domain.data} onSaved={domain.reload} /> : null}
       {domain.data?.kind === 'local' ? (
         <SubaddressCard domain={domain.data} manage={manage} onSaved={domain.reload} />
       ) : null}
@@ -320,6 +321,45 @@ function SubaddressCard({
             {t('save')}
           </button>
         ) : null}
+      </form>
+    </Card>
+  )
+}
+
+/** The tenant that owns the domain (`DomainInfo.tenant`); only an operator may change it. The directory replaces the whole domain, so the form sends it all. */
+function TenantCard({ domain, onSaved }: { domain: Domain; onSaved: () => void }): JSX.Element {
+  const t = useT(adminDomains)
+  const { session, notify } = useApp()
+  const action = useAction()
+  const tenants = useLoad(() => session.directory.tenants(), [])
+  const [choice, setChoice] = useState<string>(domain.tenant ?? '')
+  const save = (e: Event) => {
+    e.preventDefault()
+    void action.run(async () => {
+      await session.directory.putDomain({ ...domain, tenant: choice || null })
+      notify(t('tenant.saved', { domain: domain.name }))
+      onSaved()
+    })
+  }
+  return (
+    <Card title={t('tenant.title')}>
+      <ErrorText error={action.error ?? tenants.error} />
+      <form class="form" onSubmit={save}>
+        <label>
+          {t('wizard.tenant')}
+          <select name="tenant" value={choice} onChange={(e) => setChoice(e.currentTarget.value)}>
+            <option value="">{t('wizard.tenant.none')}</option>
+            {(tenants.data ?? []).map((tenant) => (
+              <option key={tenant.id} value={tenant.id}>
+                {tenant.name} ({tenant.id})
+              </option>
+            ))}
+          </select>
+        </label>
+        <p class="muted">{t('tenant.help')}</p>
+        <button class="primary" type="submit" disabled={action.busy}>
+          {t('save')}
+        </button>
       </form>
     </Card>
   )

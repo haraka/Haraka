@@ -544,7 +544,7 @@ section to `config/external.ini`; the [haraka package README](../../packages/ker
 
 ## Admin
 
-The admin UI also shows the queue (retry, suspend, delete), bans, certificates and server health. It comes in English and
+The admin UI also shows the queue (retry, delete) and the bulk queue (suspend, resume), bans, certificates and server health. It comes in English and
 Canadian French: **My account → Language** ([Languages](languages.md)). The same actions are
 on the HTTP API under `/api/v1` (operator credentials). Repeated failed logins ban the client IP for a while
 (`ban.ini`); unban under Bans.
