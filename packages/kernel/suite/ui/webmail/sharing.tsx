@@ -47,6 +47,7 @@ export function ShareDialog({ target, onClose }: { target: ShareTarget; onClose:
   const { sharing } = useApp()
   const t = useT(sharingText)
   const [entries, setEntries] = useState<readonly ShareEntry[] | null>(null)
+  const [hidden, setHidden] = useState(false)
   const [error, setError] = useState('')
   const [searchError, setSearchError] = useState('')
   const [query, setQuery] = useState('')
@@ -55,6 +56,7 @@ export function ShareDialog({ target, onClose }: { target: ShareTarget; onClose:
   const [busy, setBusy] = useState(false)
   const reload = async (): Promise<void> => {
     const shareWith = await sharing.shareWith(target.kind, target.accountId, target.id)
+    setHidden(shareWith === null)
     const names = await sharing.principals(Object.keys(shareWith ?? {}))
     setEntries(shareEntries(target.kind, shareWith, new Map(names.map((p) => [p.id, p]))))
   }
@@ -118,7 +120,7 @@ export function ShareDialog({ target, onClose }: { target: ShareTarget; onClose:
         {entries === null ? (
           <p class="muted">{t('loading')}</p>
         ) : entries.length === 0 ? (
-          <p class="muted">{t('share.empty')}</p>
+          <p class="muted">{hidden ? t('share.hidden') : t('share.empty')}</p>
         ) : (
           <ul class="share-list" aria-label={t('share.people')}>
             {entries.map((e) => (

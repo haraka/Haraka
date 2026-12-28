@@ -12,7 +12,7 @@ describe('FileNode create and get (FILENODE.md §14.2)', () => {
     const d = r.created.d
     assert.match(d.id, /^[A-Za-z0-9_-]+$/)
     for (const k of ['created', 'modified', 'accessed', 'changed']) assert.match(d[k], /^\d{4}-.*Z$/, k)
-    assert.deepEqual([d.role, d.isSubscribed, d.shareWith], [null, true, null])
+    assert.deepEqual([d.role, d.isSubscribed, d.shareWith], [null, true, {}])
     assert.deepEqual(d.myRights, ALL_RIGHTS)
     assert.equal(d.name, undefined)
     assert.equal(d.parentId, undefined)
