@@ -431,8 +431,9 @@ class Connection {
             const remaining = matches[3] || ''
             // RFC 4954 §4: during an AUTH challenge every line except QUIT is
             // SASL continuation data, even when it starts with a command verb.
-            const isCommand = this[method] && !(this.notes.authenticating && method !== 'cmd_quit')
-            this.#auth_line = Boolean(this.notes.authenticating) || method === 'cmd_auth'
+            const in_auth = Boolean(this.notes.authenticating)
+            const isCommand = this[method] && (!in_auth || method === 'cmd_quit')
+            this.#auth_line = in_auth || method === 'cmd_auth'
             if (isCommand) {
                 try {
                     this[method](remaining)

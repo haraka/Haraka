@@ -480,13 +480,8 @@ plugins.run_next_hook = (hook, object, params) => {
 
         log_run_item(item, hook, retval, object, params, msg)
 
-        if (object.hooks_to_run.length !== 0) {
-            if (retval === constants.cont) {
-                return plugins.run_next_hook(hook, object, params)
-            }
-            if (ignores_retval(hook)) {
-                return plugins.run_next_hook(hook, object, params)
-            }
+        if (object.hooks_to_run.length !== 0 && (retval === constants.cont || ignores_retval(hook))) {
+            return plugins.run_next_hook(hook, object, params)
         }
 
         const respond_method = `${hook}_respond`

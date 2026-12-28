@@ -71,63 +71,65 @@ export function hook_unrecognized_command(next, connection, params) {
     for (const arg of args) {
         const match = /^([^=]+)=([^ ]+)/.exec(arg)
         if (match) {
-            match[1] = match[1].toLowerCase()
-            match[2] = from_xtext(match[2])
-            connection.logdebug(this, `found key=${printable(match[1])} value=${printable(match[2])}`)
-            switch (match[1]) {
+            const key = match[1].toLowerCase()
+            const value = from_xtext(match[2])
+            connection.logdebug(this, `found key=${printable(key)} value=${printable(value)}`)
+            switch (key) {
                 case 'destaddr':
                 case 'addr': {
                     // IPv6 is prefixed in the XCLIENT protocol
                     let ipv6
-                    if ((ipv6 = /^IPV6:(.+)$/i.exec(match[2]))) {
+                    if ((ipv6 = /^IPV6:(.+)$/i.exec(value))) {
                         // Validate
                         if (net.isIPv6(ipv6[1])) {
-                            xclient[match[1]] = ipv6[1].toLowerCase()
+                            xclient[key] = ipv6[1].toLowerCase()
                         }
-                    } else if (!/\[UNAVAILABLE\]/i.test(match[2])) {
+                    } else if (!/\[UNAVAILABLE\]/i.test(value)) {
                         // IPv4
-                        if (net.isIPv4(match[2])) {
-                            xclient[match[1]] = match[2]
+                        if (net.isIPv4(value)) {
+                            xclient[key] = value
                         }
                     }
                     break
                 }
                 case 'proto':
                     // SMTP or ESMTP
-                    if (/^e?smtp$/i.test(match[2])) {
-                        xclient[match[1]] = match[2].toLowerCase()
-                    } else if (!/\[UNAVAILABLE\]/i.test(match[2])) {
-                        connection.logwarn(this, `ignoring invalid proto: ${printable(match[2])}`)
+                    if (/^e?smtp$/i.test(value)) {
+                        xclient[key] = value.toLowerCase()
+                    } else if (!/\[UNAVAILABLE\]/i.test(value)) {
+                        connection.logwarn(this, `ignoring invalid proto: ${printable(value)}`)
                     }
                     break
                 // the remaining fields describe the *client*, not the relay sending XCLIENT
                 case 'name':
                 case 'helo':
-                    if (is_hostname_or_ip(match[2])) {
+                    if (is_hostname_or_ip(value)) {
                         // plugins compare remote.host with lower-case names
-                        xclient[match[1]] = match[1] === 'name' ? match[2].toLowerCase() : match[2]
-                    } else if (!/\[(UNAVAILABLE|TEMPUNAVAIL)\]/i.test(match[2])) {
-                        connection.logwarn(this, `ignoring invalid ${match[1]}: ${printable(match[2])}`)
+                        xclient[key] = key === 'name' ? value.toLowerCase() : value
+                    } else if (!/\[(UNAVAILABLE|TEMPUNAVAIL)\]/i.test(value)) {
+                        connection.logwarn(this, `ignoring invalid ${key}: ${printable(value)}`)
                     }
                     break
-                case 'destport':
-                    if (/^\d{1,5}$/.test(match[2]) && Number(match[2]) > 0 && Number(match[2]) <= 65535) {
+                case 'destport': {
+                    const port = /^\d{1,5}$/.test(value) ? Number(value) : 0
+                    if (port > 0 && port <= 65535) {
                         // a number, for the 587/465 auth-required gate in connection.cmd_mail
-                        xclient[match[1]] = Number(match[2])
-                    } else if (!/\[(UNAVAILABLE|TEMPUNAVAIL)\]/i.test(match[2])) {
-                        connection.logwarn(this, `ignoring invalid destport: ${printable(match[2])}`)
+                        xclient[key] = port
+                    } else if (!/\[(UNAVAILABLE|TEMPUNAVAIL)\]/i.test(value)) {
+                        connection.logwarn(this, `ignoring invalid destport: ${printable(value)}`)
                         // unset, it would lift the auth requirement of a 587/465 listener
-                        xclient[match[1]] = connection.local.port
+                        xclient[key] = connection.local.port
                     }
                     break
+                }
                 case 'login':
-                    if (/\[(UNAVAILABLE|TEMPUNAVAIL)\]/i.test(match[2])) break
+                    if (/\[(UNAVAILABLE|TEMPUNAVAIL)\]/i.test(value)) break
                     // without its control characters, or with U+FFFD for bytes that aren't
                     // UTF-8, it could equal another user's login
-                    if (utils.sanitize(match[2]) === match[2] && !match[2].includes('\uFFFD')) {
-                        xclient[match[1]] = match[2]
+                    if (utils.sanitize(value) === value && !value.includes('\uFFFD')) {
+                        xclient[key] = value
                     } else {
-                        connection.logwarn(this, `ignoring invalid login: ${printable(match[2])}`)
+                        connection.logwarn(this, `ignoring invalid login: ${printable(value)}`)
                     }
                     break
                 case 'port':

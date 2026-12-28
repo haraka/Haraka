@@ -6,7 +6,7 @@ import * as net_utils from '@haraka/net-utils'
 import smtp_client from '../../smtp_client.js'
 import tls_socket from '../../tls_socket.js'
 
-const { is_oversized_reply } = smtp_client
+const { is_accepted, is_oversized_reply } = smtp_client
 
 const smtp_regexp = /^(\d{3})([ -])(.*)/
 
@@ -53,6 +53,7 @@ export const connect_backend = (options) => tls_socket.connect(options)
 export function try_auth_proxy(connection, hosts, user, passwd, cb, rejected) {
     if (typeof hosts === 'string') hosts = [hosts]
     if (!hosts?.length) return rejected === false ? cb(false, BACKEND_DOWN) : cb(false)
+    rejected ??= false
 
     const self = this
     // Take the head without mutating the caller's array: hosts may be the cached
@@ -63,13 +64,12 @@ export function try_auth_proxy(connection, hosts, user, passwd, cb, rejected) {
         ep = net_utils.Endpoint.parse(current, 25)
     } catch (err) {
         connection.logerror(this, `invalid host: ${err.message}`)
-        return this.try_auth_proxy(connection, remaining, user, passwd, cb, rejected ?? false)
+        return this.try_auth_proxy(connection, remaining, user, passwd, cb, rejected)
     }
     const { host, port } = ep
     let methods = []
     let auth_complete = false
     let auth_success = false
-    let refused = false
     let command = 'connect'
     let response = []
     let secure = false
@@ -84,7 +84,7 @@ export function try_auth_proxy(connection, hosts, user, passwd, cb, rejected) {
     socket.on('close', () => {
         if (!auth_complete) {
             // Try next host
-            return this.try_auth_proxy(connection, remaining, user, passwd, cb, rejected || refused)
+            return this.try_auth_proxy(connection, remaining, user, passwd, cb, rejected)
         }
         connection.loginfo(this, `AUTH user="${user}" host="${host}" success=${auth_success}`)
         cb(auth_success)
@@ -189,7 +189,7 @@ export function try_auth_proxy(connection, hosts, user, passwd, cb, rejected) {
                 return
             }
             if (code.startsWith('5')) {
-                refused = true
+                rejected = true
                 // Initial attempt failed; strip domain and retry.
                 const u = /^([^@]+)@.+$/.exec(user)
                 if (u) {
@@ -214,8 +214,7 @@ export function try_auth_proxy(connection, hosts, user, passwd, cb, rejected) {
         }
         switch (command) {
             case 'starttls':
-                // RFC 3207 §4: the 220 would land in the TLS handshake
-                if (code !== '220') {
+                if (!is_accepted(command, code)) {
                     connection.logerror(self, `unexpected STARTTLS reply: ${line.trimEnd()}`)
                     socket.send_command('QUIT')
                     break

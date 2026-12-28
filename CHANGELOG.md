@@ -4,6 +4,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+#### Changed
+
+- change(outbound): a split message no longer keeps its parent in memory
+- change: simplify code added in 3.6.1
+
 ### [3.6.1] - 2026-12-28
 
 #### Fixed
