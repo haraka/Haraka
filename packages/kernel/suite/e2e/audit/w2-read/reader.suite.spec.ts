@@ -27,17 +27,20 @@ test('WM-RDR-008: the People menu on a recipient and on the sender: write to, in
   test.skip(browserName !== 'chromium', 'clipboard permission is a Chromium feature')
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   const subject = unique('People menu')
+  // a second project (android) runs on the same server: a fixed address would already be a contact
+  const kai = `kai-${Date.now().toString(36)}@example.net`
+  const kaiFind = encodeURIComponent(kai)
   await addMail(base(), ALICE, {
     subject,
     from: [{ name: 'Nina Sender', email: 'nina@example.net' }],
-    cc: [{ name: 'Kai Cc', email: 'kai@example.net' }],
+    cc: [{ name: 'Kai Cc', email: kai }],
   })
   await loginSuite(page, browserName)
   await openMail(page, subject)
   const card = page.locator('.message.expanded').last()
   const menu = page.getByRole('menu')
   const person = card.locator('.recipients').getByRole('button', { name: 'Kai Cc' })
-  await expect(person).toHaveAttribute('title', 'kai@example.net')
+  await expect(person).toHaveAttribute('title', kai)
   await person.click()
   await expect(menu.getByRole('menuitem')).toHaveText([
     'Write to',
@@ -49,17 +52,17 @@ test('WM-RDR-008: the People menu on a recipient and on the sender: write to, in
   ])
   await menu.getByRole('menuitem', { name: 'Copy address' }).click()
   await expect(page.getByRole('status')).toContainText('Address copied')
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('kai@example.net')
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(kai)
   await expect(menu).toHaveCount(0)
   await person.click()
   await menu.getByRole('menuitem', { name: 'Copy name and address' }).click()
   await expect(page.getByRole('status')).toContainText('Name and address copied')
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('Kai Cc <kai@example.net>')
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`Kai Cc <${kai}>`)
   await expect(menu).toHaveCount(0)
   await person.click()
   await menu.getByRole('menuitem', { name: 'Write to' }).click()
   const compose = page.getByRole('region', { name: 'Compose' })
-  await expect(compose.locator('input[name=to]')).toHaveValue('Kai Cc <kai@example.net>, ')
+  await expect(compose.locator('input[name=to]')).toHaveValue(`Kai Cc <${kai}>, `)
   await compose.getByRole('button', { name: 'Close' }).click()
   await openMail(page, subject)
   await person.click()
@@ -67,7 +70,7 @@ test('WM-RDR-008: the People menu on a recipient and on the sender: write to, in
   await expect(page).toHaveURL(/#\/calendar/)
   await expect(
     page.getByRole('dialog', { name: 'New event' }).getByRole('textbox', { name: 'Participants' }),
-  ).toHaveValue('Kai Cc <kai@example.net>')
+  ).toHaveValue(`Kai Cc <${kai}>`)
   await page.keyboard.press('Escape')
   await page.evaluate(() => {
     location.hash = '#/'
@@ -80,7 +83,7 @@ test('WM-RDR-008: the People menu on a recipient and on the sender: write to, in
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('nina@example.net')
   await card.locator('.recipients').getByRole('button', { name: 'Kai Cc' }).click()
   await menu.getByRole('menuitem', { name: 'Find mail' }).click()
-  await expect(page).toHaveURL(/#\/search\/from%3Akai%40example\.net%20OR%20to%3Akai%40example\.net/)
+  await expect(page).toHaveURL(new RegExp(`#/search/from%3A${kaiFind}%20OR%20to%3A${kaiFind}`))
   await expect(page.locator('.row:not(.placeholder)').filter({ hasText: subject })).toHaveCount(1)
   await openMail(page, subject)
   await card.locator('.recipients').getByRole('button', { name: 'Kai Cc' }).click()
