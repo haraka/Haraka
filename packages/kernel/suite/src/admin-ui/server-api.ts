@@ -136,7 +136,7 @@ export async function operatorCall<T>(run: () => Promise<T>): Promise<T> {
   }
 }
 
-/** The core answers a probe to anyone, but only an operator's answer lists the checks. */
+/** A probe without a verified session answers `{ ready }` alone; only an operator's answer lists the checks. */
 function healthReport(body: unknown): HealthReport {
   const report = body as Partial<HealthReport> | null
   if (!Array.isArray(report?.checks)) throw new ApiError(403, OPERATOR_REQUIRED)

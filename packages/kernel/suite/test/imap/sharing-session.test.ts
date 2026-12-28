@@ -217,6 +217,32 @@ describe('per-user state, rights in selected state', () => {
     await team.close()
   })
 
+  it('a session that opened the account follows its change from per-user to shared \\Seen', async () => {
+    const mb = await box(`mode-${n}`)
+    await appendVia(alice, mb, MESSAGE(`mode-${n}`))
+    await grant(mb, 'bob', 'lrs')
+    const name = `"Other Users/alice/mode-${n}"`
+    const c = await connect('bob')
+    assert.match(await text(c, `STATUS ${name} (UNSEEN)`), /UNSEEN 1/)
+    const owner = await connect('alice')
+    await owner.run(`SELECT mode-${n}`)
+    await owner.run('STORE 1 +FLAGS.SILENT (\\Seen)')
+    assert.match(await text(c, `STATUS ${name} (UNSEEN)`), /UNSEEN 1/)
+    const aliceActor = await s.actor('alice')
+    await s.sharing.setAccountSettings(aliceActor, 'alice' as AccountId, { seen: 'shared' })
+    try {
+      const deadline = Date.now() + 5000
+      let answer = ''
+      while (Date.now() < deadline && !/UNSEEN 0/.test(answer)) {
+        answer = await text(c, `STATUS ${name} (UNSEEN)`)
+        await new Promise((r) => setTimeout(r, 25))
+      }
+      assert.match(answer, /UNSEEN 0/)
+    } finally {
+      await s.sharing.setAccountSettings(aliceActor, 'alice' as AccountId, { seen: 'per-user' })
+    }
+  })
+
   it('w brings READ-WRITE and \\*; EXAMINE permits nothing', async () => {
     await grant(inbox, 'bob', 'lrsw')
     const c = await connect('bob')

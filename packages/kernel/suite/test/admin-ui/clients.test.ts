@@ -10,7 +10,7 @@ import { createServer } from 'haraka'
 import { reverseName } from '#onboard'
 import { ApiClient, type ApiError } from '../../src/admin-ui/api.ts'
 import { describeError } from '../../src/admin-ui/format.ts'
-import { ListsApi, settingsFromForm } from '../../src/admin-ui/lists.ts'
+import { ListsApi, settingsFromForm, settingsProblem } from '../../src/admin-ui/lists.ts'
 import { sortKeys } from '../../src/admin-ui/onboard.ts'
 import { parsePrometheus, summarize } from '../../src/admin-ui/metrics.ts'
 import { addressText, itemState, removedText } from '../../src/admin-ui/queue.ts'
@@ -868,6 +868,7 @@ test('readyz while not ready answers the report; other errors propagate', async 
     { authUrl: '/auth', apiUrl: 'http://x/api/v1' },
     async () => new Response('operator role required\n', { status: 403 }),
   )
+  await assert.rejects(refused.server.readyz(), (e: ApiError) => e.type === OPERATOR_REQUIRED && e.status === 403)
   await assert.rejects(refused.server.queue(), (e: ApiError) => e.type === OPERATOR_REQUIRED && e.status === 403)
   const broken = new AdminSession(
     { authUrl: '/auth', apiUrl: 'http://x/api/v1' },
@@ -999,6 +1000,26 @@ describe('mailing lists', () => {
     await s.lists.put(p.id, { archiveAccess: 'public' })
     assert.equal((await s.lists.list(p.id)).homepage, `https://${ME}/lists/${name}/`)
     await assert.rejects(s.lists.put(p.id, { subjectPrefix: 'a\r\nBcc: x@y.test' }), (e: ApiError) => e.status === 400)
+    const refused = async (body: Record<string, unknown>) =>
+      settingsProblem(await s.lists.put(p.id, body as never).catch((e: unknown) => e))
+    assert.deepEqual(await refused({ maxSize: 60 * 1024 * 1024 }), { kind: 'size', min: 1024, max: 50 * 1024 * 1024 })
+    assert.deepEqual(await refused({ description: 'x'.repeat(201) }), { kind: 'text', field: 'description', max: 200 })
+    assert.deepEqual(await refused({ subjectPrefix: 'x'.repeat(65) }), {
+      kind: 'text',
+      field: 'subjectPrefix',
+      max: 64,
+    })
+    assert.deepEqual(await refused({ moderators: ['not an address'] }), {
+      kind: 'address',
+      field: 'moderators',
+      address: 'not an address',
+    })
+    assert.deepEqual(await refused({ owners: Array.from({ length: 101 }, (_, i) => `a${i}@admin.test`) }), {
+      kind: 'addresses',
+      field: 'owners',
+      max: 100,
+    })
+    assert.equal(await refused({ post: 'nobody' }), null, 'a refusal the form cannot make stays as the API words it')
     await s.lists.setSubscriber(p.id, 'far@remote.test', 'active')
     assert.deepEqual(
       (await s.lists.list(p.id)).subscribers.map((x) => [x.address, x.status]),

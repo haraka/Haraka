@@ -36,13 +36,16 @@ export function createRequestLimiter(o: {
   readonly kv: KeyValueStore
   readonly log: Logger
   readonly limits?: Partial<RequestLimits>
+  /** Names a separate set of counters. */
+  readonly scope?: string
 }): RequestLimiter {
   const limits = { ...requestLimitDefaults, ...o.limits }
   const window = formatDuration(limits.windowMs)
+  const prefix = o.scope ? `lists:limit:${o.scope}:` : 'lists:limit:'
 
   async function within(key: string, what: string, limit: number, log: Logger, signal?: Cancellable) {
     if (limit <= 0) return true
-    const n = await o.kv.incr(`lists:limit:${key}`, 1, limits.windowMs / 1000, signal)
+    const n = await o.kv.incr(`${prefix}${key}`, 1, limits.windowMs / 1000, signal)
     // the one request that crosses the bound logs, so a flood writes one line per window
     if (n === limit + 1) log.warn(`lists: more than ${limit} requests ${what} in ${window}; more are ignored`)
     return n <= limit

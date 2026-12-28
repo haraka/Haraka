@@ -2,7 +2,15 @@ import assert from 'node:assert/strict'
 import http from 'node:http'
 import tls from 'node:tls'
 import { after, before, describe, it } from 'node:test'
-import { clockServiceRef, createServer, createServiceRef, definePlugin, httpDispatchRef } from 'haraka'
+import {
+  clockServiceRef,
+  createServer,
+  createServiceRef,
+  definePlugin,
+  httpDispatchRef,
+  type OperatorAuth,
+  operatorAuthRef,
+} from 'haraka'
 import { adminRoutesExtensionPoint } from '../src/server.ts'
 import { Client, memoryQueue, type Started, start, tlsCert, tlsKey } from './support.ts'
 
@@ -154,6 +162,31 @@ describe('HTTP listener and the admin API core (/api/v1)', () => {
     const metrics = await (await get('/api/v1/metrics')).text()
     assert.match(metrics, /haraka_sessions_total\{protocol="smtp"\} \d+/)
     assert.match(metrics, /haraka_transactions_total\{outcome="queued"\} \d+/)
+  })
+
+  it('a probe refuses a signed-in non-operator, and answers anyone else', async () => {
+    const webAuth: OperatorAuth = {
+      verifyRequest: async (request) => {
+        const role = request.headers.get('x-role')
+        if (role === null) return { ok: false, response: new Response('', { status: 401 }) }
+        return { ok: true, principal: { name: 'p', roles: [role] } }
+      },
+    }
+    const web = await start({}, { services: [{ ref: operatorAuthRef, impl: webAuth }] })
+    try {
+      const probe = (headers: Record<string, string>) =>
+        fetch(`http://127.0.0.1:${web.http}/api/v1/readyz`, { headers: { cookie: 's=1', ...headers } })
+      const user = await probe({ 'x-role': 'user' })
+      assert.deepEqual([user.status, await user.text()], [403, 'operator role required\n'])
+      assert.deepEqual(Object.keys((await (await probe({ 'x-role': 'operator' })).json()) as object), [
+        'live',
+        'ready',
+        'checks',
+      ])
+      assert.deepEqual(await (await probe({})).json(), { ready: true }, 'a session that ended is a plain probe')
+    } finally {
+      await web.stop()
+    }
   })
 
   it('operator routes need the token when one is set; probes never do', async () => {
