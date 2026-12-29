@@ -58,7 +58,7 @@ export function punycodeDecode(input: string): string | null {
     i %= length
     out.splice(i++, 0, n)
   }
-  return String.fromCodePoint(...out)
+  return out.map((c) => String.fromCodePoint(c)).join('')
 }
 
 /** The U-label an `xn--` label stands for; null when `l` has no prefix or does not decode to a non-ASCII label. */

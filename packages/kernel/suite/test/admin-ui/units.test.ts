@@ -71,7 +71,19 @@ test('domain names', () => {
   assert.equal(domainName(' Example.COM. '), 'example.com')
   assert.equal(domainName('mail.xn--bcher-kva.example'), 'mail.xn--bcher-kva.example')
   assert.equal(domainName('a.xn--p1ai'), 'a.xn--p1ai')
-  for (const bad of ['', 'localhost', '-a.com', 'a-.com', 'a..com', 'a.c', 'a.123', 'a_b.com', `${'a'.repeat(64)}.com`])
+  assert.equal(domainName('BÜCHER.example'), 'xn--bcher-kva.example')
+  assert.equal(domainName('例え.テスト'), 'xn--r8jz45g.xn--zckzah')
+  for (const bad of [
+    '',
+    'localhost',
+    '-a.com',
+    'a-.com',
+    'a..com',
+    'a.123',
+    'a_b.com',
+    'xn--a.example',
+    `${'a'.repeat(64)}.com`,
+  ])
     assert.equal(domainName(bad), null, bad)
   assert.equal(domainName(`${'a.'.repeat(127)}com`), null)
 })

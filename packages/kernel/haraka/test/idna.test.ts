@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { domainToUnicode } from 'node:url'
+import { domainToASCII, domainToUnicode } from 'node:url'
 import { describe, it } from 'node:test'
 import { addressKey, displayAddress, displayDomain, punycodeDecode } from 'haraka/idna/display'
 import { addressWithALabel, canonicalAddress, canonicalDomain, parseDomain } from 'haraka/idna'
@@ -56,6 +56,26 @@ describe('canonicalDomain', () => {
     const r = parseDomain(`${[label, label, label, label, label, 'example'].join('.')}`)
     assert.equal(r.ok, false)
     assert.match(r.ok ? '' : r.reason, /253/)
+  })
+})
+
+describe('mapping', () => {
+  it('equals node:url domainToASCII', () => {
+    for (const name of [
+      'bücher.example',
+      'BÜCHER.Example',
+      'bu\u0308cher.example',
+      '例え.テスト',
+      'مثال.إختبار',
+      'ß.example',
+      'ａｂｃ。example',
+      'a-b.example',
+      'xn--bcher-kva.example',
+      'faß.de',
+      'ÅNGSTRÖM.example',
+    ]) {
+      assert.equal(canonicalDomain(name), domainToASCII(name), name)
+    }
   })
 })
 

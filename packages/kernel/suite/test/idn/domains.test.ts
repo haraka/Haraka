@@ -134,6 +134,12 @@ describe('A: domain registration over the admin API', () => {
     assert.equal(res.status, 200, await res.text())
   })
 
+  it('the onboard routes refuse a bad name with the reason', async () => {
+    const res = await bed.operator.raw('GET', '/onboard/domains/xn--a.example/records')
+    assert.equal(res.status, 400)
+    assert.match(((await res.json()) as { detail: string }).detail, /not a valid internationalized label/)
+  })
+
   it('records and doctor for the A-label name every DNS name by its A-label', async () => {
     await put(IDN.a)
     const records = (await (await bed.operator.raw('GET', `/onboard/domains/${IDN.a}/records`)).json()) as {

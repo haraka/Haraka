@@ -1,4 +1,5 @@
 import { currentLocale, formatBytes } from 'haraka/i18n'
+import { displayAddress } from 'haraka/idna/display'
 import type { EmailAddress } from './jmap/types.ts'
 
 export interface DateFormatOptions {
@@ -114,7 +115,7 @@ export function formatSize(bytes: number, locale = currentLocale()): string {
 }
 
 export function displayName(a: EmailAddress): string {
-  return a.name?.trim() || a.email
+  return a.name?.trim() || displayAddress(a.email)
 }
 
 export function addressList(list: readonly EmailAddress[] | null | undefined): string {

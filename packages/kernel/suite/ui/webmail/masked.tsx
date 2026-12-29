@@ -1,4 +1,5 @@
 import type { JSX } from 'preact'
+import { displayAddress } from 'haraka/idna/display'
 import { useEffect, useState } from 'preact/hooks'
 import { listDate } from '../../src/webmail/format.ts'
 import { errorText } from '../../src/webmail/state/mail.ts'
@@ -95,7 +96,7 @@ function MaskedRow({
   return (
     <li class={`masked-row ${m.state}`} aria-label={m.email}>
       <div class="masked-main">
-        <span class="masked-email">{m.email}</span>
+        <span class="masked-email">{displayAddress(m.email)}</span>
         <button
           type="button"
           class="link small"

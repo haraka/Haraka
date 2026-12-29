@@ -52,6 +52,18 @@ describe('DKIM key directory', () => {
     assert.deepEqual(await signAndVerify(dir, txt), ['r20261129:pass'])
   })
 
+  test('a domain in any form keeps its keys in the A-label directory, also under an IDN top-level domain', async () => {
+    const idn = new DkimKeyDirectory(path.join(tmp, 'dkim-idn'), () => day)
+    const k = await idn.generate('BÜCHER.example', 'ed25519-sha256')
+    assert.equal(k.domain, 'xn--bcher-kva.example')
+    assert.deepEqual(
+      (await idn.list('xn--bcher-kva.example')).map((x) => x.selector),
+      [k.selector],
+    )
+    assert.equal((await idn.generate('mail.example.xn--zckzah', 'ed25519-sha256')).domain, 'mail.example.xn--zckzah')
+    await assert.rejects(idn.generate('xn--a.example'), (e: DkimKeyError) => e.code === 'invalid-domain')
+  })
+
   test('keys generated at once for one domain get their own selectors, each matching its file', async () => {
     const other = new DkimKeyDirectory(path.join(tmp, 'dkim-concurrent'), () => day)
     const made = await Promise.all([1, 2, 3].map(() => other.generate('race.test', 'ed25519-sha256')))

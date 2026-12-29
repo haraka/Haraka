@@ -1,4 +1,5 @@
 import { collator, currentLocale } from 'haraka/i18n'
+import { addressKey } from 'haraka/idna/display'
 import type { Email, EmailAddress } from './jmap/types.ts'
 
 export interface Contact {
@@ -15,7 +16,7 @@ export interface Contact {
 export function collectContacts(emails: Iterable<Email>, own: ReadonlySet<string>): Contact[] {
   const byEmail = new Map<string, { name: string | null; email: string; score: number }>()
   const add = (a: EmailAddress, weight: number): void => {
-    const key = a.email.toLowerCase()
+    const key = addressKey(a.email)
     if (key === '' || own.has(key)) return
     const c = byEmail.get(key)
     if (c === undefined) byEmail.set(key, { name: a.name || null, email: a.email, score: weight })
@@ -25,7 +26,7 @@ export function collectContacts(emails: Iterable<Email>, own: ReadonlySet<string
     }
   }
   for (const e of emails) {
-    const fromMe = (e.from ?? []).some((a) => own.has(a.email.toLowerCase()))
+    const fromMe = (e.from ?? []).some((a) => own.has(addressKey(a.email)))
     if (fromMe) for (const a of [...(e.to ?? []), ...(e.cc ?? []), ...(e.bcc ?? [])]) add(a, 3)
     else for (const a of e.from ?? []) add(a, 1)
   }
@@ -53,9 +54,10 @@ export function currentToken(field: string): { readonly start: number; readonly 
 export function suggest(contacts: readonly Contact[], typed: string, limit = 6): Contact[] {
   const q = typed.trim().toLowerCase()
   if (q.length < 1) return []
+  const key = addressKey(q)
   const matches = (c: Contact): boolean =>
-    c.email.toLowerCase().startsWith(q) ||
-    (c.email.split('@')[1] ?? '').toLowerCase().startsWith(q) ||
+    addressKey(c.email).startsWith(key) ||
+    addressKey(c.email.split('@')[1] ?? '').startsWith(key) ||
     (c.name ?? '')
       .toLowerCase()
       .split(/\s+/)
@@ -96,12 +98,12 @@ const cardName = (c: ContactCard): string | null => {
  * like two letters received; its name wins over a header's.
  */
 export function mergeCards(contacts: readonly Contact[], cards: readonly ContactCard[]): Contact[] {
-  const byEmail = new Map(contacts.map((c) => [c.email.toLowerCase(), c]))
+  const byEmail = new Map(contacts.map((c) => [addressKey(c.email), c]))
   for (const card of cards) {
     const name = cardName(card)
     for (const e of Object.values(card.emails ?? {})) {
       if (!e.address) continue
-      const key = e.address.toLowerCase()
+      const key = addressKey(e.address)
       const known = byEmail.get(key)
       byEmail.set(key, {
         name: name ?? known?.name ?? null,

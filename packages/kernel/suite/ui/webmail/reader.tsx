@@ -1,4 +1,5 @@
 import { Fragment, type JSX } from 'preact'
+import { displayAddress } from 'haraka/idna/display'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { mailtoDraft, unsubscribeOf } from '../../src/webmail/compose.ts'
 import {
@@ -447,7 +448,8 @@ function MessageView({
           </span>
           <span class="message-meta">
             <span class="line">
-              <strong class="sender">{displayName(from)}</strong> <span class="addr">&lt;{from.email}&gt;</span>
+              <strong class="sender">{displayName(from)}</strong>{' '}
+              <span class="addr">&lt;{displayAddress(from.email)}&gt;</span>
             </span>
             {expanded ? null : <span class="line preview">{email.preview}</span>}
           </span>
@@ -583,7 +585,14 @@ function Person({ a }: { a: EmailAddress }): JSX.Element {
   const ctx = useApp()
   const menu = contextMenu(displayName(a), () => addressMenu(ctx, a))
   return (
-    <button type="button" class="person" title={a.email} aria-haspopup="menu" onClick={menu} onContextMenu={menu}>
+    <button
+      type="button"
+      class="person"
+      title={displayAddress(a.email)}
+      aria-haspopup="menu"
+      onClick={menu}
+      onContextMenu={menu}
+    >
       {displayName(a)}
     </button>
   )

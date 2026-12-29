@@ -76,6 +76,7 @@ Scopes are protocol names: `smtp`, `imap`, `pop3`, `sieve`, `http`, and the serv
 | `GET /resolve` | operator | `?address=` | `AddressResolution` |
 
 A tenant admin sees other tenants' ids as `404`, cannot grant `operator`, cannot create or delete domains.
+A domain, or the domain of an address, is one domain in every form: U-label or A-label, any case, NFC or NFD. The directory stores and returns the lower-case A-label (`xn--bcher-kva.example`), sign-in names and alias targets included; a name it refuses (a disallowed character, a label over 63 octets, an `xn--` label that does not decode) gets a `400` that says why. The same holds for `haraka auth domain add` and the `/api/v1/onboard/domains/:domain/...` routes.
 Errors: `400 invalid-request`, `404 not-found`, `409 conflict` / `in-use`, `405 read-only-directory` (LDAP).
 
 ## Role addresses
