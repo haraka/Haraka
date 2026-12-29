@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
+import { assertAscii, isAscii } from './support/ascii.ts'
 import { type Bed, IDN, startBed } from './support/bed.ts'
 import { jmap, accountId, mailOf, waitForSubject } from './support/jmap.ts'
 import { startTestMx, type TestMx } from './support/mx.ts'
@@ -7,7 +8,6 @@ import { plain, SmtpClient } from './support/wire.ts'
 
 /** Area F: DKIM, SPF, DMARC and Authentication-Results for IDN domains. */
 
-const ASCII = /^[\x00-\x7f]*$/
 /** A public address: SPF is skipped for private ones, and for the documentation ranges. */
 const PEER_IP = '93.184.216.34'
 const ANNA = { username: 'anna', password: 'anna-idn-password-1' }
@@ -20,12 +20,22 @@ let dkimValue = ''
 
 before(async () => {
   relay = await startTestMx({ smtputf8: true })
-  bed = await startBed({ relayPort: relay.port, files: { 'spf.ini': '[skip]\nrelaying=false\n', 'auth_results.ini': '[skip]\nrelaying=false\n' } })
+  bed = await startBed({
+    relayPort: relay.port,
+    files: { 'spf.ini': '[skip]\nrelaying=false\n', 'auth_results.ini': '[skip]\nrelaying=false\n' },
+  })
   const op = bed.operator
   await op.raw('PUT', `/directory/domains/${IDN.a}`, { tenant: null, kind: 'local' })
   for (const who of [ANNA, BEN])
-    await op.directory.createPrincipal({ kind: 'individual', name: who.username, emails: [`${who.username}@${IDN.a}`], password: who.password })
-  const key = (await (await op.raw('POST', `/onboard/domains/${IDN.a}/dkim`, { algorithm: 'ed25519-sha256' })).json()) as {
+    await op.directory.createPrincipal({
+      kind: 'individual',
+      name: who.username,
+      emails: [`${who.username}@${IDN.a}`],
+      password: who.password,
+    })
+  const key = (await (
+    await op.raw('POST', `/onboard/domains/${IDN.a}/dkim`, { algorithm: 'ed25519-sha256' })
+  ).json()) as {
     record: { name: string; value: string }
   }
   dkimName = key.record.name
@@ -46,7 +56,11 @@ const ar = async (subject: string): Promise<string> => {
       ['Email/query', { accountId: id, filter: { subject } }, 'q'],
       [
         'Email/get',
-        { accountId: id, '#ids': { resultOf: 'q', name: 'Email/query', path: '/ids' }, properties: ['header:Authentication-Results:asText:all'] },
+        {
+          accountId: id,
+          '#ids': { resultOf: 'q', name: 'Email/query', path: '/ids' },
+          properties: ['header:Authentication-Results:asText:all'],
+        },
         'g',
       ],
     ])
@@ -61,11 +75,15 @@ async function inbound(mailFrom: string, from: string, subject: string, extraHea
   const c = await SmtpClient.injected(bed.server, 'mx', PEER_IP)
   try {
     await c.ehlo()
-    const utf8 = /[^\x00-\x7f]/.test(`${mailFrom}${from}`)
+    const utf8 = !isAscii(`${mailFrom}${from}`)
     assert.match((await c.cmd(`MAIL FROM:<${mailFrom}>${utf8 ? ' SMTPUTF8' : ''}`)).text, /^250 /)
     assert.match((await c.cmd(`RCPT TO:<ben@${IDN.a}>`)).text, /^250 /)
     assert.match(
-      (await c.data(`${extraHeaders}From: ${from}\nTo: ben@${IDN.a}\nSubject: ${subject}\nMessage-ID: <${subject}@example.org>\nDate: Mon, 28 Dec 2026 10:00:00 +0000\n\nbody\n`)).text,
+      (
+        await c.data(
+          `${extraHeaders}From: ${from}\nTo: ben@${IDN.a}\nSubject: ${subject}\nMessage-ID: <${subject}@example.org>\nDate: Mon, 28 Dec 2026 10:00:00 +0000\n\nbody\n`,
+        )
+      ).text,
       /^250 /,
     )
   } finally {
@@ -80,7 +98,7 @@ describe('F: SPF and DMARC of inbound mail', () => {
     const text = await ar('f-a-a')
     assert.match(text, /spf=pass/, text)
     assert.match(text, /dmarc=pass/, text)
-    for (const q of bed.zone.asked) assert.match(q.name, ASCII, `${q.type} ${q.name}`)
+    for (const q of bed.zone.asked) assertAscii(q.name, `${q.type} ${q.name}`)
   })
 
   it('SPF for a U-label MAIL FROM (SMTPUTF8) is evaluated against the A-label record', async () => {
@@ -88,7 +106,7 @@ describe('F: SPF and DMARC of inbound mail', () => {
     await inbound(`x@${IDN.u}`, `x@${IDN.u}`, 'f-u-u')
     const text = await ar('f-u-u')
     assert.match(text, /spf=pass/, text)
-    for (const q of bed.zone.asked) assert.match(q.name, ASCII, `${q.type} ${q.name}`)
+    for (const q of bed.zone.asked) assertAscii(q.name, `${q.type} ${q.name}`)
   })
 
   it('DMARC alignment of an A-label MAIL FROM with a U-label From header passes', async () => {
@@ -122,7 +140,14 @@ describe('F: DKIM signing of outbound mail', () => {
     await c.cmd(`AUTH PLAIN ${plain(ANNA.username, ANNA.password)}`)
     await c.cmd(`MAIL FROM:<anna@${IDN.a}>`)
     await c.cmd('RCPT TO:<out@example.net>')
-    assert.match((await c.data(`From: Anna <anna@${IDN.a}>\nTo: out@example.net\nSubject: ${subject}\nMessage-ID: <${subject}@${IDN.a}>\nDate: Mon, 28 Dec 2026 10:00:00 +0000\n\nbody\n`)).text, /^250 /)
+    assert.match(
+      (
+        await c.data(
+          `From: Anna <anna@${IDN.a}>\nTo: out@example.net\nSubject: ${subject}\nMessage-ID: <${subject}@${IDN.a}>\nDate: Mon, 28 Dec 2026 10:00:00 +0000\n\nbody\n`,
+        )
+      ).text,
+      /^250 /,
+    )
     c.close()
     for (let i = 0; i < 100; i++) {
       const m = relay.messages.find((x) => x.includes(`Subject: ${subject}`))
@@ -136,7 +161,7 @@ describe('F: DKIM signing of outbound mail', () => {
     const message = await submit('dkim-out')
     const sig = message.match(/DKIM-Signature:(?:[^\r\n]|\r\n[ \t])+/i)?.[0] ?? ''
     assert.match(sig, new RegExp(`\\bd=${IDN.a}\\b`), sig)
-    assert.match(sig, ASCII)
+    assertAscii(sig)
     assert.match(dkimName, new RegExp(`^[a-z0-9]+\\._domainkey\\.${IDN.a}$`))
   })
 
@@ -162,7 +187,7 @@ describe('F: reports and policies the suite looks up for an IDN domain', () => {
     const names = r.records.map((x) => x.name)
     for (const prefix of ['_dmarc', '_mta-sts', '_smtp._tls', 'mta-sts'])
       assert.ok(names.includes(`${prefix}.${IDN.a}`), `${prefix}: ${names.join(', ')}`)
-    assert.ok(r.records.every((x) => ASCII.test(x.value)))
+    assert.ok(r.records.every((x) => isAscii(x.value)))
   })
 
   it('the DMARC rua and TLS-RPT rua mailto addresses are ASCII', async () => {

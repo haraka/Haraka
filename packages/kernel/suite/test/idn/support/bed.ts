@@ -132,7 +132,10 @@ export async function startBed(opts: BedOptions = {}): Promise<Bed> {
       path.join(dir, 'auth.ini'),
       `${await readFile(path.join(dir, 'auth.ini'), 'utf8')}\n[main]\nscrypt_cost=10\n`,
     )
-    await writeFile(path.join(dir, 'smtp.ini'), (await readFile(path.join(dir, 'smtp.ini'), 'utf8')).replaceAll(/tls=(starttls|implicit)/g, 'tls=none'))
+    await writeFile(
+      path.join(dir, 'smtp.ini'),
+      (await readFile(path.join(dir, 'smtp.ini'), 'utf8')).replaceAll(/tls=(starttls|implicit)/g, 'tls=none'),
+    )
     await writeFile(path.join(dir, 'plugins'), `${await readFile(path.join(dir, 'plugins'), 'utf8')}\nidn_no_ptr\n`)
     if (opts.services?.length) {
       const services = await readFile(path.join(dir, 'services'), 'utf8')

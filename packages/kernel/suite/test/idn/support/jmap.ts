@@ -6,6 +6,7 @@ export interface User {
 }
 
 type Call = [string, Record<string, unknown>, string]
+// biome-ignore lint/suspicious/noExplicitAny: a JMAP answer is read by path, whatever the method
 type Answer = [string, Record<string, any>, string]
 
 const USING = [
@@ -18,16 +19,18 @@ const USING = [
   'urn:ietf:params:jmap:principals',
 ]
 
-export const basic = (u: User): string => `Basic ${Buffer.from(`${u.username}:${u.password}`, 'utf8').toString('base64')}`
+export const basic = (u: User): string =>
+  `Basic ${Buffer.from(`${u.username}:${u.password}`, 'utf8').toString('base64')}`
 
-export async function jmap(bed: Bed, user: User, calls: Call[]): Promise<Answer[]> {
+/** One answer per call: destructure as many as were sent (four at most). */
+export async function jmap(bed: Bed, user: User, calls: Call[]): Promise<[Answer, Answer, Answer, Answer]> {
   const res = await fetch(`${bed.url}/jmap/api`, {
     method: 'POST',
     headers: { authorization: basic(user), 'content-type': 'application/json' },
     body: JSON.stringify({ using: USING, methodCalls: calls }),
   })
   if (!res.ok) throw new Error(`JMAP ${res.status}: ${await res.text()}`)
-  return ((await res.json()) as { methodResponses: Answer[] }).methodResponses
+  return ((await res.json()) as { methodResponses: [Answer, Answer, Answer, Answer] }).methodResponses
 }
 
 export async function accountId(bed: Bed, user: User): Promise<string> {
@@ -53,7 +56,7 @@ export interface Mail {
 export async function mailOf(bed: Bed, user: User, rawHeaders: string[] = []): Promise<Mail[]> {
   const id = await accountId(bed, user)
   const props = ['subject', 'from', 'to', 'cc', 'replyTo', 'textBody', 'bodyValues', 'mailboxIds']
-  const [, got] = (await jmap(bed, user, [
+  const [, got] = await jmap(bed, user, [
     ['Email/query', { accountId: id, sort: [{ property: 'receivedAt', isAscending: false }] }, 'q'],
     [
       'Email/get',
@@ -65,7 +68,8 @@ export async function mailOf(bed: Bed, user: User, rawHeaders: string[] = []): P
       },
       'g',
     ],
-  ])) as [Answer, Answer]
+  ])
+  // biome-ignore lint/suspicious/noExplicitAny: Email/get properties are read by name
   return (got[1].list ?? []).map((e: Record<string, any>) => ({
     subject: e.subject,
     from: e.from ?? [],

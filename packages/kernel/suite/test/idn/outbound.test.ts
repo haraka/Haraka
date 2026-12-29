@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
 import { createLogger, jsonSink } from 'haraka/core'
+import type { QueueItem } from 'haraka/queue'
 import { zoneResolver } from '../../../../../conformance/outbound/fake-dns.ts'
 import { memoryQueue } from '../../../../../conformance/outbound/memory-queue.ts'
 import { encodeQuery } from '../../../haraka/src/outbound/dns/wire.ts'
 import { ConnectionPool, SmtpTransport, socketDialer } from '../../../haraka/src/outbound/index.ts'
 import { enqueue } from '../../../haraka/test/outbound/support/harness.ts'
+import { assertAscii } from './support/ascii.ts'
 import { type Bed, IDN, startBed } from './support/bed.ts'
 import { bug } from './support/bug.ts'
 import { accountId, jmap, mailOf, waitForSubject } from './support/jmap.ts'
@@ -16,7 +18,6 @@ import { plain, SmtpClient } from './support/wire.ts'
 
 const log = createLogger({ sinks: [jsonSink(() => undefined)], level: 'emerg' }, { scope: 'worker:0' })
 const CJK_A = 'xn--r8jz45g.xn--zckzah'
-const ascii = /^[\x00-\x7f]*$/
 
 describe('E: the transport towards a peer with and without SMTPUTF8', () => {
   const mxs: TestMx[] = []
@@ -24,7 +25,13 @@ describe('E: the transport towards a peer with and without SMTPUTF8', () => {
     for (const m of mxs) await m.close()
   })
 
-  async function deliver(opts: { smtputf8: boolean; from: string; to: string; body?: string; mailParams?: Record<string, string | true> }) {
+  async function deliver(opts: {
+    smtputf8: boolean
+    from: string
+    to: string
+    body?: string
+    mailParams?: Record<string, string | true>
+  }) {
     const mx = await startTestMx({ smtputf8: opts.smtputf8 })
     mxs.push(mx)
     const pool = new ConnectionPool({ maxMessages: 10, idleMs: 2000, maxIdlePerKey: 2 })
@@ -50,7 +57,7 @@ describe('E: the transport towards a peer with and without SMTPUTF8', () => {
         item as never,
         [{ exchange: '127.0.0.1', priority: 10, port: 25, lmtp: false, fromDns: false }],
         { mode: 'none', requireTls: false, source: 'test', fallbackToCleartext: true } as never,
-        await store.body((item as { id: never }).id),
+        await store.body((item as QueueItem).id),
         log,
       )
       return {
@@ -71,17 +78,25 @@ describe('E: the transport towards a peer with and without SMTPUTF8', () => {
     assert.deepEqual(r.envelope, [`MAIL FROM:<a@${IDN.a}>`, `RCPT TO:<x@${IDN.a}>`])
   })
 
-  bug('IDN-OUT-2', 'a recipient with a U-label domain and ASCII local part bounces at a peer without SMTPUTF8 instead of being sent as the A-label', async () => {
-    const r = await deliver({ smtputf8: false, from: `a@${IDN.a}`, to: `x@${IDN.u}` })
-    assert.equal(r.outcome, 'delivered', r.reply)
-    assert.ok(r.envelope.includes(`RCPT TO:<x@${IDN.a}>`), r.envelope.join(' | '))
-  })
+  bug(
+    'IDN-OUT-2',
+    'a recipient with a U-label domain and ASCII local part bounces at a peer without SMTPUTF8 instead of being sent as the A-label',
+    async () => {
+      const r = await deliver({ smtputf8: false, from: `a@${IDN.a}`, to: `x@${IDN.u}` })
+      assert.equal(r.outcome, 'delivered', r.reply)
+      assert.ok(r.envelope.includes(`RCPT TO:<x@${IDN.a}>`), r.envelope.join(' | '))
+    },
+  )
 
-  bug('IDN-OUT-2', 'a sender with a U-label domain bounces at a peer without SMTPUTF8 instead of being sent as the A-label', async () => {
-    const r = await deliver({ smtputf8: false, from: `a@${IDN.u}`, to: `x@${IDN.a}` })
-    assert.equal(r.outcome, 'delivered', r.reply)
-    assert.ok(r.envelope.includes(`MAIL FROM:<a@${IDN.a}>`), r.envelope.join(' | '))
-  })
+  bug(
+    'IDN-OUT-2',
+    'a sender with a U-label domain bounces at a peer without SMTPUTF8 instead of being sent as the A-label',
+    async () => {
+      const r = await deliver({ smtputf8: false, from: `a@${IDN.u}`, to: `x@${IDN.a}` })
+      assert.equal(r.outcome, 'delivered', r.reply)
+      assert.ok(r.envelope.includes(`MAIL FROM:<a@${IDN.a}>`), r.envelope.join(' | '))
+    },
+  )
 
   it('a non-ASCII local part is bounced 5.6.7 at a peer without SMTPUTF8 and nothing is sent', async () => {
     const r = await deliver({ smtputf8: false, from: `a@${IDN.a}`, to: `jörg@${IDN.a}` })
@@ -90,11 +105,15 @@ describe('E: the transport towards a peer with and without SMTPUTF8', () => {
     assert.deepEqual(r.envelope, [])
   })
 
-  bug('IDN-OUT-4', 'the bounce text for an unsendable UTF-8 address does not name the address or say SMTPUTF8', async () => {
-    const r = await deliver({ smtputf8: false, from: `a@${IDN.a}`, to: `jörg@${IDN.a}` })
-    assert.match(r.reply, /SMTPUTF8/)
-    assert.match(r.reply, /jörg/)
-  })
+  bug(
+    'IDN-OUT-4',
+    'the bounce text for an unsendable UTF-8 address does not name the address or say SMTPUTF8',
+    async () => {
+      const r = await deliver({ smtputf8: false, from: `a@${IDN.a}`, to: `jörg@${IDN.a}` })
+      assert.match(r.reply, /SMTPUTF8/)
+      assert.match(r.reply, /jörg/)
+    },
+  )
 
   it('a peer with SMTPUTF8 gets SMTPUTF8 on MAIL for a non-ASCII local part, in UTF-8', async () => {
     const r = await deliver({ smtputf8: true, from: `a@${IDN.a}`, to: `jörg@${IDN.u}` })
@@ -108,13 +127,17 @@ describe('E: the transport towards a peer with and without SMTPUTF8', () => {
     assert.doesNotMatch(r.envelope.join('\n'), /SMTPUTF8/)
   })
 
-  bug('IDN-OUT-3', 'UTF-8 header fields go to a peer without SMTPUTF8 as raw 8-bit when the envelope is ASCII', async () => {
-    const body = `From: <a@${IDN.a}>\r\nTo: <jörg@${IDN.u}>\r\nSubject: test\r\nMessage-ID: <1@src.test>\r\n\r\nbody\r\n`
-    const r = await deliver({ smtputf8: false, from: `a@${IDN.a}`, to: `x@${IDN.a}`, body })
-    assert.ok(r.data !== undefined, 'the message was sent')
-    const head = (r.data ?? '').split('\r\n\r\n')[0] ?? ''
-    assert.match(head, ascii, 'headers with raw UTF-8 were sent to a peer that did not offer SMTPUTF8')
-  })
+  bug(
+    'IDN-OUT-3',
+    'UTF-8 header fields go to a peer without SMTPUTF8 as raw 8-bit when the envelope is ASCII',
+    async () => {
+      const body = `From: <a@${IDN.a}>\r\nTo: <jörg@${IDN.u}>\r\nSubject: test\r\nMessage-ID: <1@src.test>\r\n\r\nbody\r\n`
+      const r = await deliver({ smtputf8: false, from: `a@${IDN.a}`, to: `x@${IDN.a}`, body })
+      assert.ok(r.data !== undefined, 'the message was sent')
+      const head = (r.data ?? '').split('\r\n\r\n')[0] ?? ''
+      assertAscii(head, 'headers with raw UTF-8 were sent to a peer that did not offer SMTPUTF8')
+    },
+  )
 })
 
 describe('E: DNS names the stub resolver sends', () => {
@@ -128,11 +151,11 @@ describe('E: DNS names the stub resolver sends', () => {
   }
 
   it('an A-label name goes out as ASCII labels', () => {
-    assert.match(asked(IDN.a, 'MX').toString('latin1'), ascii)
+    assertAscii(asked(IDN.a, 'MX').toString('latin1'))
   })
 
   bug('IDN-DNS-1', 'the stub resolver puts the UTF-8 bytes of a U-label on the wire instead of the A-label', () => {
-    assert.match(asked(IDN.u, 'MX').toString('latin1'), ascii)
+    assertAscii(asked(IDN.u, 'MX').toString('latin1'))
   })
 })
 
@@ -142,7 +165,12 @@ describe('E: the whole suite, resolving MX for an outside IDN', () => {
   before(async () => {
     bed = await startBed()
     await bed.operator.raw('PUT', `/directory/domains/${IDN.a}`, { tenant: null, kind: 'local' })
-    await bed.operator.directory.createPrincipal({ kind: 'individual', name: 'anna', emails: [`anna@${IDN.a}`], password: ANNA.password })
+    await bed.operator.directory.createPrincipal({
+      kind: 'individual',
+      name: 'anna',
+      emails: [`anna@${IDN.a}`],
+      password: ANNA.password,
+    })
   })
   after(async () => {
     await bed.close()
@@ -193,22 +221,33 @@ describe('E: the whole suite, resolving MX for an outside IDN', () => {
     assert.ok((await mxLookups()).includes(CJK_A), (await mxLookups()).join(', '))
   })
 
-  bug('IDN-OUT-1', 'JMAP/webmail send to the U-label of an outside IDN asks DNS for the U-label (non-ASCII MX query)', async () => {
-    bed.zone.asked.length = 0
-    await sendJmap('x@例え.テスト', 'jmap-cjk-dns')
-    const names = await mxLookups()
-    assert.ok(names.length > 0, 'no MX lookup was made')
-    for (const n of names) assert.match(n, ascii, `MX query for ${n}`)
-  })
+  bug(
+    'IDN-OUT-1',
+    'JMAP/webmail send to the U-label of an outside IDN asks DNS for the U-label (non-ASCII MX query)',
+    async () => {
+      bed.zone.asked.length = 0
+      await sendJmap('x@例え.テスト', 'jmap-cjk-dns')
+      const names = await mxLookups()
+      assert.ok(names.length > 0, 'no MX lookup was made')
+      for (const n of names) assertAscii(n, `MX query for ${n}`)
+    },
+  )
 
-  bug('IDN-OUT-1', 'JMAP/webmail send to a recipient at a U-label domain with an A-label MX never finds the MX', async () => {
-    bed.zone.publish(CJK_A, 'MX', '10 mx.sink.test')
-    bed.zone.publish('mx.sink.test', 'A', '127.0.0.1')
-    bed.zone.asked.length = 0
-    await sendJmap('y@例え.テスト', 'jmap-cjk-mx')
-    await new Promise((resolve) => setTimeout(resolve, 1500))
-    assert.ok(bed.zone.names('A').includes('mx.sink.test'), `MX records for the A-label were not used: ${bed.zone.asked.map((q) => `${q.type} ${q.name}`).join(', ')}`)
-  })
+  bug(
+    'IDN-OUT-1',
+    'JMAP/webmail send to a recipient at a U-label domain with an A-label MX never finds the MX',
+    async () => {
+      bed.zone.publish(CJK_A, 'MX', '10 mx.sink.test')
+      bed.zone.publish('mx.sink.test', 'A', '127.0.0.1')
+      bed.zone.asked.length = 0
+      await sendJmap('y@例え.テスト', 'jmap-cjk-mx')
+      await new Promise((resolve) => setTimeout(resolve, 1500))
+      assert.ok(
+        bed.zone.names('A').includes('mx.sink.test'),
+        `MX records for the A-label were not used: ${bed.zone.asked.map((q) => `${q.type} ${q.name}`).join(', ')}`,
+      )
+    },
+  )
 
   it('a message to an unknown U-label domain bounces with a DSN that names the address legibly', async () => {
     await sendJmap('z@例え.テスト', 'jmap-cjk-bounce')
@@ -226,7 +265,12 @@ describe('E: the whole suite with a smarthost that lacks SMTPUTF8', () => {
     relay = await startTestMx({ smtputf8: false })
     bed = await startBed({ relayPort: relay.port })
     await bed.operator.raw('PUT', `/directory/domains/${IDN.a}`, { tenant: null, kind: 'local' })
-    await bed.operator.directory.createPrincipal({ kind: 'individual', name: 'anna', emails: [`anna@${IDN.a}`], password: ANNA.password })
+    await bed.operator.directory.createPrincipal({
+      kind: 'individual',
+      name: 'anna',
+      emails: [`anna@${IDN.a}`],
+      password: ANNA.password,
+    })
   })
   after(async () => {
     await bed.close()
@@ -248,12 +292,23 @@ describe('E: the whole suite with a smarthost that lacks SMTPUTF8', () => {
     const dsn = await waitForSubject(bed, ANNA, 'Undelivered Mail Returned to Sender', 15_000)
     assert.ok(dsn, 'no DSN')
     assert.match(dsn.text, /jörg@例え\.テスト|jörg@xn--r8jz45g\.xn--zckzah/)
-    assert.equal(relay.commands.some((c) => c.startsWith('RCPT')), false, 'nothing was sent to the peer')
+    assert.equal(
+      relay.commands.some((c) => c.startsWith('RCPT')),
+      false,
+      'nothing was sent to the peer',
+    )
   })
 
-  bug('IDN-OUT-2', 'a U-label domain with an ASCII local part, sent through a smarthost without SMTPUTF8, bounces instead of going out as the A-label', async () => {
-    await submit('x@例え.テスト', 'relay-u-domain')
-    await new Promise((resolve) => setTimeout(resolve, 2500))
-    assert.ok(relay.commands.some((c) => c === `RCPT TO:<x@${CJK_A}>`), relay.commands.join(' | '))
-  })
+  bug(
+    'IDN-OUT-2',
+    'a U-label domain with an ASCII local part, sent through a smarthost without SMTPUTF8, bounces instead of going out as the A-label',
+    async () => {
+      await submit('x@例え.テスト', 'relay-u-domain')
+      await new Promise((resolve) => setTimeout(resolve, 2500))
+      assert.ok(
+        relay.commands.some((c) => c === `RCPT TO:<x@${CJK_A}>`),
+        relay.commands.join(' | '),
+      )
+    },
+  )
 })

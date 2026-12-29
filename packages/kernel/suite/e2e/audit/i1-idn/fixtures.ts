@@ -7,7 +7,7 @@ export { expect, IDN }
 export function knownBug(id: string, what: string): void {
   if (!process.env.IDN_SHOW_BUGS) test.fail(true, `BUG ${id}: ${what}`)
 }
-export type { Api }
+export type { Api, Bed }
 
 export const ANNA = { username: 'anna@xn--bcher-kva.example', password: 'anna-idn-password-1' }
 export const BEN = { username: 'ben@xn--bcher-kva.example', password: 'ben-idn-password-1' }
@@ -17,8 +17,9 @@ export interface WorkerFixtures {
 }
 
 /** A suite with the IDN `bücher.example` (stored as its A-label) and two accounts on it. */
-export const test = base.extend<{ collected: void }, WorkerFixtures>({
+export const test = base.extend<object, WorkerFixtures>({
   bed: [
+    // biome-ignore lint/correctness/noEmptyPattern: Playwright reads the fixtures a function uses from its first parameter
     async ({}, use) => {
       const bed = await startBed()
       const op = bed.operator
@@ -38,7 +39,6 @@ export const test = base.extend<{ collected: void }, WorkerFixtures>({
     { scope: 'worker', timeout: 120_000 },
   ],
   baseURL: async ({ bed }, use) => use(bed.url),
-  collected: [async ({}, use) => use(), { auto: true }],
 })
 
 export async function webmailSignIn(page: Page, who: { username: string; password: string }): Promise<void> {

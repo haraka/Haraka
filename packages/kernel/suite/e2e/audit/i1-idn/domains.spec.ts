@@ -78,7 +78,7 @@ test('AD-IDN-007: the DNS records page names every record by the A-label', async
   await page.goto(`/admin/#/domains/${IDN.a}/dns`)
   await expect(page.getByText(`_dmarc.${IDN.a}`).first()).toBeVisible()
   await expect(page.getByText(`_mta-sts.${IDN.a}`).first()).toBeVisible()
-  const text = await page.locator('main').innerText()
+  const text = (await page.locator('main').textContent()) ?? ''
   expect(text).not.toMatch(/bücher/)
 })
 

@@ -14,7 +14,8 @@ export function bug(id: string, what: string, body: () => unknown | Promise<unkn
       error = e
     }
     assert.ok(error !== undefined, `BUG ${id} is fixed: turn bug() into it()`)
-    if (process.env.IDN_BUG_DEBUG) console.log(`  [BUG ${id}] ${String(error).split('\n').slice(0, 3).join(' ').slice(0, 260)}`)
+    if (process.env.IDN_BUG_DEBUG)
+      console.log(`  [BUG ${id}] ${String(error).split('\n').slice(0, 3).join(' ').slice(0, 260)}`)
     // only a failed assertion is the bug; any other error is a mistake in the test
     assert.ok(error instanceof assert.AssertionError, `BUG ${id}: the test broke instead of failing: ${error}`)
   })

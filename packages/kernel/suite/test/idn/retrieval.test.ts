@@ -34,7 +34,11 @@ async function deliver(to: string, mailFrom: string, from: string, subject: stri
     assert.match((await c.cmd(`MAIL FROM:<${mailFrom}>${utf8 ? ' SMTPUTF8' : ''}`)).text, /^250 /)
     assert.match((await c.cmd(`RCPT TO:<${to}>`)).text, /^250 /)
     assert.match(
-      (await c.data(`From: ${from}\nTo: ${to}\nSubject: ${subject}\nMessage-ID: <${subject}@example.org>\nDate: Mon, 28 Dec 2026 10:00:00 +0000\n\nbody\n`)).text,
+      (
+        await c.data(
+          `From: ${from}\nTo: ${to}\nSubject: ${subject}\nMessage-ID: <${subject}@example.org>\nDate: Mon, 28 Dec 2026 10:00:00 +0000\n\nbody\n`,
+        )
+      ).text,
       /^250 /,
     )
   } finally {
@@ -62,7 +66,7 @@ describe('G: sign-in with an IDN user name', () => {
       assert.match(reply, /^a1 OK/, `IMAP LOGIN ${login}: ${reply}`)
     }
     if (works(label)) it(`IMAP LOGIN with ${label}`, check)
-    else bug('IDN-AUTH-3', `IMAP LOGIN with ${label} fails though it names the same account`, check)
+    else bug('IDN-AUTH-1', `IMAP LOGIN with ${label} fails though it names the same account`, check)
   }
 
   for (const [label, login] of Object.entries(LOGINS)) {
@@ -73,7 +77,7 @@ describe('G: sign-in with an IDN user name', () => {
       assert.match(reply, /^a1 OK/, `IMAP AUTHENTICATE PLAIN ${login}: ${reply}`)
     }
     if (works(label)) it(`IMAP AUTHENTICATE PLAIN with ${label}`, check)
-    else bug('IDN-AUTH-3', `IMAP AUTHENTICATE PLAIN with ${label} fails`, check)
+    else bug('IDN-AUTH-1', `IMAP AUTHENTICATE PLAIN with ${label} fails`, check)
   }
 
   for (const [label, login] of Object.entries(LOGINS)) {
@@ -85,7 +89,7 @@ describe('G: sign-in with an IDN user name', () => {
       assert.match(reply, /^\+OK/, `POP3 USER ${login}: ${reply}`)
     }
     if (works(label)) it(`POP3 USER/PASS with ${label}`, check)
-    else bug('IDN-AUTH-3', `POP3 USER/PASS with ${label} fails`, check)
+    else bug('IDN-AUTH-1', `POP3 USER/PASS with ${label} fails`, check)
   }
 
   for (const [label, login] of Object.entries(LOGINS)) {
@@ -97,16 +101,18 @@ describe('G: sign-in with an IDN user name', () => {
       assert.equal(reply.code, 235, `SMTP AUTH ${login}: ${reply.text}`)
     }
     if (works(label)) it(`SMTP submission AUTH PLAIN with ${label}`, check)
-    else bug('IDN-AUTH-3', `SMTP submission AUTH PLAIN with ${label} fails`, check)
+    else bug('IDN-AUTH-1', `SMTP submission AUTH PLAIN with ${label} fails`, check)
   }
 
   for (const [label, login] of Object.entries(LOGINS)) {
     const check = async () => {
-      const res = await fetch(`${bed.url}/.well-known/jmap`, { headers: { authorization: basic({ username: login, password: ANNA.password }) } })
+      const res = await fetch(`${bed.url}/.well-known/jmap`, {
+        headers: { authorization: basic({ username: login, password: ANNA.password }) },
+      })
       assert.equal(res.status, 200, `JMAP Basic ${login}`)
     }
     if (works(label)) it(`JMAP/HTTP Basic with ${label}`, check)
-    else bug('IDN-AUTH-3', `JMAP/HTTP Basic with ${label} fails`, check)
+    else bug('IDN-AUTH-1', `JMAP/HTTP Basic with ${label} fails`, check)
   }
 
   for (const [label, login] of Object.entries(LOGINS)) {
@@ -117,7 +123,7 @@ describe('G: sign-in with an IDN user name', () => {
       assert.match(reply, /^OK/, `ManageSieve ${login}: ${reply}`)
     }
     if (works(label)) it(`ManageSieve AUTHENTICATE with ${label}`, check)
-    else bug('IDN-AUTH-3', `ManageSieve AUTHENTICATE with ${label} fails`, check)
+    else bug('IDN-AUTH-1', `ManageSieve AUTHENTICATE with ${label} fails`, check)
   }
 
   for (const [label, login] of Object.entries(LOGINS)) {
@@ -130,7 +136,7 @@ describe('G: sign-in with an IDN user name', () => {
       assert.ok(res.status < 300, `web sign-in ${login}: ${res.status} ${await res.text()}`)
     }
     if (works(label)) it(`web sign-in (/auth/login) with ${label}`, check)
-    else bug('IDN-AUTH-3', `web sign-in (/auth/login) with ${label} fails`, check)
+    else bug('IDN-AUTH-1', `web sign-in (/auth/login) with ${label} fails`, check)
   }
 })
 
@@ -170,19 +176,27 @@ describe('G: IMAP and POP3 view of a message with UTF-8 headers', () => {
     assert.match(found, /\* SEARCH 1/)
   })
 
-  bug('IDN-IMAP-1', 'SEARCH FROM with the A-label does not find a message whose From header has the U-label (and the reverse)', async () => {
-    const i = await session()
-    const a = (await i.cmd(`SEARCH FROM "${IDN.a}"`)).join('\n')
-    i.close()
-    assert.match(a, /\* SEARCH [\d ]*1\b/, 'the message with the U-label From')
-  })
+  bug(
+    'IDN-IMAP-1',
+    'SEARCH FROM with the A-label does not find a message whose From header has the U-label (and the reverse)',
+    async () => {
+      const i = await session()
+      const a = (await i.cmd(`SEARCH FROM "${IDN.a}"`)).join('\n')
+      i.close()
+      assert.match(a, /\* SEARCH [\d ]*1\b/, 'the message with the U-label From')
+    },
+  )
 
-  bug('IDN-IMAP-1', 'SEARCH FROM with the U-label does not find a message whose From header has the A-label', async () => {
-    const i = await session()
-    const u = (await i.cmd(`SEARCH FROM "${IDN.u}"`)).join('\n')
-    i.close()
-    assert.match(u, /\* SEARCH [\d ]*\b2\b/, 'the message with the A-label From')
-  })
+  bug(
+    'IDN-IMAP-1',
+    'SEARCH FROM with the U-label does not find a message whose From header has the A-label',
+    async () => {
+      const i = await session()
+      const u = (await i.cmd(`SEARCH FROM "${IDN.u}"`)).join('\n')
+      i.close()
+      assert.match(u, /\* SEARCH [\d ]*\b2\b/, 'the message with the A-label From')
+    },
+  )
 
   it('POP3 does not offer UTF8 or LANG (RFC 6856 is not supported, and not claimed)', async () => {
     const p = await Pop3Client.connect(bed.port('pop3'))
@@ -194,27 +208,38 @@ describe('G: IMAP and POP3 view of a message with UTF-8 headers', () => {
 
 describe('G: JMAP', () => {
   it('Identity/get lists the identity and Identity/set accepts the U-label form of it', async () => {
-    const id = await accountId(bed, ANNA.name === 'anna' ? { username: 'anna', password: ANNA.password } : { username: '', password: '' })
+    const id = await accountId(
+      bed,
+      ANNA.name === 'anna' ? { username: 'anna', password: ANNA.password } : { username: '', password: '' },
+    )
     const user = { username: 'anna', password: ANNA.password }
     const [[, got]] = await jmap(bed, user, [['Identity/get', { accountId: id }, 'i']])
     assert.equal(got.list[0].email, `anna@${IDN.a}`)
   })
 
-  bug('IDN-JMAP-1', 'Identity/set refuses a new identity written with the U-label of the account\'s own domain', async () => {
-    const user = { username: 'anna', password: ANNA.password }
-    const id = await accountId(bed, user)
-    const [[, set]] = await jmap(bed, user, [
-      ['Identity/set', { accountId: id, create: { n: { name: 'Anna U', email: `anna@${IDN.u}` } } }, 's'],
-    ])
-    assert.ok(set.created?.n, JSON.stringify(set.notCreated))
-  })
+  bug(
+    'IDN-JMAP-1',
+    "Identity/set refuses a new identity written with the U-label of the account's own domain",
+    async () => {
+      const user = { username: 'anna', password: ANNA.password }
+      const id = await accountId(bed, user)
+      const [[, set]] = await jmap(bed, user, [
+        ['Identity/set', { accountId: id, create: { n: { name: 'Anna U', email: `anna@${IDN.u}` } } }, 's'],
+      ])
+      assert.ok(set.created?.n, JSON.stringify(set.notCreated))
+    },
+  )
 
-  bug('IDN-JMAP-2', 'Email/query with a from filter of the A-label does not find a message whose From has the U-label', async () => {
-    const user = { username: 'anna', password: ANNA.password }
-    const id = await accountId(bed, user)
-    const [[, q]] = await jmap(bed, user, [['Email/query', { accountId: id, filter: { from: IDN.a } }, 'q']])
-    assert.equal(q.ids.length, 2, 'both messages: A-label and U-label From')
-  })
+  bug(
+    'IDN-IMAP-1',
+    'Email/query with a from filter of the A-label does not find a message whose From has the U-label',
+    async () => {
+      const user = { username: 'anna', password: ANNA.password }
+      const id = await accountId(bed, user)
+      const [[, q]] = await jmap(bed, user, [['Email/query', { accountId: id, filter: { from: IDN.a } }, 'q']])
+      assert.equal(q.ids.length, 2, 'both messages: A-label and U-label From')
+    },
+  )
 
   it('Email/query with a from filter of the U-label finds the message whose From has the U-label', async () => {
     const user = { username: 'anna', password: ANNA.password }

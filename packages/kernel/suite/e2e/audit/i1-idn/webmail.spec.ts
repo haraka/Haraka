@@ -31,15 +31,23 @@ test('WM-IDN-001: sign-in with the A-label address works', async ({ page }) => {
   await webmailSignIn(page, ANNA)
 })
 
-// Chromium's type=email field sends the Punycode form of the domain, so the page works where /auth/login refuses the U-label (IDN-AUTH-3)
+// Chromium's type=email field sends the Punycode form of the domain, so the page works where /auth/login refuses the U-label (IDN-AUTH-1)
 test('WM-IDN-002: sign-in with the U-label address works in the page', async ({ page }) => {
   await webmailSignIn(page, { username: `anna@${IDN.u}`, password: ANNA.password })
 })
 
-test('WM-IDN-003: the message list shows an A-label sender without a name in its U-label form', async ({ page, bed }) => {
+test('WM-IDN-003: the message list shows an A-label sender without a name in its U-label form', async ({
+  page,
+  bed,
+}) => {
   knownBug('IDN-UI-1', 'the list shows plain@xn--bcher-kva.example')
   const subject = unique('plain sender')
-  await inbound(bed, { to: `anna@${IDN.a}`, mailFrom: `plain@${IDN.a}`, headers: `From: plain@${IDN.a}\nTo: anna@${IDN.a}`, subject })
+  await inbound(bed, {
+    to: `anna@${IDN.a}`,
+    mailFrom: `plain@${IDN.a}`,
+    headers: `From: plain@${IDN.a}\nTo: anna@${IDN.a}`,
+    subject,
+  })
   await webmailSignIn(page, ANNA)
   const row = page.locator('.row:not(.placeholder)', { hasText: subject })
   await expect(row).toContainText(`plain@${IDN.u}`)
@@ -48,7 +56,12 @@ test('WM-IDN-003: the message list shows an A-label sender without a name in its
 test('WM-IDN-004: the reader shows the recipients in their U-label form', async ({ page, bed }) => {
   knownBug('IDN-UI-1', 'the reader shows anna@xn--bcher-kva.example')
   const subject = unique('reader forms')
-  await inbound(bed, { to: `anna@${IDN.a}`, mailFrom: `plain@${IDN.a}`, headers: `From: Pia <plain@${IDN.a}>\nTo: anna@${IDN.a}`, subject })
+  await inbound(bed, {
+    to: `anna@${IDN.a}`,
+    mailFrom: `plain@${IDN.a}`,
+    headers: `From: Pia <plain@${IDN.a}>\nTo: anna@${IDN.a}`,
+    subject,
+  })
   await webmailSignIn(page, ANNA)
   await page.locator('.row:not(.placeholder)', { hasText: subject }).click()
   await expect(page.locator('.message.expanded')).toContainText(`anna@${IDN.u}`)
@@ -65,7 +78,10 @@ test('WM-IDN-005: Compose offers the From identity in its U-label form', async (
   expect(text).toContain(IDN.u)
 })
 
-test('WM-IDN-006: a message to the A-label address of a local user arrives, and the Sent copy is kept', async ({ page, bed }) => {
+test('WM-IDN-006: a message to the A-label address of a local user arrives, and the Sent copy is kept', async ({
+  page,
+  bed,
+}) => {
   const subject = unique('to a-label')
   await webmailSignIn(page, ANNA)
   await page.keyboard.press('c')
@@ -77,7 +93,10 @@ test('WM-IDN-006: a message to the A-label address of a local user arrives, and 
   expect(await waitForSubject(bed, user(BEN), subject, 15_000)).toBeDefined()
 })
 
-test('WM-IDN-007: a message to the U-label address of a local user arrives in that user\'s Inbox', async ({ page, bed }) => {
+test("WM-IDN-007: a message to the U-label address of a local user arrives in that user's Inbox", async ({
+  page,
+  bed,
+}) => {
   knownBug('IDN-SUB-2', 'the message is queued for the internet and never reaches the local Inbox')
   const subject = unique('to u-label')
   await webmailSignIn(page, ANNA)
@@ -105,7 +124,10 @@ test('WM-IDN-008: Reply to a sender with a U-label address keeps the address', a
   await expect(compose(page).locator('input[name=to]')).toHaveValue(new RegExp(`jürgen@${IDN.u}`))
 })
 
-test('WM-IDN-009: Reply all drops me when my address is written with the other form of the domain', async ({ page, bed }) => {
+test('WM-IDN-009: Reply all drops me when my address is written with the other form of the domain', async ({
+  page,
+  bed,
+}) => {
   knownBug('IDN-UI-2', 'Reply all keeps ben@bücher.example in the recipients of the reply')
   const subject = unique('reply all forms')
   await inbound(bed, {
@@ -132,7 +154,9 @@ test.describe('contacts and suggestions', () => {
     await createCard(bed, user(ANNA), 'Moritz Fischer', `moritz@${IDN.u}`)
   })
 
-  test('WM-IDN-010: typing the domain in its U-label form suggests a contact stored with the U-label', async ({ page }) => {
+  test('WM-IDN-010: typing the domain in its U-label form suggests a contact stored with the U-label', async ({
+    page,
+  }) => {
     await webmailSignIn(page, ANNA)
     await page.keyboard.press('c')
     await compose(page).locator('input[name=to]').fill('moritz')
@@ -157,8 +181,15 @@ test.describe('contacts and suggestions', () => {
 })
 
 test.describe('search', () => {
-  test('WM-IDN-013: searching from:<A-label> finds a message whose From has the U-label', async ({ page, bed }) => {
-    const subject = unique('search forms')
+  const subject = unique('search forms')
+  const search = async (page: Page, query: string) => {
+    const box = page.getByRole('searchbox').first()
+    await box.fill(query)
+    await box.press('Enter')
+  }
+  const row = (page: Page) => page.locator('.row:not(.placeholder)', { hasText: subject })
+
+  test.beforeAll(async ({ bed }) => {
     await inbound(bed, {
       to: `anna@${IDN.a}`,
       mailFrom: `jürgen@${IDN.u}`,
@@ -166,11 +197,24 @@ test.describe('search', () => {
       headers: `From: Jürgen <jürgen@${IDN.u}>\nTo: anna@${IDN.a}`,
       subject,
     })
+  })
+
+  test('WM-IDN-013: searching from:<U-label> finds a message whose From has the U-label', async ({ page }) => {
     await webmailSignIn(page, ANNA)
-    const box = page.getByRole('searchbox').first()
-    await box.fill(`from:${IDN.a} subject:"${subject}"`)
-    await box.press('Enter')
-    await expect(page.locator('.row:not(.placeholder)', { hasText: subject })).toHaveCount(1)
+    await expect(row(page)).toHaveCount(1)
+    await expect(async () => {
+      await search(page, `from:${IDN.u} subject:"${subject}"`)
+      await expect(row(page)).toHaveCount(1, { timeout: 3000 })
+    }).toPass({ timeout: 25_000 })
+  })
+
+  test('WM-IDN-014: searching from:<A-label> finds a message whose From has the U-label', async ({ page }) => {
+    await webmailSignIn(page, ANNA)
+    await expect(row(page)).toHaveCount(1)
+    await expect(async () => {
+      await search(page, `from:${IDN.a} subject:"${subject}"`)
+      await expect(row(page)).toHaveCount(1, { timeout: 3000 })
+    }).toPass({ timeout: 25_000 })
   })
 })
 

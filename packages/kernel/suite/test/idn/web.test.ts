@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import net from 'node:net'
 import { after, before, describe, it } from 'node:test'
+import { assertAscii } from './support/ascii.ts'
 import { type Bed, IDN, startBed } from './support/bed.ts'
 import { bug } from './support/bug.ts'
 
@@ -27,7 +28,9 @@ function raw(request: string): Promise<{ status: number; body: string; head: str
     const socket = net.connect(bed.server.http?.port as number, '127.0.0.1')
     let data = ''
     socket.setEncoding('utf8')
-    socket.on('data', (d) => void (data += d))
+    socket.on('data', (d) => {
+      data += d
+    })
     socket.on('close', () => {
       const [head = '', ...rest] = data.split('\r\n\r\n')
       resolve({ status: Number(head.split(' ')[1]), body: rest.join('\r\n\r\n'), head })
@@ -84,7 +87,7 @@ describe('H: client autoconfiguration', () => {
 
   it('the autoconfig document names only ASCII host names', async () => {
     const r = await config(`autoconfig.${IDN.a}`, `anna@${IDN.a}`)
-    assert.match(r.body.replace(/^[0-9a-f]+\r\n/, ''), /^[\x00-\x7f]*$/)
+    assertAscii(r.body)
   })
 
   const autodiscover = (address: string) => {
@@ -107,17 +110,26 @@ describe('H: client autoconfiguration', () => {
 })
 
 describe('H: certificate orders (ACME dry run: no CA is configured, so a valid order is answered 503)', () => {
-  const order = async (...names: string[]) => (await bed.operator.raw('POST', '/onboard/certificates', { names })).status
+  const order = async (...names: string[]) =>
+    (await bed.operator.raw('POST', '/onboard/certificates', { names })).status
 
   it('passes the name check for an A-label host name', async () => {
     assert.equal(await order(`mail.${IDN.a}`), 503)
   })
 
-  bug('IDN-ACME-1', 'a certificate name under an IDN top-level domain (xn--...) is refused as "not a DNS name"', async () => {
-    assert.equal(await order('mail.example.xn--zckzah'), 503)
-  })
+  bug(
+    'IDN-ACME-1',
+    'a certificate name under an IDN top-level domain (xn--...) is refused as "not a DNS name"',
+    async () => {
+      assert.equal(await order('mail.example.xn--zckzah'), 503)
+    },
+  )
 
-  bug('IDN-ACME-1', 'a certificate name in U-label form is refused instead of being ordered as its A-label', async () => {
-    assert.equal(await order(`mail.${IDN.u}`), 503)
-  })
+  bug(
+    'IDN-ACME-1',
+    'a certificate name in U-label form is refused instead of being ordered as its A-label',
+    async () => {
+      assert.equal(await order(`mail.${IDN.u}`), 503)
+    },
+  )
 })
