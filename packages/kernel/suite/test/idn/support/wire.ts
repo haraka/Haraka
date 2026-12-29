@@ -212,3 +212,40 @@ export class Pop3Client {
 
 export const b64 = (s: string): string => Buffer.from(s, 'utf8').toString('base64')
 export const plain = (user: string, pass: string): string => b64(`\0${user}\0${pass}`)
+
+/** ManageSieve (RFC 5804): quoted strings and `{n+}` literals; replies end at OK/NO/BYE. */
+export class SieveClient {
+  readonly d: Dialog
+  private constructor(d: Dialog) {
+    this.d = d
+  }
+
+  static async connect(port: number): Promise<SieveClient> {
+    const c = new SieveClient(await Dialog.connect(port))
+    await c.reply()
+    return c
+  }
+
+  async reply(): Promise<string[]> {
+    return this.d.until((l) => /^(OK|NO|BYE)\b/.test(l))
+  }
+
+  async cmd(line: string): Promise<string[]> {
+    await this.d.write(`${line}\r\n`)
+    return this.reply()
+  }
+
+  async login(user: string, pass: string): Promise<string> {
+    return (await this.cmd(`AUTHENTICATE "PLAIN" "${plain(user, pass)}"`)).at(-1) ?? ''
+  }
+
+  async putScript(name: string, script: string): Promise<string> {
+    const bytes = Buffer.byteLength(script, 'utf8')
+    await this.d.write(`PUTSCRIPT "${name}" {${bytes}+}\r\n${script}\r\n`)
+    return (await this.reply()).at(-1) ?? ''
+  }
+
+  close(): void {
+    this.d.close()
+  }
+}

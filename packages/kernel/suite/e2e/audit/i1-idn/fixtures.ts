@@ -2,6 +2,11 @@ import { expect, type Page, test as base } from '@playwright/test'
 import { type Api, apiAs, type Bed, IDN, startBed } from '../../../test/idn/support/bed.ts'
 
 export { expect, IDN }
+
+/** Marks the running test as a known bug: it asserts the correct behaviour and must fail until the bug is fixed. IDN_SHOW_BUGS=1 shows the real failure. */
+export function knownBug(id: string, what: string): void {
+  if (!process.env.IDN_SHOW_BUGS) test.fail(true, `BUG ${id}: ${what}`)
+}
 export type { Api }
 
 export const ANNA = { username: 'anna@xn--bcher-kva.example', password: 'anna-idn-password-1' }
@@ -35,6 +40,14 @@ export const test = base.extend<{ collected: void }, WorkerFixtures>({
   baseURL: async ({ bed }, use) => use(bed.url),
   collected: [async ({}, use) => use(), { auto: true }],
 })
+
+export async function webmailSignIn(page: Page, who: { username: string; password: string }): Promise<void> {
+  await page.goto('/webmail/')
+  await page.getByLabel('Email address').fill(who.username)
+  await page.getByLabel('Password').fill(who.password)
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await expect(page.locator('.app[data-status=ready]')).toBeAttached()
+}
 
 export async function adminSignIn(page: Page, who: { username: string; password: string }): Promise<void> {
   await page.goto('/admin/')

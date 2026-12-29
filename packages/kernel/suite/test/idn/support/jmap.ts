@@ -13,6 +13,9 @@ const USING = [
   'urn:ietf:params:jmap:mail',
   'urn:ietf:params:jmap:submission',
   'https://harakamail.com/jmap/webmail',
+  'urn:ietf:params:jmap:contacts',
+  'urn:ietf:params:jmap:calendars',
+  'urn:ietf:params:jmap:principals',
 ]
 
 export const basic = (u: User): string => `Basic ${Buffer.from(`${u.username}:${u.password}`, 'utf8').toString('base64')}`
@@ -93,4 +96,37 @@ export async function waitForSubject(bed: Bed, user: User, subject: string, ms =
     await new Promise((resolve) => setTimeout(resolve, 100))
   }
   return undefined
+}
+
+/** The id of the account JMAP names for a capability (`primaryAccounts`). */
+export async function accountFor(bed: Bed, user: User, capability: string): Promise<string> {
+  const res = await fetch(`${bed.url}/.well-known/jmap`, { headers: { authorization: basic(user) } })
+  return ((await res.json()) as { primaryAccounts: Record<string, string> }).primaryAccounts[capability] as string
+}
+
+/** A contact card with one e-mail address, in the user's default address book. */
+export async function createCard(bed: Bed, user: User, name: string, email: string): Promise<void> {
+  const accountId = await accountFor(bed, user, 'urn:ietf:params:jmap:contacts')
+  const [[, books]] = await jmap(bed, user, [['AddressBook/get', { accountId, ids: null }, 'b']])
+  const book = (books.list.find((b: { isDefault: boolean }) => b.isDefault) ?? books.list[0]).id
+  const [[, set]] = await jmap(bed, user, [
+    [
+      'ContactCard/set',
+      {
+        accountId,
+        create: {
+          c: {
+            '@type': 'Card',
+            version: '2.0',
+            kind: 'individual',
+            addressBookIds: { [book]: true },
+            name: { full: name },
+            emails: { e1: { address: email } },
+          },
+        },
+      },
+      's',
+    ],
+  ])
+  if (!set.created?.c) throw new Error(`ContactCard/set: ${JSON.stringify(set)}`)
 }
