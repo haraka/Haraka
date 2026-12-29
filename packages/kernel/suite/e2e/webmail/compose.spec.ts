@@ -283,6 +283,33 @@ test('invalid recipients are refused with a reason', async ({ page }) => {
   await expect(compose.getByRole('alert')).toHaveText('Not an email address: not-an-address')
 })
 
+test('a new message holds the focus before it is painted: typing into Subject at once stays there', async ({
+  page,
+}) => {
+  await login(page)
+  await page.evaluate(() => {
+    const typed = new Promise<{ to: string; subject: string }>((resolve) => {
+      new MutationObserver((_, observer) => {
+        const to = document.querySelector<HTMLInputElement>('input[name=to]')
+        const subject = document.querySelector<HTMLInputElement>('input[name=subject]')
+        if (to === null || subject === null) return
+        observer.disconnect()
+        subject.focus()
+        setTimeout(() => {
+          document.execCommand('insertText', false, 'Older')
+          resolve({ to: to.value, subject: subject.value })
+        }, 500)
+      }).observe(document.body, { childList: true, subtree: true })
+    })
+    Object.assign(window, { typed })
+  })
+  await page.keyboard.press('c')
+  expect(await page.evaluate(() => (window as unknown as { typed: Promise<object> }).typed)).toEqual({
+    to: '',
+    subject: 'Older',
+  })
+})
+
 test('reply quotes and threads; the draft autosaves; Escape closes and keeps it', async ({ page, request }) => {
   await login(page)
   await rows(page).first().click()
