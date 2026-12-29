@@ -145,6 +145,37 @@ describe('a message sent with DATA keeps its long lines', () => {
     }
 })
 
+describe('a client that sends the message before the reply to DATA', () => {
+    for (const length of [100, 700, 5000]) {
+        it(`is an early talker, with a first line of ${length} bytes`, async (tc) => {
+            // as haraka-plugin-early_talker does
+            const data = (next, conn) => setTimeout(() => (conn.early_talker ? next(deny) : next()), 5)
+            const script = [HELLO, MAIL, RCPT, ['DATA', `X-Long: ${'x'.repeat(length)}\r\n\r\nbody\r\n.`]]
+            const { replies } = await session(tc, script, { hooks: { data } })
+            assert.equal(replies[4], '554')
+        })
+    }
+})
+
+it('loop_respond() during a message locks the client out', async (tc) => {
+    const refuse = async ({ conn, until, replies }) => {
+        conn().loop_respond(554, 'no')
+        await until(() => replies().includes('554 no'))
+    }
+    const { replies, errors } = await session(tc, [...DELIVERY.slice(0, 4), refuse, 'NOOP', MAIL])
+    assert.deepEqual(replies.slice(-2), ['503', '503'])
+    assert.deepEqual(errors, [])
+})
+
+for (const hook of ['mail', 'data_post', 'queue']) {
+    it(`loop_respond() in ${hook} locks the client out`, async (tc) => {
+        const script = [...expected.find(([name]) => name === hook)[1], 'NOOP', MAIL, 'QUIT']
+        const result = await session(tc, script, { hooks: { [hook]: (next, conn) => conn.loop_respond(554, 'no') } })
+        assert.deepEqual(result.replies.slice(-4), ['554', '503', '503', '221'])
+        assert.deepEqual(result.errors, [])
+    })
+}
+
 describe('a plugin that pauses the connection', () => {
     const answers = { lookup_rdns: [ok, 'c.example.com'], rcpt: [ok], queue: [ok], queue_outbound: [ok] }
     const later = (fn) => setTimeout(fn, 2)
@@ -225,6 +256,7 @@ describe('a plugin that pauses the connection', () => {
             ({ until, ran }) => until(() => ran.includes('disconnect')),
         ]
         const result = await session(tc, script, { hooks })
+        assert.deepEqual(result.errors, [])
         assert.equal(outcome(result), '220 250 421 END')
     })
 })

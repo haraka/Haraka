@@ -45,6 +45,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix(auth_proxy): stop reading after a reply that is garbled or too long
 - fix(auth_proxy): accept replies without text
 - fix(connection): a message sent in the same packet as DATA keeps its long lines
+- fix(connection): a message sent before the reply to DATA marks an early talker, however long its lines
 - fix(connection): a late answer to DATA can't revive a session that has disconnected
 - fix(connection): an overlong line no longer crashes a session that a plugin paused before MAIL
 

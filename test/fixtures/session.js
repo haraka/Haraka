@@ -63,6 +63,14 @@ export async function session(tc, script, { hooks = {}, delay, relaying = false,
     const listener = net.createServer((socket) => {
         conn = connection.createConnection(socket, listener, Server.cfg)
         conn.relaying = relaying
+        const { process_data } = conn
+        conn.process_data = (data) => {
+            try {
+                process_data.call(conn, data)
+            } catch (err) {
+                errors.push(`uncaught: ${err.message}`) // it would end the process
+            }
+        }
         conn.logerror = conn.logcrit = (...args) => errors.push(args.join(' '))
     })
     await new Promise((resolve) => listener.listen(0, '127.0.0.1', resolve))

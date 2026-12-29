@@ -32,8 +32,8 @@ const next_activities = {
     [states.CMD]: [states.CMD, states.PAUSE_SMTP, states.LOOP, states.DATA],
     [states.PAUSE_SMTP]: [states.CMD, states.LOOP],
     [states.LOOP]: [states.LOOP, states.PAUSE_SMTP],
-    [states.DATA]: [states.CMD, AWAITING_REPLY],
-    [AWAITING_REPLY]: [states.CMD],
+    [states.DATA]: [states.CMD, states.LOOP, AWAITING_REPLY],
+    [AWAITING_REPLY]: [states.CMD, states.LOOP],
     [states.DISCONNECTING]: [],
     [states.DISCONNECTED]: [],
 }
@@ -638,12 +638,14 @@ class Connection {
         if (
             this.current_data &&
             !this.awaiting_data_reply &&
-            // what follows a command that still runs may be a message, if that command is DATA
-            this.#activity !== states.PAUSE_SMTP &&
             this.current_data.length > maxlength &&
             utils.indexOfLF(this.current_data, maxlength) === -1
         ) {
-            if (!this.#in_data) {
+            if (this.#activity === states.PAUSE_SMTP) {
+                // It may be a message, if the command that still runs is DATA. Either way the
+                // client didn't wait: no command is this long.
+                this.early_talker = true
+            } else if (!this.#in_data) {
                 // RFC 5321 §3.8: a server that closes the session answers 421
                 this.client.pause()
                 this.current_data = null
