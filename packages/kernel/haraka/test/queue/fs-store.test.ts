@@ -917,6 +917,42 @@ test('a deferred admin change applies when the attempt ends without an outcome: 
     assert.equal(await store.get(done.id), null)
   }))
 
+test('a lease that runs out while an admin change to its item is recorded ends at once and applies the change', () =>
+  withDir(async ({ open, log, records }) => {
+    let now = 1_700_000_000_000
+    // The first reading after `onRead` is armed is the in-flight check of the quarantine; it still sees the lease.
+    // Every later reading sees it expired, and a sweep starts while the quarantine holds the item.
+    let onRead: (() => void) | undefined
+    const clock = {
+      now: () => {
+        const at = now
+        const run = onRead
+        onRead = undefined
+        if (run) {
+          now += 60_000
+          run()
+        }
+        return at
+      },
+      monotonic: () => now,
+    }
+    const store = await open({ exclusive: true, watch: false, clock })
+    const item = await twoRcpts(store)
+    assert.equal((await store.lease(remote('x.example'), 1, 10_000)).length, 1)
+    let sweep: Promise<unknown> = Promise.resolve()
+    onRead = () => {
+      sweep = store.ready()
+    }
+    await store.quarantine(item.id, 'operator')
+    assert.ok(records.some((r) => r.msg === 'quarantine deferred until the current attempt ends'))
+    await sweep
+    assert.equal((await store.get(item.id))?.quarantined?.reason, 'operator')
+    assert.deepEqual(
+      log.of(item.id).map((e) => [e.event, e.attempt]),
+      [['deferred', 1]],
+    )
+  }))
+
 test(
   'a deferred admin change that fails is logged, and the item stays as its attempt left it',
   { skip: isRoot && 'root ignores permissions' },

@@ -1,5 +1,5 @@
 import { createPublicKey, generateKeyPair, type KeyObject, randomBytes } from 'node:crypto'
-import { mkdir, readdir, readFile, rename, rm, stat, utimes, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import { type DkimKey, type DkimKeyStore, dkimKey, fileKeyStore } from 'haraka/outbound'
@@ -31,6 +31,10 @@ export class DkimKeyError extends Error {
 
 const DAY_MS = 86_400_000
 const generateKeyPairAsync = promisify(generateKeyPair)
+
+/** Per-domain `keys.json`, beside the signer's key files, which ignore it. */
+type KeyTimes = Record<string, { createdAt: number; retiredAt?: number }>
+const TIMES_FILE = 'keys.json'
 
 const SELECTOR = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
 
@@ -104,8 +108,24 @@ export class DkimKeyDirectory implements DkimKeyStore {
     return state === 'active' ? path.join(base, `${selector}.pem`) : path.join(base, state, `${selector}.pem`)
   }
 
+  /** File times are the fallback for keys placed by hand: copying a key file resets its birth time, and a file system may have none. */
+  async #times(domain: string): Promise<KeyTimes> {
+    const text = await readFile(path.join(this.#domainDir(domain), TIMES_FILE), 'utf8').catch(() => '{}')
+    return JSON.parse(text) as KeyTimes
+  }
+
+  async #recordTimes(domain: string, change: (times: KeyTimes) => void): Promise<void> {
+    const times = await this.#times(domain)
+    change(times)
+    const file = path.join(this.#domainDir(domain), TIMES_FILE)
+    const tmp = `${file}.${randomBytes(6).toString('hex')}.tmp`
+    await writeFile(tmp, JSON.stringify(times))
+    await rename(tmp, file)
+  }
+
   async list(domain: string): Promise<DkimKeyFile[]> {
     const base = this.#domainDir(domain)
+    const times = await this.#times(domain)
     const out: DkimKeyFile[] = []
     for (const state of ['active', 'pending', 'retired'] as const) {
       const dir = state === 'active' ? base : path.join(base, state)
@@ -113,9 +133,20 @@ export class DkimKeyDirectory implements DkimKeyStore {
       for (const name of names.filter((n) => n.endsWith('.pem')).sort()) {
         const file = path.join(dir, name)
         const [pem, info] = await Promise.all([readFile(file), stat(file)])
-        const key = describe(dkimDomain(domain), name.slice(0, -4), state, pem, info.birthtimeMs || info.mtimeMs)
-        // retirement sets the mtime (activate)
-        out.push(state === 'retired' ? { ...key, keepUntil: info.mtimeMs + this.#retireAfterMs } : key)
+        const selector = name.slice(0, -4)
+        const recorded = times[selector]
+        const key = describe(
+          dkimDomain(domain),
+          selector,
+          state,
+          pem,
+          recorded?.createdAt ?? (info.birthtimeMs || info.mtimeMs),
+        )
+        out.push(
+          state === 'retired'
+            ? { ...key, keepUntil: (recorded?.retiredAt ?? info.mtimeMs) + this.#retireAfterMs }
+            : key,
+        )
       }
     }
     return out
@@ -137,8 +168,12 @@ export class DkimKeyDirectory implements DkimKeyStore {
       const tmp = `${file}.${randomBytes(6).toString('hex')}.tmp`
       await writeFile(tmp, pem, { mode: 0o600 })
       await rename(tmp, file)
+      const createdAt = this.#now()
+      await this.#recordTimes(domain, (times) => {
+        times[selector] = { createdAt }
+      })
       this.#changed()
-      return describe(dkimDomain(domain), selector, state, Buffer.from(pem), this.#now())
+      return describe(dkimDomain(domain), selector, state, Buffer.from(pem), createdAt)
     })
   }
 
@@ -153,13 +188,16 @@ export class DkimKeyDirectory implements DkimKeyStore {
       if (!key) throw new DkimKeyError('not-found', `no DKIM key ${selector} for ${domain}`)
       if (key.state === 'active') return keys
       await mkdir(path.join(this.#domainDir(domain), 'retired'), { recursive: true, mode: 0o700 })
-      const retiredAt = new Date(this.#now())
-      for (const old of keys.filter((k) => k.state === 'active' && k.algorithm === key.algorithm)) {
-        const file = this.#file(domain, 'retired', old.selector)
-        await rename(this.#file(domain, 'active', old.selector), file)
-        await utimes(file, retiredAt, retiredAt)
+      const retiredAt = this.#now()
+      const retiring = keys.filter((k) => k.state === 'active' && k.algorithm === key.algorithm)
+      for (const old of retiring) {
+        await rename(this.#file(domain, 'active', old.selector), this.#file(domain, 'retired', old.selector))
       }
       await rename(this.#file(domain, key.state, selector), this.#file(domain, 'active', selector))
+      await this.#recordTimes(domain, (times) => {
+        for (const old of retiring) times[old.selector] = { createdAt: old.createdAt, retiredAt }
+        times[selector] = { createdAt: key.createdAt }
+      })
       this.#changed()
       return this.list(domain)
     })
@@ -176,6 +214,9 @@ export class DkimKeyDirectory implements DkimKeyStore {
           `mail signed with ${selector} may still be verified: keep it and its record until ${new Date(key.keepUntil).toISOString()}`,
         )
       await rm(this.#file(domain, key.state, selector))
+      await this.#recordTimes(domain, (times) => {
+        delete times[selector]
+      })
     })
   }
 }
