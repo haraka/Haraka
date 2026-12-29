@@ -20,6 +20,30 @@ const test = base.extend<object, { tls: { url: string } }>({
 
 const TAP = 44
 
+test('the sign-in page does not pull the focus back to the username after a tap on Password', async ({ page }) => {
+  await page.addInitScript(() => {
+    const typed = new Promise<{ username: string; password: string }>((resolve) => {
+      new MutationObserver((_, observer) => {
+        const username = document.querySelector<HTMLInputElement>('input[name=username]')
+        const password = document.querySelector<HTMLInputElement>('input[name=password]')
+        if (username === null || password === null) return
+        observer.disconnect()
+        password.focus()
+        setTimeout(() => {
+          document.execCommand('insertText', false, 'secret')
+          resolve({ username: username.value, password: password.value })
+        }, 500)
+      }).observe(document, { childList: true, subtree: true })
+    })
+    Object.assign(window, { typed })
+  })
+  await page.goto('/admin/')
+  expect(await page.evaluate(() => (window as unknown as { typed: Promise<object> }).typed)).toEqual({
+    username: '',
+    password: 'secret',
+  })
+})
+
 test('AD-SHELL-010: the menu opens and closes by button, link, Escape and the backdrop; the name and webmail label hide', async ({
   page,
 }) => {
