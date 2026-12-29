@@ -49,6 +49,39 @@ export interface ShareTarget {
   readonly name: string
 }
 
+/** People and groups matching `query`: nothing before `MIN_SEARCH_LETTERS` letters are typed, and nothing while `active` is false. */
+function usePrincipalSearch(query: string, active: boolean): { found: readonly Principal[]; error: string } {
+  const { sharing } = useApp()
+  const [found, setFound] = useState<readonly Principal[]>([])
+  const [error, setError] = useState('')
+  useEffect(() => {
+    if (!active || !searchable(query)) {
+      setFound([])
+      setError('')
+      return
+    }
+    const t = setTimeout(() => {
+      sharing.findPrincipals(query).then(
+        (people) => {
+          setFound(people)
+          setError('')
+        },
+        (err) => {
+          setFound([])
+          setError(errorText(err))
+        },
+      )
+    }, 150)
+    return () => clearTimeout(t)
+  }, [query, active])
+  return { found, error }
+}
+
+function SearchHint({ query }: { query: string }): JSX.Element | null {
+  const t = useT(sharingText)
+  return searchable(query) ? null : <p class="muted">{t('share.minLetters', { letters: MIN_SEARCH_LETTERS })}</p>
+}
+
 /** Share a folder, calendar or address book: who has access at which level, add people or groups, remove them. */
 export function ShareDialog({ target, onClose }: { target: ShareTarget; onClose: () => void }): JSX.Element {
   const { sharing } = useApp()
@@ -56,9 +89,8 @@ export function ShareDialog({ target, onClose }: { target: ShareTarget; onClose:
   const [entries, setEntries] = useState<readonly ShareEntry[] | null>(null)
   const [hidden, setHidden] = useState(false)
   const [error, setError] = useState('')
-  const [searchError, setSearchError] = useState('')
   const [query, setQuery] = useState('')
-  const [found, setFound] = useState<readonly Principal[]>([])
+  const { found, error: searchError } = usePrincipalSearch(query, true)
   const [level, setLevel] = useState(SHARE_LEVELS[target.kind][target.kind === 'calendar' ? 1 : 0]?.id ?? 'read')
   const [busy, setBusy] = useState(false)
   const reload = async (): Promise<void> => {
@@ -70,26 +102,6 @@ export function ShareDialog({ target, onClose }: { target: ShareTarget; onClose:
   useEffect(() => {
     reload().catch((err) => setError(errorText(err)))
   }, [target.id])
-  useEffect(() => {
-    if (!searchable(query)) {
-      setFound([])
-      setSearchError('')
-      return
-    }
-    const t = setTimeout(() => {
-      sharing.findPrincipals(query).then(
-        (people) => {
-          setFound(people)
-          setSearchError('')
-        },
-        (err) => {
-          setFound([])
-          setSearchError(errorText(err))
-        },
-      )
-    }, 150)
-    return () => clearTimeout(t)
-  }, [query])
   // `closes`: the person lost the right to share, so the server no longer shows who has access
   const run = async (work: () => Promise<void>, closes = false): Promise<void> => {
     setBusy(true)
@@ -195,7 +207,7 @@ export function ShareDialog({ target, onClose }: { target: ShareTarget; onClose:
             ))}
           </select>
         </div>
-        {searchable(query) ? null : <p class="muted">{t('share.minLetters', { letters: MIN_SEARCH_LETTERS })}</p>}
+        <SearchHint query={query} />
         <ul class="share-found" aria-label={t('share.found')}>
           {found
             .filter((p) => !shared.has(p.id))
@@ -643,28 +655,12 @@ function DelegateDialog({
   const t = useT(sharingText)
   const [who, setWho] = useState<Principal | null>(initial.principal)
   const [query, setQuery] = useState('')
-  const [found, setFound] = useState<readonly Principal[]>([])
+  const { found, error: searchError } = usePrincipalSearch(query, who === null)
   const [rights, setRights] = useState<Delegation['rights']>(
     initial.d?.rights ?? { mailbox: SHARE_LEVELS.mailbox[0]?.rights },
   )
   const [send, setSend] = useState<SendRight | null>(initial.d?.send ?? null)
   const [error, setError] = useState('')
-  useEffect(() => {
-    if (who !== null) return
-    const t = setTimeout(() => {
-      sharing.findPrincipals(query).then(
-        (ps) => {
-          setFound(ps.filter((p) => p.type === 'individual'))
-          setError('')
-        },
-        (err) => {
-          setFound([])
-          setError(errorText(err))
-        },
-      )
-    }, 150)
-    return () => clearTimeout(t)
-  }, [query, who])
   const save = async (remove = false): Promise<void> => {
     if (who === null) return
     if (!remove && initial.d === null && emptyGrant(rights, send)) return setError(t('delegate.empty'))
@@ -701,14 +697,17 @@ function DelegateDialog({
               value={query}
               onInput={(e) => setQuery(e.currentTarget.value)}
             />
+            <SearchHint query={query} />
             <ul class="share-found" aria-label={t('delegate.people')}>
-              {found.map((p) => (
-                <li key={p.id}>
-                  <button type="button" class="link" onClick={() => setWho(p)}>
-                    {principalLabel(p, p.id)}
-                  </button>
-                </li>
-              ))}
+              {found
+                .filter((p) => p.type === 'individual')
+                .map((p) => (
+                  <li key={p.id}>
+                    <button type="button" class="link" onClick={() => setWho(p)}>
+                      {principalLabel(p, p.id)}
+                    </button>
+                  </li>
+                ))}
             </ul>
           </>
         ) : null}
@@ -744,9 +743,9 @@ function DelegateDialog({
             ))}
           </select>
         </label>
-        {error ? (
+        {error || searchError ? (
           <p class="error" role="alert">
-            {error}
+            {error || searchError}
           </p>
         ) : null}
         <div class="form-foot">

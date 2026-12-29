@@ -1,5 +1,35 @@
 import net from 'node:net'
+import { waitFor } from '@haraka/testing'
 import type { InjectedConnection, Server } from 'haraka'
+
+/**
+ * Sends each chunk once the reply to the one before has arrived, and returns everything received. For octets that are
+ * not valid UTF-8, which no client here can write.
+ */
+export async function rawExchange(
+  port: number,
+  steps: readonly (readonly [bytes: Buffer, reply: RegExp])[],
+  encoding: 'utf8' | 'latin1' = 'utf8',
+): Promise<string> {
+  const socket = net.connect(port, '127.0.0.1')
+  let received = ''
+  socket.setEncoding(encoding)
+  socket.on('data', (d: string) => {
+    received += d
+  })
+  try {
+    await new Promise<void>((resolve) => socket.once('connect', resolve))
+    for (const [bytes, reply] of steps) {
+      socket.write(bytes)
+      await waitFor(() => reply.test(received), `a reply matching ${reply}`).catch((err: Error) => {
+        throw new Error(`${err.message}; received: ${received}`)
+      })
+    }
+    return received
+  } finally {
+    socket.destroy()
+  }
+}
 
 /** A line-oriented raw TCP client: send lines, read replies. UTF-8 both ways. */
 export class Dialog {
