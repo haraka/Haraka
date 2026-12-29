@@ -515,7 +515,7 @@ export class SmtpTransport implements OutboundTransport {
       mailParams: params as EsmtpParams,
       rcpts: sendable.map((r) => ({
         address: downgraded?.wire.get(r) ?? r.address.address,
-        params: rcptParams(caps, recipientDsn(r.params)),
+        params: rcptParams(caps, recipientDsn(r.params), (params as EsmtpParams).SMTPUTF8 === true),
       })),
     }
     const tx = await client.transaction(env, source.stream(downgraded?.head))

@@ -17,7 +17,7 @@ const fail = (kind: Pop3ParseError['kind'], keyword: string, message: string): P
 
 const ok = (command: Pop3Command): ParseResult => ({ ok: true, command })
 
-const NO_ARGS = new Set(['CAPA', 'STLS', 'STAT', 'NOOP', 'RSET', 'QUIT', 'LAST'] as const)
+const NO_ARGS = new Set(['CAPA', 'STLS', 'UTF8', 'STAT', 'NOOP', 'RSET', 'QUIT', 'LAST'] as const)
 type NoArgName = typeof NO_ARGS extends Set<infer N> ? N : never
 
 /**

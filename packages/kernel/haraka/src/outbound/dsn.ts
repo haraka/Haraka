@@ -1,8 +1,10 @@
+import { isAscii } from 'node:buffer'
 import { randomBytes } from 'node:crypto'
 import type { EnhancedStatus, Reply } from '#core'
 import { date_to_str } from '@haraka/utils'
 import { encode, wrap } from 'libqp'
-import { displayAddress } from '#idna'
+import { addressWithALabel, displayAddress } from '#idna'
+import { asciiText } from '@haraka/smtp'
 import { isUtf8 } from './address.ts'
 
 export type DsnAction = 'failed' | 'delayed' | 'delivered' | 'relayed'
@@ -56,6 +58,9 @@ const SUMMARIES: Record<DsnAction, string> = {
   relayed: 'Your message was relayed to a server that does not return delivery notifications. Recipients:',
 }
 
+/** RFC 6532 §3.7: a message with UTF-8 header values is a `message/global`. */
+const hasUtf8Headers = (original: Uint8Array): boolean => !isAscii(headersOf(original))
+
 function headersOf(original: Uint8Array): Uint8Array {
   const b = Buffer.from(original.buffer, original.byteOffset, original.byteLength)
   const crlf = b.indexOf('\r\n\r\n')
@@ -74,9 +79,6 @@ function textPart(text: string): string {
   return `Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n${qp}`
 }
 
-/** RFC 3464 status fields are ASCII; only a report with UTF-8 addresses is `message/global-delivery-status` (RFC 6533). */
-const asciiOnly = (text: string): string => text.replace(/[^\p{ASCII}]/gu, '?')
-
 const diagnostic = (r: Reply, field: (text: string) => string): string =>
   `smtp; ${r.code}${r.enhanced ? ` ${r.enhanced}` : ''} ${field(r.lines.join(' '))}`
 
@@ -91,7 +93,7 @@ export function buildDsn(input: DsnInput): Uint8Array {
   const global = input.recipients.some((r) => isUtf8(r.address) || (r.orcpt && isUtf8(r.orcpt.address)))
   const lines: string[] = [
     `From: Mail Delivery System <MAILER-DAEMON@${input.reportingMta}>`,
-    `To: <${clean(input.to)}>`,
+    `To: <${addressWithALabel(clean(input.to))}>`,
     `Subject: ${SUBJECTS[kind]}`,
     `Date: ${date_to_str(new Date(input.now))}`,
     `Message-ID: ${messageId}`,
@@ -104,7 +106,8 @@ export function buildDsn(input: DsnInput): Uint8Array {
     '',
     `--${boundary}`,
   ]
-  const field = (text: string) => (global ? clean(text) : asciiOnly(clean(text)))
+  // RFC 3464 status fields are ASCII; only a report with UTF-8 addresses is `message/global-delivery-status` (RFC 6533 §4.1)
+  const field = (text: string) => (global ? clean(text) : asciiText(clean(text)))
   const explanation = [`This is the mail system at ${input.reportingMta}.`, '', SUMMARIES[kind], '']
   for (const r of input.recipients) {
     const why = r.diagnostic
@@ -116,6 +119,7 @@ export function buildDsn(input: DsnInput): Uint8Array {
   lines.push(
     `--${boundary}`,
     `Content-Type: message/${global ? 'global-' : ''}delivery-status`,
+    ...(global ? ['Content-Transfer-Encoding: 8bit'] : []),
     '',
     `Reporting-MTA: dns; ${input.reportingMta}`,
   )
@@ -132,9 +136,19 @@ export function buildDsn(input: DsnInput): Uint8Array {
     if (r.willRetryUntil !== undefined) lines.push(`Will-Retry-Until: ${date_to_str(new Date(r.willRetryUntil))}`)
   }
   const full = input.ret === 'FULL' && input.original.byteLength <= (input.maxFullBytes ?? 10 * 1024 * 1024)
-  lines.push('', `--${boundary}`, full ? 'Content-Type: message/rfc822' : 'Content-Type: text/rfc822-headers', '', '')
-  const head = Buffer.from(lines.join('\r\n'))
   const body = full ? input.original : headersOf(input.original)
+  const utf8Headers = hasUtf8Headers(input.original)
+  const returned = full
+    ? utf8Headers
+      ? 'message/global'
+      : 'message/rfc822'
+    : utf8Headers
+      ? 'message/global-headers'
+      : 'text/rfc822-headers'
+  lines.push('', `--${boundary}`, `Content-Type: ${returned}`)
+  if (!isAscii(body)) lines.push('Content-Transfer-Encoding: 8bit')
+  lines.push('', '')
+  const head = Buffer.from(lines.join('\r\n'))
   const tail = Buffer.from(`${body.byteLength && !endsWithNewline(body) ? '\r\n' : ''}\r\n--${boundary}--\r\n`)
   return Buffer.concat([head, body, tail])
 }

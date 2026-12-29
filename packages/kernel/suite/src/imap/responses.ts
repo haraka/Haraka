@@ -57,6 +57,8 @@ export type ResponseCode =
   | { readonly code: 'COPYUID'; readonly uidValidity: UidValidity; readonly from: string; readonly to: string }
   | { readonly code: 'HIGHESTMODSEQ'; readonly modseq: Modseq }
   | { readonly code: 'MODIFIED'; readonly set: string }
+  /** RFC 6858 §3: the UIDs whose FETCH data was a surrogate. */
+  | { readonly code: 'DOWNGRADED'; readonly uids: string }
   | { readonly code: 'MAILBOXID'; readonly id: string }
   | {
       readonly code: 'METADATA'

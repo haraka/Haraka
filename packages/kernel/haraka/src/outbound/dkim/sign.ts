@@ -1,4 +1,5 @@
 import { createHash, createPrivateKey, type KeyObject, sign } from 'node:crypto'
+import { canonicalDomain } from '#idna'
 import { BodyCanonicalizer, type Canon, relaxedHeader, simpleHeader } from './canon.ts'
 
 export type DkimAlgorithm = 'rsa-sha256' | 'ed25519-sha256'
@@ -223,7 +224,7 @@ export function signedDomains(fields: readonly DkimHeader[]): Set<string> {
   for (const f of fields) {
     if (f.name.toLowerCase() !== 'dkim-signature') continue
     const d = /(?:^|;)\s*d\s*=\s*([^;\s]+)/.exec(f.raw.replace(/\r\n/g, ''))?.[1]
-    if (d) out.add(d.toLowerCase())
+    if (d) out.add(canonicalDomain(d) ?? d.toLowerCase())
   }
   return out
 }

@@ -13,7 +13,7 @@ engine. Sockets come from `haraka/wire`.
 - Extensions: PIPELINING (RFC 2920 group check, early-talker detection; DATA pipelined behind RCPTs that all
   failed gets 554, BDAT 503 with its chunk discarded, both `no-valid-recipients`), SIZE, 8BITMIME, BINARYMIME, SMTPUTF8,
   ENHANCEDSTATUSCODES (codes on every 2xx/4xx/5xx reply but the HELO/EHLO one, with or without EHLO), STARTTLS, AUTH (334 continuations, 12288-octet lines, initial response redacted),
-  DSN, CHUNKING/BDAT, REQUIRETLS, LIMITS, DELIVERBY, MT-PRIORITY. Parameters of extensions not offered get 555;
+  DSN (ORCPT of the `utf-8` address type, RFC 6533), CHUNKING/BDAT, REQUIRETLS, LIMITS, DELIVERBY, MT-PRIORITY. Replies are ASCII (RFC 6531 §3.7.4): a domain becomes its A-label and another non-ASCII character `\x{HEX}`, except a 251 or 551 after MAIL with SMTPUTF8 and the answers to VRFY with SMTPUTF8. Parameters of extensions not offered get 555;
   a MAIL parameter named for an offered keyword without a rule (a v3 plugin's own capability) is accepted.
 - DATA path: per-chunk dot-unstuffing, size limit (`message-too-large`), body passed on as subarrays of the input.
 - Smuggling defences: a bare CR in a command → 500, a command ending in a bare LF too unless `normalise`; in DATA a CR

@@ -1,6 +1,14 @@
 import type { Cancellable, Uid } from 'haraka/core'
 import type { MimePart } from '@haraka/message-index'
 import { type AccountStore, type MessageMeta, type MetaField, StoreError } from '#store'
+import {
+  surrogateBodyStructure,
+  surrogateEnvelope,
+  surrogateHeader,
+  surrogateReplacements,
+  surrogateSize,
+  surrogateSlice,
+} from '#store/surrogate'
 import type { FetchItem, Section } from '../ast.ts'
 import type { FetchResponseItem } from '../responses.ts'
 
@@ -13,6 +21,11 @@ export interface FetchOptions {
   readonly modseq: boolean
   /** CONDSTORE is enabled: a FETCH that set `\\Seen` reports the new MODSEQ with the FLAGS. */
   readonly condstore: boolean
+  /**
+   * The session cannot take UTF-8 (no ENABLE UTF8=ACCEPT): it gets the surrogate message of RFC 6858, and the UIDs
+   * that differ from the original are added here for the DOWNGRADED code.
+   */
+  readonly downgraded?: Set<Uid>
 }
 
 type BodyItem = Extract<FetchItem, { item: 'BODY[]' | 'BINARY[]' | 'BINARY.SIZE' }>
@@ -524,6 +537,7 @@ async function body(
   item: BodyItem | { item: 'RFC822' | 'RFC822.HEADER' | 'RFC822.TEXT' },
   parts: Map<string, DecodedPart>,
   signal: Cancellable,
+  downgraded: Set<Uid> | undefined,
 ): Promise<FetchResponseItem> {
   const index = meta.index
   const blob = meta.blob
@@ -546,15 +560,23 @@ async function body(
   const out = named ? (item.item as 'RFC822' | 'RFC822.HEADER' | 'RFC822.TEXT') : 'BODY[]'
   if (section.fields) {
     const header = await readAll(await store.openPart({ blob, start: range.start, end: range.end }, signal))
-    const data = filterHeader(header, section.fields, section.text === 'HEADER.FIELDS.NOT')
+    const filtered = filterHeader(header, section.fields, section.text === 'HEADER.FIELDS.NOT')
+    const surrogate = downgraded && surrogateHeader(filtered)
+    if (surrogate) downgraded.add(meta.uid)
+    const data = surrogate || filtered
     const [from, to] = clip(data.length, partial)
     return { item: 'BODY[]', section, origin: partial ? from : null, size: to - from, data: data.subarray(from, to) }
   }
-  const [from, to] = clip(range.end - range.start, partial)
+  const open = (start: number, end: number) => store.openPart({ blob, start, end }, signal)
+  const replacements = downgraded && resolved ? await surrogateReplacements(index.root, range, open) : []
+  if (replacements.length) downgraded?.add(meta.uid)
+  const [from, to] = clip(surrogateSize(range, replacements), partial)
   const size = to - from
   if (size === 0)
     return { item: out, section: respSection, origin: partial ? from : null, size: 0, data: new Uint8Array(0) }
-  const stream = await store.openPart({ blob, start: range.start + from, end: range.start + to }, signal)
+  const stream = replacements.length
+    ? surrogateSlice(open, range, replacements, from, to)
+    : await open(range.start + from, range.start + to)
   if (size > INLINE_SECTION)
     return { item: out, section: respSection, origin: partial ? from : null, size, data: stream.pipeThrough(nulTo80()) }
   const data = withoutNul(await readAll(stream))
@@ -598,6 +620,7 @@ function metaItem(
   meta: MessageMeta,
   i: FetchItem,
   flags: (meta: MessageMeta) => readonly string[],
+  downgraded: Set<Uid> | undefined,
 ): FetchResponseItem | null {
   switch (i.item) {
     case 'FLAGS':
@@ -608,11 +631,19 @@ function metaItem(
       return { item: 'SAVEDATE', date: meta.saveDate ?? null }
     case 'RFC822.SIZE':
       return { item: 'RFC822.SIZE', size: meta.size as number }
-    case 'ENVELOPE':
-      return { item: 'ENVELOPE', envelope: meta.envelope as NonNullable<MessageMeta['envelope']> }
+    case 'ENVELOPE': {
+      const envelope = meta.envelope as NonNullable<MessageMeta['envelope']>
+      const shown = downgraded ? surrogateEnvelope(envelope) : envelope
+      if (shown !== envelope) downgraded?.add(meta.uid)
+      return { item: 'ENVELOPE', envelope: shown }
+    }
     case 'BODY':
-    case 'BODYSTRUCTURE':
-      return { item: i.item, body: meta.bodyStructure as NonNullable<MessageMeta['bodyStructure']> }
+    case 'BODYSTRUCTURE': {
+      const body = meta.bodyStructure as NonNullable<MessageMeta['bodyStructure']>
+      const shown = downgraded ? surrogateBodyStructure(body) : body
+      if (shown !== body) downgraded?.add(meta.uid)
+      return { item: i.item, body: shown }
+    }
     case 'EMAILID':
       return { item: 'EMAILID', id: meta.emailId ?? null }
     case 'THREADID':
@@ -645,7 +676,7 @@ export function fetchMetaResponse(
   const out: FetchResponseItem[] = []
   if (opts.uid || plan.hasUid) out.push({ item: 'UID', uid: meta.uid })
   for (const i of items) {
-    const item = metaItem(meta, i, opts.flags)
+    const item = metaItem(meta, i, opts.flags, opts.downgraded)
     if (item !== null) out.push(item)
   }
   appendFetchTail(out, meta, opts, plan)
@@ -671,9 +702,9 @@ export async function fetchResponse(
   const parts = new Map<string, DecodedPart>()
   for (const i of items) {
     if (i.item === 'UID' || i.item === 'MODSEQ') continue
-    const item = metaItem(meta, i, opts.flags)
+    const item = metaItem(meta, i, opts.flags, opts.downgraded)
     if (item !== null) out.push(item)
-    else out.push(await body(store, meta, bodyItem(i) ? i : (i as { item: 'RFC822' }), parts, signal))
+    else out.push(await body(store, meta, bodyItem(i) ? i : (i as { item: 'RFC822' }), parts, signal, opts.downgraded))
   }
   appendFetchTail(out, meta, opts, plan)
   return out

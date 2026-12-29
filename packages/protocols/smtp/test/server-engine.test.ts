@@ -276,7 +276,7 @@ describe('server engine: sequence and parameters', () => {
       Buffer.from('MAIL FROM:<ü@b.test> SMTPUTF8\r\n'),
       Buffer.from('RCPT TO:<ü@d.test>\r\n'),
     )
-    assert.deepEqual(h.codes, [553, 250, 553, 250, 250, 250])
+    assert.deepEqual(h.codes, [550, 250, 553, 250, 250, 250])
     const ev = h.events.findLast((e) => e.type === 'command')
     assert.deepEqual(ev?.type === 'command' && ev.command, {
       verb: 'RCPT',

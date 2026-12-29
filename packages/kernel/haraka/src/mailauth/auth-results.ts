@@ -1,6 +1,9 @@
 import { definePolicyFor, type MessageBody } from '#core'
+import { canonicalDomain } from '#idna'
 import { schema } from '@haraka/config/schema'
 import type { SmtpHooks } from 'haraka'
+import type { DKIMVerifyResult } from 'mailauth'
+import { formatAuthHeaderRow } from 'mailauth/lib/tools'
 import { AUTH_PASS, type AuthResultsConfig, authResultsConfigShape, authservId, ownAuthservId } from './authserv.ts'
 import { skipForRelay } from './checks.ts'
 import { verificationsOf } from './verify.ts'
@@ -8,6 +11,22 @@ import { verificationsOf } from './verify.ts'
 export * from './authserv.ts'
 
 const oneLine = (s: string) => s.replace(/(?<!\s)\s*\r?\n\s*/g, ' ').trim()
+
+/**
+ * The field text of one DKIM result. The default mode reports `header.i` as signed, so a U-label `d=` would put UTF-8
+ * into a field that a reader without it may get (RFC 8616 §3, RFC 8601 §1.5.2); the A-label is valid either way.
+ */
+function dkimInfo({ status, info }: DKIMVerifyResult['results'][number]): string {
+  const identity = status.header?.i
+  if (typeof identity !== 'string') return info
+  const at = identity.lastIndexOf('@') + 1
+  const domain = identity.slice(at)
+  if (/^\p{ASCII}*$/u.test(domain)) return info
+  return formatAuthHeaderRow('dkim', {
+    ...status,
+    header: { ...status.header, i: `${identity.slice(0, at)}${canonicalDomain(domain) ?? domain}` },
+  })
+}
 
 /**
  * Writes one Authentication-Results field (RFC 8601) from the SPF, DKIM, ARC and DMARC results of the transaction,
@@ -27,7 +46,7 @@ export const authResultsPolicy = definePolicyFor<SmtpHooks<MessageBody>>()<AuthR
     const v = verificationsOf(ctx.txn)
     const parts: string[] = ctx.session.auth === null ? [] : [AUTH_PASS]
     const [spf, dkim, arc, dmarc] = await Promise.all([v.spf, v.dkim, v.arc, v.dmarc])
-    for (const r of dkim?.results ?? []) parts.push(oneLine(r.info))
+    for (const r of dkim?.results ?? []) parts.push(oneLine(dkimInfo(r)))
     if (spf) parts.push(oneLine(spf.info))
     if (arc?.info) parts.push(oneLine(arc.info))
     const dmarcResult = dmarc?.result

@@ -356,6 +356,12 @@ export function appendMessage(r: Reader, ctx: Ctx): AppendMessage {
       const kind = r.word()
       r.sp()
       if (kind === 'URL') return { kind, url: r.astring() }
+      if (kind === 'UTF8' && ctx.capabilities.has('UTF8=ACCEPT')) {
+        r.char('(')
+        const text = r.literal(true)
+        r.char(')')
+        return { kind: 'TEXT', text }
+      }
       if (kind !== 'TEXT') throw new Fail('Invalid CATENATE part')
       return { kind, text: r.literal(false) }
     })

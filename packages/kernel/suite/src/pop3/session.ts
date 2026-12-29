@@ -12,7 +12,8 @@ import {
   type Uid,
 } from 'haraka/core'
 import type { AuthFailureReason, AuthResult, SaslContext, SaslExchange, SaslService, SaslStep } from '#auth'
-import { type AccountStore, type ChangeOrigin, type StoreService, StoreError, uidSet } from '#store'
+import { type AccountStore, type ChangeOrigin, type MessageMeta, type StoreService, StoreError, uidSet } from '#store'
+import { surrogateReplacements, surrogateSize, surrogateSlice } from '#store/surrogate'
 import type { DriverConnection } from 'haraka/wire'
 import type { Pop3Command, Pop3Reply } from './ast.ts'
 import type { Pop3Config } from './config.ts'
@@ -67,6 +68,9 @@ const err = (text: string, code?: Pop3Reply['code']): Pop3Input => ({
 const closeWith = (reply: Pop3Reply): Pop3Input => ({ type: 'close', reply })
 const TEMP_FAILURE = err('Temporary failure, try again later', 'SYS/TEMP')
 const NO_SUCH_MESSAGE = err('No such message')
+/** RFC 4013 §2.3 prohibited output: control, private use, surrogate, non-character and display-changing code points. */
+const PROHIBITED_CREDENTIAL =
+  /[\p{Cc}\p{Co}\p{Cs}\p{Noncharacter_Code_Point}\u{FFF9}-\u{FFFD}\u{2FF0}-\u{2FFB}\u200E\u200F\u202A-\u202E\u206A-\u206F\u{E0001}\u{E0020}-\u{E007F}]/u
 const PASSWORD_MECHANISMS = new Set(['PLAIN', 'LOGIN'])
 /** RFC 4648 base64, padded; RFC 5034 §4 responses carry nothing else. */
 const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/
@@ -109,6 +113,8 @@ export class Pop3Session {
   #state: Pop3State = 'authorization'
   #tls: TlsInfo | null
   #user: string | null = null
+  /** RFC 6856 §2.1: messages are sent as stored; otherwise as the RFC 6858 surrogate. */
+  #utf8 = false
   #exchange: SaslExchange | null = null
   /** SASL success with additional data (RFC 5034 §4): sent as a challenge, the client's empty line completes it. */
   #pending: AuthIdentity | null = null
@@ -257,7 +263,7 @@ export class Pop3Session {
   }
 
   get #stlsOffered(): boolean {
-    return this.#opts.starttls && this.#opts.config.main.stls && this.#tls === null
+    return this.#opts.starttls && this.#opts.config.main.stls && this.#tls === null && !this.#utf8
   }
 
   #mechanisms(): string[] {
@@ -276,6 +282,8 @@ export class Pop3Session {
 
   #capa(): Pop3Input {
     const lines = ['TOP', 'UIDL', 'RESP-CODES', 'AUTH-RESP-CODE', 'PIPELINING']
+    const usernames = this.#state === 'authorization' && this.#passwordsAllowed
+    lines.push(usernames ? 'UTF8 USER' : 'UTF8')
     if (this.#state === 'authorization') {
       if (this.#passwordsAllowed) lines.push('USER')
       const mechanisms = this.#mechanisms()
@@ -291,6 +299,7 @@ export class Pop3Session {
     switch (command.name) {
       case 'USER':
         if (!this.#passwordsAllowed) return err('USER needs TLS; use STLS first')
+        if (PROHIBITED_CREDENTIAL.test(command.user)) return err('The user name has a character that is not allowed')
         this.#user = command.user
         return ok('Send PASS')
       case 'PASS': {
@@ -298,6 +307,7 @@ export class Pop3Session {
         if (user === null) return this.#badCommand('USER first')
         this.#user = null
         if (!this.#passwordsAllowed) return err('PASS needs TLS; use STLS first')
+        if (PROHIBITED_CREDENTIAL.test(command.password)) return err('The password has a character that is not allowed')
         const result: AuthResult = await this.#opts.sasl.verifyPassword(
           user,
           command.password,
@@ -309,7 +319,11 @@ export class Pop3Session {
       }
       case 'AUTH':
         return this.#auth(command.mechanism, command.initial)
+      case 'UTF8':
+        this.#utf8 = true
+        return ok('UTF-8 mode on')
       case 'STLS':
+        if (this.#utf8) return err('STLS is not allowed after UTF8')
         if (!this.#stlsOffered) return err(this.#tls ? 'Already using TLS' : 'STLS is not available')
         this.#conn.log.debug('STLS: starting TLS')
         return { type: 'starttls', reply: { ok: true, text: 'Begin TLS negotiation' } }
@@ -476,15 +490,23 @@ export class Pop3Session {
     const signal = this.#conn.signal
     const uids = uidSet([m.uid])
     let present = false
-    for await (const page of store.fetchMeta(inbox, uids, ['size'], {}, signal)) present ||= page.length > 0
+    let index: MessageMeta['index']
+    for await (const page of store.fetchMeta(inbox, uids, this.#utf8 ? ['size'] : ['size', 'index'], {}, signal)) {
+      present ||= page.length > 0
+      index = page[0]?.index
+    }
     if (!present) {
       this.#conn.log.info(`message ${msg} (uid ${m.uid}) was expunged by another session`)
       return err(`Message ${msg} was removed by another session`)
     }
     if (top === undefined && this.#opts.config.main.retr_sets_seen)
       await store.store(inbox, uids, { op: 'add', flags: ['\\Seen'] }, null, this.#origin, signal)
-    const source = await store.openPart({ blob: m.blob, start: 0, end: m.size }, signal)
-    const reply: Pop3Reply = { ok: true, text: top === undefined ? `${m.size} octets` : 'Top of message follows' }
+    const open = (start: number, end: number) => store.openPart({ blob: m.blob, start, end }, signal)
+    const whole = { start: 0, end: m.size }
+    const replacements = index ? await surrogateReplacements(index.root, whole, open) : []
+    const size = surrogateSize(whole, replacements)
+    const source = replacements.length ? surrogateSlice(open, whole, replacements, 0, size) : await open(0, m.size)
+    const reply: Pop3Reply = { ok: true, text: top === undefined ? `${size} octets` : 'Top of message follows' }
     return top === undefined ? { type: 'message', reply, source } : { type: 'message', reply, source, topLines: top }
   }
 

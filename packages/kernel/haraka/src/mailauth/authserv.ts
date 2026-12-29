@@ -1,6 +1,7 @@
 import type { Infer } from '@haraka/config/schema'
 // the state module alone: the webmail bundle loads this file, and '#core' needs Node
 import { defineNote } from '#core/state'
+import { canonicalDomain } from '#idna'
 
 /**
  * Who wrote an Authentication-Results field (RFC 8601). Free of the checks' dependencies, so the server core and the
@@ -33,12 +34,19 @@ export const authResultsConfigShape = {
 
 export type AuthResultsConfig = Infer<typeof authResultsConfigShape>
 
-/** This server's authserv-id, lower case: auth_results.ini `[main] authserv_id`, else `me`. */
+/**
+ * An authserv-id as compared and written: lower case, a domain as its A-label. RFC 8601 §5 compares the ids of an
+ * internationalized message as U-labels; the A-label is the same name and needs no UTF-8 in the field.
+ */
+export const authservKey = (id: string): string => canonicalDomain(id) ?? id.toLowerCase()
+
+/** This server's authserv-id: auth_results.ini `[main] authserv_id`, else `me`. */
 export const ownAuthservId = (config: AuthResultsConfig, me: string): string =>
-  (config.main.authserv_id ?? me).toLowerCase()
+  authservKey(config.main.authserv_id ?? me)
 
 /**
- * The authserv-id of an Authentication-Results value (RFC 8601 §2.2): comments, CFWS, a version and quotes dropped.
+ * The authserv-id of an Authentication-Results value (RFC 8601 §2.2), as `authservKey`: comments, CFWS, a version and
+ * quotes dropped.
  * One pass with a nesting depth: the value is sender-controlled, and stripping comments level by level is quadratic.
  */
 export function authservId(value: string): string {
@@ -64,7 +72,7 @@ export function authservId(value: string): string {
   }
   const token = start < 0 ? '' : value.slice(start, end)
   const quoted = token.length > 1 && token.startsWith('"') && token.endsWith('"')
-  return (quoted ? token.slice(1, -1) : token).toLowerCase()
+  return authservKey(quoted ? token.slice(1, -1) : token)
 }
 
 /** The name an Authentication-Results field takes once no reader may trust it (v3 `clean_auth_results`). */
