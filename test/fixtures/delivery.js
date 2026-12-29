@@ -273,15 +273,26 @@ export async function deliver(
         // a second fate, or a second release of the queue slot, would come late
         await sleep(20)
 
-        const queued = []
-        for (const file of await fs.promises.readdir(queuelib.queue_dir)) {
-            const todo = await queuelib._list_file(file)
-            queued.push(...todo.rcpt_to.map((a) => a.user))
+        const list_queued = async () => {
+            const queued = []
+            for (const file of await fs.promises.readdir(queuelib.queue_dir)) {
+                const todo = await queuelib._list_file(file)
+                if (todo) queued.push(...todo.rcpt_to.map((a) => a.user))
+                else if (fs.existsSync(`${queuelib.queue_dir}/${file}`)) queued.push('unreadable')
+            }
+            return queued.sort()
+        }
+        const deferred = rcpts.filter((user) => fates[user]?.at(-1).startsWith('deferred'))
+        let queued = await list_queued()
+        // Haraka doesn't wait for a finished file to be removed, which takes Windows a while
+        while (queued.length > deferred.length && Date.now() < deadline) {
+            await sleep(5)
+            queued = await list_queued()
         }
         return {
             settled: settled(),
             outcome: Object.fromEntries(rcpts.map((user) => [user, (fates[user] ?? ['nothing']).join(' AND ')])),
-            queued: queued.sort(),
+            queued,
             retries: retries.length,
             slots: queuelib.get_stats().split('/').slice(0, 2).map(Number),
             servers: running,
