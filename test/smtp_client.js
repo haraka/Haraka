@@ -240,6 +240,17 @@ describe('SMTPClient line handler', () => {
         assert.deepEqual(client.response, ['mx.example.com Hello', 'SIZE'])
     })
 
+    it('emits error and destroys when a multi-line reply changes code', () => {
+        const errors = []
+        client.on('error', (e) => errors.push(e))
+        client.command = 'ehlo'
+        client.socket.emit('line', '550-mx.example.com Hello\r\n')
+        client.socket.emit('line', '250 SIZE\r\n')
+        assert.equal(errors.length, 1)
+        assert.match(errors[0], /Unrecognized response/)
+        assert.equal(client.state, STATE.DESTROYED)
+    })
+
     it('accepts a reply line with no text (RFC 5321 §4.2)', () => {
         const errors = []
         let greeting = null

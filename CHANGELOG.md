@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 #### Fixed
 
+- fix(smtp_reply): reject mismatched reply codes
 - fix(block_me): don't relay the block request after acting on it
 - fix(delay_deny): add the X-Haraka-Fail-Pre header, naming the plugins whose rejections were bypassed
 - fix(smtp_client): apply connect_timeout from smtp_forward.ini and smtp_proxy.ini
