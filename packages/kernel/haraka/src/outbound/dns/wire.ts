@@ -1,5 +1,7 @@
 /** RFC 1035 message format, with the RFC 6891 OPT record and RFC 6698 TLSA; enough for a stub resolver and tests. */
 
+import { dnsName } from '../../dns.ts'
+
 export const DNS_TYPES = {
   A: 1,
   NS: 2,
@@ -76,7 +78,7 @@ export interface WireMessage {
 const lower = (s: string) => s.toLowerCase().replace(/\.$/, '')
 
 function writeName(out: number[], name: string): void {
-  for (const label of lower(name).split('.').filter(Boolean)) {
+  for (const label of lower(dnsName(name)).split('.').filter(Boolean)) {
     const bytes = Buffer.from(label)
     if (bytes.length > 63) throw new Error(`label too long in ${name}`)
     out.push(bytes.length, ...bytes)

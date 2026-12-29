@@ -12,7 +12,8 @@ import type {
 } from '#queue'
 import { mailParams, planTls, rcptParams, recipientDsn, type TlsStep, type Unsendable } from '@haraka/smtp'
 import type { TlsOptions } from '#wire'
-import { isUtf8 } from './address.ts'
+import { downgradeAddress, isUtf8 } from './address.ts'
+import { BodySource, downgradeHead, hasUtf8Headers } from './downgrade.ts'
 import { daneLookup, matchTlsa, usable } from './dane.ts'
 import { type ClientTimeouts, localReply, SmtpClient, SmtpFailure } from './client.ts'
 import { type Dialer, socketDialer } from './dial.ts'
@@ -84,6 +85,53 @@ const NO_TLS: TlsPolicy = { mode: 'none', requireTls: false, source: 'none', fal
 const NO_CERTS = { name: 'none', lookup: () => Promise.resolve(null) }
 const ok = (r: Reply) => r.code >= 200 && r.code < 300
 
+/** What a peer without SMTPUTF8 is sent of `item`: RFC 6531 §3.7, the message as far as it can be written in ASCII. */
+interface Downgraded {
+  readonly from: string
+  readonly sendable: readonly QueueRecipient[]
+  readonly wire: ReadonlyMap<QueueRecipient, string>
+  readonly refused: readonly (readonly [QueueRecipient, Reply])[]
+  /** The header block rewritten in ASCII; unset when it needed no change. */
+  readonly head?: Buffer
+  readonly sizeChange: number
+}
+
+function downgrade(item: QueueItem, rcpts: readonly QueueRecipient[], head: Buffer | null): Downgraded {
+  const refuse = (what: string) =>
+    localReply(554, '5.6.7', `${what} needs SMTPUTF8 (RFC 6531) and the peer does not offer it`)
+  const sender = downgradeAddress(item.mailFrom.address)
+  if (sender === null) {
+    const reply = refuse(`the sender <${item.mailFrom.address}>`)
+    return { from: '', sendable: [], wire: new Map(), refused: rcpts.map((r) => [r, reply] as const), sizeChange: 0 }
+  }
+  const wire = new Map<QueueRecipient, string>()
+  const refused: (readonly [QueueRecipient, Reply])[] = []
+  let sendable: QueueRecipient[] = []
+  for (const r of rcpts) {
+    const ascii = downgradeAddress(r.address.address)
+    if (ascii === null) refused.push([r, refuse(`the recipient <${r.address.address}>`)])
+    else {
+      wire.set(r, ascii)
+      sendable.push(r)
+    }
+  }
+  const result = head && sendable.length > 0 ? downgradeHead(head) : null
+  if (result && 'refused' in result) {
+    const reply = refuse(`the message (${result.refused})`)
+    for (const r of sendable) refused.push([r, reply])
+    sendable = []
+  }
+  const rewritten = result && 'head' in result && head && !result.head.equals(head) ? result.head : undefined
+  return {
+    from: sender,
+    sendable,
+    wire,
+    refused,
+    ...(rewritten && { head: rewritten }),
+    sizeChange: rewritten && head ? rewritten.length - head.length : 0,
+  }
+}
+
 /** `planTls`'s steps, with the DANE failure types (RFC 8460) next to its own. */
 type Step = TlsStep | { readonly step: 'fail'; readonly report: TlsFailureType }
 
@@ -117,6 +165,7 @@ export class SmtpTransport implements OutboundTransport {
     signal?: Cancellable,
   ): Promise<SmtpDeliveryResult> {
     const policy = tls ?? NO_TLS
+    const source = new BodySource(body)
     const attempts: TlsAttempt[] = []
     const tlsa = new Map<string, readonly TlsaRecord[]>()
     const dane = this.#o.dane && policy.source !== 'tls-required:no' ? this.#o.dane : null
@@ -190,7 +239,7 @@ export class SmtpTransport implements OutboundTransport {
         tried++
         const ip = pooled.target.ip
         try {
-          const result = await this.#send(pooled, item, pending, host, ip, policyAt(ip), body, null)
+          const result = await this.#send(pooled, item, pending, host, ip, policyAt(ip), source, null)
           this.#o.pool.give(key, pooled, this.#o.egress?.()?.maxMessages(item))
           return { ...result, tlsAttempts: attempts, tlsa }
         } catch (err) {
@@ -241,7 +290,7 @@ export class SmtpTransport implements OutboundTransport {
         try {
           const session = await this.#session(item, ip, host, ipPolicy, attempts, log, signal)
           client = session.client
-          const result = await this.#send(client, item, pending, host, ip, ipPolicy, body, session.attempt)
+          const result = await this.#send(client, item, pending, host, ip, ipPolicy, source, session.attempt)
           this.#o.pool.give(key, client, this.#o.egress?.()?.maxMessages(item))
           return { ...result, tlsAttempts: attempts, tlsa }
         } catch (err) {
@@ -430,18 +479,23 @@ export class SmtpTransport implements OutboundTransport {
     host: MxHost,
     ip: string,
     policy: TlsPolicy,
-    body: ReadableStream<Uint8Array>,
+    source: BodySource,
     attempt: TlsAttempt | null,
   ): Promise<Omit<SmtpDeliveryResult, 'tlsAttempts'>> {
     const caps = client.capabilities
     const bodyParam = String(item.mailParams.BODY ?? '').toUpperCase()
+    const head = await source.head()
+    const downgraded = caps.has('SMTPUTF8') ? null : downgrade(item, rcpts, head)
+    const sendable = downgraded ? downgraded.sendable : rcpts
     const params = mailParams(caps, {
-      size: item.size,
+      size: item.size + (downgraded?.sizeChange ?? 0),
       eightBit: bodyParam === '8BITMIME' || bodyParam === 'BINARYMIME',
       utf8:
-        item.mailParams.SMTPUTF8 !== undefined ||
-        isUtf8(item.mailFrom.address) ||
-        rcpts.some((r) => isUtf8(r.address.address)),
+        downgraded === null &&
+        (item.mailParams.SMTPUTF8 !== undefined ||
+          isUtf8(item.mailFrom.address) ||
+          rcpts.some((r) => isUtf8(r.address.address)) ||
+          (head !== null && hasUtf8Headers(head))),
       requireTls: policy.requireTls,
       dsn: item.dsn,
     })
@@ -454,15 +508,20 @@ export class SmtpTransport implements OutboundTransport {
         peerDsn: false,
       }
     }
+    const refused = (downgraded?.refused ?? []).map(([rcpt, reply]) => ({ rcpt, outcome: 'bounced' as const, reply }))
+    if (sendable.length === 0) return { results: refused, report: null, peerDsn: false }
     const env = {
-      from: item.mailFrom.address,
+      from: downgraded?.from ?? item.mailFrom.address,
       mailParams: params as EsmtpParams,
-      rcpts: rcpts.map((r) => ({ address: r.address.address, params: rcptParams(caps, recipientDsn(r.params)) })),
+      rcpts: sendable.map((r) => ({
+        address: downgraded?.wire.get(r) ?? r.address.address,
+        params: rcptParams(caps, recipientDsn(r.params)),
+      })),
     }
-    const tx = await client.transaction(env, body)
+    const tx = await client.transaction(env, source.stream(downgraded?.head))
     const results: HostOutcome[] = []
     let lmtpIndex = 0
-    rcpts.forEach((rcpt, i) => {
+    sendable.forEach((rcpt, i) => {
       let reply = ok(tx.mail) ? (tx.rcpts[i] as Reply) : tx.mail
       // RFC 5321 §4.5.3.1.10: some servers refuse recipients past their per-message limit with 552, not 452
       const overLimit = reply !== tx.mail && reply.code === 552
@@ -470,6 +529,7 @@ export class SmtpTransport implements OutboundTransport {
       const outcome = ok(reply) ? 'delivered' : reply.code >= 500 && !overLimit ? 'bounced' : 'deferred'
       results.push({ rcpt, outcome, reply, host: host.exchange })
     })
+    for (const r of refused) results.push(r)
     const delivered = results.filter((r) => r.outcome === 'delivered').map((r) => r.rcpt)
     const report: DeliveryReport | null =
       delivered.length && tx.final

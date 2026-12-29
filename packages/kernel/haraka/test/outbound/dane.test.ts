@@ -98,6 +98,8 @@ describe('DNS wire format and the stub resolver', () => {
       ],
     )
     assert.throws(() => encodeQuery(1, `${'x'.repeat(64)}.test`, 'A'), /label too long/)
+    // RFC 5891 §5.3: the question carries the A-label of a U-label name
+    assert.equal(decodeMessage(encodeQuery(1, 'Bücher.example', 'MX')).question?.name, 'xn--bcher-kva.example')
     assert.throws(() => decodeMessage(Buffer.from([0, 1, 0])), /truncated/)
     // a compression pointer that points at itself
     const loop = Buffer.from([0, 1, 0x81, 0x80, 0, 1, 0, 0, 0, 0, 0, 0, 0xc0, 12, 0, 1, 0, 1])
@@ -115,6 +117,7 @@ describe('DNS wire format and the stub resolver', () => {
         ],
       },
       'plain.test': { records: [{ type: 'A', address: '192.0.2.7' }] },
+      'xn--bcher-kva.test': { records: [{ type: 'A', address: '192.0.2.8' }] },
       'alias.test': { cname: 'plain.test', secure: true },
       'bogus.test': { bogus: true },
       'refused.test': { refused: true },
@@ -128,6 +131,8 @@ describe('DNS wire format and the stub resolver', () => {
       [[{ exchange: 'mx.secure.test', priority: 5 }], true, false, 300],
     )
     assert.deepEqual((await dns.resolve('secure.test', 'TXT')).records, ['hello'])
+    assert.deepEqual((await dns.resolve('Secure.TEST', 'TXT')).records, ['hello'])
+    assert.deepEqual((await dns.resolve('bücher.test', 'A')).records, ['192.0.2.8'])
     const plain = await dns.resolve('plain.test', 'A')
     assert.deepEqual([plain.records, plain.authenticated], [['192.0.2.7'], false])
     const alias = await dns.resolve('alias.test', 'A')

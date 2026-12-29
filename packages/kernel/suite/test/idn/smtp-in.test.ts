@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
 import { type Bed, IDN, startBed } from './support/bed.ts'
-import { bug } from './support/bug.ts'
-import { accountId, basic, type Mail, waitForMail } from './support/jmap.ts'
+import { accountId, basic, type Mail, mailOf, waitForMail, waitForSubject } from './support/jmap.ts'
 import { SmtpClient } from './support/wire.ts'
 
 /** Areas B and C: accounts, aliases and addresses on an IDN domain; SMTP inbound with and without SMTPUTF8. */
@@ -70,7 +69,7 @@ describe('C: SMTP inbound, EHLO and recipients', () => {
     ['the upper-case U-label', `ANNA@${IDN.upper.toUpperCase()}`],
     ['the NFD U-label', `anna@${IDN.nfd}`],
   ] as const) {
-    it(`RCPT <${label}> with SMTPUTF8 is accepted`, async () => {
+    it(`accepts RCPT for ${label} with SMTPUTF8`, async () => {
       assert.match(await rcptReply(SENDER, rcpt, true), /^250 /)
     })
   }
@@ -88,7 +87,7 @@ describe('C: SMTP inbound, EHLO and recipients', () => {
     assert.match(await rcptReply(SENDER, `jörg@${IDN.a}`), /^553 5\.6\.7 /)
   })
 
-  it(`RCPT <jörg@bücher.example> (U-label domain and local part) with SMTPUTF8 is accepted`, async () => {
+  it('accepts RCPT for a non-ASCII local part on the U-label domain with SMTPUTF8', async () => {
     assert.match(await rcptReply(SENDER, `jörg@${IDN.u}`, true), /^250 /)
   })
 
@@ -103,15 +102,11 @@ describe('C: SMTP inbound, EHLO and recipients', () => {
     assert.match(await rcptReply(SENDER, 'anna@xn--r8jz45g.xn--zckzah'), /^55\d /)
   })
 
-  bug(
-    'IDN-SMTP-2',
-    'RCPT for an undecodable xn-- domain answers a syntax error about "expected >" instead of naming the domain',
-    async () => {
-      const reply = await rcptReply(SENDER, 'anna@xn--zz--.example')
-      assert.match(reply, /domain|xn--zz--/i)
-      assert.doesNotMatch(reply, /expected ">"/)
-    },
-  )
+  it('names the domain when RCPT has an undecodable xn-- domain', async () => {
+    const reply = await rcptReply(SENDER, 'anna@xn--zz--.example')
+    assert.match(reply, /^501 .*domain xn--zz--\.example: label xn--zz-- /)
+    assert.doesNotMatch(reply, /expected ">"/)
+  })
 
   it('refuses a 64-octet label and an over-long domain without crashing', async () => {
     assert.match(await rcptReply(SENDER, `anna@${'a'.repeat(64)}.example`), /^5\d\d /)
@@ -146,6 +141,18 @@ describe('C: SMTP inbound, delivery and storage', () => {
     assert.equal(m.from[0]?.name, 'Jürgen Müller')
     assert.equal(m.from[0]?.email, `jürgen@${IDN.u}`)
     assert.match(m.text, /Hallo Ünïcode 例え/)
+  })
+
+  it('delivers to a recipient written as the U-label, in upper case or NFD', async () => {
+    const reply = await send(
+      SENDER,
+      [`Anna@${IDN.u}`, `anna@${IDN.nfd}`],
+      'From: s@example.org\nTo: anna\nSubject: to the U-label\n\nx\n',
+      true,
+    )
+    assert.match(reply, /^250 /)
+    assert.ok(await waitForSubject(bed, ANNA, 'to the U-label', 15_000))
+    assert.equal((await mailOf(bed, ANNA)).filter((m) => m.subject === 'to the U-label').length, 1)
   })
 
   it('writes the DMARC header.from of a U-label From as the A-label in Authentication-Results', async () => {

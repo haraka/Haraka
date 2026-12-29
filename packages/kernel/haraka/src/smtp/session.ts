@@ -34,6 +34,7 @@ import {
   type SmtpServerInput,
 } from '@haraka/smtp'
 import type { DriverConnection } from '#wire'
+import { parseDomain } from '#idna'
 import { pathAddress } from '../address.ts'
 import { type QueueReceipt, queueReply } from './hooks.ts'
 import { directDeliverRef, type PendingMessage, recipientCheckRef } from '#queue'
@@ -160,6 +161,16 @@ const r = (code: number, enhanced: Reply['enhanced'] | undefined, ...lines: stri
 
 /** An envelope address as the client sent it; `postel` is smtp.ini `[main] postel` (`AddressOptions`). */
 const toAddress = (raw: string, postel = false): Address => pathAddress(raw, postel)
+
+/**
+ * RFC 5321 §4.2 reply text for a path that did not parse: names the domain's problem (an undecodable `xn--` label, a
+ * bad character) when that is the cause, else the parser's own message.
+ */
+function pathError(raw: string, err: Error): string {
+  const domain = raw.slice(raw.lastIndexOf('@') + 1)
+  const parsed = raw.includes('@') && !domain.startsWith('[') ? parseDomain(domain) : null
+  return parsed && !parsed.ok ? `domain ${domain}: ${parsed.reason}` : err.message
+}
 
 /** smtp.ini `postmaster`, with or without angle brackets as v3 took it. */
 export function postmasterAddress(configured: string): string {
@@ -593,7 +604,7 @@ export class SessionDriver implements CompatHost {
     try {
       from = toAddress(raw, this.#rt.settings.postel)
     } catch (err) {
-      return this.#submit(r(501, '5.1.7', `Invalid MAIL FROM address <${raw}>: ${(err as Error).message}`))
+      return this.#submit(r(501, '5.1.7', `Invalid MAIL FROM address <${raw}>: ${pathError(raw, err as Error)}`))
     }
     // the parser takes a bare <postmaster>, which RFC 5321 §4.1.1.3 allows only in RCPT TO; a reverse-path (§4.1.2)
     // is <> or has a domain
@@ -623,7 +634,7 @@ export class SessionDriver implements CompatHost {
     try {
       rcpt = toAddress(raw, this.#rt.settings.postel)
     } catch (err) {
-      return this.#submit(r(501, '5.1.3', `Invalid RCPT TO address <${raw}>: ${(err as Error).message}`))
+      return this.#submit(r(501, '5.1.3', `Invalid RCPT TO address <${raw}>: ${pathError(raw, err as Error)}`))
     }
     const postmaster = !rcpt.host && String(rcpt.user).toLowerCase() === 'postmaster'
     if (postmaster) {

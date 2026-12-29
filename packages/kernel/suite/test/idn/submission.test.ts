@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
 import { type Bed, type Held, IDN, startBed } from './support/bed.ts'
-import { bug } from './support/bug.ts'
 import { accountId, jmap, mailOf, waitForSubject } from './support/jmap.ts'
 import { plain, SmtpClient } from './support/wire.ts'
 
@@ -120,7 +119,7 @@ describe('D: SMTP submission', () => {
     assert.match(r.text, /^250 /)
   })
 
-  it(`a message to a local user addressed with the U-label domain is delivered locally`, async () => {
+  it('delivers a message to a local user addressed with the U-label domain locally', async () => {
     const r = await submit({
       mail: `anna@${IDN.a}`,
       utf8: true,
@@ -201,7 +200,7 @@ describe('D: JMAP sending (what the webmail does)', () => {
     assert.ok(submission?.created?.s, JSON.stringify(submission))
   })
 
-  it(`a JMAP message to a local user written with the U-label domain reaches the local inbox`, async () => {
+  it('a JMAP message to a local user written with the U-label domain is delivered locally', async () => {
     const { submission } = await send(`anna@${IDN.a}`, [`ben@${IDN.u}`], 'jmap-local-u')
     assert.ok(submission?.created?.s, JSON.stringify(submission))
     assert.ok(await waitForSubject(bed, BEN, 'jmap-local-u'), 'not in the local inbox')
@@ -213,15 +212,11 @@ describe('D: JMAP sending (what the webmail does)', () => {
     assert.ok(await waitForSubject(bed, BEN, 'jmap-local-a'))
   })
 
-  bug(
-    'IDN-OUT-1',
-    'a UTF-8 recipient on an outside IDN is queued under its U-label domain: the MX lookup gets non-ASCII',
-    async () => {
-      const { submission } = await send(`anna@${IDN.a}`, ['x@例え.テスト'], 'jmap-cjk')
-      assert.ok(submission?.created?.s, JSON.stringify(submission))
-      assert.deepEqual((await held('jmap-cjk'))?.domains, ['xn--r8jz45g.xn--zckzah'])
-    },
-  )
+  it('a UTF-8 recipient on an outside IDN is queued under its A-label domain', async () => {
+    const { submission } = await send(`anna@${IDN.a}`, ['x@例え.テスト'], 'jmap-cjk')
+    assert.ok(submission?.created?.s, JSON.stringify(submission))
+    assert.deepEqual((await held('jmap-cjk'))?.domains, ['xn--r8jz45g.xn--zckzah'])
+  })
 
   it('Email/get shows the address of a received message as it was written, from either form', async () => {
     const mails = await mailOf(bed, BEN)

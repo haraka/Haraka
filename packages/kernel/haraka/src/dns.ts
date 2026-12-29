@@ -1,5 +1,6 @@
 import { Resolver } from 'node:dns/promises'
 import diagnostics_channel from 'node:diagnostics_channel'
+import { domainToASCII } from 'node:url'
 import { type DnsAnswer, type DnsRecordMap, type DnsRecordType, type DnsResolver, HarakaError } from '#core'
 
 const TEMPORARY = new Set(['ETIMEOUT', 'ESERVFAIL', 'ECONNREFUSED', 'EREFUSED', 'ECANCELLED'])
@@ -28,6 +29,9 @@ const lookedUp = (
   if (lookupChannel.hasSubscribers)
     lookupChannel.publish({ type, result, durationMs: performance.now() - started, ...(error && { error }) })
 }
+
+/** RFC 5891 §5.3, RFC 6055: DNS carries A-labels. A name the IDNA mapping refuses is left as it is. */
+export const dnsName = (name: string): string => domainToASCII(name) || name
 
 /** The default DNS service: node:dns with the system resolvers. No DNSSEC AD bit, so `authenticated` is false. */
 export function systemResolver(resolver = new Resolver()): DnsResolver {
@@ -62,8 +66,9 @@ export function systemResolver(resolver = new Resolver()): DnsResolver {
     }
   }
   return {
-    async resolve<K extends DnsRecordType>(name: string, type: K, signal?: AbortSignal) {
+    async resolve<K extends DnsRecordType>(typed: string, type: K, signal?: AbortSignal) {
       signal?.throwIfAborted()
+      const name = dnsName(typed)
       const started = lookupChannel.hasSubscribers ? performance.now() : 0
       // an abort stops waiting for this query only: `resolver.cancel()` cancels every query of the shared resolver,
       // so one client hanging up failed the DNS checks of every other session
