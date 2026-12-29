@@ -3,6 +3,7 @@ import { after, before, describe, it } from 'node:test'
 import type { AccountId } from 'haraka/core'
 import { accountLanguages } from '../../src/jmap/language.ts'
 import { WEBMAIL_CAPABILITY } from '../../src/jmap/webmail.ts'
+import { waitFor } from '@haraka/testing'
 import { ALICE, BOB, type Harness, harness, only, USING } from './support.ts'
 
 describe('the language of an account, read and written as its owner', () => {
@@ -43,5 +44,39 @@ describe('the language of an account, read and written as its owner', () => {
     await assert.rejects(languages().write(ALICE.accountId, 'de' as never), /language/)
     await assert.rejects(languages().write('acc-nobody' as AccountId, 'en'), /no account/)
     assert.equal(await languages().read('acc-nobody' as AccountId), '')
+  })
+})
+
+describe('the language of an account while its owner has every request slot in use', () => {
+  let h: Harness
+  before(async () => {
+    h = await harness({ server: { limits: { maxConcurrentRequests: 1 } } })
+  })
+  after(() => h.close())
+
+  it('is read and written outside the limit: the server asks for itself', async () => {
+    const body = JSON.stringify({ using: USING, methodCalls: [['Core/echo', {}, 'c']] })
+    const post = (init: Partial<RequestInit>) =>
+      h.fetch('/jmap/api', { method: 'POST', headers: { 'content-type': 'application/json' }, ...init })
+    let release = () => {}
+    const slow = post({
+      body: new ReadableStream({
+        start(c) {
+          c.enqueue(new TextEncoder().encode(body))
+          release = () => c.close()
+        },
+      }),
+      duplex: 'half',
+    } as RequestInit)
+    await waitFor(async () => {
+      const res = await post({ body })
+      await res.body?.cancel()
+      return res.status === 400
+    }, 'the slow request to hold the only slot')
+    const a = accountLanguages(h.jmap, async () => ALICE)
+    await a.write(ALICE.accountId, 'fr-CA')
+    assert.equal(await a.read(ALICE.accountId), 'fr-CA')
+    release()
+    assert.equal((await slow).status, 200)
   })
 })

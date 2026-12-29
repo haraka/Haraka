@@ -114,9 +114,12 @@ test.describe('another weekend', () => {
 test('WM-CAL-021: working hours are shaded and the grid opens at 8:00', async ({ page, open }) => {
   await open('#/calendar/week/2027-05-12')
   await ready(page)
-  for (const v of ['Week', 'Day']) {
+  for (const [v, columns] of [
+    ['Week', 7],
+    ['Day', 1],
+  ] as const) {
     await view(page, v)
-    await expect(page.locator('.cal-col').first()).toBeVisible()
+    await expect(page.locator('.cal-col')).toHaveCount(columns)
     await expect.poll(() => page.locator('.cal-scroll').evaluate((el) => el.scrollTop)).toBe(8 * 48)
     const style = await page.locator('.cal-grid').evaluate((el) => ({
       start: el.style.getPropertyValue('--work-start'),
@@ -124,11 +127,9 @@ test('WM-CAL-021: working hours are shaded and the grid opens at 8:00', async ({
     }))
     expect(style).toEqual({ start: `${9 * 48}px`, end: `${17 * 48}px` })
   }
-  const tint = await page
-    .locator('.cal-col')
-    .first()
-    .evaluate((el) => getComputedStyle(el).backgroundImage)
-  expect(tint).toContain('linear-gradient')
+  const column = page.locator('.cal-col')
+  await expect(column).toHaveCSS('background-image', /linear-gradient/)
+  const tint = await column.evaluate((el) => getComputedStyle(el).backgroundImage)
   expect(tint).toContain('432px')
   expect(tint).toContain('816px')
 })

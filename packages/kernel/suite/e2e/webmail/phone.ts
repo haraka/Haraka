@@ -73,6 +73,8 @@ export async function suiteLogin(
       session ||= response.headers()['set-cookie']?.split(';')[0] ?? ''
       return route.fulfill({ response })
     })
+    // A fetch still in flight when the test ends would fail the test with "Fetch response has been disposed".
+    page.once('close', () => void page.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {}))
   }
   // a `?lang=` hash would show the sign-in page in that language: sign in first, then go there
   const language = hash.startsWith('?')

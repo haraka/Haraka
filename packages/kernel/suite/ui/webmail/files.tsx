@@ -77,7 +77,8 @@ function RenameField({ node }: { node: FileNode }): JSX.Element {
   const [error, setError] = useState('')
   const input = useRef<HTMLInputElement>(null)
   const done = useRef(false)
-  useEffect(() => {
+  // A layout effect: after a paint, typing that starts at once would be cut across by the selection made here.
+  useLayoutEffect(() => {
     const el = input.current
     if (el === null) return
     el.focus()
@@ -135,7 +136,7 @@ function NewFolderRow({ height }: { height: number }): JSX.Element {
   const [value, setValue] = useState(t('folder.untitled'))
   const [error, setError] = useState('')
   const input = useRef<HTMLInputElement>(null)
-  useEffect(() => {
+  useLayoutEffect(() => {
     input.current?.focus()
     input.current?.select()
   }, [])

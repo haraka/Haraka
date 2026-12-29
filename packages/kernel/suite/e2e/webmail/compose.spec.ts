@@ -306,6 +306,7 @@ test('reply quotes and threads; the draft autosaves; Escape closes and keeps it'
   await rows(page).first().click()
   await expect(compose.getByLabel('Message')).toHaveValue(/^Thanks!/)
   await page.keyboard.press('Escape')
+  await expect(compose).toHaveCount(0)
   await page.keyboard.press('g')
   await page.keyboard.press('i')
   // Forward carries the original's attachments.

@@ -18,7 +18,10 @@ export function accountLanguages(
   async function run(account: AccountId, call: [string, Record<string, unknown>, string], signal?: Cancellable) {
     const owner = await ownerOf(account, signal)
     if (owner === null) return null
-    const { methodResponses } = await server.call(owner, { using: USING, methodCalls: [call] }, signal)
+    // the person's own requests may hold every slot of their limit: this is the server asking for itself
+    const { methodResponses } = await server.call(owner, { using: USING, methodCalls: [call] }, signal, {
+      limited: false,
+    })
     return methodResponses[0] as [string, Record<string, unknown>, string]
   }
   return {
