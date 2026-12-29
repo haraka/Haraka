@@ -1,4 +1,5 @@
 import { isAscii } from 'node:buffer'
+import { Readable } from 'node:stream'
 import type { BodyExtension, BodyStructure, Envelope, EnvelopeAddress, MimePart } from '@haraka/message-index'
 import { encodePhrase, encodeText } from 'haraka/bulk-inject'
 import {
@@ -290,7 +291,7 @@ export function surrogateSlice(
     }
     if (at < within.end) yield* raw(at, within.end)
   }
-  return ReadableStream.from(pieces())
+  return Readable.toWeb(Readable.from(pieces())) as ReadableStream<Uint8Array>
 }
 
 /** The most of a message start scanned for its header block: a longer one is no header. */

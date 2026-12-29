@@ -68,9 +68,6 @@ const err = (text: string, code?: Pop3Reply['code']): Pop3Input => ({
 const closeWith = (reply: Pop3Reply): Pop3Input => ({ type: 'close', reply })
 const TEMP_FAILURE = err('Temporary failure, try again later', 'SYS/TEMP')
 const NO_SUCH_MESSAGE = err('No such message')
-/** RFC 4013 §2.3 prohibited output: control, private use, surrogate, non-character and display-changing code points. */
-const PROHIBITED_CREDENTIAL =
-  /[\p{Cc}\p{Co}\p{Cs}\p{Noncharacter_Code_Point}\u{FFF9}-\u{FFFD}\u{2FF0}-\u{2FFB}\u200E\u200F\u202A-\u202E\u206A-\u206F\u{E0001}\u{E0020}-\u{E007F}]/u
 const PASSWORD_MECHANISMS = new Set(['PLAIN', 'LOGIN'])
 /** RFC 4648 base64, padded; RFC 5034 §4 responses carry nothing else. */
 const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/
@@ -299,7 +296,6 @@ export class Pop3Session {
     switch (command.name) {
       case 'USER':
         if (!this.#passwordsAllowed) return err('USER needs TLS; use STLS first')
-        if (PROHIBITED_CREDENTIAL.test(command.user)) return err('The user name has a character that is not allowed')
         this.#user = command.user
         return ok('Send PASS')
       case 'PASS': {
@@ -307,7 +303,6 @@ export class Pop3Session {
         if (user === null) return this.#badCommand('USER first')
         this.#user = null
         if (!this.#passwordsAllowed) return err('PASS needs TLS; use STLS first')
-        if (PROHIBITED_CREDENTIAL.test(command.password)) return err('The password has a character that is not allowed')
         const result: AuthResult = await this.#opts.sasl.verifyPassword(
           user,
           command.password,

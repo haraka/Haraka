@@ -116,13 +116,9 @@ export function buildDsn(input: DsnInput): Uint8Array {
     explanation.push(`<${displayAddress(clean(r.address))}>: ${why}`)
   }
   lines.push(textPart(`${explanation.join('\r\n')}\r\n`))
-  lines.push(
-    `--${boundary}`,
-    `Content-Type: message/${global ? 'global-' : ''}delivery-status`,
-    ...(global ? ['Content-Transfer-Encoding: 8bit'] : []),
-    '',
-    `Reporting-MTA: dns; ${input.reportingMta}`,
-  )
+  lines.push(`--${boundary}`, `Content-Type: message/${global ? 'global-' : ''}delivery-status`)
+  if (global) lines.push('Content-Transfer-Encoding: 8bit')
+  lines.push('', `Reporting-MTA: dns; ${input.reportingMta}`)
   if (input.envid) lines.push(`Original-Envelope-Id: ${field(input.envid)}`)
   lines.push(`Arrival-Date: ${date_to_str(new Date(input.arrivalAt))}`)
   for (const r of input.recipients) {
