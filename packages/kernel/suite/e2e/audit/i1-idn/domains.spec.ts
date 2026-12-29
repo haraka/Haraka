@@ -1,4 +1,4 @@
-import { adminSignIn, expect, IDN, knownBug, test } from './fixtures.ts'
+import { adminSignIn, expect, IDN, test } from './fixtures.ts'
 import { OPERATOR } from '../../../test/idn/support/bed.ts'
 
 /** Area A in the admin app: registering and showing an IDN domain. */
@@ -33,7 +33,6 @@ for (const [label, typed] of [
   ['an Arabic domain', 'مثال.إختبار'],
 ] as const) {
   test(`AD-IDN-002: the wizard creates a domain typed as ${label} and stores its A-label`, async ({ page, bed }) => {
-    knownBug('IDN-DOM-1', 'the wizard answers "<name> is not a valid domain name" for a valid U-label domain')
     await addDomain(page, typed)
     const a = new URL(`http://${typed}`).hostname
     await expect(page).toHaveURL(new RegExp(`#/domains/${a}/setup$`))
@@ -55,21 +54,18 @@ test('AD-IDN-003: the wizard refuses a space, a 64-octet label and a trailing hy
 })
 
 test('AD-IDN-004: the wizard refuses an xn-- label that is not valid Punycode', async ({ page, bed }) => {
-  knownBug('IDN-DOM-4', 'xn--a.example is accepted and stored although it does not decode')
   await addDomain(page, 'xn--a.example')
   await expect(page.getByRole('alert')).toBeVisible()
   expect(await domainNames(bed)).not.toContain('xn--a.example')
 })
 
 test('AD-IDN-005: the domain list names an IDN domain by its U-label', async ({ page }) => {
-  knownBug('IDN-UI-1', 'the Domains list shows only the A-label xn--bcher-kva.example')
   await page.goto('/admin/#/domains')
   const table = page.getByRole('table', { name: 'Domains' })
   await expect(table.getByRole('link', { name: IDN.u })).toBeVisible()
 })
 
 test('AD-IDN-006: the domain page title shows the U-label with the A-label', async ({ page }) => {
-  knownBug('IDN-UI-1', 'the domain page shows only the A-label')
   await page.goto(`/admin/#/domains/${IDN.a}`)
   await expect(page.getByRole('heading', { level: 1 })).toContainText(IDN.u)
 })
@@ -78,12 +74,12 @@ test('AD-IDN-007: the DNS records page names every record by the A-label', async
   await page.goto(`/admin/#/domains/${IDN.a}/dns`)
   await expect(page.getByText(`_dmarc.${IDN.a}`).first()).toBeVisible()
   await expect(page.getByText(`_mta-sts.${IDN.a}`).first()).toBeVisible()
-  const text = (await page.locator('main').textContent()) ?? ''
-  expect(text).not.toMatch(/bücher/)
+  const records = (await page.locator('main table').allTextContents()).join(' ')
+  expect(records).toContain(`_dmarc.${IDN.a}`)
+  expect(records).not.toMatch(/bücher/)
 })
 
 test('AD-IDN-008: a domain page opened by its U-label address finds the domain', async ({ page }) => {
-  knownBug('IDN-DOM-2', 'the page for #/domains/bücher.example shows an error or an empty page')
   await page.goto(`/admin/#/domains/${encodeURIComponent(IDN.u)}`)
   await expect(page.getByRole('heading', { level: 1 })).toContainText(/bücher\.example|xn--bcher-kva\.example/)
   await expect(page.getByText('Mail handling')).toBeVisible()

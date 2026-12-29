@@ -80,34 +80,26 @@ describe('D: SMTP submission', () => {
     assert.deepEqual(h?.domains, ['xn--r8jz45g.xn--zckzah'])
   })
 
-  bug(
-    'IDN-SUB-1',
-    'MAIL FROM the U-label of the user\'s own address (SMTPUTF8) is refused "not an address you may send as"',
-    async () => {
-      const r = await submit({
-        mail: `anna@${IDN.u}`,
-        utf8: true,
-        rcpt: ['x@xn--r8jz45g.xn--zckzah'],
-        message: `From: anna@${IDN.a}\nTo: x@example.org\nSubject: sub-mail-u\n\nbody\n`,
-      })
-      assert.equal(r.stage, 'DATA', r.text)
-      assert.match(r.text, /^250 /)
-    },
-  )
+  it(`MAIL FROM the U-label of the user's own address (SMTPUTF8) is accepted`, async () => {
+    const r = await submit({
+      mail: `anna@${IDN.u}`,
+      utf8: true,
+      rcpt: ['x@xn--r8jz45g.xn--zckzah'],
+      message: `From: anna@${IDN.a}\nTo: x@example.org\nSubject: sub-mail-u\n\nbody\n`,
+    })
+    assert.equal(r.stage, 'DATA', r.text)
+    assert.match(r.text, /^250 /)
+  })
 
-  bug(
-    'IDN-SUB-1',
-    'a From header with the U-label of the user\'s own address is refused "not an address you may send as"',
-    async () => {
-      const r = await submit({
-        mail: `anna@${IDN.a}`,
-        utf8: true,
-        rcpt: ['x@xn--r8jz45g.xn--zckzah'],
-        message: `From: Anna <anna@${IDN.u}>\nTo: x@example.org\nSubject: sub-from-u\n\nbody\n`,
-      })
-      assert.match(r.text, /^250 /)
-    },
-  )
+  it(`a From header with the U-label of the user's own address is accepted`, async () => {
+    const r = await submit({
+      mail: `anna@${IDN.a}`,
+      utf8: true,
+      rcpt: ['x@xn--r8jz45g.xn--zckzah'],
+      message: `From: Anna <anna@${IDN.u}>\nTo: x@example.org\nSubject: sub-from-u\n\nbody\n`,
+    })
+    assert.match(r.text, /^250 /)
+  })
 
   it("accepts a From header with the upper-case A-label of the user's own domain", async () => {
     const r = await submit({
@@ -118,7 +110,7 @@ describe('D: SMTP submission', () => {
     assert.match(r.text, /^250 /)
   })
 
-  bug('IDN-SUB-1', "a From header with the NFD form of the user's own U-label domain is refused", async () => {
+  it(`a From header with the NFD form of the user's own U-label domain is accepted`, async () => {
     const r = await submit({
       mail: `anna@${IDN.a}`,
       utf8: true,
@@ -128,25 +120,21 @@ describe('D: SMTP submission', () => {
     assert.match(r.text, /^250 /)
   })
 
-  bug(
-    'IDN-SUB-2',
-    'a message to a local user addressed with the U-label domain is queued for the internet, not delivered locally',
-    async () => {
-      const r = await submit({
-        mail: `anna@${IDN.a}`,
-        utf8: true,
-        rcpt: [`ben@${IDN.u}`],
-        message: `From: anna@${IDN.a}\nTo: ben@${IDN.u}\nSubject: sub-local-u\n\nbody\n`,
-      })
-      assert.match(r.text, /^250 /)
-      assert.ok(await waitForSubject(bed, BEN, 'sub-local-u'), 'not in the local inbox')
-      assert.equal(
-        (await bed.held()).some((h) => h.raw.includes('sub-local-u')),
-        false,
-        'queued for remote delivery',
-      )
-    },
-  )
+  it(`a message to a local user addressed with the U-label domain is delivered locally`, async () => {
+    const r = await submit({
+      mail: `anna@${IDN.a}`,
+      utf8: true,
+      rcpt: [`ben@${IDN.u}`],
+      message: `From: anna@${IDN.a}\nTo: ben@${IDN.u}\nSubject: sub-local-u\n\nbody\n`,
+    })
+    assert.match(r.text, /^250 /)
+    assert.ok(await waitForSubject(bed, BEN, 'sub-local-u'), 'not in the local inbox')
+    assert.equal(
+      (await bed.held()).some((h) => h.raw.includes('sub-local-u')),
+      false,
+      'queued for remote delivery',
+    )
+  })
 
   it('delivers a message to a local user addressed with the A-label locally', async () => {
     const r = await submit({
@@ -208,20 +196,16 @@ describe('D: JMAP sending (what the webmail does)', () => {
     assert.deepEqual((await held('jmap-a-label'))?.domains, ['xn--r8jz45g.xn--zckzah'])
   })
 
-  bug('IDN-SUB-1', 'EmailSubmission/set with From the U-label of the identity is refused forbiddenFrom', async () => {
+  it(`EmailSubmission/set with From the U-label of the identity is accepted`, async () => {
     const { submission } = await send(`anna@${IDN.u}`, [`ben@${IDN.a}`], 'jmap-from-u')
     assert.ok(submission?.created?.s, JSON.stringify(submission))
   })
 
-  bug(
-    'IDN-SUB-2',
-    'a JMAP message to a local user written with the U-label domain goes to the remote queue and never reaches the local inbox',
-    async () => {
-      const { submission } = await send(`anna@${IDN.a}`, [`ben@${IDN.u}`], 'jmap-local-u')
-      assert.ok(submission?.created?.s, JSON.stringify(submission))
-      assert.ok(await waitForSubject(bed, BEN, 'jmap-local-u'), 'not in the local inbox')
-    },
-  )
+  it(`a JMAP message to a local user written with the U-label domain reaches the local inbox`, async () => {
+    const { submission } = await send(`anna@${IDN.a}`, [`ben@${IDN.u}`], 'jmap-local-u')
+    assert.ok(submission?.created?.s, JSON.stringify(submission))
+    assert.ok(await waitForSubject(bed, BEN, 'jmap-local-u'), 'not in the local inbox')
+  })
 
   it('a JMAP message to a local user written with the A-label domain is delivered locally', async () => {
     const { submission } = await send(`anna@${IDN.a}`, [`ben@${IDN.a}`], 'jmap-local-a')

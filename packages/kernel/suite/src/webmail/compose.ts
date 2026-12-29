@@ -1,4 +1,5 @@
 import { type DisplayLocale, currentLocale, PSEUDO_LOCALE, resolveLocale } from 'haraka/i18n'
+import { addressKey } from 'haraka/idna/display'
 import { compose } from './compose.i18n.ts'
 import { fullDate, htmlToText, safeDecode } from './format.ts'
 import type { Email, EmailAddress, EmailBodyPart, Id, Identity } from './jmap/types.ts'
@@ -209,7 +210,7 @@ const quote = (text: string): string =>
     .map((l) => (l.startsWith('>') ? `>${l}` : `> ${l}`))
     .join('\n')
 
-const lower = (a: EmailAddress): string => a.email.toLowerCase()
+const lower = (a: EmailAddress): string => addressKey(a.email)
 
 export interface ReplyOptions {
   readonly identities: readonly Identity[]
@@ -227,7 +228,7 @@ function writerLocale(opts: ReplyOptions): DisplayLocale {
 /** The identity a reply goes out from: the one the message was addressed to, else the first. */
 export function pickIdentity(email: Email, identities: readonly Identity[]): Identity | undefined {
   for (const a of [...(email.to ?? []), ...(email.cc ?? []), ...(email.bcc ?? [])]) {
-    const found = identities.find((i) => i.email.toLowerCase() === lower(a))
+    const found = identities.find((i) => addressKey(i.email) === lower(a))
     if (found !== undefined) return found
   }
   return identities[0]
@@ -245,7 +246,7 @@ const threadHeaders = (email: Email): Pick<Draft, 'inReplyTo' | 'references'> =>
 
 export function replyDraft(email: Email, all: boolean, opts: ReplyOptions): Draft {
   const identity = pickIdentity(email, opts.identities)
-  const mine = new Set(opts.identities.map((i) => i.email.toLowerCase()))
+  const mine = new Set(opts.identities.map((i) => addressKey(i.email)))
   const fromMe = (email.from ?? []).some((a) => mine.has(lower(a)))
   const to = fromMe ? (email.to ?? []) : email.replyTo?.length ? email.replyTo : (email.from ?? [])
   const seen = new Set(to.map(lower))
@@ -369,7 +370,7 @@ export function recipients(draft: Draft): string[] {
   const seen = new Set<string>()
   const out: string[] = []
   for (const a of [...parseAddresses(draft.to), ...parseAddresses(draft.cc), ...parseAddresses(draft.bcc)]) {
-    const k = a.email.toLowerCase()
+    const k = addressKey(a.email)
     if (seen.has(k)) continue
     seen.add(k)
     out.push(a.email)

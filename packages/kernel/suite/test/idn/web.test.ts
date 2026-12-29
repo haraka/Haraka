@@ -3,7 +3,6 @@ import net from 'node:net'
 import { after, before, describe, it } from 'node:test'
 import { assertAscii } from './support/ascii.ts'
 import { type Bed, IDN, startBed } from './support/bed.ts'
-import { bug } from './support/bug.ts'
 
 /** Area H: virtual host names, autoconfig, autodiscover, MTA-STS policy and certificate names for an IDN domain. */
 
@@ -79,7 +78,7 @@ describe('H: client autoconfiguration', () => {
     ['the upper-case U-label address', IDN.upper.toUpperCase()],
     ['the NFD U-label address', IDN.nfd],
   ] as const) {
-    bug('IDN-WEB-1', `Thunderbird autoconfig answers 404 for ${label} (the address as the user typed it)`, async () => {
+    it(`Thunderbird autoconfig answers for ${label} (the address as the user typed it)`, async () => {
       const r = await config(`autoconfig.${IDN.a}`, `anna@${domain}`)
       assert.equal(r.status, 200)
     })
@@ -103,7 +102,7 @@ describe('H: client autoconfiguration', () => {
     assert.doesNotMatch(r.body, /<Error/)
   })
 
-  bug('IDN-WEB-1', 'Outlook autodiscover answers an error for the U-label address', async () => {
+  it(`Outlook autodiscover answers for the U-label address`, async () => {
     const r = await autodiscover(`anna@${IDN.u}`)
     assert.doesNotMatch(r.body, /<Error/)
   })
@@ -117,19 +116,11 @@ describe('H: certificate orders (ACME dry run: no CA is configured, so a valid o
     assert.equal(await order(`mail.${IDN.a}`), 503)
   })
 
-  bug(
-    'IDN-ACME-1',
-    'a certificate name under an IDN top-level domain (xn--...) is refused as "not a DNS name"',
-    async () => {
-      assert.equal(await order('mail.example.xn--zckzah'), 503)
-    },
-  )
+  it(`a certificate name under an IDN top-level domain (xn--...) is ordered`, async () => {
+    assert.equal(await order('mail.example.xn--zckzah'), 503)
+  })
 
-  bug(
-    'IDN-ACME-1',
-    'a certificate name in U-label form is refused instead of being ordered as its A-label',
-    async () => {
-      assert.equal(await order(`mail.${IDN.u}`), 503)
-    },
-  )
+  it(`a certificate name in U-label form is ordered as its A-label`, async () => {
+    assert.equal(await order(`mail.${IDN.u}`), 503)
+  })
 })

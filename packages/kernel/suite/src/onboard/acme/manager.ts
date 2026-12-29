@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { CertStore, Logger, TlsCredentials } from 'haraka/core'
 import { get_organizational_domain, ready as tldReady } from '@haraka/tld'
 import type { HttpMount } from 'haraka'
+import { parseDomain } from 'haraka/idna'
 import { AcmeClient, type AcmeClientOptions } from './client.ts'
 import { buildCsr, type CertKeyType, generateCertKey } from './csr.ts'
 import { createHttp01Responder } from './responder.ts'
@@ -68,16 +69,14 @@ export interface AcmeManager {
 }
 
 const DAY_MS = 86_400_000
-const LABEL = /^(?!-)[a-z0-9-]{1,63}(?<!-)$/
 
-/** Lower-cased, trailing dot dropped, duplicates removed; wildcards and non-LDH names are refused. */
+/** A-labels (RFC 8555 §7.1.4), lower-cased, trailing dot dropped, duplicates removed; wildcards are refused. */
 export function normaliseNames(names: readonly string[]): string[] {
   const out: string[] = []
   for (const raw of names) {
-    const name = raw.trim().toLowerCase().replace(/\.$/, '')
-    if (name.length > 253 || !name.split('.').every((l) => LABEL.test(l)))
-      throw new TypeError(`acme: not a DNS name: ${JSON.stringify(raw)}`)
-    if (!out.includes(name)) out.push(name)
+    const parsed = parseDomain(raw)
+    if (!parsed.ok) throw new TypeError(`acme: not a DNS name: ${JSON.stringify(raw)} (${parsed.reason})`)
+    if (!out.includes(parsed.domain)) out.push(parsed.domain)
   }
   if (out.length === 0) throw new TypeError('acme: an order needs at least one name')
   return out

@@ -74,7 +74,7 @@ describe('G: CalDAV / WebDAV for an IDN user', () => {
     assert.equal(r.status, 207)
   })
 
-  bug('IDN-AUTH-1', 'basic auth to /dav/ with the U-label address fails', async () => {
+  it('basic auth to /dav/ with the U-label address signs in', async () => {
     const r = await dav(
       { username: `anna@${IDN.u}`, password: ANNA.password },
       'PROPFIND',
@@ -149,33 +149,29 @@ describe('G: iTIP calendar addresses', () => {
     assert.equal(await invited(`mailto:anna@${IDN.a}`), true)
   })
 
-  bug(
-    'IDN-DAV-2',
-    'CalDAV scheduling: an organizer inviting the U-label address of a local user does not reach the attendee',
-    async () => {
-      // a second attendee form on a fresh user, so the first test's delivery does not count
-      const fresh = { username: 'carla', password: 'carla-idn-password-1' }
-      const p = await bed.operator.directory.createPrincipal({
-        kind: 'individual',
-        name: 'carla',
-        emails: [`carla@${IDN.a}`],
-        password: fresh.password,
-      })
-      const put = await dav(
-        BEN,
-        'PUT',
-        `/dav/calendars/${account.ben}/default/u-form.ics`,
-        invite(`mailto:carla@${IDN.u}`),
-        { 'content-type': 'text/calendar' },
-      )
-      assert.ok(put.status < 300)
-      await new Promise((resolve) => setTimeout(resolve, 1500))
-      let found = false
-      for (const box of ['inbox', 'default']) {
-        const r = await dav(fresh, 'PROPFIND', `/dav/calendars/${p.account}/${box}/`, props('<d:getetag/>'))
-        found ||= /\.ics/.test(r.text)
-      }
-      assert.ok(found, 'nothing reached the attendee')
-    },
-  )
+  it('CalDAV scheduling: an organizer inviting the U-label address of a local user reaches the attendee', async () => {
+    // a second attendee form on a fresh user, so the first test's delivery does not count
+    const fresh = { username: 'carla', password: 'carla-idn-password-1' }
+    const p = await bed.operator.directory.createPrincipal({
+      kind: 'individual',
+      name: 'carla',
+      emails: [`carla@${IDN.a}`],
+      password: fresh.password,
+    })
+    const put = await dav(
+      BEN,
+      'PUT',
+      `/dav/calendars/${account.ben}/default/u-form.ics`,
+      invite(`mailto:carla@${IDN.u}`),
+      { 'content-type': 'text/calendar' },
+    )
+    assert.ok(put.status < 300)
+    await new Promise((resolve) => setTimeout(resolve, 1500))
+    let found = false
+    for (const box of ['inbox', 'default']) {
+      const r = await dav(fresh, 'PROPFIND', `/dav/calendars/${p.account}/${box}/`, props('<d:getetag/>'))
+      found ||= /\.ics/.test(r.text)
+    }
+    assert.ok(found, 'nothing reached the attendee')
+  })
 })

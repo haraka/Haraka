@@ -34,6 +34,25 @@ test('collectContacts weights people written to above people who wrote', () => {
   )
 })
 
+test('suggest matches an address in either form of its domain', () => {
+  const c = [
+    { name: 'Maria Weber', email: 'maria@xn--bcher-kva.example', score: 1 },
+    { name: 'Moritz Fischer', email: 'moritz@bücher.example', score: 1 },
+  ]
+  assert.deepEqual(
+    suggest(c, 'maria@bücher.example').map((x) => x.email),
+    ['maria@xn--bcher-kva.example'],
+  )
+  assert.deepEqual(
+    suggest(c, 'MORITZ@xn--bcher-kva.example').map((x) => x.email),
+    ['moritz@bücher.example'],
+  )
+  assert.deepEqual(
+    suggest(c, 'bücher').map((x) => x.email),
+    ['maria@xn--bcher-kva.example', 'moritz@bücher.example'],
+  )
+})
+
 test('suggest matches name words, address and domain; best first', () => {
   const c = [
     { name: 'Ann Lee', email: 'ann@ex.org', score: 1 },

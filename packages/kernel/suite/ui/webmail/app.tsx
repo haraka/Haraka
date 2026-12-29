@@ -1,4 +1,5 @@
 import type { JSX } from 'preact'
+import { addressKey } from 'haraka/idna/display'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { AuthClient } from '../../src/webmail/auth.ts'
 import { inboxUnread as inboxUnreadEmails } from '../../src/webmail/badge.ts'
@@ -271,8 +272,8 @@ export function App({
       await model.threadReady()
       const email = model.emails.get(emailId)
       if (email?.keywords.$draft !== true || email.bodyValues === undefined) return
-      const from = email.from?.[0]?.email.toLowerCase()
-      const identity = model.state.identities.find((i) => i.email.toLowerCase() === from) ?? model.state.identities[0]
+      const from = addressKey(email.from?.[0]?.email ?? '')
+      const identity = model.state.identities.find((i) => addressKey(i.email) === from) ?? model.state.identities[0]
       openCompose({ ...draftFromEmail(email), identityId: identity?.id ?? null }, email.id)
     },
     [model, openCompose],

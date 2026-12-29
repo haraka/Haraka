@@ -1,4 +1,5 @@
 import type { Cancellable, PrincipalId } from 'haraka/core'
+import { canonicalDomain } from 'haraka/idna'
 import type { AddressResolution, DomainInfo, MaskedTarget, Principal } from 'haraka/sasl'
 
 /** What address resolution reads; the SQL and LDAP backends each answer these from their own storage. */
@@ -44,16 +45,18 @@ const LIST_COMMANDS: ReadonlyMap<string, string> = new Map([
   ['owner', 'owner'],
 ])
 
+/**
+ * The key a domain is stored and looked up under: its A-label whatever form it was typed in. A name that is no valid
+ * domain (a single-label LDAP domain) keeps its lower-case text.
+ */
+export const domainKey = (name: string): string =>
+  canonicalDomain(name) ?? name.trim().normalize('NFC').toLowerCase().replace(/\.$/, '')
+
+/** The directory key of an address: local part lower-case and NFC, domain as `domainKey`. */
 export function splitAddress(address: string): { local: string; domain: string } | null {
   const at = address.lastIndexOf('@')
   if (at < 1 || at === address.length - 1) return null
-  return {
-    local: address.slice(0, at).toLowerCase(),
-    domain: address
-      .slice(at + 1)
-      .toLowerCase()
-      .replace(/\.$/, ''),
-  }
+  return { local: address.slice(0, at).normalize('NFC').toLowerCase(), domain: domainKey(address.slice(at + 1)) }
 }
 
 /** The last index before `end` of one of `separators` in `local`, or -1. */
@@ -118,7 +121,7 @@ export async function domainSeparators(
   options: ResolveOptions,
   signal?: Cancellable,
 ): Promise<string | null> {
-  const target = await localDomain(source, domain.toLowerCase().replace(/\.$/, ''), signal)
+  const target = await localDomain(source, domainKey(domain), signal)
   return target ? (target.info.separators ?? options.separators) : null
 }
 

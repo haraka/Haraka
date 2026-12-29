@@ -1,19 +1,12 @@
 import { currentLocale, formatNumber, parseBytes } from 'haraka/i18n'
+import { canonicalDomain } from 'haraka/idna'
 import type { Quota } from './directory.ts'
 import { adminFormat } from './format.i18n.ts'
 
 /** Form input checks and parsers; each returns a value or null (or a message for the problem). */
 
-/** RFC 1035 §2.3.1 LDH labels (plus RFC 5890 A-labels), at least two labels, an alphabetic or `xn--` TLD. */
-export function domainName(input: string): string | null {
-  const d = input.trim().toLowerCase().replace(/\.$/, '')
-  if (d.length === 0 || d.length > 253) return null
-  const labels = d.split('.')
-  if (labels.length < 2) return null
-  if (!labels.every((l) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(l))) return null
-  const tld = labels.at(-1) as string
-  return /^(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})$/.test(tld) ? d : null
-}
+/** The A-label of a domain typed in either form; null when it is no domain name (`haraka/idna` says why). */
+export const domainName = canonicalDomain
 
 /** `local@domain` with a valid domain; the domain is lower-cased, the local part kept. */
 export function emailAddress(input: string): string | null {

@@ -1,4 +1,5 @@
 import type { JSX } from 'preact'
+import { addressKey, displayAddress } from 'haraka/idna/display'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { mondayMorning, sendTime, tomorrowMorning } from '../../src/webmail/schedule.ts'
 import { compose } from '../../src/webmail/compose.i18n.ts'
@@ -75,7 +76,7 @@ export function ComposePane({
   }, [model])
   const contacts = useMemo(
     () =>
-      mergeCards(collectContacts(model.emails.values(), new Set(identities.map((i) => i.email.toLowerCase()))), cards),
+      mergeCards(collectContacts(model.emails.values(), new Set(identities.map((i) => addressKey(i.email)))), cards),
     [model, identities, cards],
   )
 
@@ -93,7 +94,7 @@ export function ComposePane({
 
   const fromLabel = (i: Identity): string =>
     [
-      i.name && i.name !== i.email ? `${i.name} <${i.email}>` : i.email,
+      i.name && i.name !== i.email ? `${i.name} <${displayAddress(i.email)}>` : displayAddress(i.email),
       i.accountId === undefined ? '' : t('from.shared'),
       masked.isMasked(i.email) ? t('from.masked') : '',
     ]
