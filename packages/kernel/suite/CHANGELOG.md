@@ -1,5 +1,20 @@
 # haraka-suite
 
+## 4.0.0-alpha.29
+
+### Patch Changes
+
+- 1c279d7: feat(webmail): passkey button on the sign-in form
+- d2bc267: fix(webmail): share search starts at 2 letters
+- 9545ab3: feat(webmail): identity Bcc and HTML signature
+- 1c279d7: feat(webmail): say the theme stays on the device
+- 1c279d7: feat(auth): passkey button on the OAuth sign-in
+- 1c279d7: fix(webmail): rename the Save filters button
+- d2bc267: feat(webmail): new-version toast with Reload
+- d2bc267: feat(webmail): turn push notifications off
+- 1c279d7: feat(webmail): hint when no admin UI link
+- haraka@4.0.0-alpha.29
+
 ## 4.0.0-alpha.28
 
 ### Patch Changes
