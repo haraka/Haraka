@@ -22,7 +22,28 @@ import outbound from './outbound/index.js'
 import Server from './server.js'
 
 const states = constants.connection.state
-const refusals = new Set([constants.deny, constants.denysoft, constants.denydisconnect, constants.denysoftdisconnect])
+
+// The message has ended and has no reply yet. Plugins see it as PAUSE_DATA.
+const AWAITING_REPLY = 7
+
+// what a connection can go on to do, besides disconnecting
+const next_activities = {
+    [states.PAUSE]: [states.CMD, states.LOOP],
+    [states.CMD]: [states.CMD, states.PAUSE_SMTP, states.LOOP, states.DATA],
+    [states.PAUSE_SMTP]: [states.CMD, states.LOOP],
+    [states.LOOP]: [states.LOOP, states.PAUSE_SMTP],
+    [states.DATA]: [states.CMD, AWAITING_REPLY],
+    [AWAITING_REPLY]: [states.CMD],
+    [states.DISCONNECTING]: [],
+    [states.DISCONNECTED]: [],
+}
+
+const refusals = new Map([
+    [constants.deny, { action: 'reject', disconnects: false }],
+    [constants.denydisconnect, { action: 'reject', disconnects: true }],
+    [constants.denysoft, { action: 'tempfail', disconnects: false }],
+    [constants.denysoftdisconnect, { action: 'tempfail', disconnects: true }],
+])
 const version = utils.getVersion(import.meta.dirname)
 
 const hostname_re = /^(?:[a-z0-9_-]{1,63}\.)*[a-z0-9_-]{1,63}\.?$/i
@@ -125,6 +146,8 @@ const rcpt_replies = new Set([
 class Connection {
     #postmaster_rcpt = false
     #auth_line = false
+    #activity = states.PAUSE
+    #paused = false
 
     constructor(client, server) {
         this.client = client
@@ -167,10 +190,7 @@ class Connection {
 
         this.current_data = null
         this.current_line = null
-        this.state = states.PAUSE
         this.encoding = 'utf8'
-        this.prev_state = null
-        this.awaiting_data_reply = false
         this.loop_code = null
         this.loop_msg = null
         this.uuid = utils.uuid()
@@ -205,6 +225,32 @@ class Connection {
             this.local.info += `/${version}`
         }
         Connection.setupClient(this)
+    }
+    // one of constants.connection.state
+    get state() {
+        if (this.#activity >= states.DISCONNECTING) return this.#activity
+        return this.#paused || this.awaiting_data_reply ? states.PAUSE_DATA : this.#activity
+    }
+    // for plugins and tests: Connection itself uses #enter()
+    set state(state) {
+        this.#paused = state === states.PAUSE_DATA
+        if (!this.#paused) this.#activity = state
+    }
+    get awaiting_data_reply() {
+        return this.#activity === AWAITING_REPLY
+    }
+    get #in_data() {
+        return this.#activity === states.DATA
+    }
+    #enter(activity) {
+        const from = this.#activity
+        if (activity < states.DISCONNECTING && !next_activities[from].includes(activity)) {
+            this.logerror(`can't go from state ${from} to ${activity}`)
+            return false
+        }
+        this.#activity = activity
+        this.#paused = false
+        return true
     }
     static setupClient(self) {
         const local_addr = self.server.address()
@@ -421,7 +467,7 @@ class Connection {
         }
 
         if (this.state === states.CMD) {
-            this.state = states.PAUSE_SMTP
+            this.#enter(states.PAUSE_SMTP)
             const matches = /^([^ ]*)( +(.*))?$/.exec(this.current_line)
             if (!matches) {
                 return plugins.run_hooks('unrecognized_command', this, [this.current_line])
@@ -447,7 +493,7 @@ class Connection {
         } else if (this.state === states.LOOP) {
             // Allow QUIT
             if (this.current_line.toUpperCase() === 'QUIT') {
-                this.state = states.PAUSE_SMTP
+                this.#enter(states.PAUSE_SMTP)
                 this.cmd_quit()
             } else if (this.loop_code >= 500) {
                 // RFC 5321 §3.1: after a 554 greeting, wait for QUIT and answer 503
@@ -486,11 +532,7 @@ class Connection {
             this.disconnect()
         }
 
-        if (
-            this.state !== states.DATA &&
-            this.state !== states.PAUSE_DATA &&
-            this.current_data?.length > MAX_PENDING_COMMAND_BYTES
-        ) {
+        if (!this.#in_data && this.current_data?.length > MAX_PENDING_COMMAND_BYTES) {
             this.loginfo(`dropping ${this.current_data.length}B of unprocessed commands from ${this.remote.ip}`)
             this.disconnect()
             this.client.destroy()
@@ -503,10 +545,12 @@ class Connection {
         // connection is dropped; we'll end up in the function forever.
         if (this.state >= states.DISCONNECTING) return
 
-        const in_data = this.state === states.PAUSE_DATA || this.state === states.DATA
-        const base_limit = in_data ? cfg.max.data_line_length : cfg.max.line_length
-        // RFC 5321 §4.5.3.1.6: the text line limit excludes the dot added by dot-stuffing
-        const line_limit = () => (in_data && this.current_data?.[0] === 0x2e ? base_limit + 1 : base_limit)
+        // DATA can begin or end within the loop
+        const line_limit = () => {
+            if (!this.#in_data) return cfg.max.line_length
+            // RFC 5321 §4.5.3.1.6: the text line limit excludes the dot added by dot-stuffing
+            return cfg.max.data_line_length + (this.current_data?.[0] === 0x2e ? 1 : 0)
+        }
 
         let offset
         while (this.current_data && (offset = utils.indexOfLF(this.current_data, line_limit())) !== -1) {
@@ -520,7 +564,7 @@ class Connection {
             const proxyStart = this.proxy.allowed && /^PROXY /.test(this_line)
             if (this.state === states.PAUSE && proxyStart) {
                 this._clear_proxy_timer()
-                this.state = states.CMD
+                this.#enter(states.CMD)
                 this.current_data = this.current_data.slice(this_line.length)
                 this.process_line(this_line)
             }
@@ -594,10 +638,12 @@ class Connection {
         if (
             this.current_data &&
             !this.awaiting_data_reply &&
+            // what follows a command that still runs may be a message, if that command is DATA
+            this.#activity !== states.PAUSE_SMTP &&
             this.current_data.length > maxlength &&
             utils.indexOfLF(this.current_data, maxlength) === -1
         ) {
-            if (this.state !== states.DATA && this.state !== states.PAUSE_DATA) {
+            if (!this.#in_data) {
                 // RFC 5321 §3.8: a server that closes the session answers 421
                 this.client.pause()
                 this.current_data = null
@@ -636,17 +682,14 @@ class Connection {
         // sec 3.1 would otherwise allow here. Each complete command is answered 503 below:
         // sec 3.1 has the client correlating responses by count, so silence desynchronises it.
         let refused_after_data = 0
-        if (this.awaiting_data_reply) {
-            this.awaiting_data_reply = false
-            if (this.current_data?.length) {
-                refused_after_data = count_complete_commands(this.current_data)
-                this.lognotice('command pipelined after end of DATA - refused', {
-                    remote: this.remote.ip,
-                    buffered: this.current_data.length,
-                    commands: refused_after_data,
-                })
-                this.current_data = null
-            }
+        if (this.awaiting_data_reply && this.current_data?.length) {
+            refused_after_data = count_complete_commands(this.current_data)
+            this.lognotice('command pipelined after end of DATA - refused', {
+                remote: this.remote.ip,
+                buffered: this.current_data.length,
+                commands: refused_after_data,
+            })
+            this.current_data = null
         }
 
         // Check to see if DSN object was passed in
@@ -705,10 +748,7 @@ class Connection {
         // Store the last response
         this.last_response = buf
 
-        // Don't change loop state
-        if (this.state !== states.LOOP) {
-            this.state = states.CMD
-        }
+        this.#enter(this.#activity === states.LOOP ? states.LOOP : states.CMD)
 
         // Run optional closure before handling and further commands
         if (func) func()
@@ -724,7 +764,7 @@ class Connection {
     }
     disconnect() {
         if (this.state >= states.DISCONNECTING) return
-        this.state = states.DISCONNECTING
+        this.#enter(states.DISCONNECTING)
         this.current_data = null // don't process any more data we have already received
         // the client can disconnect before sending its PROXY header
         this._clear_proxy_timer()
@@ -758,7 +798,7 @@ class Connection {
             },
         )
         this.lognotice('disconnect', logdetail)
-        this.state = states.DISCONNECTED
+        this.#enter(states.DISCONNECTED)
         this.client.end()
     }
     get_capabilities() {
@@ -833,9 +873,36 @@ class Connection {
         })
         this.transaction.results = new ResultStore(this)
     }
+    /**
+     * Answers when a hook refused, and disconnects when it asked for that.
+     *
+     * @param {Function} [on_refused] gets 'reject' or 'tempfail', and whether we disconnect
+     * @returns {boolean} whether retval is a refusal
+     */
+    #refuse(retval, msg, { hard = 550, soft = 450 } = {}, on_refused = undefined) {
+        const refusal = refusals.get(retval)
+        if (!refusal) return false
+        const { action, disconnects } = refusal
+        const refuse_code = action === 'reject' ? hard : soft
+        // RFC 5321 §3.8: a server that closes the session answers 421
+        this.respond(action === 'tempfail' && disconnects ? 421 : refuse_code, msg, () => {
+            on_refused?.(action, disconnects)
+            if (disconnects) this.disconnect()
+        })
+        return true
+    }
+    // before the greeting
+    #refuse_session(retval, reject_msg, tempfail_msg) {
+        const { action, disconnects } = refusals.get(
+            retval === constants.disconnect ? constants.denydisconnect : retval,
+        )
+        const reply = action === 'reject' ? [554, reject_msg] : [421, tempfail_msg]
+        if (disconnects) this.respond(...reply, () => this.disconnect())
+        else this.loop_respond(...reply)
+    }
     loop_respond(code, msg) {
         if (this.state >= states.DISCONNECTING) return
-        this.state = states.LOOP
+        this.#enter(states.LOOP)
         this.loop_code = code
         this.loop_msg = msg
         this.respond(code, msg)
@@ -845,18 +912,14 @@ class Connection {
         // data_done has paused already, and pausing the socket would hide pipelined commands
         if (this.awaiting_data_reply) return
         this.client.pause()
-        if (this.state !== states.PAUSE_DATA) this.prev_state = this.state
-        this.state = states.PAUSE_DATA
+        this.#paused = true
     }
     resume() {
         if (this.state >= states.DISCONNECTING) return
         this.client.resume()
         // the message is complete: respond() ends this pause, or what follows would be read as DATA
         if (this.awaiting_data_reply) return
-        if (this.prev_state && this.state === states.PAUSE_DATA) {
-            this.state = this.prev_state
-        }
-        this.prev_state = null
+        this.#paused = false
         setImmediate(() => this._process_data())
     }
     /////////////////////////////////////////////////////////////////////////////
@@ -866,39 +929,24 @@ class Connection {
         plugins.run_hooks('lookup_rdns', this)
     }
     lookup_rdns_respond(retval, msg) {
-        switch (retval) {
-            case constants.ok:
-                this.set('remote', 'host', this._rdns_host(msg))
-                this.set('remote', 'info', this.remote.info || this.remote.host)
-                plugins.run_hooks('connect', this)
-                break
-            case constants.deny:
-                this.loop_respond(554, msg || 'rDNS Lookup Failed')
-                break
-            case constants.denydisconnect:
-            case constants.disconnect:
-                this.respond(554, msg || 'rDNS Lookup Failed', () => {
-                    this.disconnect()
-                })
-                break
-            case constants.denysoft:
-                this.loop_respond(421, msg || 'rDNS Temporary Failure')
-                break
-            case constants.denysoftdisconnect:
-                this.respond(421, msg || 'rDNS Temporary Failure', () => {
-                    this.disconnect()
-                })
-                break
-            default:
-                // BUG: dns.reverse throws on invalid input (and sometimes valid
-                // input nodejs/node#47847). Also throws when empty results
-                try {
-                    dns.reverse(this.remote.ip, (err, domains) => {
-                        this.rdns_response(err, domains)
-                    })
-                } catch (err) {
-                    this.rdns_response(err, [])
-                }
+        if (refusals.has(retval) || retval === constants.disconnect) {
+            this.#refuse_session(retval, msg || 'rDNS Lookup Failed', msg || 'rDNS Temporary Failure')
+            return
+        }
+        if (retval === constants.ok) {
+            this.set('remote', 'host', this._rdns_host(msg))
+            this.set('remote', 'info', this.remote.info || this.remote.host)
+            plugins.run_hooks('connect', this)
+            return
+        }
+        // BUG: dns.reverse throws on invalid input (and sometimes valid
+        // input nodejs/node#47847). Also throws when empty results
+        try {
+            dns.reverse(this.remote.ip, (err, domains) => {
+                this.rdns_response(err, domains)
+            })
+        } catch (err) {
+            this.rdns_response(err, [])
         }
     }
     _rdns_host(name) {
@@ -972,43 +1020,26 @@ class Connection {
         // 220 = Service ready
         // 554 = Transaction failed (no SMTP service here)
         // 421 = Service shutting down and closing transmission channel
-        switch (retval) {
-            case constants.deny:
-                this.loop_respond(554, msg || 'Your mail is not welcome here')
-                break
-            case constants.denydisconnect:
-            case constants.disconnect:
-                this.respond(554, msg || 'Your mail is not welcome here', () => {
-                    this.disconnect()
-                })
-                break
-            case constants.denysoft:
-                this.loop_respond(421, msg || 'Come back later')
-                break
-            case constants.denysoftdisconnect:
-                this.respond(421, msg || 'Come back later', () => {
-                    this.disconnect()
-                })
-                break
-            default: {
-                let greeting
-                if (cfg.message.greeting?.length) {
-                    // RFC5321 section 4.2
-                    // Hostname/domain should appear after the 220
-                    greeting = [...cfg.message.greeting]
-                    greeting[0] = `${this.local.host} ESMTP ${greeting[0]}`
-                    if (cfg.uuid.banner_chars) {
-                        greeting[0] += ` (${this.uuid.slice(0, cfg.uuid.banner_chars)})`
-                    }
-                } else {
-                    greeting = `${this.local.host} ESMTP ${this.local.info} ready`
-                    if (cfg.uuid.banner_chars) {
-                        greeting += ` (${this.uuid.slice(0, cfg.uuid.banner_chars)})`
-                    }
-                }
-                this.respond(220, msg || greeting)
+        if (refusals.has(retval) || retval === constants.disconnect) {
+            this.#refuse_session(retval, msg || 'Your mail is not welcome here', msg || 'Come back later')
+            return
+        }
+        let greeting
+        if (cfg.message.greeting?.length) {
+            // RFC5321 section 4.2
+            // Hostname/domain should appear after the 220
+            greeting = [...cfg.message.greeting]
+            greeting[0] = `${this.local.host} ESMTP ${greeting[0]}`
+            if (cfg.uuid.banner_chars) {
+                greeting[0] += ` (${this.uuid.slice(0, cfg.uuid.banner_chars)})`
+            }
+        } else {
+            greeting = `${this.local.host} ESMTP ${this.local.info} ready`
+            if (cfg.uuid.banner_chars) {
+                greeting += ` (${this.uuid.slice(0, cfg.uuid.banner_chars)})`
             }
         }
+        this.respond(220, msg || greeting)
     }
     get_remote(prop) {
         const literal = address_literal(this.remote.ip)
@@ -1023,80 +1054,37 @@ class Connection {
                 return `${this.remote[prop]} ${literal}`
         }
     }
+    #refuse_hello(retval, msg) {
+        return this.#refuse(retval, msg, {}, (action, disconnects) => {
+            if (disconnects) return
+            this.set('hello', 'verb', null)
+            this.set('hello', 'host', null)
+        })
+    }
     helo_respond(retval, msg) {
-        switch (retval) {
-            case constants.deny:
-                this.respond(550, msg || 'HELO denied', () => {
-                    this.set('hello', 'verb', null)
-                    this.set('hello', 'host', null)
-                })
-                break
-            case constants.denydisconnect:
-                this.respond(550, msg || 'HELO denied', () => {
-                    this.disconnect()
-                })
-                break
-            case constants.denysoft:
-                this.respond(450, msg || 'HELO denied', () => {
-                    this.set('hello', 'verb', null)
-                    this.set('hello', 'host', null)
-                })
-                break
-            case constants.denysoftdisconnect:
-                this.respond(421, msg || 'HELO denied', () => {
-                    this.disconnect()
-                })
-                break
-            default:
-                // RFC5321 section 4.1.1.1
-                // Hostname/domain should appear after 250
-                this.respond(250, `${this.local.host} Hello ${this.get_remote('host')}, ${cfg.message.helo}`)
-        }
+        if (this.#refuse_hello(retval, msg || 'HELO denied')) return
+        // RFC5321 section 4.1.1.1
+        // Hostname/domain should appear after 250
+        this.respond(250, `${this.local.host} Hello ${this.get_remote('host')}, ${cfg.message.helo}`)
     }
     ehlo_respond(retval, msg) {
-        switch (retval) {
-            case constants.deny:
-                this.respond(550, msg || 'EHLO denied', () => {
-                    this.set('hello', 'verb', null)
-                    this.set('hello', 'host', null)
-                })
-                break
-            case constants.denydisconnect:
-                this.respond(550, msg || 'EHLO denied', () => {
-                    this.disconnect()
-                })
-                break
-            case constants.denysoft:
-                this.respond(450, msg || 'EHLO denied', () => {
-                    this.set('hello', 'verb', null)
-                    this.set('hello', 'host', null)
-                })
-                break
-            case constants.denysoftdisconnect:
-                this.respond(421, msg || 'EHLO denied', () => {
-                    this.disconnect()
-                })
-                break
-            default: {
-                // RFC5321 section 4.1.1.1
-                // Hostname/domain should appear after 250
+        if (this.#refuse_hello(retval, msg || 'EHLO denied')) return
+        // RFC5321 section 4.1.1.1
+        // Hostname/domain should appear after 250
+        const response = [
+            `${this.local.host} Hello ${this.get_remote('host')}, ${cfg.message.helo}`,
+            'PIPELINING',
+            '8BITMIME',
+        ]
 
-                const response = [
-                    `${this.local.host} Hello ${this.get_remote('host')}, ${cfg.message.helo}`,
-                    'PIPELINING',
-                    '8BITMIME',
-                ]
+        if (cfg.main.smtputf8) response.push('SMTPUTF8')
 
-                if (cfg.main.smtputf8) response.push('SMTPUTF8')
+        response.push(`SIZE ${cfg.max.bytes}`)
 
-                response.push(`SIZE ${cfg.max.bytes}`)
+        this.capabilities = response
 
-                this.capabilities = response
-
-                plugins.run_hooks('capabilities', this)
-                this.esmtp = true
-            }
-        }
+        plugins.run_hooks('capabilities', this)
+        this.esmtp = true
     }
     capabilities_respond() {
         this.respond(250, this.capabilities)
@@ -1107,29 +1095,10 @@ class Connection {
         })
     }
     vrfy_respond(retval, msg) {
-        switch (retval) {
-            case constants.deny:
-                this.respond(550, msg || 'Access Denied')
-                break
-            case constants.denydisconnect:
-                this.respond(550, msg || 'Access Denied', () => {
-                    this.disconnect()
-                })
-                break
-            case constants.denysoft:
-                this.respond(450, msg || 'Lookup Failed')
-                break
-            case constants.denysoftdisconnect:
-                this.respond(421, msg || 'Lookup Failed', () => {
-                    this.disconnect()
-                })
-                break
-            case constants.ok:
-                this.respond(250, msg || 'User OK')
-                break
-            default:
-                this.respond(252, "Just try sending a mail and we'll see how it turns out...")
-        }
+        const denied = refusals.get(retval)?.action === 'reject' ? 'Access Denied' : 'Lookup Failed'
+        if (this.#refuse(retval, msg || denied)) return
+        if (retval === constants.ok) return this.respond(250, msg || 'User OK')
+        this.respond(252, "Just try sending a mail and we'll see how it turns out...")
     }
     noop_respond(retval, msg) {
         switch (retval) {
@@ -1178,35 +1147,13 @@ class Connection {
             )
         }
 
-        switch (retval) {
-            case constants.deny:
-                this.respond(550, msg || `${dmsg} denied`, () => {
-                    store_results('reject')
-                    this.reset_transaction()
-                })
-                break
-            case constants.denydisconnect:
-                this.respond(550, msg || `${dmsg} denied`, () => {
-                    store_results('reject')
-                    this.disconnect()
-                })
-                break
-            case constants.denysoft:
-                this.respond(450, msg || `${dmsg} denied`, () => {
-                    store_results('tempfail')
-                    this.reset_transaction()
-                })
-                break
-            case constants.denysoftdisconnect:
-                this.respond(421, msg || `${dmsg} denied`, () => {
-                    store_results('tempfail')
-                    this.disconnect()
-                })
-                break
-            default:
-                store_results('accept')
-                this.respond(250, msg || `${dmsg} OK`)
-        }
+        const refused = this.#refuse(retval, msg || `${dmsg} denied`, {}, (action, disconnects) => {
+            store_results(action)
+            if (!disconnects) this.reset_transaction()
+        })
+        if (refused) return
+        store_results('accept')
+        this.respond(250, msg || `${dmsg} OK`)
     }
     rcpt_incr(rcpt, action, msg, retval, target) {
         this.transaction.rcpt_count[action]++
@@ -1251,37 +1198,18 @@ class Connection {
             msg: msg || '',
             sender: this.transaction.mail_from.address,
         })
-        switch (retval) {
-            case constants.deny:
-                this.respond(550, msg || `${dmsg} denied`, () => {
-                    this.rcpt_unwind()
-                    this.rcpt_incr(rcpt, 'reject', msg, retval)
-                })
-                break
-            case constants.denydisconnect:
-                this.respond(550, msg || `${dmsg} denied`, () => {
-                    this.rcpt_incr(rcpt, 'reject', msg, retval)
-                    this.disconnect()
-                })
-                break
-            case constants.denysoft:
-                this.respond(450, msg || `${dmsg} denied`, () => {
-                    this.rcpt_unwind()
-                    this.rcpt_incr(rcpt, 'tempfail', msg, retval)
-                })
-                break
-            case constants.denysoftdisconnect:
-                this.respond(421, msg || `${dmsg} denied`, () => {
-                    this.rcpt_incr(rcpt, 'tempfail', msg, retval)
-                    this.disconnect()
-                })
-                break
-            default:
-                this.respond(250, msg || `${dmsg} OK`, () => {
-                    if (!this.rcpt_group) this.rcpt_drop_duplicate()
-                    this.rcpt_incr(rcpt, 'accept', msg, retval)
-                })
-        }
+        if (this.#refuse_rcpt(retval, msg || `${dmsg} denied`, rcpt, msg)) return
+        this.respond(250, msg || `${dmsg} OK`, () => {
+            if (!this.rcpt_group) this.rcpt_drop_duplicate()
+            this.rcpt_incr(rcpt, 'accept', msg, retval)
+        })
+    }
+    // reason goes in the results, and reply to the client
+    #refuse_rcpt(retval, reply, rcpt, reason, target) {
+        return this.#refuse(retval, reply, {}, (action, disconnects) => {
+            if (!disconnects) this.rcpt_unwind()
+            this.rcpt_incr(rcpt, action, reason, retval, target)
+        })
     }
     rcpt_drop_duplicate() {
         const rcpt_to = this.transaction.rcpt_to
@@ -1334,35 +1262,8 @@ class Connection {
                 ...(target && { target: target.address }),
             })
         }
-        switch (retval) {
-            case constants.deny:
-                this.respond(550, reply || `${dmsg} denied`, () => {
-                    this.rcpt_unwind()
-                    this.rcpt_incr(rcpt, 'reject', msg, retval, target)
-                })
-                break
-            case constants.denydisconnect:
-                this.respond(550, reply || `${dmsg} denied`, () => {
-                    this.rcpt_incr(rcpt, 'reject', msg, retval, target)
-                    this.disconnect()
-                })
-                break
-            case constants.denysoft:
-                this.respond(450, reply || `${dmsg} denied`, () => {
-                    this.rcpt_unwind()
-                    this.rcpt_incr(rcpt, 'tempfail', msg, retval, target)
-                })
-                break
-            case constants.denysoftdisconnect:
-                this.respond(421, reply || `${dmsg} denied`, () => {
-                    this.rcpt_incr(rcpt, 'tempfail', msg, retval, target)
-                    this.disconnect()
-                })
-                break
-            case constants.ok:
-                this.rcpt_accepted(reply)
-                break
-        }
+        if (this.#refuse_rcpt(retval, reply || `${dmsg} denied`, rcpt, msg, target)) return
+        this.rcpt_accepted(reply)
     }
     rcpt_expand(targets, plugin) {
         const rcpt_to = this.transaction.rcpt_to
@@ -1880,38 +1781,19 @@ class Connection {
         plugins.run_hooks('data', this)
     }
     data_respond(retval, msg) {
-        let cont = 0
-        switch (retval) {
-            case constants.deny:
-                this.respond(554, msg || 'Message denied', () => {
-                    this.reset_transaction()
-                })
-                break
-            case constants.denydisconnect:
-                this.respond(554, msg || 'Message denied', () => {
-                    this.disconnect()
-                })
-                break
-            case constants.denysoft:
-                this.respond(451, msg || 'Message denied', () => {
-                    this.reset_transaction()
-                })
-                break
-            case constants.denysoftdisconnect:
-                this.respond(421, msg || 'Message denied', () => {
-                    this.disconnect()
-                })
-                break
-            default:
-                cont = 1
-        }
-        if (!cont) return
+        const refused = this.#refuse(
+            retval,
+            msg || 'Message denied',
+            { hard: 554, soft: 451 },
+            (action, disconnects) => {
+                if (!disconnects) this.reset_transaction()
+            },
+        )
+        if (refused) return
 
         // We already checked for MAIL/RCPT in cmd_data
         this.respond(354, 'go ahead, make my day', () => {
-            // OK... now we get the data
-            this.state = states.DATA
-            this.transaction.data_bytes = 0
+            if (this.#enter(states.DATA)) this.transaction.data_bytes = 0
         })
     }
     accumulate_data(line) {
@@ -1983,11 +1865,9 @@ class Connection {
     data_done() {
         // Soft pause: keep reading the socket so a command pipelined after the
         // terminator lands in current_data. A hard client.pause() would leave it
-        // in the kernel queue, invisible to a buffer check. PAUSE_DATA still stops
-        // it being processed until resume().
-        if (this.state !== states.PAUSE_DATA) this.prev_state = this.state
-        this.state = states.PAUSE_DATA
-        this.awaiting_data_reply = true
+        // in the kernel queue, invisible to a buffer check. AWAITING_REPLY still stops
+        // it being processed until respond().
+        this.#enter(AWAITING_REPLY)
         this.totalbytes += this.transaction.data_bytes
 
         // Check message size limit
@@ -2055,42 +1935,15 @@ class Connection {
             this.transaction.remove_header('Authentication-Results')
             this.transaction.add_leading_header('Authentication-Results', ar_field)
         }
-        switch (retval) {
-            case constants.deny:
-                this.respond(550, msg || 'Message denied', () => {
-                    this.msg_count.reject++
-                    this.transaction.msg_status = 'rejected'
-                    this.reset_transaction(() => this.resume())
-                })
-                break
-            case constants.denydisconnect:
-                this.respond(550, msg || 'Message denied', () => {
-                    this.msg_count.reject++
-                    this.transaction.msg_status = 'rejected'
-                    this.disconnect()
-                })
-                break
-            case constants.denysoft:
-                this.respond(450, msg || 'Message denied temporarily', () => {
-                    this.msg_count.tempfail++
-                    this.transaction.msg_status = 'deferred'
-                    this.reset_transaction(() => this.resume())
-                })
-                break
-            case constants.denysoftdisconnect:
-                this.respond(421, msg || 'Message denied temporarily', () => {
-                    this.msg_count.tempfail++
-                    this.transaction.msg_status = 'deferred'
-                    this.disconnect()
-                })
-                break
-            default:
-                if (this.relaying) {
-                    plugins.run_hooks('queue_outbound', this)
-                } else {
-                    plugins.run_hooks('queue', this)
-                }
-        }
+        if (this.#refuse_message(retval, msg || this.queue_msg(retval))) return
+        plugins.run_hooks(this.relaying ? 'queue_outbound' : 'queue', this)
+    }
+    #refuse_message(retval, msg, codes) {
+        return this.#refuse(retval, msg, codes, (action, disconnects) => {
+            this.msg_count[action]++
+            this.transaction.msg_status = action === 'reject' ? 'rejected' : 'deferred'
+            if (!disconnects) this.reset_transaction(() => this.resume())
+        })
     }
     max_data_exceeded_respond(retval) {
         // TODO: Maybe figure out what to do with other return codes
@@ -2151,75 +2004,28 @@ class Connection {
                 msg,
             })
         }
-        switch (retval) {
-            case constants.ok:
-                plugins.run_hooks('queue_ok', this, msg)
-                break
-            case constants.deny:
-                this.respond(550, msg, () => {
-                    this.msg_count.reject++
-                    this.transaction.msg_status = 'rejected'
-                    this.reset_transaction(() => this.resume())
-                })
-                break
-            case constants.denydisconnect:
-                this.respond(550, msg, () => {
-                    this.msg_count.reject++
-                    this.transaction.msg_status = 'rejected'
-                    this.disconnect()
-                })
-                break
-            case constants.denysoft:
-                this.respond(450, msg, () => {
-                    this.msg_count.tempfail++
-                    this.transaction.msg_status = 'deferred'
-                    this.reset_transaction(() => this.resume())
-                })
-                break
-            case constants.denysoftdisconnect:
-                this.respond(421, msg, () => {
-                    this.msg_count.tempfail++
-                    this.transaction.msg_status = 'deferred'
-                    this.disconnect()
-                })
-                break
-            default:
-                outbound.send_trans_email(this.transaction, (retval2, msg2) => {
-                    // the client may have disconnected while the message was queued
-                    if (!this.transaction) return
-                    switch (retval2) {
-                        case constants.ok:
-                            plugins.run_hooks('queue_ok', this, msg2 || msg)
-                            break
-                        case constants.deny:
-                            this.respond(550, msg2 || this.queue_msg(retval2), () => {
-                                this.msg_count.reject++
-                                this.transaction.msg_status = 'rejected'
-                                this.reset_transaction(() => {
-                                    this.resume()
-                                })
-                            })
-                            break
-                        case constants.denysoft:
-                            // msg2 is an internal Error, already logged by outbound
-                            this.respond(451, this.queue_msg(retval2), () => {
-                                this.msg_count.tempfail++
-                                this.transaction.msg_status = 'deferred'
-                                this.reset_transaction(() => this.resume())
-                            })
-                            break
-                        default:
-                            this.logerror(`Unrecognized response from outbound layer: ${retval2} : ${msg2}`)
-                            this.respond(550, msg2 || 'Internal Server Error', () => {
-                                this.msg_count.reject++
-                                this.transaction.msg_status = 'rejected'
-                                this.reset_transaction(() => {
-                                    this.resume()
-                                })
-                            })
-                    }
-                })
-        }
+        if (retval === constants.ok) return plugins.run_hooks('queue_ok', this, msg)
+        if (this.#refuse_message(retval, msg)) return
+
+        outbound.send_trans_email(this.transaction, (retval2, msg2) => {
+            // the client may have disconnected while the message was queued
+            if (!this.transaction) return
+            switch (retval2) {
+                case constants.ok:
+                    plugins.run_hooks('queue_ok', this, msg2 || msg)
+                    break
+                case constants.denysoft:
+                    // msg2 is an internal Error, already logged by outbound
+                    this.#refuse_message(retval2, this.queue_msg(retval2), { soft: 451 })
+                    break
+                case constants.deny:
+                    this.#refuse_message(retval2, msg2 || this.queue_msg(retval2))
+                    break
+                default:
+                    this.logerror(`Unrecognized response from outbound layer: ${retval2} : ${msg2}`)
+                    this.#refuse_message(constants.deny, msg2 || 'Internal Server Error')
+            }
+        })
     }
     queue_respond(retval, msg) {
         msg = this.queue_msg(retval, msg) || 'Queuing declined or disabled, try later'
@@ -2232,46 +2038,9 @@ class Connection {
                 msg,
             })
         }
-        switch (retval) {
-            case constants.ok:
-                plugins.run_hooks('queue_ok', this, msg)
-                break
-            case constants.deny:
-                this.respond(550, msg, () => {
-                    this.msg_count.reject++
-                    this.transaction.msg_status = 'rejected'
-                    this.reset_transaction(() => this.resume())
-                })
-                break
-            case constants.denydisconnect:
-                this.respond(550, msg, () => {
-                    this.msg_count.reject++
-                    this.transaction.msg_status = 'rejected'
-                    this.disconnect()
-                })
-                break
-            case constants.denysoft:
-                this.respond(450, msg, () => {
-                    this.msg_count.tempfail++
-                    this.transaction.msg_status = 'deferred'
-                    this.reset_transaction(() => this.resume())
-                })
-                break
-            case constants.denysoftdisconnect:
-                this.respond(421, msg, () => {
-                    this.msg_count.tempfail++
-                    this.transaction.msg_status = 'deferred'
-                    this.disconnect()
-                })
-                break
-            default:
-                this.respond(451, msg, () => {
-                    this.msg_count.tempfail++
-                    this.transaction.msg_status = 'deferred'
-                    this.reset_transaction(() => this.resume())
-                })
-                break
-        }
+        if (retval === constants.ok) return plugins.run_hooks('queue_ok', this, msg)
+        if (this.#refuse_message(retval, msg)) return
+        this.#refuse_message(constants.denysoft, msg, { soft: 451 })
     }
     queue_ok_respond(retval, msg, params) {
         // This hook is common to both hook_queue and hook_queue_outbound

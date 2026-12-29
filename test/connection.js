@@ -567,7 +567,6 @@ describe('connection', () => {
             t.connection.pause()
             t.connection.resume()
             assert.equal(t.connection.state, constants.connection.state.PAUSE_SMTP)
-            assert.equal(t.connection.prev_state, null)
         })
 
         it('does not overwrite state changed while paused', () => {
@@ -576,7 +575,6 @@ describe('connection', () => {
             t.connection.state = constants.connection.state.CMD
             t.connection.resume()
             assert.equal(t.connection.state, constants.connection.state.CMD)
-            assert.equal(t.connection.prev_state, null)
         })
     })
 
@@ -1795,6 +1793,7 @@ describe('connection', () => {
         it('data_respond denysoftdisconnect disconnects and default enters DATA', () => {
             const responses = []
             let disconnected = 0
+            t.connection.state = constants.connection.state.CMD
             t.connection.transaction = { data_bytes: 5 }
             t.connection.respond = (code, _msg, cb) => {
                 responses.push(code)
@@ -2080,7 +2079,8 @@ describe('connection', () => {
         }
 
         const armReply = ({ current = null } = {}) => {
-            t.connection.awaiting_data_reply = true
+            enterDataWindow()
+            t.connection.data_done()
             t.connection.current_data = current
             const calls = { written: '', disconnect: 0, funcRan: 0 }
             t.connection.client = {
@@ -2199,7 +2199,7 @@ describe('connection', () => {
 
         it('leaves ordinary replies untouched (flag not set)', () => {
             const calls = armReply({ current: Buffer.from('MAIL FROM:<x@y>\r\n') })
-            t.connection.awaiting_data_reply = false
+            t.connection.state = states.CMD
             t.connection.respond(250, 'OK')
             assert.deepEqual(repliesOf(calls), ['250 OK'])
             assert.ok(t.connection.current_data?.length, 'ordinary reply leaves current_data alone')
@@ -2291,8 +2291,8 @@ describe('connection', () => {
 
         it('caps a post-DATA flood and disconnects', () => {
             let disconnected = 0
-            t.connection.state = states.PAUSE_DATA
-            t.connection.awaiting_data_reply = true
+            enterDataWindow()
+            t.connection.data_done()
             t.connection.current_data = null
             t.connection._process_data = () => {}
             t.connection.disconnect = () => {
