@@ -1177,8 +1177,6 @@ export class FsQueueStore implements QueueStore {
 
   /** Expired lease or abandoned commit: one `deferred` for the lost attempt, then ready again. */
   async #expire(id: QueueId): Promise<void> {
-    const busy = this.#locks.get(id)
-    if (busy) return void (await busy)
     await this.#withId(id, async () => {
       const e = this.#entries.get(id)
       const now = this.#clock.now()

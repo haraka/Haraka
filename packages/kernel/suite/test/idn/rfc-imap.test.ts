@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
-import net from 'node:net'
 import { after, before, describe, it } from 'node:test'
 import { type Bed, IDN, startBed } from './support/bed.ts'
-import { ImapClient, plain, SmtpClient } from './support/wire.ts'
+import { waitForSubject } from './support/jmap.ts'
+import { ImapClient, plain, rawExchange, SmtpClient } from './support/wire.ts'
 
 /** RFC 6855 (IMAP UTF-8) and RFC 6858 (the surrogate message for a session that did not enable UTF-8). */
 
@@ -52,11 +52,15 @@ before(async () => {
       '--b1--',
     ].join('\n'),
   )
+  // 250 only means queued: one at a time, so the messages are 1 and 2 in the order sent
+  const anna = { username: ANNA.name, password: ANNA.password }
+  assert.ok(await waitForSubject(bed, anna, 'Grüße aus Zürich', 15_000), 'first message not delivered')
   await deliver(
     `plain@${IDN.a}`,
     `From: Plain <plain@${IDN.a}>\nTo: anna@${IDN.a}\nSubject: ascii\nMessage-ID: <ascii-2@example.org>\nDate: Mon, 28 Dec 2026 10:00:00 +0000\n\nbody\n`,
     false,
   )
+  assert.ok(await waitForSubject(bed, anna, 'ascii', 15_000), 'second message not delivered')
 })
 after(async () => {
   await bed.close()
@@ -193,23 +197,6 @@ describe('I1: RFC 6858 surrogate message for a session without ENABLE UTF8=ACCEP
   })
 })
 
-/** A raw-byte client: invalid UTF-8 cannot be written as a JavaScript string. */
-async function rawLine(port: number, bytes: Buffer[]): Promise<string> {
-  const socket = net.connect(port, '127.0.0.1')
-  let received = ''
-  socket.setEncoding('utf8')
-  socket.on('data', (d: string) => {
-    received += d
-  })
-  await new Promise<void>((resolve) => socket.once('connect', resolve))
-  for (const b of bytes) {
-    socket.write(b)
-    await new Promise((resolve) => setTimeout(resolve, 150))
-  }
-  socket.destroy()
-  return received
-}
-
 describe('I2: RFC 6855 §3 UTF-8 in IMAP', () => {
   it('advertises UTF8=ACCEPT once authenticated, and none of the obsolete or UTF8=ONLY forms', async () => {
     const i = await session()
@@ -226,9 +213,9 @@ describe('I2: RFC 6855 §3 UTF-8 in IMAP', () => {
   })
 
   it('a quoted string with invalid UTF-8 is BAD', async () => {
-    const reply = await rawLine(bed.port('imap'), [
-      Buffer.from(`a1 LOGIN "anna" "${ANNA.password}"\r\n`),
-      Buffer.concat([Buffer.from('a2 SELECT "'), Buffer.from([0xff, 0xfe]), Buffer.from('"\r\n')]),
+    const reply = await rawExchange(bed.port('imap'), [
+      [Buffer.from(`a1 LOGIN "anna" "${ANNA.password}"\r\n`), /^a1 OK/m],
+      [Buffer.concat([Buffer.from('a2 SELECT "'), Buffer.from([0xff, 0xfe]), Buffer.from('"\r\n')]), /^a2 /m],
     ])
     assert.match(reply, /a2 BAD/)
   })

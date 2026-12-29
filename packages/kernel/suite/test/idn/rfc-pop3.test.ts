@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict'
-import net from 'node:net'
 import { after, before, describe, it } from 'node:test'
 import { type Bed, IDN, startBed } from './support/bed.ts'
-import { plain, Pop3Client, SmtpClient } from './support/wire.ts'
+import { plain, Pop3Client, rawExchange, SmtpClient } from './support/wire.ts'
 
 /** RFC 6856 (POP3 UTF-8) with the RFC 6858 surrogate message for a session in ASCII mode. */
 
@@ -178,17 +177,8 @@ describe('P3: RFC 6856 §2.2 UTF-8 credentials', () => {
   })
 
   it('a user name or password with octets that are not UTF-8 is refused', async () => {
-    const socket = net.connect(bed.port('pop3'), '127.0.0.1')
-    let received = ''
-    socket.setEncoding('latin1')
-    socket.on('data', (d: string) => {
-      received += d
-    })
-    await new Promise<void>((resolve) => socket.once('connect', resolve))
-    socket.write(Buffer.concat([Buffer.from('USER ott'), Buffer.from([0xff, 0xfe]), Buffer.from('\r\n')]))
-    await new Promise((resolve) => setTimeout(resolve, 200))
-    socket.destroy()
-    assert.match(received, /-ERR [^\r\n]*UTF-8/)
+    const bytes = Buffer.concat([Buffer.from('USER ott'), Buffer.from([0xff, 0xfe]), Buffer.from('\r\n')])
+    await rawExchange(bed.port('pop3'), [[bytes, /-ERR [^\r\n]*UTF-8/]], 'latin1')
   })
 
   it('a control character in the password is refused', async () => {

@@ -134,8 +134,12 @@ describe('G: sign-in with an IDN user name', () => {
 describe('G: IMAP and POP3 view of a message with UTF-8 headers', () => {
   const subject = 'Grüße aus Zürich'
   before(async () => {
+    // 250 only means queued: one at a time, so the messages are 1 and 2 in the order sent
+    const anna = { username: 'anna', password: ANNA.password }
     await deliver(`anna@${IDN.a}`, SENDER_U, `Jürgen <${SENDER_U}>`, subject, true)
+    assert.ok(await waitForSubject(bed, anna, subject, 15_000), 'first message not delivered')
     await deliver(`anna@${IDN.a}`, `plain@${IDN.a}`, `Plain <plain@${IDN.a}>`, 'ascii sender')
+    assert.ok(await waitForSubject(bed, anna, 'ascii sender', 15_000), 'second message not delivered')
   })
 
   async function session(enable = false): Promise<ImapClient> {
