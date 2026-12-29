@@ -10,6 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - change: simplify code added in 3.6.1
 - change(outbound): hold each SMTP conversation in awaited steps, apart from the queue
 - change(outbound): sockets no longer have send_command
+- change(connection): track what a session is doing apart from whether it is paused
+- change(connection): one place answers when a hook refuses
 - change: smtp_client, auth_proxy and outbound read replies with smtp_reply.js
 - change(smtp_client): `response` is set when a reply is complete, and `is_accepted` and `is_oversized_reply` move to smtp_reply.js
 
@@ -43,6 +45,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix(auth_proxy): a 235 sent along with an earlier reply doesn't accept a password
 - fix(auth_proxy): stop reading after a reply that is garbled or too long
 - fix(auth_proxy): accept replies without text
+- fix(connection): a message sent in the same packet as DATA keeps its long lines
+- fix(connection): a message sent before the reply to DATA marks an early talker, however long its lines
+- fix(connection): a late answer to DATA can't revive a session that has disconnected
+- fix(connection): an overlong line no longer crashes a session that a plugin paused before MAIL
 
 ### [3.6.1] - 2026-12-28
 
