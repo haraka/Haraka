@@ -1,6 +1,6 @@
 import type { JSX } from 'preact'
 import { addressKey, displayAddress } from 'haraka/idna/display'
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { mondayMorning, sendTime, tomorrowMorning } from '../../src/webmail/schedule.ts'
 import { compose } from '../../src/webmail/compose.i18n.ts'
 import { maxDelayedSend } from '../../src/webmail/state/mail.ts'
@@ -56,7 +56,8 @@ export function ComposePane({
   const rememberBody = (): void => {
     if (body.current !== null) bodyViews.set(c, readTextarea(body.current))
   }
-  useEffect(() => {
+  // A layout effect: after a paint, it would pull the focus from a field already being typed in.
+  useLayoutEffect(() => {
     const el = body.current
     if (restore !== undefined && el !== null) restoreTextarea(el, restore)
     else if (s.draft.to === '') first.current?.focus()

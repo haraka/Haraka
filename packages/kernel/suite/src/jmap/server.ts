@@ -316,8 +316,15 @@ export interface JmapServer {
   /**
    * Runs a Request object for `principal` in process, as POST /jmap/api does: the same methods, limits, access checks,
    * state and push (the MCP tools use it). Throws the RequestError of a malformed request or a full slot.
+   * `limited: false` takes no slot of the principal's `maxConcurrentRequests`: for what the server asks on its own
+   * while answering that principal's other request, which would otherwise fail when the client has every slot busy.
    */
-  call(principal: JmapPrincipal, request: unknown, signal?: Cancellable): Promise<JmapResponse>
+  call(
+    principal: JmapPrincipal,
+    request: unknown,
+    signal?: Cancellable,
+    options?: { readonly limited?: boolean },
+  ): Promise<JmapResponse>
   /** The RFC 8620 session object for `principal`, as GET /jmap/session answers it (URLs from `publicUrl`). */
   session(principal: JmapPrincipal, signal?: Cancellable): Promise<SessionObject>
   /** RFC 8887: the `upgrade` event of a node:http server for `/jmap/ws`. */
@@ -968,8 +975,14 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
     }
   }
 
-  async function call(principal: JmapPrincipal, body: unknown, signal?: Cancellable): Promise<JmapResponse> {
-    const release = acquire(inFlight, principal.username, limits.maxConcurrentRequests)
+  async function call(
+    principal: JmapPrincipal,
+    body: unknown,
+    signal?: Cancellable,
+    options: { readonly limited?: boolean } = {},
+  ): Promise<JmapResponse> {
+    const release =
+      options.limited === false ? () => {} : acquire(inFlight, principal.username, limits.maxConcurrentRequests)
     if (!release) throw new RequestError('limit', 'too many concurrent requests', { limit: 'maxConcurrentRequests' })
     try {
       const req = parseRequest(body, limits, capabilities)

@@ -14,6 +14,30 @@ test('the viewport is the device width, reaches into the safe areas and still le
   expect(viewport).not.toMatch(/maximum-scale|user-scalable/)
 })
 
+test('sign-in: the browser does not pull the focus back to Email after a tap on Password', async ({ page }) => {
+  await page.addInitScript(() => {
+    const typed = new Promise<{ username: string; password: string }>((resolve) => {
+      new MutationObserver((_, observer) => {
+        const username = document.querySelector<HTMLInputElement>('input[name=username]')
+        const password = document.querySelector<HTMLInputElement>('input[name=password]')
+        if (username === null || password === null) return
+        observer.disconnect()
+        password.focus()
+        setTimeout(() => {
+          document.execCommand('insertText', false, 'secret')
+          resolve({ username: username.value, password: password.value })
+        }, 500)
+      }).observe(document, { childList: true, subtree: true })
+    })
+    Object.assign(window, { typed })
+  })
+  await page.goto('/webmail/')
+  expect(await page.evaluate(() => (window as unknown as { typed: Promise<object> }).typed)).toEqual({
+    username: '',
+    password: 'secret',
+  })
+})
+
 test('list: a top bar with folders, search and compose; rows fit the width', async ({ page, request }, info) => {
   await request.post('/__test/deliver', { data: { subject: `A long subject ${'word '.repeat(30)}` } })
   await login(page)

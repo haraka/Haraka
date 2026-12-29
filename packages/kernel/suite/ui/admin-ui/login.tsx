@@ -1,5 +1,5 @@
 import type { JSX } from 'preact'
-import { useEffect, useRef } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useRef } from 'preact/hooks'
 import type { AdminSession } from '../../src/admin-ui/session.ts'
 import { totpCode } from '../../src/admin-ui/validate.ts'
 import { adminCore } from './core.i18n.ts'
@@ -13,6 +13,10 @@ export function Login({ session, title }: { session: AdminSession; title: string
   const t = useT(adminCore)
   const busy = useStore(session.store, (s) => s.busy)
   const error = useStore(session.store, (s) => s.error)
+  const username = useRef<HTMLInputElement>(null)
+  // Not the `autofocus` attribute: WebKit applies it at its next rendering update, which pulls the focus back from a
+  // field the person has already moved to.
+  useLayoutEffect(() => username.current?.focus(), [])
   const submit = (e: Event): void => {
     const f = formValues(e)
     void session.signIn((f.username ?? '').trim(), f.password ?? '', f.remember !== undefined)
@@ -29,7 +33,7 @@ export function Login({ session, title }: { session: AdminSession; title: string
         </div>
         <label>
           {t('login.username')}
-          <input name="username" type="text" autocomplete="username" required autofocus />
+          <input ref={username} name="username" type="text" autocomplete="username" required />
         </label>
         <label>
           {t('field.password')}

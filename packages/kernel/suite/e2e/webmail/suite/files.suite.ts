@@ -404,6 +404,32 @@ test('rename inline with F2: Esc cancels, a taken name shows an error, Enter com
   expect(await a.find(box.id, 'new name.txt')).toBeTruthy()
 })
 
+test('the rename field takes typing the moment it appears, over the selected stem', async ({ page, browserName }) => {
+  const a = await api()
+  const box = await sandbox(a, 'typing')
+  await a.put(box.id, 'old.txt', 'x')
+  await openFiles(page, browserName, box.hash)
+  await rowNamed(page, 'old.txt').click()
+  await page.evaluate(() => {
+    const typed = new Promise<string>((resolve) => {
+      new MutationObserver((_, observer) => {
+        const field = document.querySelector<HTMLInputElement>('.files-rename input')
+        if (field === null) return
+        observer.disconnect()
+        // a person who selects all and types, with the field still settling in between
+        field.select()
+        setTimeout(() => {
+          document.execCommand('insertText', false, 'Taken.txt')
+          resolve(field.value)
+        }, 500)
+      }).observe(document.body, { childList: true, subtree: true })
+    })
+    Object.assign(window, { typed })
+  })
+  await page.keyboard.press('F2')
+  expect(await page.evaluate(() => (window as unknown as { typed: Promise<string> }).typed)).toBe('Taken.txt')
+})
+
 test('new folder inline: Esc discards, a taken name shows an error, Enter creates and selects it', async ({
   page,
   browserName,
