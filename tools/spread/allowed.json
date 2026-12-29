@@ -1016,12 +1016,6 @@
   {
     "file": "packages/protocols/sieve/src/interpreter.ts",
     "kind": "spread-call",
-    "text": "values.push(...this.addressValuesIn(await this.partHeaders(part), names, t.part, t.index))",
-    "why": "pending: X2 (addresses in the headers of one part)"
-  },
-  {
-    "file": "packages/protocols/sieve/src/interpreter.ts",
-    "kind": "spread-call",
     "text": "if (p.contentType.type === 'multipart') out.push(...(await this.prologueEpilogue(p)))",
     "why": "pending: X2 (prologue and epilogue lines of a multipart tree)"
   },

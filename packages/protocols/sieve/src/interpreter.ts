@@ -431,32 +431,34 @@ class Run {
     return anychild ? [...walkMimeParts(base, true)] : [base]
   }
 
+  /** Adds the values of `part` of every address in `headers` of `source` to `out`. */
   addressValuesIn(
+    out: string[],
     source: readonly HeaderField[],
     headers: readonly string[],
     part: AddressPart,
     index: IndexSpec | null,
     spell: boolean,
-  ): string[] {
-    const out: string[] = []
+  ): void {
     for (const h of headers) {
       if (!ADDRESS_HEADERS.has(h.toLowerCase())) continue
       for (const f of fieldsIn(source, h, index))
-        for (const a of addressesOf(fieldValue(f))) out.push(...this.partValues(a, part, spell))
+        for (const a of addressesOf(fieldValue(f))) this.addPartValues(out, a, part, spell)
     }
-    return out
   }
 
   addressValues(headers: readonly string[], part: AddressPart, index: IndexSpec | null, spell: boolean): string[] {
-    return this.addressValuesIn(this.headers, headers, part, index, spell)
+    const out: string[] = []
+    this.addressValuesIn(out, this.headers, headers, part, index, spell)
+    return out
   }
 
-  /** The values of `part` of `a`; the domain of `domain` and `all` once per spelling, when matching (not counting). */
-  partValues(a: ParsedAddress, part: AddressPart, spell: boolean, split?: string | null): string[] {
+  /** Adds the value of `part` of `a`; for `domain` and `all`, when matching (not counting), one per spelling. */
+  addPartValues(out: string[], a: ParsedAddress, part: AddressPart, spell: boolean, split?: string | null): void {
     const v = split === undefined ? addressPartOf(a, part, this.separatorsOf(a.domain)) : split
-    if (v === null) return []
-    if (!spell || a.domain === null) return [v]
-    return [...(this.env.addressSpellings?.(part === 'domain' ? a.domain : a.address) ?? [v])]
+    if (v === null) return
+    if (!spell || a.domain === null) out.push(v)
+    else for (const d of this.env.addressSpellings?.(part === 'domain' ? a.domain : a.address) ?? [v]) out.push(d)
   }
 
   separatorsOf(domain: string | null): string {
@@ -524,7 +526,7 @@ class Run {
           return this.matchAny(t.match, this.addressValues(names, t.part, t.index, spell), t.keys, t.pos, spell)
         const values: string[] = []
         for (const part of this.mimeParts(t.mime.anychild))
-          values.push(...this.addressValuesIn(await this.partHeaders(part), names, t.part, t.index, spell))
+          this.addressValuesIn(values, await this.partHeaders(part), names, t.part, t.index, spell)
         return this.matchAny(t.match, values, t.keys, t.pos, spell)
       }
       case 'envelope': {
@@ -543,7 +545,7 @@ class Run {
           const split = which === 'to' ? this.env.envelope.toSubaddress : undefined
           const a = splitAddress(raw)
           const own = split && (t.part === 'user' || t.part === 'detail') ? split[t.part] : undefined
-          values.push(...this.partValues(a, t.part, spells(t.match, t.part), own))
+          this.addPartValues(values, a, t.part, spells(t.match, t.part), own)
         }
         return this.matchAny(t.match, values, t.keys, t.pos, spells(t.match, t.part))
       }
