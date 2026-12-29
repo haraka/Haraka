@@ -1,4 +1,3 @@
-import { domainToASCII } from 'node:url'
 import { decodeALabel } from './display.ts'
 
 export { addressKey, displayAddress, displayDomain } from './display.ts'
@@ -16,13 +15,25 @@ const INPUT_CHARACTER = /^[\p{L}\p{M}\p{N}.\-\u3002\uff0e\uff61]$/u
 /** RFC 5892 in short: letters, marks and digits only (no emoji, symbols or controls). */
 const LABEL_CHARACTER = /^[\p{L}\p{M}\p{Nd}]$/u
 
+/**
+ * The WHATWG host parser is UTS 46 ToASCII, the same as `node:url` `domainToASCII`, and runs in browsers too. Only
+ * letters, digits, hyphens and dots reach it, so it cannot cut the name short or decode percent escapes.
+ */
+function toASCII(name: string): string | null {
+  try {
+    return new URL(`http://${name}`).hostname
+  } catch {
+    return null
+  }
+}
+
 const refuse = (reason: string): DomainResult => ({ ok: false, reason })
 
 const codePoint = (c: string) => `U+${(c.codePointAt(0) as number).toString(16).toUpperCase().padStart(4, '0')}`
 
 function labelProblem(l: string): string | null {
   if (l === '') return 'a label is empty'
-  const octets = Buffer.byteLength(l)
+  const octets = new TextEncoder().encode(l).length
   if (octets > MAX_LABEL) return `label ${l} is ${octets} octets; the limit is ${MAX_LABEL}`
   if (!LDH_LABEL.test(l)) return `label ${l} must be letters, digits and hyphens, and not start or end with a hyphen`
   if (!l.startsWith(ACE_PREFIX)) return null
@@ -30,12 +41,12 @@ function labelProblem(l: string): string | null {
   if (decoded === null || [...decoded].some((c) => !LABEL_CHARACTER.test(c))) {
     return `label ${l} is not a valid internationalized label`
   }
-  if (domainToASCII(decoded) !== l) return `label ${l} is not the A-label of the name it decodes to`
+  if (toASCII(decoded) !== l) return `label ${l} is not the A-label of the name it decodes to`
   return null
 }
 
 /**
- * The stored form of a domain name: the lower-case A-label (UTS 46 mapping from `node:url`, then RFC 5890 §2.3.2.1
+ * The stored form of a domain name: the lower-case A-label (UTS 46 mapping, then RFC 5890 §2.3.2.1
  * length and LDH checks and RFC 5891 §4.4 for `xn--` labels). Takes either form, any case, NFC or NFD; a trailing dot
  * is dropped. A refusal carries a reason fit to show.
  */
@@ -46,8 +57,8 @@ export function parseDomain(input: string): DomainResult {
     if (!INPUT_CHARACTER.test(c))
       return refuse(`character ${JSON.stringify(c)} (${codePoint(c)}) is not allowed in a domain name`)
   }
-  const domain = domainToASCII(typed)
-  if (domain === '') return refuse('not a valid internationalized domain name')
+  const domain = toASCII(typed)
+  if (domain === null) return refuse('not a valid internationalized domain name')
   for (const l of domain.split('.')) {
     const problem = labelProblem(l)
     if (problem) return refuse(problem)

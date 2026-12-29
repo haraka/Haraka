@@ -7,7 +7,6 @@ import { domainToASCII, domainToUnicode } from 'node:url'
 import { runAuthCli } from '#auth'
 import { assertAscii } from './support/ascii.ts'
 import { type Bed, IDN, startBed } from './support/bed.ts'
-import { bug } from './support/bug.ts'
 
 /** Area A: registering an IDN as a domain (admin API, admin pages' validator, CLI). */
 
@@ -61,45 +60,35 @@ describe('A: domain registration over the admin API', () => {
   })
 
   for (const [label, form] of Object.entries(CASES)) {
-    bug(
-      'IDN-DOM-1',
-      `PUT /directory/domains/${label} is refused ("not a domain name") instead of stored as its A-label`,
-      async () => {
-        const res = await put(form)
-        assert.equal(res.status, 200, await res.text())
-        assert.equal(((await res.json()) as { name: string }).name, domainToASCII(form))
-      },
-    )
+    it(`PUT /directory/domains/${label} stores its A-label`, async () => {
+      const res = await put(form)
+      const text = await res.text()
+      assert.equal(res.status, 200, text)
+      assert.equal((JSON.parse(text) as { name: string }).name, domainToASCII(form))
+    })
   }
 
-  bug('IDN-DOM-2', 'GET of a domain by its U-label does not find the domain registered as the A-label', async () => {
+  it('GET of a domain by its U-label finds the domain registered as the A-label', async () => {
     await put(IDN.a)
     const res = await get(IDN.u)
     assert.equal(res.status, 200)
     assert.equal(((await res.json()) as { name: string }).name, IDN.a)
   })
 
-  bug(
-    'IDN-DOM-2',
-    'DELETE of a domain by its U-label does not remove the domain registered as the A-label',
-    async () => {
-      await put('xn--mnchen-3ya.example')
-      const res = await bed.operator.raw('DELETE', `/directory/domains/${encodeURIComponent('münchen.example')}`)
-      assert.ok(res.status < 300, `status ${res.status}`)
-      assert.equal((await names()).includes('xn--mnchen-3ya.example'), false)
-    },
-  )
+  it('DELETE of a domain by its U-label removes the domain registered as the A-label', async () => {
+    await put('xn--mnchen-3ya.example')
+    const res = await bed.operator.raw('DELETE', `/directory/domains/${encodeURIComponent('münchen.example')}`)
+    assert.ok(res.status < 300, `status ${res.status}`)
+    assert.equal((await names()).includes('xn--mnchen-3ya.example'), false)
+  })
 
-  bug(
-    'IDN-DOM-1',
-    'an alias domain pointing at the U-label of a local domain is refused ("not a domain name")',
-    async () => {
-      await put(IDN.a)
-      const res = await put('alias-u.example', { tenant: null, kind: 'alias', aliasOf: IDN.u })
-      assert.equal(res.status, 200, await res.text())
-      assert.equal(((await res.json()) as { aliasOf: string }).aliasOf, IDN.a)
-    },
-  )
+  it('an alias domain pointing at the U-label of a local domain is stored with the A-label', async () => {
+    await put(IDN.a)
+    const res = await put('alias-u.example', { tenant: null, kind: 'alias', aliasOf: IDN.u })
+    const text = await res.text()
+    assert.equal(res.status, 200, text)
+    assert.equal((JSON.parse(text) as { aliasOf: string }).aliasOf, IDN.a)
+  })
 
   it('an alias domain pointing at the A-label of a local domain, and a relay domain with an A-label, are stored', async () => {
     await put(IDN.a)
@@ -119,38 +108,36 @@ describe('A: domain registration over the admin API', () => {
     )
   })
 
-  bug('IDN-DOM-3', 'a label of 64 octets is accepted as a domain (RFC 5890 §2.3.2.1: at most 63)', async () => {
+  it('a label of 64 octets is refused as a domain (RFC 5890 §2.3.2.1: at most 63)', async () => {
     const res = await put(`${'a'.repeat(64)}.example`)
     assert.equal(res.status, 400)
   })
 
-  bug(
-    'IDN-DOM-4',
-    'an xn-- label that is not valid Punycode (xn--a) is accepted as a domain (RFC 5891 §4.4, RFC 3492)',
-    async () => {
-      const res = await put('xn--a.example')
-      assert.equal(res.status, 400)
-    },
-  )
+  it('an xn-- label that is not valid Punycode (xn--a) is refused as a domain (RFC 5891 §4.4, RFC 3492)', async () => {
+    const res = await put('xn--a.example')
+    assert.equal(res.status, 400)
+  })
 
   it('refuses an xn-- label with a trailing hyphen pair (xn--zz--)', async () => {
     assert.equal((await put('xn--zz--.example')).status, 400)
   })
 
-  bug(
-    'IDN-DOM-5',
-    'the refusal of a bad name says only "not a domain name": no reason (disallowed character, label length, bad xn--)',
-    async () => {
-      const res = await put('ex ample.com')
-      const { detail } = (await res.json()) as { detail: string }
-      assert.match(detail.replace('ex ample.com', ''), /space|character|label|invalid/i)
-    },
-  )
+  it('the refusal of a bad name gives a reason (disallowed character, label length, bad xn--)', async () => {
+    const res = await put('ex ample.com')
+    const { detail } = (await res.json()) as { detail: string }
+    assert.match(detail.replace('ex ample.com', ''), /space|character|label|invalid/i)
+  })
 
-  bug('IDN-DOM-6', 'the doctor/records routes answer 400 with no detail for a U-label name', async () => {
+  it(`the doctor/records routes answer a U-label name with the records of its A-label`, async () => {
     await put(IDN.a)
     const res = await bed.operator.raw('GET', `/onboard/domains/${encodeURIComponent(IDN.u)}/records`)
     assert.equal(res.status, 200, await res.text())
+  })
+
+  it('the onboard routes refuse a bad name with the reason', async () => {
+    const res = await bed.operator.raw('GET', '/onboard/domains/xn--a.example/records')
+    assert.equal(res.status, 400)
+    assert.match(((await res.json()) as { detail: string }).detail, /not a valid internationalized label/)
   })
 
   it('records and doctor for the A-label name every DNS name by its A-label', async () => {
@@ -204,7 +191,7 @@ describe('A: domain registration by CLI (haraka domain add)', () => {
   })
 
   for (const [label, form] of Object.entries(CASES)) {
-    bug('IDN-DOM-7', `domain add ${label} stores the name as typed instead of its A-label`, async () => {
+    it(`domain add ${label} stores the A-label`, async () => {
       const r = await cli('domain', 'add', form)
       assert.equal(r.code, 0, r.err)
       const list = (await cli('domain', 'list')).out
@@ -213,22 +200,18 @@ describe('A: domain registration by CLI (haraka domain add)', () => {
     })
   }
 
-  bug('IDN-DOM-7', 'domain add accepts a 64-octet label, a space and an undecodable xn-- label', async () => {
+  it('domain add refuses a 64-octet label, a space and an undecodable xn-- label', async () => {
     for (const bad of [`${'a'.repeat(64)}.example`, 'ex ample.com', 'xn--a.example']) {
       const r = await cli('domain', 'add', bad)
       assert.notEqual(r.code, 0, `${bad} accepted`)
     }
   })
 
-  bug(
-    'IDN-DOM-7',
-    'domain add --alias-of with the U-label of an existing domain makes an alias to a name that does not exist',
-    async () => {
-      await cli('domain', 'add', IDN.a)
-      const r = await cli('domain', 'add', 'alias.example', '--alias-of', IDN.u)
-      const list = (await cli('domain', 'list')).out
-      assert.match(list, new RegExp(`^alias\\.example\\talias\\t${IDN.a}$`, 'm'), list)
-      assert.equal(r.code, 0)
-    },
-  )
+  it('domain add --alias-of with the U-label of an existing domain makes an alias to the A-label', async () => {
+    await cli('domain', 'add', IDN.a)
+    const r = await cli('domain', 'add', 'alias.example', '--alias-of', IDN.u)
+    const list = (await cli('domain', 'list')).out
+    assert.match(list, new RegExp(`^alias\\.example\\talias\\t${IDN.a}$`, 'm'), list)
+    assert.equal(r.code, 0)
+  })
 })

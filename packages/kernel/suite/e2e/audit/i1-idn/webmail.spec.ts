@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { SmtpClient } from '../../../test/idn/support/wire.ts'
 import { createCard, jmap, accountId, waitForSubject } from '../../../test/idn/support/jmap.ts'
-import { ANNA, BEN, type Bed, expect, IDN, knownBug, test, webmailSignIn } from './fixtures.ts'
+import { ANNA, BEN, type Bed, expect, IDN, test, webmailSignIn } from './fixtures.ts'
 
 /** Areas D and I in the webmail: IDN addresses in lists, readers, compose, contacts and search. */
 
@@ -40,7 +40,6 @@ test('WM-IDN-003: the message list shows an A-label sender without a name in its
   page,
   bed,
 }) => {
-  knownBug('IDN-UI-1', 'the list shows plain@xn--bcher-kva.example')
   const subject = unique('plain sender')
   await inbound(bed, {
     to: `anna@${IDN.a}`,
@@ -54,7 +53,6 @@ test('WM-IDN-003: the message list shows an A-label sender without a name in its
 })
 
 test('WM-IDN-004: the reader shows the recipients in their U-label form', async ({ page, bed }) => {
-  knownBug('IDN-UI-1', 'the reader shows anna@xn--bcher-kva.example')
   const subject = unique('reader forms')
   await inbound(bed, {
     to: `anna@${IDN.a}`,
@@ -68,7 +66,6 @@ test('WM-IDN-004: the reader shows the recipients in their U-label form', async 
 })
 
 test('WM-IDN-005: Compose offers the From identity in its U-label form', async ({ page }) => {
-  knownBug('IDN-UI-1', 'the From select reads anna <anna@xn--bcher-kva.example>')
   await webmailSignIn(page, ANNA)
   await page.keyboard.press('c')
   await expect(compose(page).getByLabel('From')).toBeVisible()
@@ -97,7 +94,6 @@ test("WM-IDN-007: a message to the U-label address of a local user arrives in th
   page,
   bed,
 }) => {
-  knownBug('IDN-SUB-2', 'the message is queued for the internet and never reaches the local Inbox')
   const subject = unique('to u-label')
   await webmailSignIn(page, ANNA)
   await page.keyboard.press('c')
@@ -128,7 +124,6 @@ test('WM-IDN-009: Reply all drops me when my address is written with the other f
   page,
   bed,
 }) => {
-  knownBug('IDN-UI-2', 'Reply all keeps ben@bücher.example in the recipients of the reply')
   const subject = unique('reply all forms')
   await inbound(bed, {
     to: `ben@${IDN.a}`,
@@ -164,7 +159,6 @@ test.describe('contacts and suggestions', () => {
   })
 
   test('WM-IDN-011: typing the U-label domain suggests a contact stored with the A-label', async ({ page }) => {
-    knownBug('IDN-UI-3', 'no suggestion for maria@bücher.example: the contact holds the A-label')
     await webmailSignIn(page, ANNA)
     await page.keyboard.press('c')
     await compose(page).locator('input[name=to]').fill(`maria@${IDN.u}`)
@@ -172,7 +166,6 @@ test.describe('contacts and suggestions', () => {
   })
 
   test('WM-IDN-012: typing the A-label domain suggests a contact stored with the U-label', async ({ page }) => {
-    knownBug('IDN-UI-3', 'no suggestion for moritz@xn--bcher-kva.example: the contact holds the U-label')
     await webmailSignIn(page, ANNA)
     await page.keyboard.press('c')
     await compose(page).locator('input[name=to]').fill(`moritz@${IDN.a}`)

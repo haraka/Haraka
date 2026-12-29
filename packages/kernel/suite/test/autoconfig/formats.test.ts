@@ -119,6 +119,8 @@ test('stable name UUIDs are RFC 4122-shaped', () => {
 
 test('address parsing', () => {
   assert.deepEqual(parseAddress(' Alice@Example.ORG '), { local: 'Alice', domain: 'example.org' })
+  assert.deepEqual(parseAddress('anna@BÜCHER.example'), { local: 'anna', domain: 'xn--bcher-kva.example' })
+  assert.deepEqual(parseAddress('a@mail.example.xn--zckzah'), { local: 'a', domain: 'mail.example.xn--zckzah' })
   assert.equal(parseAddress(null), null)
   assert.equal(parseAddress(`${'a'.repeat(250)}@x.org`), null)
   assert.equal(parseAddress('a@localhost'), null)

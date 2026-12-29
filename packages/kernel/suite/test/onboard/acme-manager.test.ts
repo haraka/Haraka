@@ -287,6 +287,10 @@ describe('AcmeManager', () => {
 describe('acme names and storage', () => {
   it('normalises names and refuses wildcards, junk and empty lists', () => {
     assert.deepEqual(normaliseNames([' A.Example. ', 'a.example', 'b-c.example']), ['a.example', 'b-c.example'])
+    assert.deepEqual(normaliseNames(['mail.example.xn--zckzah', 'Mail.BÜCHER.example']), [
+      'mail.example.xn--zckzah',
+      'mail.xn--bcher-kva.example',
+    ])
     for (const bad of ['*.example', 'a..b', '-a.example', 'a-.example', 'a_b.example', `${'a'.repeat(64)}.example`])
       assert.throws(() => normaliseNames([bad]), /not a DNS name/, bad)
     assert.throws(() => normaliseNames([`${'a.'.repeat(127)}aa`]), /not a DNS name/)

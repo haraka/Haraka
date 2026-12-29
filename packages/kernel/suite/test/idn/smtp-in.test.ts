@@ -70,13 +70,9 @@ describe('C: SMTP inbound, EHLO and recipients', () => {
     ['the upper-case U-label', `ANNA@${IDN.upper.toUpperCase()}`],
     ['the NFD U-label', `anna@${IDN.nfd}`],
   ] as const) {
-    bug(
-      'IDN-SMTP-1',
-      `RCPT <${label}> with SMTPUTF8 is refused 550 "No such user" though EHLO offers SMTPUTF8`,
-      async () => {
-        assert.match(await rcptReply(SENDER, rcpt, true), /^250 /)
-      },
-    )
+    it(`RCPT <${label}> with SMTPUTF8 is accepted`, async () => {
+      assert.match(await rcptReply(SENDER, rcpt, true), /^250 /)
+    })
   }
 
   it('refuses a U-label domain without SMTPUTF8 with 553 5.6.7 and a text that names SMTPUTF8', async () => {
@@ -92,13 +88,9 @@ describe('C: SMTP inbound, EHLO and recipients', () => {
     assert.match(await rcptReply(SENDER, `jörg@${IDN.a}`), /^553 5\.6\.7 /)
   })
 
-  bug(
-    'IDN-SMTP-1',
-    'RCPT <jörg@bücher.example> (U-label domain and local part) with SMTPUTF8 is refused "No such user"',
-    async () => {
-      assert.match(await rcptReply(SENDER, `jörg@${IDN.u}`, true), /^250 /)
-    },
-  )
+  it(`RCPT <jörg@bücher.example> (U-label domain and local part) with SMTPUTF8 is accepted`, async () => {
+    assert.match(await rcptReply(SENDER, `jörg@${IDN.u}`, true), /^250 /)
+  })
 
   it('accepts an IDN sender with SMTPUTF8 and refuses it without', async () => {
     assert.match(await rcptReply(`jürgen@${IDN.u}`, `anna@${IDN.a}`, true), /^250 /)
@@ -180,59 +172,47 @@ describe('C: SMTP inbound, delivery and storage', () => {
     return list.items.find((a) => a.address === address)?.targets
   }
 
-  bug(
-    'IDN-ACC-3',
-    'an alias target typed as a U-label address is stored as typed, not as the A-label address',
-    async () => {
-      await bed.operator.raw('PUT', `/directory/aliases/${encodeURIComponent(`help@${IDN.a}`)}`, {
-        targets: [`box@${IDN.u}`],
-      })
-      assert.deepEqual(await aliasTargets(`help@${IDN.a}`), [`box@${IDN.a}`])
-    },
-  )
+  it('an alias target typed as a U-label address is stored as the A-label address', async () => {
+    await bed.operator.raw('PUT', `/directory/aliases/${encodeURIComponent(`help@${IDN.a}`)}`, {
+      targets: [`box@${IDN.u}`],
+    })
+    assert.deepEqual(await aliasTargets(`help@${IDN.a}`), [`box@${IDN.a}`])
+  })
 
-  bug(
-    'IDN-ACC-3',
-    'mail to an alias whose target was typed as a U-label address is accepted at RCPT and then never delivered',
-    async () => {
-      await bed.operator.raw('PUT', `/directory/aliases/${encodeURIComponent(`help2@${IDN.a}`)}`, {
-        targets: [`box@${IDN.u}`],
-      })
-      assert.match(
-        await send(SENDER, [`help2@${IDN.a}`], 'From: s@example.org\nTo: help2\nSubject: via alias U\n\nx\n'),
-        /^250 /,
-      )
-      await new Promise((resolve) => setTimeout(resolve, 1500))
-      assert.ok((await waitForMail(bed, INFO, 1)).some((m) => m.subject === 'via alias U'))
-    },
-  )
+  it('mail to an alias whose target was typed as a U-label address is delivered', async () => {
+    await bed.operator.raw('PUT', `/directory/aliases/${encodeURIComponent(`help2@${IDN.a}`)}`, {
+      targets: [`box@${IDN.u}`],
+    })
+    assert.match(
+      await send(SENDER, [`help2@${IDN.a}`], 'From: s@example.org\nTo: help2\nSubject: via alias U\n\nx\n'),
+      /^250 /,
+    )
+    await new Promise((resolve) => setTimeout(resolve, 1500))
+    assert.ok((await waitForMail(bed, INFO, 1)).some((m) => m.subject === 'via alias U'))
+  })
 
-  bug('IDN-ACC-4', 'an alias created under the U-label of a domain is refused ("not a local domain")', async () => {
-    const res = await bed.operator.raw('PUT', `/directory/aliases/${encodeURIComponent(`team@${IDN.u}`)}`, {
+  it('an alias created under the U-label of a domain is stored under the A-label', async () => {
+    const res = await bed.operator.raw('PUT', `/directory/aliases/${encodeURIComponent(`crew@${IDN.u}`)}`, {
       targets: [`box@${IDN.a}`],
     })
     assert.equal(res.status, 200, await res.text())
     const list = (await (await bed.operator.raw('GET', '/directory/aliases')).json()) as {
       items: { address: string }[]
     }
-    assert.ok(list.items.some((a) => a.address === `team@${IDN.a}`))
+    assert.ok(list.items.some((a) => a.address === `crew@${IDN.a}`))
   })
 
-  bug(
-    'IDN-ACC-1',
-    'creating an account with an address on the U-label of a local domain is refused ("not a local domain")',
-    async () => {
-      const res = await bed.operator.raw('POST', '/directory/principals', {
-        kind: 'individual',
-        name: 'uuser',
-        emails: [`uuser@${IDN.u}`],
-        password: 'uuser-idn-password-1',
-      })
-      assert.equal(res.status, 201, await res.text())
-      const body = (await res.json()) as { emails: string[] }
-      assert.deepEqual(body.emails, [`uuser@${IDN.a}`])
-    },
-  )
+  it('creating an account with an address on the U-label of a local domain stores the A-label address', async () => {
+    const res = await bed.operator.raw('POST', '/directory/principals', {
+      kind: 'individual',
+      name: 'uuser',
+      emails: [`uuser@${IDN.u}`],
+      password: 'uuser-idn-password-1',
+    })
+    const text = await res.text()
+    assert.equal(res.status, 201, text)
+    assert.deepEqual((JSON.parse(text) as { emails: string[] }).emails, [`uuser@${IDN.a}`])
+  })
 
   it('a second account with the same address in another case of the A-label is refused', async () => {
     const first = await bed.operator.raw('POST', '/directory/principals', {

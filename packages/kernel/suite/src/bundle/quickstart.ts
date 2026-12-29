@@ -9,6 +9,7 @@ import { addRoleAliases, type AuthConfig, authConfigSchema, type DirectoryAdmin,
 import { autoconfigConfigShape, clientSettings } from '#autoconfig'
 import { schema } from '@haraka/config/schema'
 import { createLogger, type DnsResolver, type DomainName, type PrincipalId } from 'haraka/core'
+import { canonicalAddress, parseDomain } from 'haraka/idna'
 import {
   type AuthorityFinder,
   authoritativeOnly,
@@ -107,8 +108,6 @@ export function ini(sections: Ini): string {
     .map(([name, keys]) => [`[${name}]`, ...Object.entries(keys).map(([k, v]) => `${k}=${v}`)].join('\n'))
     .join('\n\n')}\n`
 }
-
-const DOMAIN = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/
 
 export interface UiPackage {
   /** The app: its sources in `ui/<name>/`, built into `ui-dist/<name>/` by `npm run <name>:build`. */
@@ -352,11 +351,13 @@ const parse = <T>(s: { '~standard': { validate(v: unknown): unknown } }, v: unkn
  * the first operator, a DKIM key and a self-signed certificate, prints the DNS records to publish and runs the doctor.
  */
 export async function quickstart(options: QuickstartOptions, seams: QuickstartSeams): Promise<QuickstartResult> {
-  const domain = options.domain.toLowerCase()
-  if (!DOMAIN.test(domain)) throw new Error(`quickstart: not a domain name: ${options.domain}`)
-  const host = (options.host ?? `mail.${domain}`).toLowerCase()
-  if (!DOMAIN.test(host)) throw new Error(`quickstart: not a host name: ${host}`)
-  const admin = (options.admin ?? `admin@${domain}`).toLowerCase()
+  const parsedDomain = parseDomain(options.domain)
+  if (!parsedDomain.ok) throw new Error(`quickstart: not a domain name: ${options.domain} (${parsedDomain.reason})`)
+  const domain = parsedDomain.domain
+  const parsedHost = parseDomain(options.host ?? `mail.${domain}`)
+  if (!parsedHost.ok) throw new Error(`quickstart: not a host name: ${options.host} (${parsedHost.reason})`)
+  const host = parsedHost.domain
+  const admin = options.admin ? (canonicalAddress(options.admin) ?? options.admin.toLowerCase()) : `admin@${domain}`
   if (!admin.endsWith(`@${domain}`)) throw new Error(`quickstart: the admin address must be in ${domain}`)
   const root = path.resolve(options.dir)
   const staging = path.join(root, STAGING)

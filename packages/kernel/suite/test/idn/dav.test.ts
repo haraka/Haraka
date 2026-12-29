@@ -70,7 +70,7 @@ describe('G: CalDAV / WebDAV for an IDN user', () => {
     assert.equal(r.status, 207)
   })
 
-  bug('IDN-AUTH-1', 'basic auth to /dav/ with the U-label address fails', async () => {
+  it('basic auth to /dav/ with the U-label address signs in', async () => {
     const r = await dav(
       { username: `anna@${IDN.u}`, password: ANNA.password },
       'PROPFIND',

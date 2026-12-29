@@ -33,7 +33,15 @@ import type { Locale } from 'haraka/i18n'
 import { parseLanguage } from './domain-language.ts'
 import { DirectoryError } from './errors.ts'
 import { seal, unseal } from './sealed.ts'
-import { domainSeparators, type ResolveSource, resolveAddress, separatorsProblem, splitAddress } from './resolve.ts'
+import { parseDomain } from 'haraka/idna'
+import {
+  domainKey,
+  domainSeparators,
+  type ResolveSource,
+  resolveAddress,
+  separatorsProblem,
+  splitAddress,
+} from './resolve.ts'
 import { MIGRATIONS, SCHEMA_VERSION } from './schema.ts'
 import { SqlMaskedEmails } from './masked-sql.ts'
 import type { MaskedRandom } from './masked-words.ts'
@@ -75,7 +83,10 @@ const str = (v: unknown) => v as string
 const b64 = (u: Uint8Array) => Buffer.from(u).toString('base64')
 
 /** Logins and addresses compare case-insensitively; they are stored lower-cased. */
-export const normalizeLogin = (login: string) => login.trim().toLowerCase()
+export function normalizeLogin(login: string): string {
+  const parts = splitAddress(login.trim())
+  return parts ? `${parts.local}@${parts.domain}` : login.trim().toLowerCase()
+}
 
 export function normalizeAddress(address: string): string {
   const parts = splitAddress(address.trim())
@@ -84,11 +95,9 @@ export function normalizeAddress(address: string): string {
 }
 
 function normalizeDomain(name: string): DomainName {
-  const d = name.trim().toLowerCase().replace(/\.$/, '')
-  if (!/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/.test(d)) {
-    throw new DirectoryError('DIRECTORY_INVALID', `not a domain name: ${name}`)
-  }
-  return d as DomainName
+  const parsed = parseDomain(name)
+  if (!parsed.ok) throw new DirectoryError('DIRECTORY_INVALID', `not a domain name: ${name} (${parsed.reason})`)
+  return parsed.domain as DomainName
 }
 
 /** App passwords are 128 random bits, shown once, in groups of four for typing (`abcd-efgh-...`). */
@@ -256,7 +265,7 @@ export class SqlDirectory implements DirectoryBackend, ResolveSource {
   }
 
   async domain(name: string, signal?: Cancellable): Promise<DomainInfo | null> {
-    const rows = await this.db.all('SELECT * FROM domains WHERE name = $1', [name.toLowerCase()], signal)
+    const rows = await this.db.all('SELECT * FROM domains WHERE name = $1', [domainKey(name)], signal)
     return rows[0] ? domainFrom(rows[0]) : null
   }
 
@@ -704,7 +713,7 @@ class SqlDirectoryAdmin implements DirectoryAdmin {
   }
 
   async deleteDomain(name: DomainName, signal?: Cancellable): Promise<void> {
-    const key = name.toLowerCase()
+    const key = domainKey(name)
     await this.#db.transaction(async (tx) => {
       const used = await tx.all(
         `SELECT 1 FROM emails WHERE address LIKE $1 ESCAPE '\\' UNION ALL
@@ -833,7 +842,7 @@ class SqlDirectoryAdmin implements DirectoryAdmin {
     const params: SqlValue[] = []
     let where = `WHERE 1 = 1${tenantFilter(query.tenant, 'tenant', params)}`
     if (query.domain) {
-      params.push(`%@${query.domain.toLowerCase().replace(/[\\%_]/g, '\\$&')}`)
+      params.push(`%@${domainKey(query.domain).replace(/[\\%_]/g, '\\$&')}`)
       where += ` AND address LIKE $${params.length} ESCAPE '\\'`
     }
     const rows = await this.#db.all(`SELECT * FROM aliases ${where} ORDER BY address`, params, signal)

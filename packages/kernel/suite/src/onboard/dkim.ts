@@ -3,6 +3,7 @@ import { mkdir, readdir, readFile, rename, rm, stat, utimes, writeFile } from 'n
 import path from 'node:path'
 import { promisify } from 'node:util'
 import { type DkimKey, type DkimKeyStore, dkimKey, fileKeyStore } from 'haraka/outbound'
+import { canonicalDomain, parseDomain } from 'haraka/idna'
 
 export type DkimAlgorithm = 'rsa-sha256' | 'ed25519-sha256'
 export type DkimKeyState = 'active' | 'pending' | 'retired'
@@ -31,8 +32,14 @@ export class DkimKeyError extends Error {
 const DAY_MS = 86_400_000
 const generateKeyPairAsync = promisify(generateKeyPair)
 
-const DOMAIN = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/
 const SELECTOR = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
+
+/** The A-label directory name of `domain`, whatever form it comes in. */
+function dkimDomain(domain: string): string {
+  const parsed = parseDomain(domain)
+  if (!parsed.ok) throw new DkimKeyError('invalid-domain', `not a domain name: ${domain} (${parsed.reason})`)
+  return parsed.domain
+}
 
 /** The `p=` value: SubjectPublicKeyInfo for RSA (RFC 6376 §3.6.1), the raw 32-byte key for Ed25519 (RFC 8463 §4.2). */
 export function dkimPublicKey(key: KeyObject): string {
@@ -77,7 +84,7 @@ export class DkimKeyDirectory implements DkimKeyStore {
   }
 
   #serial<T>(domain: string, change: () => Promise<T>): Promise<T> {
-    const key = domain.toLowerCase()
+    const key = canonicalDomain(domain) ?? domain
     const run = (this.#changing.get(key) ?? Promise.resolve()).then(change)
     const settled = run.catch(() => {})
     this.#changing.set(key, settled)
@@ -88,9 +95,7 @@ export class DkimKeyDirectory implements DkimKeyStore {
   }
 
   #domainDir(domain: string): string {
-    const d = domain.toLowerCase()
-    if (!DOMAIN.test(d)) throw new DkimKeyError('invalid-domain', `not a domain name: ${domain}`)
-    return path.join(this.dir, d)
+    return path.join(this.dir, dkimDomain(domain))
   }
 
   #file(domain: string, state: DkimKeyState, selector: string): string {
@@ -108,7 +113,7 @@ export class DkimKeyDirectory implements DkimKeyStore {
       for (const name of names.filter((n) => n.endsWith('.pem')).sort()) {
         const file = path.join(dir, name)
         const [pem, info] = await Promise.all([readFile(file), stat(file)])
-        const key = describe(domain.toLowerCase(), name.slice(0, -4), state, pem, info.birthtimeMs || info.mtimeMs)
+        const key = describe(dkimDomain(domain), name.slice(0, -4), state, pem, info.birthtimeMs || info.mtimeMs)
         // retirement sets the mtime (activate)
         out.push(state === 'retired' ? { ...key, keepUntil: info.mtimeMs + this.#retireAfterMs } : key)
       }
@@ -133,7 +138,7 @@ export class DkimKeyDirectory implements DkimKeyStore {
       await writeFile(tmp, pem, { mode: 0o600 })
       await rename(tmp, file)
       this.#changed()
-      return describe(domain.toLowerCase(), selector, state, Buffer.from(pem), this.#now())
+      return describe(dkimDomain(domain), selector, state, Buffer.from(pem), this.#now())
     })
   }
 

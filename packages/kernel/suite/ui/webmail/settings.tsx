@@ -1,4 +1,5 @@
 import type { JSX } from 'preact'
+import { displayAddress } from 'haraka/idna/display'
 import type { Translator } from 'haraka/i18n'
 import { formatList } from 'haraka/i18n'
 import { useEffect, useRef, useState } from 'preact/hooks'
@@ -182,7 +183,7 @@ function IdentityForm({ identity }: { identity: Identity }): JSX.Element {
   }
   return (
     <form class="card" onSubmit={submit} aria-label={t('identity.label', { address: identity.email })}>
-      <h3>{identity.email}</h3>
+      <h3>{displayAddress(identity.email)}</h3>
       <label>
         {t('identity.name')}
         <input name="name" defaultValue={identity.name} />

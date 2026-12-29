@@ -1,4 +1,5 @@
 import type { JSX } from 'preact'
+import { canonicalDomain, displayDomain } from 'haraka/idna'
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import { ApiError } from '../../src/admin-ui/api.ts'
 import { domainSeverity } from '../../src/admin-ui/dns-status.ts'
@@ -91,7 +92,7 @@ export function Domains(): JSX.Element {
             {list.data.map((d) => (
               <tr key={d.name}>
                 <th scope="row" class="mono">
-                  <a href={formatRoute({ view: 'domains', id: d.name })}>{d.name}</a>
+                  <a href={formatRoute({ view: 'domains', id: d.name })}>{displayDomain(d.name)}</a>
                 </th>
                 <td>{d.kind === 'alias' && d.aliasOf ? t('kind.aliasOf', { domain: d.aliasOf }) : t(KIND[d.kind])}</td>
                 <td>{d.tenant ?? '—'}</td>
@@ -180,7 +181,7 @@ export function DomainDetail({
   }, [section, focus])
   return (
     <Page
-      title={name}
+      title={displayDomain(canonicalDomain(name) ?? name)}
       actions={
         manage ? (
           <a class="button" href={formatRoute({ view: 'domains', id: name, sub: 'setup' })}>
@@ -194,7 +195,7 @@ export function DomainDetail({
           parent={t('list.title')}
           href={formatRoute({ view: 'domains' })}
           label={t('detail.all')}
-          current={name}
+          current={displayDomain(canonicalDomain(name) ?? name)}
           mono
         />
         {domain.data ? (

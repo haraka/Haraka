@@ -196,6 +196,24 @@ describe('reply', () => {
     assert.equal(d.cc, '')
   })
 
+  test('reply all drops my address written with the other form of its domain', () => {
+    const idn: Identity = { ...me, email: 'ben@xn--bcher-kva.example' }
+    const d = replyDraft(
+      email({
+        from: [{ name: 'Pia', email: 'pia@x.net' }],
+        to: [{ name: null, email: 'ben@xn--bcher-kva.example' }],
+        cc: [
+          { name: null, email: 'BEN@bücher.example' },
+          { name: null, email: 'cy@x.net' },
+        ],
+      }),
+      true,
+      { identities: [idn], timeZone: 'UTC', locale: 'en-GB' },
+    )
+    assert.equal(d.to, 'Pia <pia@x.net>')
+    assert.equal(d.cc, 'cy@x.net')
+  })
+
   test('references fall back to In-Reply-To', () => {
     const d = replyDraft(email({ references: null }), false, opts)
     assert.deepEqual(d.references, ['m0@x', 'm1@x'])
