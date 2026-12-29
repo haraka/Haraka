@@ -58,7 +58,7 @@ describe('IMAP server under test with a SearchIndex', () => {
       const c = client(imapPort)
       await c.greeting()
       assert.match(await c.send('a LOGIN imaptest pass', 'a'), /a OK/)
-      const msg = 'From: x@example.com\r\nSubject: Grüße\r\n\r\nthe needle in the haystack\r\n'
+      const msg = 'From: x@example.com\r\nSubject: =?UTF-8?Q?Gr=C3=BC=C3=9Fe?=\r\n\r\nthe needle in the haystack\r\n'
       assert.match(await c.send(`b APPEND INBOX {${Buffer.byteLength(msg)}}`, 'b'), /^\+ /m)
       assert.match(await c.send(msg, 'b'), /b OK/)
       assert.match(await c.send('c SELECT INBOX', 'c'), /c OK/)

@@ -1,4 +1,5 @@
 import { BOUNCE_CATEGORIES, type BounceCategory } from '#core'
+import { domainToASCII } from 'node:url'
 import type { RE2JS } from 're2js'
 import { parseRate, parseSpan, type Rate } from './rate.ts'
 import { compileRegex, int, known, list, type Obj, obj, ShapingError, str, wrap } from './rules-doc.ts'
@@ -213,6 +214,14 @@ function day(v: unknown, path: readonly string[]): number {
   return ms
 }
 
+/** RFC 6531 §3.7.1: a client names itself in EHLO with LDH labels or A-labels. */
+function helloName(name: string, path: readonly string[]): string {
+  if (!/\P{ASCII}/u.test(name)) return name
+  const ascii = domainToASCII(name)
+  if (ascii === '') throw new ShapingError(path, 'expected a host name')
+  return ascii
+}
+
 function source(name: string, v: unknown, path: readonly string[]): EgressSource {
   const o = obj(v, path)
   known(o, ['address', 'ehlo', 'enabled', 'warmup'], path)
@@ -237,7 +246,7 @@ function source(name: string, v: unknown, path: readonly string[]): EgressSource
   return {
     name,
     address: o.address == null ? null : str(o.address, at('address')),
-    ehlo: o.ehlo == null ? null : str(o.ehlo, at('ehlo')),
+    ehlo: o.ehlo == null ? null : helloName(str(o.ehlo, at('ehlo')), at('ehlo')),
     enabled: o.enabled !== false,
     warmup,
   }

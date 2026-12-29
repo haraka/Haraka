@@ -7,6 +7,8 @@ export type Pop3Command =
   | { readonly name: 'AUTH'; readonly mechanism: string | null; readonly initial: string | null }
   | { readonly name: 'CAPA' }
   | { readonly name: 'STLS' }
+  /** RFC 6856 §2.1 */
+  | { readonly name: 'UTF8' }
   | { readonly name: 'STAT' }
   | { readonly name: 'LIST'; readonly msg: number | null }
   | { readonly name: 'UIDL'; readonly msg: number | null }

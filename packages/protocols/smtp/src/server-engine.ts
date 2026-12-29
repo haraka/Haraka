@@ -1,4 +1,5 @@
-import { isUtf8 } from 'node:buffer'
+import { isAscii, isUtf8 } from 'node:buffer'
+import { asciiReply, hasNonAscii } from './ascii.ts'
 import type { SmtpCommand } from './commands.ts'
 import type { ExtensionName, ParamRule } from './extensions.ts'
 import { type CommandError, parseCommand, redact } from './parser.ts'
@@ -212,12 +213,15 @@ export class SmtpServerEngineImpl implements SmtpServerEngine {
 
   /**
    * RFC 2034 §4: a server supporting the extension codes every 2xx, 4xx and 5xx reply, whether or not the client sent
-   * EHLO. `coded` false exempts the greeting and the HELO/EHLO/LHLO reply.
+   * EHLO. `coded` false exempts the greeting and the HELO/EHLO/LHLO reply. Replies are ASCII unless `utf8` (RFC 6531
+   * §3.7.4): a non-ASCII character in a reply text is written as an A-label (domains) or `\x{HEX}`.
    */
-  #write(r: Reply, coded = true): void {
+  #write(r: Reply, coded = true, utf8 = false): void {
     const enhanced =
       coded && (r.code < 300 || r.code >= 400) && this.#opts.extensions.get('ENHANCEDSTATUSCODES') !== undefined
-    this.#actions.push({ type: 'write', bytes: Buffer.from(formatReply(r, enhanced)) })
+    let bytes = Buffer.from(formatReply(r, enhanced))
+    if (!utf8 && !isAscii(bytes)) bytes = Buffer.from(formatReply(asciiReply(r), enhanced))
+    this.#actions.push({ type: 'write', bytes })
   }
 
   #close(error?: Error): void {
@@ -474,7 +478,7 @@ export class SmtpServerEngineImpl implements SmtpServerEngine {
           return err(552, '5.3.4', 'Message size exceeds fixed maximum message size')
         }
         if (c.from.utf8 && c.params.SMTPUTF8 === undefined)
-          return err(553, '5.6.7', 'SMTPUTF8 required for UTF-8 address')
+          return err(550, '5.6.7', 'SMTPUTF8 required for UTF-8 address')
         const mailMax = this.#opts.limits.MAILMAX
         if (mailMax !== undefined && this.#transactions >= mailMax) return err(452, '4.5.3', 'Too many transactions')
         return null
@@ -585,6 +589,10 @@ export class SmtpServerEngineImpl implements SmtpServerEngine {
       return
     }
     const c = p.command
+    // RFC 6531 §3.7.4.2: a VRFY answer that needs UTF-8 goes to a client that did not allow it as 252 or 550
+    if (c.verb === 'VRFY' && !c.smtputf8 && r.lines.some(hasNonAscii)) {
+      r = reply(252, '5.6.8', 'Cannot VRFY user (the answer needs SMTPUTF8), but will accept the message')
+    }
     const ok = r.code >= 200 && r.code < 300
     switch (c.verb) {
       case 'HELO':
@@ -641,11 +649,17 @@ export class SmtpServerEngineImpl implements SmtpServerEngine {
         }
         break
     }
-    this.#write(r)
+    this.#write(r, true, this.#mayUseUtf8(c, r))
     if (c.verb === 'UNKNOWN' || c.verb === 'NOOP' || c.verb === 'HELP' || c.verb === 'VRFY' || c.verb === 'EXPN') {
       this.#countError(r.code)
     }
     this.#after(r, then)
+  }
+
+  /** RFC 6531 §3.7.4: UTF-8 only in 251 and 551 of an SMTPUTF8 transaction, and in answers to VRFY with SMTPUTF8. */
+  #mayUseUtf8(c: SmtpCommand, r: Reply): boolean {
+    if (c.verb === 'VRFY') return c.smtputf8 === true
+    return c.verb === 'RCPT' && (r.code === 251 || r.code === 551) && this.#txn?.smtputf8 === true
   }
 
   #authResult(code: number): void {

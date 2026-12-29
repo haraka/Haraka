@@ -1,4 +1,4 @@
-import { encodeXtext } from './dsn.ts'
+import { encodeOrcpt, encodeXtext } from './dsn.ts'
 import type { PeerCapabilities } from './extensions.ts'
 import type { EsmtpParams, RecipientDsn, TlsInfo } from './protocol.ts'
 
@@ -101,11 +101,11 @@ export function mailParams(caps: PeerCapabilities, msg: OutboundMessage): EsmtpP
   return params
 }
 
-/** RCPT parameters: NOTIFY and ORCPT when the peer offers DSN (RFC 3461). */
-export function rcptParams(caps: PeerCapabilities, dsn: RecipientDsn | undefined): EsmtpParams {
+/** RCPT parameters: NOTIFY and ORCPT when the peer offers DSN (RFC 3461); `utf8`: MAIL carries SMTPUTF8. */
+export function rcptParams(caps: PeerCapabilities, dsn: RecipientDsn | undefined, utf8 = false): EsmtpParams {
   if (!dsn || !caps.has('DSN')) return {}
   const params: Record<string, string> = {}
   if (dsn.notify) params.NOTIFY = dsn.notify.join(',')
-  if (dsn.orcpt) params.ORCPT = `${dsn.orcpt.type};${encodeXtext(dsn.orcpt.address)}`
+  if (dsn.orcpt) params.ORCPT = encodeOrcpt(dsn.orcpt, utf8)
   return params
 }

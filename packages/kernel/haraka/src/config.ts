@@ -2,6 +2,7 @@ import { statSync } from 'node:fs'
 import { isIPv6 } from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
+import { domainToASCII } from 'node:url'
 import { type ConfigLoader, type Infer, preprocess, schema, v3True } from '@haraka/config/schema'
 import { HarakaError, type ListenerName, type LogFormat, type LogLevel } from '#core'
 import type { AuthPolicy } from '#sasl'
@@ -535,10 +536,14 @@ export async function readAuthPolicy(loader: ConfigLoader): Promise<Partial<Auth
 }
 const authPolicySchema = schema({ main: { plaintext_without_tls: 'bool=false' } } as const)
 
-/** `config/me`, else the host name (v3). */
+/** `config/me`, else the host name (v3). It names this server in the greeting, EHLO and trace fields, which RFC 6531 §3.7.1 keeps ASCII: a U-label becomes its A-label. */
 export async function readMe(loader: ConfigLoader): Promise<string> {
   const me = (await loader.raw('me', 'value')) as string | null | undefined
-  return typeof me === 'string' && me.trim() !== '' ? me.trim() : os.hostname()
+  const name = typeof me === 'string' && me.trim() !== '' ? me.trim() : os.hostname()
+  if (!/\P{ASCII}/u.test(name)) return name
+  const ascii = domainToASCII(name)
+  if (ascii === '') throw new HarakaError('CONFIG_INVALID', `config/me: not a host name: ${name}`)
+  return ascii
 }
 
 /**

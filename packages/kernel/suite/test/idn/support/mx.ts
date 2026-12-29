@@ -3,6 +3,10 @@ import net from 'node:net'
 export interface TestMxOptions {
   /** Offer SMTPUTF8 in EHLO (default false). */
   readonly smtputf8?: boolean
+  /** Offer 8BITMIME in EHLO (default true). */
+  readonly eightBitMime?: boolean
+  /** Offer DSN in EHLO (default false). */
+  readonly dsn?: boolean
   /** Reply to RCPT TO; default `250 OK`. */
   readonly onRcpt?: (line: string) => string | undefined
 }
@@ -50,7 +54,8 @@ export async function startTestMx(opts: TestMxOptions = {}): Promise<TestMx> {
         if (verb === 'EHLO') {
           say('250-mx.test')
           if (opts.smtputf8) say('250-SMTPUTF8')
-          say('250-8BITMIME')
+          if (opts.eightBitMime !== false) say('250-8BITMIME')
+          if (opts.dsn) say('250-DSN')
           say('250 ENHANCEDSTATUSCODES')
         } else if (verb === 'HELO') say('250 mx.test')
         else if (verb === 'RCPT') say(opts.onRcpt?.(line) ?? '250 2.1.5 OK')

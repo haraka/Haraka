@@ -64,6 +64,9 @@ function code(w: Writer, c: ResponseCode): void {
     case 'MODIFIED':
       w.raw(` ${c.set}`)
       break
+    case 'DOWNGRADED':
+      w.raw(` ${c.uids}`)
+      break
     case 'MAILBOXID':
       w.raw(` (${c.id})`)
       break

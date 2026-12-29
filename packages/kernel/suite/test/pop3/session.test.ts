@@ -99,17 +99,17 @@ describe('POP3 session over a socket', () => {
     await c.command('QUIT')
   })
 
-  it('CAPA lists the extensions, and USER and SASL only before login (RFC 2449)', async () => {
+  it('CAPA lists the extensions, and USER and SASL only before login (RFC 2449, RFC 6856)', async () => {
     const c = await Pop3Client.connect(server.port)
     const before = await c.command('CAPA', true)
     assert.equal(
       before,
-      '+OK Capability list follows\r\nTOP\r\nUIDL\r\nRESP-CODES\r\nAUTH-RESP-CODE\r\nPIPELINING\r\nUSER\r\nSASL PLAIN LOGIN\r\nIMPLEMENTATION Haraka\r\n.\r\n',
+      '+OK Capability list follows\r\nTOP\r\nUIDL\r\nRESP-CODES\r\nAUTH-RESP-CODE\r\nPIPELINING\r\nUTF8 USER\r\nUSER\r\nSASL PLAIN LOGIN\r\nIMPLEMENTATION Haraka\r\n.\r\n',
     )
     await c.login()
     assert.equal(
       await c.command('CAPA', true),
-      '+OK Capability list follows\r\nTOP\r\nUIDL\r\nRESP-CODES\r\nAUTH-RESP-CODE\r\nPIPELINING\r\nIMPLEMENTATION Haraka\r\n.\r\n',
+      '+OK Capability list follows\r\nTOP\r\nUIDL\r\nRESP-CODES\r\nAUTH-RESP-CODE\r\nPIPELINING\r\nUTF8\r\nIMPLEMENTATION Haraka\r\n.\r\n',
     )
     await c.command('QUIT')
   })
@@ -384,7 +384,7 @@ function failingStore(
           return store.expunge(...args)
         },
         fetchMeta(mailbox, uids, fields, opts, s) {
-          if (fail.fetch && fields.length === 1) throw unavailable()
+          if (fail.fetch && fields.includes('size') && !fields.includes('blob')) throw unavailable()
           return store.fetchMeta(mailbox, uids, fields, opts, s)
         },
       }

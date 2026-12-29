@@ -13,6 +13,7 @@ import {
   type TransactionId,
 } from '#core'
 import { Lru } from '#core/lru'
+import { canonicalDomain } from '#idna'
 import { type Infer, schema } from '@haraka/config/schema'
 import type { SmtpHooks } from '../../smtp/hooks.ts'
 import {
@@ -96,7 +97,7 @@ export const dkimSignConfigShape = {
 
 export type DkimSignConfig = Infer<typeof dkimSignConfigShape>
 
-/** The domain of the address that ends a From/Sender value: `@domain`, then `>` and one comment may follow. */
+/** The A-label domain of the address that ends a From/Sender value: `@domain`, then `>` and one comment may follow. */
 const domainOfHeader = (value: string | undefined): string | null => {
   // string steps, not one regex: `\s*(\([^)]*\))?\s*$` tried at every `@` is quadratic in the header length
   let v = (value ?? '').trimEnd()
@@ -105,8 +106,11 @@ const domainOfHeader = (value: string | undefined): string | null => {
     if (open >= 0) v = v.slice(0, open).trimEnd()
   }
   if (v.endsWith('>')) v = v.slice(0, -1)
-  const m = /@([A-Za-z0-9.-]+)$/.exec(v)
-  return m ? (m[1] as string).toLowerCase() : null
+  const m = /@([^\s@<>()]+)$/.exec(v)
+  const host = m?.[1]
+  return host === undefined
+    ? null
+    : (canonicalDomain(host) ?? (/^[A-Za-z0-9.-]+$/.test(host) ? host.toLowerCase() : null))
 }
 
 /**

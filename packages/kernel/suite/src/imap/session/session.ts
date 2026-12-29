@@ -32,6 +32,7 @@ import {
   StoreError,
   uidsOf,
 } from '#store'
+import { HEADER_SCAN, hasEightBitHeader } from '#store/surrogate'
 import type { DriverConnection } from 'haraka/wire'
 import type {
   AppendMessage,
@@ -1225,6 +1226,11 @@ export class ImapSession {
     return this.#enabled.has('IMAP4rev2')
   }
 
+  /** The client accepts UTF-8 in headers (RFC 6855 §3); IMAP4rev2 always does. */
+  get #utf8(): boolean {
+    return this.#enabled.has('UTF8=ACCEPT') || this.#rev2
+  }
+
   // mailboxes (RFC 9051 §6.3)
 
   /**
@@ -2130,6 +2136,12 @@ export class ImapSession {
     return { responses: out }
   }
 
+  /** RFC 6855 §3: once UTF8=ACCEPT is enabled the search strings are UTF-8, so a CHARSET conflicts. */
+  #checkSearchCharset(charset: string | null): void {
+    if (charset !== null && this.#enabled.has('UTF8=ACCEPT')) bad('CHARSET is not allowed after ENABLE UTF8=ACCEPT')
+    this.#checkCharset(charset)
+  }
+
   #checkCharset(charset: string | null): void {
     if (charset !== null && !SEARCH_CHARSETS.includes(charset.toUpperCase() as never))
       throw new Failure('NO', 'Unsupported charset', { code: 'BADCHARSET', charsets: [...SEARCH_CHARSETS] })
@@ -2163,7 +2175,7 @@ export class ImapSession {
   }
 
   async #search(cmd: Cmd<'SEARCH'>): Promise<Reply> {
-    this.#checkCharset(cmd.charset)
+    this.#checkSearchCharset(cmd.charset)
     const options = cmd.return
     const out: Response[] = []
     if (usesModseq(cmd.keys)) this.#enableCondstore(out)
@@ -2236,7 +2248,8 @@ export class ImapSession {
     }
     if (cmd.modifiers.partial) uids = partialOf(uids, cmd.modifiers.partial)
     const modseq = this.#condstore && (changedSince !== undefined || items.some((i) => i.item === 'MODSEQ'))
-    const opts = { uid: cmd.uid, modseq, condstore: this.#condstore }
+    const downgraded = this.#utf8 ? undefined : new Set<Uid>()
+    const opts = { uid: cmd.uid, modseq, condstore: this.#condstore, downgraded }
     const seen = setsSeen(items) && !view.readOnly
     const fields = fetchFields(items, opts)
     if (seen && !fields.includes('flags')) fields.push('flags')
@@ -2288,10 +2301,13 @@ export class ImapSession {
     }
     // RFC 2180 §4.1.3, RFC 9051 §7.1: messages another session expunged are skipped; the FETCH still succeeds
     const missing = !cmd.uid && changedSince === undefined && found < uids.length
+    const changed = downgraded?.size
+      ? { code: 'DOWNGRADED' as const, uids: formatSet([...downgraded].sort((a, b) => a - b)) }
+      : undefined
     out.push(
       missing
         ? tagged(cmd.tag, 'OK', 'Some messages were already expunged', { code: 'EXPUNGEISSUED' })
-        : tagged(cmd.tag, 'OK', 'Fetch completed'),
+        : tagged(cmd.tag, 'OK', 'Fetch completed', changed),
     )
     return { responses: out }
   }
@@ -2495,6 +2511,22 @@ export class ImapSession {
     }
   }
 
+  /** RFC 6855 §4: without ENABLE UTF8=ACCEPT a message with 8-bit header text is refused. */
+  async #appendBlob(
+    m: AppendMessage,
+    streamed: () => Promise<BlobWriteResult | { nul: true } | { error: unknown }> | undefined,
+  ): Promise<BlobWriteResult> {
+    const blob = await this.#blob(m, streamed)
+    if (
+      !this.#utf8 &&
+      (await hasEightBitHeader(
+        await this.#st.openPart({ blob: blob.id, start: 0, end: Math.min(blob.size, HEADER_SCAN) }, this.#conn.signal),
+      ))
+    )
+      no('The message has 8-bit header text; ENABLE UTF8=ACCEPT first')
+    return blob
+  }
+
   /** RFC 4469 CATENATE: TEXT parts and IMAP URLs (RFC 5092) into one new blob. */
   async #catenate(
     parts: readonly CatenatePart[],
@@ -2591,7 +2623,7 @@ export class ImapSession {
     const take = () => streamed[next++]
     const { view, mb } = await this.#find(cmd.mailbox, 'TRYCREATE')
     const inputs: AppendInput[] = []
-    for (const m of cmd.messages) inputs.push(this.#appendInput(m, await this.#blob(m, take)))
+    for (const m of cmd.messages) inputs.push(this.#appendInput(m, await this.#appendBlob(m, take)))
     const r = await view.append(mb.id, inputs, this.#origin(), this.#conn.signal)
     if (this.#isSelected(view, mb.id)) this.#dirty = true
     this.#contextDirty = true
@@ -2616,7 +2648,7 @@ export class ImapSession {
           : undefined
       : view.seqToUid(target === '*' ? view.exists : target)
     if (old === undefined) bad('Invalid messageset')
-    const input = this.#appendInput(cmd.message, await this.#blob(cmd.message, () => this.#streamed[0]))
+    const input = this.#appendInput(cmd.message, await this.#appendBlob(cmd.message, () => this.#streamed[0]))
     const { view: dest, mb } = await this.#find(cmd.mailbox, 'TRYCREATE')
     const out: Response[] = []
     let uidValidity: number
@@ -3047,7 +3079,7 @@ export class ImapSession {
 
   /** RFC 7377 ESEARCH: one search over several mailboxes, an ESEARCH (always by UID) per mailbox with matches. */
   async #multisearch(cmd: Cmd<'ESEARCH'>): Promise<Reply> {
-    this.#checkCharset(cmd.charset)
+    this.#checkSearchCharset(cmd.charset)
     const onlySelected = cmd.sources.every((x) => x.filter === 'selected' || x.filter === 'selected-delayed')
     const names = new Set(cmd.return.map((o) => o.option))
     if (names.has('SAVE') && !onlySelected) bad('SAVE needs the selected mailbox as the only source')

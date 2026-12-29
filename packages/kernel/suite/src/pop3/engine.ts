@@ -2,7 +2,7 @@ import type { TlsInfo } from 'haraka/core'
 import type { Engine, EngineAction, TimerName, TransportEvent } from 'haraka/wire'
 import type { Pop3Command, Pop3ParseError, Pop3Reply } from './ast.ts'
 import { dotStuff, encodeChallenge, encodeMultiline, encodeReply, topLines } from './encoder.ts'
-import { parseCommand } from './parser.ts'
+import { type ParseResult, parseCommand } from './parser.ts'
 
 const LF = 0x0a
 const CR = 0x0d
@@ -55,6 +55,22 @@ type Mode = 'greeting' | 'command' | 'auth' | 'busy' | 'tls' | 'closed'
 
 const PRE_AUTH: TimerName = 'pre-auth'
 const AUTOLOGOUT: TimerName = 'autologout'
+
+const utf8Strict = new TextDecoder('utf-8', { fatal: true })
+
+/** RFC 6856 §2.2: a line that is not UTF-8 is refused, never read with replacement characters. */
+function decodeLine(raw: Uint8Array): string | null {
+  try {
+    return utf8Strict.decode(raw)
+  } catch {
+    return null
+  }
+}
+
+const NOT_UTF8: ParseResult = {
+  ok: false,
+  error: { kind: 'syntax', keyword: '', message: 'The line is not valid UTF-8' },
+}
 
 const write = (bytes: Uint8Array): EngineAction<Pop3Event> => ({ type: 'write', bytes })
 const event = (e: Pop3Event): EngineAction<Pop3Event> => ({ type: 'event', event: e })
@@ -181,12 +197,13 @@ export class Pop3Engine implements Engine<Pop3Input, Pop3Event> {
       ev = { type: 'line-too-long' }
     } else {
       const end = nl > 0 && this.#buf[nl - 1] === CR ? nl - 1 : nl
-      const line = this.#buf.toString('utf8', 0, end)
+      const raw = this.#buf.subarray(0, end)
       this.#buf = this.#buf.subarray(nl + 1)
       if (end > limit) ev = { type: 'line-too-long' }
-      else if (this.#mode === 'auth') ev = { type: 'auth-response', response: line }
+      else if (this.#mode === 'auth') ev = { type: 'auth-response', response: raw.toString('utf8') }
       else {
-        const parsed = parseCommand(line)
+        const line = decodeLine(raw)
+        const parsed = line === null ? NOT_UTF8 : parseCommand(line)
         ev = parsed.ok ? { type: 'command', command: parsed.command } : { type: 'invalid', error: parsed.error }
       }
     }

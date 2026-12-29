@@ -187,13 +187,6 @@ describe('G: IMAP and POP3 view of a message with UTF-8 headers', () => {
     i.close()
     assert.match(found, /\* SEARCH 1\b/)
   })
-
-  it('POP3 does not offer UTF8 or LANG (RFC 6856 is not supported, and not claimed)', async () => {
-    const p = await Pop3Client.connect(bed.port('pop3'))
-    const capa = (await p.cmd('CAPA', true)).join('\n')
-    p.close()
-    assert.doesNotMatch(capa, /^UTF8$/m)
-  })
 })
 
 describe('G: JMAP', () => {

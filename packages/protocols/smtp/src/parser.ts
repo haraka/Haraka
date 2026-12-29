@@ -99,6 +99,12 @@ export function parseParams(text: string): EsmtpParams | CommandError {
   return params
 }
 
+/** RFC 6531 §3.7.4.2: `VRFY String [SP SMTPUTF8]`. */
+function withUtf8Parameter(verb: 'VRFY' | 'EXPN', rest: string): SmtpCommand {
+  const m = /^(.*\S) +SMTPUTF8 *$/i.exec(rest)
+  return m ? { verb, argument: m[1] as string, smtputf8: true } : { verb, argument: rest }
+}
+
 function parsePathCommand(rest: string, prefix: RegExp, verb: 'MAIL' | 'RCPT'): ParsedCommand {
   const m = prefix.exec(rest)
   if (!m) return syntax(verb === 'MAIL' ? 'Syntax: MAIL FROM:<address>' : 'Syntax: RCPT TO:<address>')
@@ -141,10 +147,11 @@ export function parseCommand(line: string): ParsedCommand {
       return rest.trimEnd() === '' ? { verb } : syntax()
     case 'VRFY':
       // RFC 5321 §4.1.1.6: VRFY SP String
-      return rest.trim() === '' ? syntax('Syntax: VRFY <string>') : { verb, argument: rest }
+      return rest.trim() === '' ? syntax('Syntax: VRFY <string>') : withUtf8Parameter(verb, rest)
+    case 'EXPN':
+      return withUtf8Parameter(verb, rest)
     case 'NOOP':
     case 'HELP':
-    case 'EXPN':
       return { verb, argument: rest }
     case 'AUTH': {
       const [mechanism = '', initial, extra] = rest.split(' ')

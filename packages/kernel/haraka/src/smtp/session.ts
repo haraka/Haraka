@@ -1,4 +1,5 @@
 // biome-ignore-all lint/suspicious/noExplicitAny: the compat Connection is v3-shaped and untyped
+import { isAscii } from 'node:buffer'
 import diagnostics_channel from 'node:diagnostics_channel'
 import net, { type BlockList } from 'node:net'
 import type {
@@ -34,7 +35,7 @@ import {
   type SmtpServerInput,
 } from '@haraka/smtp'
 import type { DriverConnection } from '#wire'
-import { parseDomain } from '#idna'
+import { displayAddress, parseDomain } from '#idna'
 import { pathAddress } from '../address.ts'
 import { type QueueReceipt, queueReply } from './hooks.ts'
 import { directDeliverRef, type PendingMessage, recipientCheckRef } from '#queue'
@@ -183,6 +184,8 @@ export function postmasterAddress(configured: string): string {
     throw new HarakaError('CONFIG_INVALID', `smtp.ini [main] postmaster: not an address with a domain: ${address}`)
   return address
 }
+
+const EIGHT_BIT = new Set(['8BITMIME', 'BINARYMIME'])
 
 const b64 = (data: Uint8Array) => Buffer.from(data).toString('base64')
 
@@ -945,6 +948,9 @@ export class SessionDriver implements CompatHost {
       return this.#endOfData(txn)
     }
     if (txn.tooLarge || this.#noRoom) return
+    // RFC 6152 §3: a relay must not hand 8-bit data to a peer without 8BITMIME, so the item says what it holds
+    if (!isAscii(bytes) && !EIGHT_BIT.has(String(txn.mailParams.BODY).toUpperCase()))
+      txn.mailParams = { ...txn.mailParams, BODY: '8BITMIME' }
     const body = txn.body as MessageBody
     if (!body.push(bytes)) {
       this.#noRoom = true
@@ -1168,16 +1174,22 @@ export class SessionDriver implements CompatHost {
     return Promise.resolve(this.#rt.kernel.lifecycle('reset_transaction', s)).then(() => undefined)
   }
 
-  /** RFC 5321 §4.4 trace field, v3's wording (connection.js received_line) and RFC 3848 protocol names. */
+  /**
+   * RFC 5321 §4.4 trace field, v3's wording (connection.js received_line) and RFC 3848 protocol names. After a MAIL
+   * with SMTPUTF8 the protocol is one of RFC 6531 §4.3's `UTF8SMTP*` values and the sender's domain a U-label (§3.7.3).
+   */
   #received(txn: SmtpTransaction): string {
     const s = this.session
-    let proto = s.state.hello.verb === 'HELO' ? 'SMTP' : 'ESMTP'
+    const utf8 = txn.mailParams.SMTPUTF8 === true
+    let proto = utf8 ? 'UTF8SMTP' : s.state.hello.verb === 'HELO' ? 'SMTP' : 'ESMTP'
     if (s.tls) proto += 'S'
     if (s.auth) proto += 'A'
     const tls = s.tls ? `\r\n\ttls ${s.tls.cipher}` : ''
     const remote = `${s.remote.host ?? 'Unknown'} ${addressLiteral(s.remote.ip)}`
+    const sender = txn.mailFrom as Address
+    const path = utf8 && !sender.isNull() ? `<${displayAddress(sender.address)}>` : sender.format()
     // RFC 5321 §4.4 has no envelope-from clause: the sender goes in a comment, its parentheses and backslashes quoted
-    const from = (txn.mailFrom as Address).format().replace(/[()\\]/g, '\\$&')
+    const from = path.replace(/[()\\]/g, '\\$&')
     return `from ${s.state.hello.host} (${remote})\r\n\tby ${s.local.host} (Haraka) with ${proto} id ${txn.id}\r\n\t(envelope-from ${from})${tls};\r\n\t${rfc5322Now()}`
   }
 

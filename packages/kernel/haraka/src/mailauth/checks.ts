@@ -1,6 +1,7 @@
 import { defineCheckFor, type MessageBody, type TransactionCtx } from '#core'
 import { type Infer, schema } from '@haraka/config/schema'
 import { type SkipConfig, skipShape } from './authserv.ts'
+import { addressWithALabel } from '#idna'
 import type { SmtpHooks, SmtpNeeds } from 'haraka'
 import { type SpfInput, type VerifyOptions, verifyArc, verifyDkim, verifyDmarc, verifySpf } from './verify.ts'
 
@@ -44,7 +45,7 @@ const options = (ctx: {
 const spfInput = (ctx: TransactionCtx<AuthConfig>): SpfInput => ({
   ip: ctx.remote.ip,
   helo: ctx.session.hello?.host ?? null,
-  sender: ctx.txn.mailFrom?.address ?? '',
+  sender: addressWithALabel(ctx.txn.mailFrom?.address ?? ''),
   me: ctx.config.main.me ?? ctx.session.local.host,
 })
 

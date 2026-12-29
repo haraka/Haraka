@@ -93,7 +93,7 @@ describe('C: SMTP inbound, EHLO and recipients', () => {
 
   it('accepts an IDN sender with SMTPUTF8 and refuses it without', async () => {
     assert.match(await rcptReply(`jürgen@${IDN.u}`, `anna@${IDN.a}`, true), /^250 /)
-    assert.match(await rcptReply(`jürgen@${IDN.u}`, `anna@${IDN.a}`), /^553 5\.6\.7 /)
+    assert.match(await rcptReply(`jürgen@${IDN.u}`, `anna@${IDN.a}`), /^550 5\.6\.7 /)
     assert.match(await rcptReply(`x@${IDN.u}`, `anna@${IDN.a}`, true), /^250 /)
   })
 

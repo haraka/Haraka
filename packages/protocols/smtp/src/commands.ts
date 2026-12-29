@@ -21,7 +21,8 @@ export type SmtpCommand =
   | { readonly verb: 'RSET' }
   | { readonly verb: 'NOOP'; readonly argument: string }
   | { readonly verb: 'QUIT' }
-  | { readonly verb: 'VRFY' | 'EXPN'; readonly argument: string }
+  /** `smtputf8`: the client accepts UTF-8 in the reply (RFC 6531 §3.7.4.2). */
+  | { readonly verb: 'VRFY' | 'EXPN'; readonly argument: string; readonly smtputf8?: true }
   | { readonly verb: 'HELP'; readonly argument: string }
   | { readonly verb: 'STARTTLS' }
   /** `initialResponse` is base64 as sent; `=` is the empty initial response (RFC 4954). */

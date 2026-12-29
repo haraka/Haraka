@@ -28,6 +28,15 @@ describe('STLS (RFC 2595)', () => {
     assertLogIds(server.capture)
   })
 
+  it('refuses STLS after UTF8 and stops offering it (RFC 6856 §2.1)', async () => {
+    const c = await Pop3Client.connect(server.port)
+    assert.match(await c.command('CAPA', true), /\r\nSTLS\r\n/)
+    assert.equal(await c.command('UTF8'), '+OK UTF-8 mode on\r\n')
+    assert.doesNotMatch(await c.command('CAPA', true), /STLS/)
+    assert.equal(await c.command('STLS'), '-ERR STLS is not allowed after UTF8\r\n')
+    c.close()
+  })
+
   it('drops commands pipelined behind STLS and forgets USER', async () => {
     const c = await Pop3Client.connect(server.port)
     await c.command('USER alice')

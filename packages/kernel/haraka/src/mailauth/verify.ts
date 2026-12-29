@@ -53,15 +53,20 @@ export const verificationsOf = (txn: object): Verifications => {
 /** RFC 7208 §4.6.4 recommends a 20 s elapsed-time limit on SPF evaluation so slow DNS chains cannot tie up a worker. */
 export const DEFAULT_SPF_TIMEOUT_MS = 20_000
 
+const hasNonAsciiLocalPart = (address: string): boolean =>
+  /\P{ASCII}/u.test(address.slice(0, Math.max(address.lastIndexOf('@'), 0)))
+
 export function verifySpf(txn: object, input: SpfInput, opts: VerifyOptions): Promise<SPFResult> {
   const v = verificationsOf(txn)
+  const sender = input.sender || `postmaster@${input.helo ?? input.ip}`
   v.spf ??= spf({
     ip: input.ip,
     ...(input.helo && { helo: input.helo }),
-    sender: input.sender || `postmaster@${input.helo ?? input.ip}`,
+    sender,
     mta: input.me,
     resolver: mailauthResolver(opts.dns, opts.signal),
-    strict: opts.strict,
+    // only strict mode skips the terms with %{s} and %{l} for a non-ASCII local part (RFC 8616 §4)
+    strict: opts.strict || hasNonAsciiLocalPart(sender),
     maxElapsedTime: DEFAULT_SPF_TIMEOUT_MS,
   })
   return v.spf

@@ -29,16 +29,47 @@ export function parseNotify(value: string | true): readonly Notify[] | null {
   return items as Notify[]
 }
 
-/** `addr-type;xtext` (RFC 3461 §4.2). */
+/** RFC 6533 §3 utf-8-addr-unitext: no controls, space, `+`, `=` or `\\` except as `\x{HEXPOINT}`. */
+const UNITEXT = /^(?:[^\p{Cc} +=\\]|\\x\{[0-9A-Fa-f]{2,6}\})+$/u
+
+/** The UTF-8 address a utf-8-addr-xtext, utf-8-addr-unitext or utf-8-address ORCPT value stands for. */
+export function decodeUtf8Address(text: string): string | null {
+  if (!UNITEXT.test(text)) return null
+  let valid = true
+  const address = text.replace(/\\x\{([0-9A-Fa-f]+)\}/g, (_, hex: string) => {
+    const code = Number.parseInt(hex, 16)
+    valid &&= code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff)
+    return valid ? String.fromCodePoint(code) : ''
+  })
+  return valid ? address : null
+}
+
+/** `addr-type;xtext` (RFC 3461 §4.2); the `utf-8` type takes RFC 6533 §3 forms, UTF-8 characters included. */
 export function parseOrcpt(value: string | true): { type: string; address: string } | null {
   if (value === true) return null
   const semi = value.indexOf(';')
   if (semi < 1) return null
-  const type = value.slice(0, semi)
-  if (!/^[A-Za-z0-9-]+$/.test(type)) return null
-  const address = decodeXtext(value.slice(semi + 1))
+  const type = value.slice(0, semi).toLowerCase()
+  if (!/^[a-z0-9-]+$/.test(type)) return null
+  const rest = value.slice(semi + 1)
+  const address = type === 'utf-8' ? decodeUtf8Address(rest) : decodeXtext(rest)
   if (address === null || address === '') return null
-  return { type: type.toLowerCase(), address }
+  return { type, address }
+}
+
+/**
+ * An ORCPT value for a peer (RFC 6533 §3): the `utf-8` type keeps UTF-8 characters when the peer takes them
+ * (`native`), else writes them `\x{HEXPOINT}`; other types are xtext.
+ */
+export function encodeOrcpt(orcpt: { readonly type: string; readonly address: string }, native: boolean): string {
+  if (orcpt.type !== 'utf-8') return `${orcpt.type};${encodeXtext(orcpt.address)}`
+  let out = ''
+  for (const c of orcpt.address) {
+    const n = c.codePointAt(0) as number
+    const escaped = n <= 0x20 || n === 0x7f || '\\+='.includes(c) || (n > 0x7f && !native)
+    out += escaped ? `\\x{${n.toString(16).toUpperCase()}}` : c
+  }
+  return `utf-8;${out}`
 }
 
 export interface MailDsn {

@@ -40,6 +40,7 @@
     "./idna": "./src/idna/index.ts",
     "./idna/display": "./src/idna/display.ts",
     "./outbound": "./src/outbound/index.ts",
+    "./outbound/header-text": "./src/outbound/header-text.ts",
     "./queue": "./src/queue/index.ts",
     "./redis": "./src/redis/index.ts",
     "./rspamd": "./src/rspamd/index.ts",
