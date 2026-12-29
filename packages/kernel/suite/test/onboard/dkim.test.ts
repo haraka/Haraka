@@ -126,7 +126,7 @@ describe('DKIM key directory', () => {
     await assert.rejects(keys.remove('example.test', 'r20261129'), (e: DkimKeyError) => e.code === 'key-active')
     const retired = (await keys.list('example.test')).find((k) => k.selector === 'r20261229')
     assert.equal(retired?.keepUntil, day + 7 * 86_400_000)
-    assert.ok(Math.abs((retired?.createdAt ?? 0) - Date.now()) < 60_000, 'retirement keeps the creation time')
+    assert.equal(retired?.createdAt, Date.UTC(2026, 11, 29), 'retirement keeps the creation time')
     await assert.rejects(keys.remove('example.test', 'r20261229'), (e: DkimKeyError) => e.code === 'key-retiring')
     day += 7 * 86_400_000
     await keys.remove('example.test', 'r20261229')
@@ -139,6 +139,34 @@ describe('DKIM key directory', () => {
     await keys.remove('example.test', pending.selector)
     await assert.rejects(keys.remove('example.test', 'nope'), (e: DkimKeyError) => e.code === 'not-found')
     await assert.rejects(keys.activate('example.test', 'nope'), (e: DkimKeyError) => e.code === 'not-found')
+  })
+
+  test('creation and retirement times do not depend on file times', async () => {
+    let clock = Date.UTC(2031, 2, 1)
+    const own = new DkimKeyDirectory(path.join(tmp, 'dkim-times'), () => clock)
+    const first = await own.generate('times.test', 'ed25519-sha256')
+    const next = await own.generate('times.test', 'ed25519-sha256')
+    // setting an mtime before the birth time lowers the birth time on APFS
+    const epoch = new Date(0)
+    fs.utimesSync(path.join(tmp, 'dkim-times', 'times.test', `${first.selector}.pem`), epoch, epoch)
+    clock += 86_400_000
+    await own.activate('times.test', next.selector)
+    const retired = (await own.list('times.test')).find((k) => k.selector === first.selector)
+    assert.equal(retired?.createdAt, Date.UTC(2031, 2, 1))
+    assert.equal(retired?.keepUntil, clock + 7 * 86_400_000)
+  })
+
+  test('a key without a record of its times falls back to its file times', async () => {
+    const own = path.join(tmp, 'dkim-unrecorded')
+    const donor = await new DkimKeyDirectory(path.join(tmp, 'dkim-donor'), () => day).generate('legacy.test')
+    assert.ok(donor)
+    fs.mkdirSync(path.join(own, 'legacy.test', 'retired'), { recursive: true })
+    const file = path.join(own, 'legacy.test', 'retired', 'r20200101.pem')
+    fs.copyFileSync(path.join(tmp, 'dkim-donor', 'legacy.test', `${donor.selector}.pem`), file)
+    const retiredAt = new Date(Date.UTC(2020, 5, 1))
+    fs.utimesSync(file, retiredAt, retiredAt)
+    const [legacy] = await new DkimKeyDirectory(own, () => day).list('legacy.test')
+    assert.equal(legacy?.keepUntil, retiredAt.getTime() + 7 * 86_400_000)
   })
 
   test('names that could escape the directory are refused', async () => {
