@@ -27,5 +27,4 @@ export function asciiText(text: string): string {
   })
 }
 
-export const asciiReply = (reply: Reply): Reply =>
-  reply.lines.some(hasNonAscii) ? { ...reply, lines: reply.lines.map(asciiText) } : reply
+export const asciiReply = (reply: Reply): Reply => ({ ...reply, lines: reply.lines.map(asciiText) })

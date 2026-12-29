@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { asciiText, decodeUtf8Address, encodeOrcpt, parseCommand, parseOrcpt } from '../src/index.ts'
+import { asciiReply, asciiText, decodeUtf8Address, encodeOrcpt, parseCommand, parseOrcpt } from '../src/index.ts'
 import { Harness, r, type Responder } from './support.ts'
 
 const utf8 = (text: string) => Buffer.from(text, 'utf8')
@@ -39,6 +39,10 @@ describe('RFC 6531 §3.7.4: replies are ASCII', () => {
     assert.equal(asciiText('<jörg@bücher.example> and 例'), '<j\\x{F6}rg@xn--bcher-kva.example> and \\x{4F8B}')
     assert.equal(asciiText('domain bücher.example: bad'), 'domain xn--bcher-kva.example: bad')
     assert.equal(asciiText('plain'), 'plain')
+  })
+
+  it('writes every line of a reply in ASCII', () => {
+    assert.deepEqual(asciiReply(r(250, ['a@bücher.example', 'ok'])).lines, ['a@xn--bcher-kva.example', 'ok'])
   })
 
   it('leaves an astral character as one escape', () => {

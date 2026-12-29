@@ -27,6 +27,15 @@ describe('RFC 6858 surrogate header', () => {
     assert.equal(Buffer.from(word, 'base64').toString(), 'Jürgen <jürgen@example.org>')
   })
 
+  it('names the address without its comments, whether the address is bare or in angle brackets', () => {
+    const decoded = (field: string) => {
+      const word = /=\?UTF-8\?B\?([^?]+)\?=/.exec(surrogate(field))?.[1] as string
+      return Buffer.from(word, 'base64').toString()
+    }
+    assert.equal(decoded('From: jürgen@example.org (Jürgen)'), 'jürgen@example.org')
+    assert.equal(decoded('From: Anna (Ö) <anna@bücher.example>'), 'Anna <anna@bücher.example>')
+  })
+
   it('keeps an ASCII address and encodes its display name as RFC 2047', () => {
     const out = surrogate('To: "Zoë Müller" <zoe@example.org>')
     assert.match(out, /^To: =\?UTF-8\?B\?[^?]+\?= <zoe@example\.org>\r\n\r\n$/)
@@ -65,6 +74,19 @@ describe('RFC 6858 surrogate header', () => {
     )
     assert.match(out, /^Content-Type: text\/plain; charset=utf-8\r\n/m)
     assert.match(out, /^Content-Disposition: attachment; size=3\r\n/m)
+  })
+
+  it('excises a Content-Type whose type is not ASCII', () => {
+    assert.equal(surrogate('Content-Type: tëxt/plain; charset=utf-8', 'Subject: x'), 'Subject: x\r\n\r\n')
+  })
+
+  it('excises a field whose name is not ASCII or that has no name', () => {
+    assert.equal(surrogate('Grüße: x', ': ü', 'no colon ü', 'Subject: Ü'), 'Subject: =?UTF-8?B?w5w=?=\r\n\r\n')
+  })
+
+  it('leaves only the blank line when every field is excised, and nothing when there was no blank line', () => {
+    assert.equal(surrogate('X-Custom: Müller'), '\r\n')
+    assert.equal(Buffer.from(surrogateHeader(Buffer.from('X-Custom: Müller\n')) as Uint8Array).length, 0)
   })
 
   it('keeps LF line ends and a header block without a blank line', () => {
@@ -107,6 +129,19 @@ describe('RFC 6858 surrogate ENVELOPE and BODYSTRUCTURE', () => {
     assert.doesNotMatch(JSON.stringify(out), /\\u00|\P{ASCII}/u)
   })
 
+  it('has an invalid address with no host for a group start, and names an address without a mailbox', () => {
+    const out = surrogateEnvelope({
+      ...envelope,
+      from: [{ name: null, adl: null, mailbox: 'Büro', host: null }],
+      to: [{ name: null, adl: null, mailbox: null, host: 'bücher.example' }],
+    })
+    assert.deepEqual(out.from, [{ name: null, adl: null, mailbox: 'invalid', host: null }])
+    assert.equal(out.to?.[0]?.mailbox, 'invalid')
+    assert.equal(out.to?.[0]?.host, 'internationalized-address.invalid')
+    const word = /=\?UTF-8\?B\?([^?]+)\?=/.exec(out.to?.[0]?.name as string)?.[1] as string
+    assert.equal(Buffer.from(word, 'base64').toString(), '@bücher.example')
+  })
+
   it('writes a BODYSTRUCTURE parameter that is not ASCII in its RFC 2231 form and drops a description', () => {
     const single = {
       kind: 'single' as const,
@@ -136,6 +171,69 @@ describe('RFC 6858 surrogate ENVELOPE and BODYSTRUCTURE', () => {
     assert.match(JSON.stringify(out), /"filename\*","UTF-8''%C3%BC"/)
     assert.match(JSON.stringify(out), /"name\*","UTF-8''Gr%C3%BC%C3%9Fe\.txt"/)
     assert.match(JSON.stringify(out), /"description":null/)
+  })
+})
+
+describe('RFC 6858 surrogate BODYSTRUCTURE extension', () => {
+  const part = (ext: { language: readonly string[] | null; location: string | null }) => ({
+    kind: 'single' as const,
+    type: 'text',
+    subtype: 'plain',
+    params: [] as const,
+    id: null,
+    description: null as string | null,
+    encoding: '7bit',
+    size: 1,
+    lines: 1,
+    message: null,
+    ext: { md5: null, disposition: null, ...ext },
+  })
+  const extOf = (b: ReturnType<typeof surrogateBodyStructure>) => (b.kind === 'single' ? b.ext : null)
+
+  it('keeps an ASCII language and location, and the same object when nothing changes', () => {
+    const ascii = part({ language: ['en', 'de'], location: 'http://example.org/a' })
+    assert.equal(surrogateBodyStructure(ascii), ascii)
+    const none = part({ language: null, location: null })
+    assert.equal(surrogateBodyStructure(none), none)
+  })
+
+  it('rewrites the body of an embedded message, and keeps the same object when it is ASCII', () => {
+    const ascii = part({ language: null, location: null })
+    const envelope = {
+      date: null,
+      subject: 'x',
+      from: null,
+      sender: null,
+      replyTo: null,
+      to: null,
+      cc: null,
+      bcc: null,
+      inReplyTo: null,
+      messageId: null,
+    }
+    const embedded = (body: typeof ascii) => ({
+      ...part({ language: null, location: null }),
+      type: 'message',
+      subtype: 'rfc822',
+      message: { envelope, body },
+    })
+    const same = embedded(ascii)
+    assert.equal(surrogateBodyStructure(same), same)
+    const out = surrogateBodyStructure(embedded({ ...ascii, description: 'Grüße' }))
+    assert.equal(out.kind === 'single' && out.message?.body.kind === 'single' && out.message.body.description, null)
+  })
+
+  it('drops a language tag and a location that are not ASCII, and the whole language when none is left', () => {
+    assert.deepEqual(
+      extOf(surrogateBodyStructure(part({ language: ['en', '日本'], location: 'http://bücher.example/' }))),
+      {
+        md5: null,
+        disposition: null,
+        language: ['en'],
+        location: null,
+      },
+    )
+    assert.equal(extOf(surrogateBodyStructure(part({ language: ['日本'], location: null })))?.language, null)
   })
 })
 

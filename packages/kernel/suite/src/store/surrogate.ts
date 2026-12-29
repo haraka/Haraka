@@ -109,12 +109,7 @@ export function surrogateHeader(block: Uint8Array): Uint8Array | null {
       .slice(colon + 1)
       .replace(/\r?\n(?=[ \t])/g, '')
       .trim()
-    let out: string | null
-    try {
-      out = surrogateField(name, value)
-    } catch {
-      out = null
-    }
+    const out = surrogateField(name, value)
     if (out !== null) kept.push(`${name}: ${out.replace(/\r?\n/g, eol)}`)
   }
   const blank = /(?:\r?\n){2}$/.test(text) || /^\r?\n$/.test(text)
