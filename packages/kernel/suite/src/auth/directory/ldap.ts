@@ -13,7 +13,7 @@ import type {
   PrincipalQuery,
 } from 'haraka/sasl'
 import { DirectoryError } from './errors.ts'
-import { domainSeparators, type ResolveSource, resolveAddress } from './resolve.ts'
+import { domainKey, domainSeparators, type ResolveSource, resolveAddress } from './resolve.ts'
 import { normalizeAddress, normalizeLogin } from './sql.ts'
 
 export interface LdapAttributeMap {
@@ -236,7 +236,7 @@ class LdapDirectory implements DirectoryBackend, ResolveSource {
     this.#domains = new Map(
       options.domains.map((d) => {
         const domain = typeof d === 'string' ? { name: d } : d
-        return [domain.name.trim().toLowerCase().replace(/\.$/, ''), domain]
+        return [domainKey(domain.name), domain]
       }),
     )
     this.#ttl = options.cacheTtlMs ?? LDAP_DEFAULTS.cacheTtlMs
@@ -639,7 +639,7 @@ class LdapDirectory implements DirectoryBackend, ResolveSource {
   }
 
   async domain(name: string, signal?: Cancellable): Promise<DomainInfo | null> {
-    const key = name.trim().toLowerCase().replace(/\.$/, '')
+    const key = domainKey(name)
     const domain = this.#domains.get(key)
     if (!domain) return null
     const catchAll = domain.catchAll ? (await this.lookup(domain.catchAll, signal))?.id : undefined

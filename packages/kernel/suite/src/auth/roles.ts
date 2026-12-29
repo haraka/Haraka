@@ -1,5 +1,6 @@
 import type { Cancellable, DomainName, TenantId } from 'haraka/core'
 import type { AliasInfo, DirectoryAdmin, DirectoryBackend, DomainInfo, Principal, PrincipalRole } from 'haraka/sasl'
+import { domainKey } from './directory/resolve.ts'
 
 /**
  * The mailbox names every local domain gets as aliases of its admin: RFC 5321 §4.5.1 requires `postmaster`, RFC 2142
@@ -153,7 +154,7 @@ export async function deleteDomainWithRoleAliases(
   name: DomainName,
   signal?: Cancellable,
 ): Promise<void> {
-  const key = name.toLowerCase()
+  const key = domainKey(name)
   const aliases = await admin.listAliases({ domain: key }, signal)
   const role = ROLE_MAILBOXES.flatMap((mailbox) => aliases.filter((a) => a.address === roleAddress(mailbox, key)))
   if (!role.length) return admin.deleteDomain(name, signal)

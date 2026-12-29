@@ -1,6 +1,7 @@
 import type { ClientInfo, DirectoryBackend, VerifiedRequest } from '#auth'
 import { HttpError, json, noContent, problem, readBody } from '#auth'
 import { type Cancellable, HarakaError, type Logger } from 'haraka/core'
+import { parseDomain } from 'haraka/idna'
 import type { HttpMount } from 'haraka'
 import type { AcmeManagerLike } from './certificates.ts'
 import { type DkimAlgorithm, DkimKeyError, type DkimKeyFile, dkimRecordValue } from './dkim.ts'
@@ -118,8 +119,6 @@ async function optionalBody(request: Request): Promise<Record<string, unknown>> 
   return readBody(request)
 }
 
-const DNS_NAME = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/
-
 /**
  * `/api/v1/onboard` (docs/reference/onboard-api.md): DNS records, the doctor, DKIM keys and ACME. Like s-auth's admin mounts it
  * is `auth: none` and verifies each request through s-auth's web sessions, CSRF included.
@@ -231,12 +230,16 @@ export function onboardMount(opts: OnboardRoutesOptions): HttpMount {
         !Array.isArray(names) ||
         names.length === 0 ||
         names.length > 100 ||
-        !names.every((n) => typeof n === 'string' && DNS_NAME.test(n.toLowerCase()))
+        !names.every((n) => typeof n === 'string')
       )
         throw new HttpError(400, 'invalid-request', 'names must be a list of DNS names')
+      const parsed = names.map((n: string) => parseDomain(n))
+      for (const [i, p] of parsed.entries()) {
+        if (!p.ok) throw new HttpError(400, 'invalid-request', `${names[i]}: ${p.reason}`)
+      }
       // 202: the order runs on after this response, so the request's signal (aborted once it is sent) must not end it
       // (at most 100 names: one order)
-      const [order] = await acme().order(names.map((n: string) => n.toLowerCase()))
+      const [order] = await acme().order(parsed.map((p) => (p as { domain: string }).domain))
       return json(order, 202)
     }),
     route('GET', '/certificates/orders/:id', 'operator', async ({ params }) => {
@@ -284,13 +287,17 @@ export function onboardMount(opts: OnboardRoutesOptions): HttpMount {
         }
         const verified = await opts.verify(request, signal, client)
         if (!verified.ok) return verified.response
+        if (params.domain !== undefined) {
+          const domain = parseDomain(params.domain)
+          if (!domain.ok) return problem(400, 'invalid-domain', domain.reason)
+          params.domain = domain.domain
+        }
         const caller = callerOf(verified)
         if (!caller.operator) {
           if (r.scope === 'operator' || caller.tenant === null) return problem(403, 'forbidden')
           if (r.scope === 'tenant' && !(params.domain && (await mayRead(caller, params.domain, signal))))
             return problem(404, 'not-found')
         }
-        if (params.domain !== undefined && !DNS_NAME.test(params.domain)) return problem(400, 'invalid-domain')
         // dns-host also answers for a host name below a zone; tenant admins already pass `mayRead` above
         if (caller.operator && params.domain !== undefined && opts.directory && !path.endsWith('/dns-host')) {
           if ((await opts.directory.domain(params.domain, signal)) === null) return problem(404, 'not-found')

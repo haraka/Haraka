@@ -1,7 +1,7 @@
 import type { AccountId, Cancellable, PrincipalId } from 'haraka/core'
 import type { DirectoryBackend, WebAuthnStore } from 'haraka/sasl'
 import { DirectoryError } from './errors.ts'
-import { splitAddress } from './resolve.ts'
+import { domainKey, splitAddress } from './resolve.ts'
 
 export interface DirectoryRouteSpec {
   readonly backend: DirectoryBackend
@@ -16,7 +16,7 @@ export interface DirectoryRouteSpec {
  */
 export function routedDirectory(routes: readonly DirectoryRouteSpec[], fallback: DirectoryBackend): DirectoryBackend {
   const byDomain = new Map<string, DirectoryBackend>()
-  for (const r of routes) for (const d of r.domains) byDomain.set(d.toLowerCase(), r.backend)
+  for (const r of routes) for (const d of r.domains) byDomain.set(domainKey(d), r.backend)
   const all = [...new Set([...routes.map((r) => r.backend), fallback])]
   const owners = new Map<PrincipalId, DirectoryBackend>()
   const forDomain = (name: string) => byDomain.get(name) ?? fallback
@@ -65,11 +65,11 @@ export function routedDirectory(routes: readonly DirectoryRouteSpec[], fallback:
       : {}),
     resolveAddress: (address, signal) => forAddress(address).resolveAddress(address, signal),
     separators: async (name, signal) => {
-      const key = name.toLowerCase().replace(/\.$/, '')
+      const key = domainKey(name)
       return (await forDomain(key).separators?.(key, signal)) ?? null
     },
     domain: (name, signal) => {
-      const key = name.toLowerCase().replace(/\.$/, '')
+      const key = domainKey(name)
       return forDomain(key).domain(key, signal)
     },
     // the admin API creates domains in the fallback

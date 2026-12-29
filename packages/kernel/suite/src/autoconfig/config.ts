@@ -1,4 +1,5 @@
 import type { Infer, Shape } from '@haraka/config/schema'
+import { canonicalDomain } from 'haraka/idna'
 
 /** `autoconfig.ini`: what mail clients are told. Empty host names fall back to `[main] host`, then config/me. */
 export const autoconfigConfigShape = {
@@ -147,12 +148,17 @@ export function clientSettings(cfg: AutoconfigConfig, me: string): ClientSetting
   }
 }
 
-/** A mailbox address with a plain domain; anything else is refused before it reaches XML or a plist. */
+const LOCAL_PART = /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}$/
+
+/**
+ * A mailbox address with an ASCII local part and a valid domain, the domain as its A-label whatever form was typed;
+ * anything else is refused before it reaches XML or a plist.
+ */
 export function parseAddress(value: string | null | undefined): { local: string; domain: string } | null {
   if (!value || value.length > 254) return null
-  const m =
-    /^([A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64})@((?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63})$/.exec(
-      value.trim(),
-    )
-  return m ? { local: m[1] as string, domain: (m[2] as string).toLowerCase() } : null
+  const text = value.trim()
+  const at = text.lastIndexOf('@')
+  const local = text.slice(0, at)
+  const domain = canonicalDomain(text.slice(at + 1))
+  return at > 0 && domain && LOCAL_PART.test(local) ? { local, domain } : null
 }

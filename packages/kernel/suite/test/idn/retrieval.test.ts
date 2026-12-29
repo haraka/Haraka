@@ -55,7 +55,6 @@ const LOGINS = {
   'the U-label address in upper case': `ANNA@${IDN.upper.toUpperCase()}`,
   'the NFD U-label address': `anna@${IDN.nfd}`,
 } as const
-const works = (label: string) => !label.includes('U-label')
 
 describe('G: sign-in with an IDN user name', () => {
   for (const [label, login] of Object.entries(LOGINS)) {
@@ -65,8 +64,7 @@ describe('G: sign-in with an IDN user name', () => {
       i.close()
       assert.match(reply, /^a1 OK/, `IMAP LOGIN ${login}: ${reply}`)
     }
-    if (works(label)) it(`IMAP LOGIN with ${label}`, check)
-    else bug('IDN-AUTH-1', `IMAP LOGIN with ${label} fails though it names the same account`, check)
+    it(`IMAP LOGIN with ${label}`, check)
   }
 
   for (const [label, login] of Object.entries(LOGINS)) {
@@ -76,8 +74,7 @@ describe('G: sign-in with an IDN user name', () => {
       i.close()
       assert.match(reply, /^a1 OK/, `IMAP AUTHENTICATE PLAIN ${login}: ${reply}`)
     }
-    if (works(label)) it(`IMAP AUTHENTICATE PLAIN with ${label}`, check)
-    else bug('IDN-AUTH-1', `IMAP AUTHENTICATE PLAIN with ${label} fails`, check)
+    it(`IMAP AUTHENTICATE PLAIN with ${label}`, check)
   }
 
   for (const [label, login] of Object.entries(LOGINS)) {
@@ -88,8 +85,7 @@ describe('G: sign-in with an IDN user name', () => {
       p.close()
       assert.match(reply, /^\+OK/, `POP3 USER ${login}: ${reply}`)
     }
-    if (works(label)) it(`POP3 USER/PASS with ${label}`, check)
-    else bug('IDN-AUTH-1', `POP3 USER/PASS with ${label} fails`, check)
+    it(`POP3 USER/PASS with ${label}`, check)
   }
 
   for (const [label, login] of Object.entries(LOGINS)) {
@@ -100,8 +96,7 @@ describe('G: sign-in with an IDN user name', () => {
       c.close()
       assert.equal(reply.code, 235, `SMTP AUTH ${login}: ${reply.text}`)
     }
-    if (works(label)) it(`SMTP submission AUTH PLAIN with ${label}`, check)
-    else bug('IDN-AUTH-1', `SMTP submission AUTH PLAIN with ${label} fails`, check)
+    it(`SMTP submission AUTH PLAIN with ${label}`, check)
   }
 
   for (const [label, login] of Object.entries(LOGINS)) {
@@ -111,8 +106,7 @@ describe('G: sign-in with an IDN user name', () => {
       })
       assert.equal(res.status, 200, `JMAP Basic ${login}`)
     }
-    if (works(label)) it(`JMAP/HTTP Basic with ${label}`, check)
-    else bug('IDN-AUTH-1', `JMAP/HTTP Basic with ${label} fails`, check)
+    it(`JMAP/HTTP Basic with ${label}`, check)
   }
 
   for (const [label, login] of Object.entries(LOGINS)) {
@@ -122,8 +116,7 @@ describe('G: sign-in with an IDN user name', () => {
       sv.close()
       assert.match(reply, /^OK/, `ManageSieve ${login}: ${reply}`)
     }
-    if (works(label)) it(`ManageSieve AUTHENTICATE with ${label}`, check)
-    else bug('IDN-AUTH-1', `ManageSieve AUTHENTICATE with ${label} fails`, check)
+    it(`ManageSieve AUTHENTICATE with ${label}`, check)
   }
 
   for (const [label, login] of Object.entries(LOGINS)) {
@@ -135,8 +128,7 @@ describe('G: sign-in with an IDN user name', () => {
       })
       assert.ok(res.status < 300, `web sign-in ${login}: ${res.status} ${await res.text()}`)
     }
-    if (works(label)) it(`web sign-in (/auth/login) with ${label}`, check)
-    else bug('IDN-AUTH-1', `web sign-in (/auth/login) with ${label} fails`, check)
+    it(`web sign-in (/auth/login) with ${label}`, check)
   }
 })
 
@@ -217,18 +209,14 @@ describe('G: JMAP', () => {
     assert.equal(got.list[0].email, `anna@${IDN.a}`)
   })
 
-  bug(
-    'IDN-JMAP-1',
-    "Identity/set refuses a new identity written with the U-label of the account's own domain",
-    async () => {
-      const user = { username: 'anna', password: ANNA.password }
-      const id = await accountId(bed, user)
-      const [[, set]] = await jmap(bed, user, [
-        ['Identity/set', { accountId: id, create: { n: { name: 'Anna U', email: `anna@${IDN.u}` } } }, 's'],
-      ])
-      assert.ok(set.created?.n, JSON.stringify(set.notCreated))
-    },
-  )
+  it(`Identity/set accepts a new identity written with the U-label of the account's own domain`, async () => {
+    const user = { username: 'anna', password: ANNA.password }
+    const id = await accountId(bed, user)
+    const [[, set]] = await jmap(bed, user, [
+      ['Identity/set', { accountId: id, create: { n: { name: 'Anna U', email: `anna@${IDN.u}` } } }, 's'],
+    ])
+    assert.ok(set.created?.n, JSON.stringify(set.notCreated))
+  })
 
   bug(
     'IDN-IMAP-1',
