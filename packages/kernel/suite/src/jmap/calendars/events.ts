@@ -157,7 +157,7 @@ const STORE_ONLY = ['id', 'baseEventId', 'calendarIds', 'isDraft', 'isOrigin']
 
 /** The user's calendar addresses (draft-35 §3): every address the directory gives, wildcards aside. */
 export const myAddresses = (p: JmapPrincipal) =>
-  p.emails.filter((e) => !e.includes('*')).map((e) => `mailto:${e.toLowerCase()}`)
+  p.emails.filter((e) => !e.includes('*')).map((e) => normalAddress(`mailto:${e}`))
 
 const resourceEvents = (o: StoredObject) => (o.parsed as ParsedCalendar).events as unknown as readonly EventJson[]
 

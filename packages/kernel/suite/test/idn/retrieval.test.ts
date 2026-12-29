@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
 import { type Bed, IDN, startBed } from './support/bed.ts'
-import { bug } from './support/bug.ts'
 import { accountId, basic, jmap, mailOf, waitForSubject } from './support/jmap.ts'
 import { ImapClient, plain, Pop3Client, SieveClient, SmtpClient } from './support/wire.ts'
 
@@ -168,27 +167,26 @@ describe('G: IMAP and POP3 view of a message with UTF-8 headers', () => {
     assert.match(found, /\* SEARCH 1/)
   })
 
-  bug(
-    'IDN-IMAP-1',
-    'SEARCH FROM with the A-label does not find a message whose From header has the U-label (and the reverse)',
-    async () => {
+  for (const [label, domain] of Object.entries({
+    'the A-label': IDN.a,
+    'the U-label': IDN.u,
+    'the upper-case U-label': IDN.upper,
+    'the NFD U-label': IDN.nfd,
+  })) {
+    it(`SEARCH FROM with ${label} finds the message with the U-label From and the one with the A-label From`, async () => {
       const i = await session()
-      const a = (await i.cmd(`SEARCH FROM "${IDN.a}"`)).join('\n')
+      const found = (await i.cmd(`SEARCH FROM "${domain}"`)).join('\n')
       i.close()
-      assert.match(a, /\* SEARCH [\d ]*1\b/, 'the message with the U-label From')
-    },
-  )
+      assert.match(found, /\* SEARCH 1 2\b/)
+    })
+  }
 
-  bug(
-    'IDN-IMAP-1',
-    'SEARCH FROM with the U-label does not find a message whose From header has the A-label',
-    async () => {
-      const i = await session()
-      const u = (await i.cmd(`SEARCH FROM "${IDN.u}"`)).join('\n')
-      i.close()
-      assert.match(u, /\* SEARCH [\d ]*\b2\b/, 'the message with the A-label From')
-    },
-  )
+  it('SEARCH FROM with a whole address in the other form finds the message', async () => {
+    const i = await session()
+    const found = (await i.cmd(`SEARCH FROM "jürgen@${IDN.a}"`)).join('\n')
+    i.close()
+    assert.match(found, /\* SEARCH 1\b/)
+  })
 
   it('POP3 does not offer UTF8 or LANG (RFC 6856 is not supported, and not claimed)', async () => {
     const p = await Pop3Client.connect(bed.port('pop3'))
@@ -218,16 +216,12 @@ describe('G: JMAP', () => {
     assert.ok(set.created?.n, JSON.stringify(set.notCreated))
   })
 
-  bug(
-    'IDN-IMAP-1',
-    'Email/query with a from filter of the A-label does not find a message whose From has the U-label',
-    async () => {
-      const user = { username: 'anna', password: ANNA.password }
-      const id = await accountId(bed, user)
-      const [[, q]] = await jmap(bed, user, [['Email/query', { accountId: id, filter: { from: IDN.a } }, 'q']])
-      assert.equal(q.ids.length, 2, 'both messages: A-label and U-label From')
-    },
-  )
+  it('Email/query with a from filter of the A-label finds a message whose From has the U-label', async () => {
+    const user = { username: 'anna', password: ANNA.password }
+    const id = await accountId(bed, user)
+    const [[, q]] = await jmap(bed, user, [['Email/query', { accountId: id, filter: { from: IDN.a } }, 'q']])
+    assert.equal(q.ids.length, 2, 'both messages: A-label and U-label From')
+  })
 
   it('Email/query with a from filter of the U-label finds the message whose From has the U-label', async () => {
     const user = { username: 'anna', password: ANNA.password }
@@ -243,25 +237,31 @@ describe('G: JMAP', () => {
   })
 })
 
-describe('G: Sieve address :domain', () => {
+describe('G: Sieve address :domain and :all', () => {
   const user = { username: 'ben', password: BEN.password }
-  const combos = [
+  const senders = [
     ['A-label header', `x@${IDN.a}`, false],
     ['U-label header', `x@${IDN.u}`, true],
   ] as const
   const tests = [
-    ['A-label test string', IDN.a],
-    ['U-label test string', IDN.u],
-    ['NFD test string', IDN.nfd],
+    [':domain :is with the A-label', `:domain :is "from" "${IDN.a}"`],
+    [':domain :is with the U-label', `:domain :is "from" "${IDN.u}"`],
+    [':domain :is with the upper-case U-label', `:domain :is "from" "${IDN.upper}"`],
+    [':domain :is with the NFD U-label', `:domain :is "from" "${IDN.nfd}"`],
+    [':domain :matches with a U-label wildcard', ':domain :matches "from" "b?cher.example"'],
+    [':domain :matches with an A-label wildcard', `:domain :matches "from" "*${IDN.a}"`],
+    [':domain :contains with the U-label', ':domain :contains "from" "bücher"'],
+    [':all :is with the A-label', `:all :is "from" "x@${IDN.a}"`],
+    [':all :is with the U-label', `:all :is "from" "x@${IDN.u}"`],
+    [':all :matches with the U-label', `:all :matches "from" "*@${IDN.u}"`],
   ] as const
   let n = 0
 
-  for (const [headerLabel, sender, utf8] of combos) {
-    for (const [testLabel, testString] of tests) {
-      const expected = headerLabel.slice(0, 1) === testLabel.slice(0, 1) && !testLabel.startsWith('NFD')
-      const run = async () => {
+  for (const [headerLabel, sender, utf8] of senders) {
+    for (const [testLabel, test] of tests) {
+      it(`address ${testLabel} matches a message from a ${headerLabel}`, async () => {
         const box = `Box${++n}`
-        const script = `require ["fileinto","mailbox"];\nif address :domain :is "from" "${testString}" { fileinto :create "${box}"; }\n`
+        const script = `require ["fileinto","mailbox"];\nif address ${test} { fileinto :create "${box}"; }\n`
         const sv = await SieveClient.connect(bed.port('managesieve'))
         assert.match(await sv.login(user.username, user.password), /^OK/)
         assert.match(await sv.putScript(`s${n}`, script), /^OK/)
@@ -275,9 +275,7 @@ describe('G: Sieve address :domain', () => {
         const [[, boxes]] = await jmap(bed, user, [['Mailbox/get', { accountId: id, properties: ['name'] }, 'm']])
         const target = boxes.list.find((b: { name: string }) => b.name === box)
         assert.ok(target && mail.mailboxIds[target.id], `the message was not filed into ${box}`)
-      }
-      if (expected) it(`:domain :is "${testString}" matches a ${headerLabel} (as typed)`, run)
-      else bug('IDN-SIEVE-1', `:domain :is with the ${testLabel} does not match a message from a ${headerLabel}`, run)
+      })
     }
   }
 })

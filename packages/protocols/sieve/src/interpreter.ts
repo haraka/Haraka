@@ -111,6 +111,13 @@ export interface SieveEnvironment {
    * RFC 5233: the subaddress separators of `domain` (lower-case), each of which starts a detail; undefined: `+`.
    */
   readonly separators?: (domain: string) => string | undefined
+  /**
+   * Every spelling of a domain name or of an address that ends in one (the A-label and the U-label of an IDN, in either
+   * normal form, any case), the given one included. `address` and `envelope` with `:domain` or `:all` and `:is`,
+   * `:contains`, `:matches` or `:regex` compare the header's and the key's spellings, so any of them matches; without
+   * it only the same spelling does.
+   */
+  readonly addressSpellings?: (text: string) => readonly string[]
   /** Initial internal IMAP flags (RFC 6785 §3.5: in imapsieve, scripts start with the message's current flags). */
   readonly initialFlags?: readonly string[]
   readonly limits?: Partial<RunLimits>
@@ -338,8 +345,11 @@ class Run {
     values: readonly (string | LargeText)[],
     keys: readonly Str[],
     pos: Position,
+    spellKeys = false,
   ): Promise<boolean> {
-    const expanded = this.strs(keys)
+    const given = this.strs(keys)
+    const spelling = this.env.addressSpellings
+    const expanded = spellKeys && spelling ? [...new Set(given.flatMap((k) => spelling(k)))] : given
     if (m.match.type === 'count') {
       const count = String(values.length)
       this.step(pos, expanded.length)
@@ -421,30 +431,43 @@ class Run {
     return anychild ? [...walkMimeParts(base, true)] : [base]
   }
 
+  /** Adds the values of `part` of every address in `headers` of `source` to `out`. */
   addressValuesIn(
+    out: string[],
     source: readonly HeaderField[],
     headers: readonly string[],
     part: AddressPart,
     index: IndexSpec | null,
-  ): string[] {
-    const out: string[] = []
+    spell: boolean,
+  ): void {
     for (const h of headers) {
       if (!ADDRESS_HEADERS.has(h.toLowerCase())) continue
       for (const f of fieldsIn(source, h, index))
-        for (const a of addressesOf(fieldValue(f))) {
-          const v = addressPartOf(a, part, this.separatorsOf(a.domain))
-          if (v !== null) out.push(v)
-        }
+        for (const a of addressesOf(fieldValue(f))) this.addPartValues(out, a, part, spell)
     }
+  }
+
+  addressValues(headers: readonly string[], part: AddressPart, index: IndexSpec | null, spell: boolean): string[] {
+    const out: string[] = []
+    this.addressValuesIn(out, this.headers, headers, part, index, spell)
     return out
   }
 
-  addressValues(headers: readonly string[], part: AddressPart, index: IndexSpec | null): string[] {
-    return this.addressValuesIn(this.headers, headers, part, index)
+  /** Adds the value of `part` of `a`; for `domain` and `all`, when matching (not counting), one per spelling. */
+  addPartValues(out: string[], a: ParsedAddress, part: AddressPart, spell: boolean, split?: string | null): void {
+    const v = split === undefined ? addressPartOf(a, part, this.separatorsOf(a.domain)) : split
+    if (v === null) return
+    if (!spell || a.domain === null) out.push(v)
+    else for (const d of this.env.addressSpellings?.(part === 'domain' ? a.domain : a.address) ?? [v]) out.push(d)
   }
 
   separatorsOf(domain: string | null): string {
-    return (domain === null ? undefined : this.env.separators?.(domain.toLowerCase())) ?? '+'
+    if (domain === null || !this.env.separators) return '+'
+    for (const d of this.env.addressSpellings?.(domain) ?? [domain]) {
+      const found = this.env.separators(d.toLowerCase())
+      if (found !== undefined) return found
+    }
+    return '+'
   }
 
   // --- tests
@@ -498,11 +521,13 @@ class Run {
       }
       case 'address': {
         const names = this.strs(t.headers)
-        if (!t.mime) return this.matchAny(t.match, this.addressValues(names, t.part, t.index), t.keys, t.pos)
+        const spell = spells(t.match, t.part)
+        if (!t.mime)
+          return this.matchAny(t.match, this.addressValues(names, t.part, t.index, spell), t.keys, t.pos, spell)
         const values: string[] = []
         for (const part of this.mimeParts(t.mime.anychild))
-          values.push(...this.addressValuesIn(await this.partHeaders(part), names, t.part, t.index))
-        return this.matchAny(t.match, values, t.keys, t.pos)
+          this.addressValuesIn(values, await this.partHeaders(part), names, t.part, t.index, spell)
+        return this.matchAny(t.match, values, t.keys, t.pos, spell)
       }
       case 'envelope': {
         const values: string[] = []
@@ -519,13 +544,10 @@ class Run {
           }
           const split = which === 'to' ? this.env.envelope.toSubaddress : undefined
           const a = splitAddress(raw)
-          const v =
-            split && (t.part === 'user' || t.part === 'detail')
-              ? split[t.part]
-              : addressPartOf(a, t.part, this.separatorsOf(a.domain))
-          if (v !== null) values.push(v)
+          const own = split && (t.part === 'user' || t.part === 'detail') ? split[t.part] : undefined
+          this.addPartValues(values, a, t.part, spells(t.match, t.part), own)
         }
-        return this.matchAny(t.match, values, t.keys, t.pos)
+        return this.matchAny(t.match, values, t.keys, t.pos, spells(t.match, t.part))
       }
       case 'body':
         return this.matchAny(t.match, await this.bodyValues(t.transform), t.keys, t.pos)
@@ -1079,6 +1101,10 @@ function fieldsIn(headers: readonly HeaderField[], name: string, index: IndexSpe
   const f = all[at]
   return f ? [f] : []
 }
+
+/** Whether a test compares the domain of an address in every spelling: not a relational match, nor a part without one. */
+const spells = (m: MatchSpec, part: AddressPart): boolean =>
+  m.match.type !== 'count' && m.match.type !== 'value' && (part === 'domain' || part === 'all')
 
 function firstSeparator(localpart: string, separators: string): number {
   for (let i = 0; i < localpart.length; i++) if (separators.includes(localpart[i] as string)) return i

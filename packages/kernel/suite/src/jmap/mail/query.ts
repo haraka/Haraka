@@ -1,6 +1,6 @@
 import type { MailboxId, MessageId, ThreadId } from 'haraka/core'
 import type { SearchQuery, TextField } from '#store'
-import { hasFlag, uidsOf } from '#store'
+import { hasFlag, textQuery, uidsOf } from '#store'
 import { type Args, isObject, optBool, optInt, optObject, optStr, optUint, str } from '../args.ts'
 import type { JmapAccount } from '../account.ts'
 import type { MethodContext } from '../dispatch.ts'
@@ -60,7 +60,7 @@ function textQueries(filter: Filter, into = new Map<string, SearchQuery>()): Map
   for (const [k, v] of Object.entries(filter)) {
     if (k in TEXT_CONDITIONS) {
       if (typeof v !== 'string') throw new MethodError('invalidArguments', `${k} must be a string`)
-      into.set(JSON.stringify([k, v]), { key: 'text', field: TEXT_CONDITIONS[k] as TextField, value: v })
+      into.set(JSON.stringify([k, v]), textQuery(TEXT_CONDITIONS[k] as TextField, v))
     } else if (k === 'header') {
       if (!Array.isArray(v) || !v.length || v.length > 2 || !v.every((x) => typeof x === 'string'))
         throw new MethodError('invalidArguments', 'header must be [name] or [name, value]')

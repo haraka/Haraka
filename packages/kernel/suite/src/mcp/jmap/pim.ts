@@ -1,4 +1,5 @@
 import { type CompiledScript, compile, includedScripts, sendingCommands } from '@haraka/sieve'
+import { calAddress } from '../../dav/scheduling/itip.ts'
 import { utcToZoned } from '#jmap/calendars/time'
 import type { JsonSchema } from '../schema.ts'
 import { complete, HISTORY_NOTES, type Tool, type ToolContext, ToolError, untrusted } from '../tools.ts'
@@ -180,9 +181,9 @@ async function setScheduled(
   const participants = (
     get(got, 'g').list as { participants?: Record<string, { calendarAddress?: string }> | null }[]
   )[0]?.participants
-  const mine = new Set((ctx.caller.principal?.emails ?? []).map((e) => `mailto:${e.toLowerCase()}`))
+  const mine = new Set((ctx.caller.principal?.emails ?? []).map((e) => calAddress(`mailto:${e}`)))
   const others = Object.values(participants ?? {}).some(
-    (p) => typeof p.calendarAddress === 'string' && !mine.has(p.calendarAddress.toLowerCase()),
+    (p) => typeof p.calendarAddress === 'string' && !mine.has(calAddress(p.calendarAddress)),
   )
   const run = async (send: boolean) =>
     get(await jmap.run(USING.calendars, [['CalendarEvent/set', { ...change, sendSchedulingMessages: send }, 's']]), 's')

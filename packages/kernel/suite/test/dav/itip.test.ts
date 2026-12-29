@@ -44,6 +44,8 @@ describe('iTIP building (RFC 5546)', () => {
     assert.equal(calAddress(undefined), '')
     assert.equal(calAddress(' MAILTO:Bob@X.Test '), 'mailto:bob@x.test')
     assert.equal(calAddress('urn:uuid:ABC'), 'urn:uuid:abc')
+    assert.equal(calAddress('mailto:Jürgen@BÜCHER.example'), 'mailto:jürgen@xn--bcher-kva.example')
+    assert.equal(calAddress('mailto:bob@x'), 'mailto:bob@x')
     const array = cal(
       event([uid, org('mailto:a@x'), att('mailto:b@x', { partstat: ['ACCEPTED'], 'schedule-agent': ['client'] })]),
     )
@@ -455,6 +457,17 @@ describe('iMIP inbound', () => {
     const elsewhere = 'Authentication-Results: evil.test; dmarc=pass header.from=x.test\r\n'
     assert.equal(alignedFrom(elsewhere, 'x.test', MX), false)
     assert.equal(alignedFrom(elsewhere, 'x.test', ['mx.test', 'evil.test']), true)
+    // an IDN is aligned whichever way the header and the result spell it
+    for (const [header, result] of [
+      ['bücher.example', 'xn--bcher-kva.example'],
+      ['xn--bcher-kva.example', 'BÜCHER.example'],
+      ['bu\u0308cher.example', 'xn--bcher-kva.example'],
+    ] as const)
+      assert.equal(
+        alignedFrom(`Authentication-Results: mx.test; dmarc=pass header.from=${result}\r\n`, header, MX),
+        true,
+        `${header} / ${result}`,
+      )
     // a forged field this server renamed (RFC 8601 §5) is evidence, never a result
     const renamed = 'Original-Authentication-Results: mx.test; dmarc=pass header.from=x.test\r\n'
     assert.equal(alignedFrom(renamed, 'x.test', MX), false)

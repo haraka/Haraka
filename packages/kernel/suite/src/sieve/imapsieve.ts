@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import type { AccountId, BlobId, Cancellable, Logger, MailboxId, Uid } from 'haraka/core'
 import {
   type AccountStore,
+  addressSpellings,
   type ChangeOrigin,
   type Flag,
   type MailboxInfo,
@@ -280,6 +281,7 @@ export function createImapSieveRunner(opts: ImapSieveOptions): ImapSieveRunner {
               message,
               envelope: { from: '', to: owner },
               initialFlags: currentFlags,
+              addressSpellings,
               now,
               limits,
               duplicate: (id) => tracking.seen(event.account, `dup:${id}`, signal),

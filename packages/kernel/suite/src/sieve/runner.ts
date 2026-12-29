@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import type { AccountId, Cancellable, Logger } from 'haraka/core'
 import { loadCatalogs, type Locale } from 'haraka/i18n'
 import type { SharedFolders, SieveAction, SieveInput, SieveRunner } from '#deliver'
-import { type AccountStore, isResyncBeacon, StoreError, type StoreService } from '#store'
+import { type AccountStore, addressSpellings, isResyncBeacon, StoreError, type StoreService } from '#store'
 import { type CompiledScript, compile, type CompileResult } from '@haraka/sieve'
 import {
   DEFAULT_RUN_LIMITS,
@@ -338,6 +338,7 @@ export function createSieveRunner(opts: SieveRunnerOptions): Required<SieveRunne
       result = await run(compiled(source), {
         message,
         envelope,
+        addressSpellings,
         ...(sub && { separators: (domain: string) => (domain === to.host ? sub.separators : undefined) }),
         now,
         limits,
