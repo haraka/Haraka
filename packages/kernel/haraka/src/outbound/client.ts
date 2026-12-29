@@ -325,22 +325,31 @@ export class SmtpClient {
     }
   }
 
-  /** One transaction: MAIL, every RCPT and DATA go out as one pipelined group when PIPELINING is offered. */
-  async transaction(env: Envelope, body: ReadableStream<Uint8Array>): Promise<TransactionResult> {
+  /**
+   * One transaction: MAIL, every RCPT and DATA go out as one pipelined group when PIPELINING is offered.
+   * `everyRcpt` sends the message only if the peer accepts every recipient.
+   */
+  async transaction(
+    env: Envelope,
+    body: ReadableStream<Uint8Array>,
+    { everyRcpt = false } = {},
+  ): Promise<TransactionResult> {
     const path = (raw: string) => ({ raw, utf8: isUtf8(raw) })
-    const commands: SmtpCommand[] = [
+    const envelope: SmtpCommand[] = [
       { verb: 'MAIL', from: path(env.from), params: env.mailParams },
       ...env.rcpts.map((r) => ({ verb: 'RCPT' as const, to: path(r.address), params: r.params })),
-      { verb: 'DATA' },
     ]
+    // a lone recipient stays pipelined: when it is refused, nobody gets the message
+    const holdData = everyRcpt && env.rcpts.length > 1
     this.bodyUsed = false
     this.messages++
-    this.#submit({ type: 'send', commands })
+    this.#submit({ type: 'send', commands: holdData ? envelope : [...envelope, { verb: 'DATA' }] })
     const mail = this.#closing(await this.#reply('transaction'))
     const rcpts: Reply[] = []
     for (const _ of env.rcpts) rcpts.push(this.#closing(await this.#reply('transaction')))
-    const data = await this.#reply('transaction')
     const accepted = ok(mail) ? rcpts.filter(ok).length : 0
+    if (holdData && accepted < rcpts.length) return { mail, rcpts, final: null, lmtp: null }
+    const data = holdData ? await this.command({ verb: 'DATA' }) : await this.#reply('transaction')
     if (data.code !== 354) return { mail, rcpts, final: accepted ? data : null, lmtp: null }
     // RFC 2920 §3.1: a 354 after every RCPT failed still needs a message; send an empty one
     if (accepted) this.bodyUsed = true
