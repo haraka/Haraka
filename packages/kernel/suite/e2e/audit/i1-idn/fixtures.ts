@@ -1,0 +1,47 @@
+import { expect, type Page, test as base } from '@playwright/test'
+import { type Api, apiAs, type Bed, IDN, startBed } from '../../../test/idn/support/bed.ts'
+
+export { expect, IDN }
+export type { Api }
+
+export const ANNA = { username: 'anna@xn--bcher-kva.example', password: 'anna-idn-password-1' }
+export const BEN = { username: 'ben@xn--bcher-kva.example', password: 'ben-idn-password-1' }
+
+export interface WorkerFixtures {
+  bed: Bed
+}
+
+/** A suite with the IDN `bücher.example` (stored as its A-label) and two accounts on it. */
+export const test = base.extend<{ collected: void }, WorkerFixtures>({
+  bed: [
+    async ({}, use) => {
+      const bed = await startBed()
+      const op = bed.operator
+      await op.raw('PUT', `/directory/domains/${IDN.a}`, { tenant: null, kind: 'local' })
+      for (const who of [ANNA, BEN]) {
+        const name = who.username.split('@')[0] as string
+        await op.directory.createPrincipal({
+          kind: 'individual',
+          name,
+          emails: [who.username],
+          password: who.password,
+        })
+      }
+      await use(bed)
+      await bed.close()
+    },
+    { scope: 'worker', timeout: 120_000 },
+  ],
+  baseURL: async ({ bed }, use) => use(bed.url),
+  collected: [async ({}, use) => use(), { auto: true }],
+})
+
+export async function adminSignIn(page: Page, who: { username: string; password: string }): Promise<void> {
+  await page.goto('/admin/')
+  await page.getByLabel('Username or email').fill(who.username)
+  await page.getByLabel('Password').fill(who.password)
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible()
+}
+
+export { apiAs }
