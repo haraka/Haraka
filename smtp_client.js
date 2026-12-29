@@ -7,6 +7,7 @@
 // in "host" and "port" (see host_pool.js).
 
 import events from 'node:events'
+import net from 'node:net'
 
 import * as constants from '@haraka/constants'
 import * as net_utils from '@haraka/net-utils'
@@ -14,29 +15,16 @@ import * as utils from '@haraka/utils'
 
 import tls_socket from './tls_socket.js'
 import logger from './logger.js'
+import { is_accepted, OversizedReply, ReplyReader } from './smtp_reply.js'
 
 const client_lib = {}
 const HostPool = net_utils.HostPool
 
-// RFC 5321 §4.2: the text after the code is optional
-const smtp_regexp = /^(\d{3})(?:([ -])(.*)|\r?\n?$)/
-
-// RFC 5321 §4.5.3.1.5 caps a reply line at 512 octets; real multi-line replies
-// (EHLO, verbose 5xx) run to a few dozen lines. A peer that streams
-// continuation lines must not grow the worker's heap without limit.
-const MAX_REPLY_LINES = 100
-const MAX_REPLY_BYTES = 64 * 1024
-
-const is_oversized_reply = (lines) =>
-    lines.length > MAX_REPLY_LINES ||
-    lines.reduce((bytes, line) => bytes + Buffer.byteLength(line), 0) > MAX_REPLY_BYTES
-
-// RFC 5321 §4.2.1: DATA is accepted with a 3yz, and other commands with a 2yz
-const is_accepted = (command, code) => {
-    // RFC 3207 §4: any other 2yz is a stray reply, and the 220 would land in the TLS handshake
-    if (command === 'starttls') return code === '220'
-    return code[0] === (command === 'data' ? '3' : '2')
-}
+const LOGIN_PROMPTS = new Map([
+    ['VXNlcm5hbWU6', 'auth_username'], // Username:
+    ['dXNlcm5hbWU6', 'auth_username'], // username: (smtp.163.com)
+    ['UGFzc3dvcmQ6', 'auth_password'], // Password:
+])
 
 const STATE = {
     IDLE: 1,
@@ -53,10 +41,13 @@ class SMTPClient extends events.EventEmitter {
         this.socket.setKeepAlive(true)
         this.state = STATE.IDLE
         this.command = 'greeting'
+        this.reader = new ReplyReader()
         this.response = []
+        this.sending_message = false
         this.connected = false
         this.authenticating = false
         this.authenticated = false
+        this.login_prompts = new Set()
         this.auth_capabilities = []
         this.host = opts.host
         this.port = opts.port
@@ -68,38 +59,39 @@ class SMTPClient extends events.EventEmitter {
             // release() drops the listeners but a buffered reply can still arrive
             if (client.state === STATE.DESTROYED) return
             client.emit('server_protocol', line)
-            const matches = smtp_regexp.exec(line)
-            if (!matches) {
-                client.fail(`${client.uuid}: Unrecognized response from upstream server: ${line}`)
+            let reply
+            try {
+                reply = client.reader.read(line)
+            } catch (err) {
+                client.fail(
+                    err instanceof OversizedReply
+                        ? `${client.uuid}: Oversized reply from upstream server to ${client.loggable_command()}`
+                        : `${client.uuid}: Unrecognized response from upstream server: ${line}`,
+                )
                 return
             }
+            if (!reply || client.is_stray(reply)) return
 
-            const code = matches[1]
-            const cont = matches[2] ?? ' '
-            const msg = matches[3] ?? ''
-
-            client.response.push(msg)
-            if (is_oversized_reply(client.response)) {
-                client.fail(`${client.uuid}: Oversized reply from upstream server to ${client.loggable_command()}`)
-                return
-            }
-            if (cont !== ' ') return
+            const { code } = reply
+            const msg = reply.lines.at(-1)
+            client.response = reply.lines
 
             if (client.command === 'auth' || client.authenticating) {
                 // not client.command: during AUTH LOGIN it holds the base64 username or password
                 logger.info(
-                    `SERVER RESPONSE, CLIENT AUTH, authenticating=${client.authenticating},code=${code},cont=${cont},msg=${msg}`,
+                    `SERVER RESPONSE, CLIENT AUTH, authenticating=${client.authenticating},code=${code},msg=${msg}`,
                 )
-                if (
-                    /^3/.test(code) &&
-                    (msg === 'VXNlcm5hbWU6' || msg === 'dXNlcm5hbWU6') // Workaround ill-mannered SMTP servers (namely smtp.163.com)
-                ) {
-                    client.emit('auth_username')
-                    return
-                }
-                if (/^3/.test(code) && msg === 'UGFzc3dvcmQ6') {
-                    client.emit('auth_password')
-                    return
+                if (/^3/.test(code)) {
+                    const prompt = client.next_login_prompt(msg)
+                    if (prompt) {
+                        client.login_prompts.add(prompt)
+                        client.emit(prompt)
+                        return
+                    }
+                    if (client.is_login()) {
+                        client.defer(`Unexpected reply to AUTH: ${code} ${msg}`)
+                        return
+                    }
                 }
                 if (/^2/.test(code) && client.authenticating) {
                     logger.info('AUTHENTICATED')
@@ -108,6 +100,12 @@ class SMTPClient extends events.EventEmitter {
                     client.emit('auth')
                     return
                 }
+            }
+
+            // taking it for the verdict on the message would lose the message
+            if (client.sending_message && !/^[45]/.test(code)) {
+                client.defer(`Unexpected reply before the end of the message: ${code} ${client.response.join(' ')}`)
+                return
             }
 
             // a caller running its own SASL exchange answers this from its 'auth' listener
@@ -226,6 +224,30 @@ class SMTPClient extends events.EventEmitter {
         client.socket.on('end', closed('ended'))
     }
 
+    // Taking it for the answer to the command just sent would put every later reply on the wrong
+    // command. A server can hang up, or refuse a message, without waiting to be asked.
+    is_stray({ code, unasked }) {
+        if (!unasked || code === '421' || (this.command === 'dot' && /^[45]/.test(code))) return false
+        // both prompts of AUTH LOGIN can come at once
+        if (this.is_login() && code[0] === '3') return false
+        logger.info(`[smtp_client] ${this.uuid}: ignoring a ${code} reply to no command`)
+        return true
+    }
+
+    // callers of other SASL mechanisms listen for 'auth' instead
+    is_login() {
+        return this.authenticating && this.listenerCount('auth_username') > 0
+    }
+
+    // AUTH LOGIN has no standard, so servers word the prompts differently: other texts go by
+    // their order. Each is answered once, or a server could ask for the password forever.
+    next_login_prompt(msg) {
+        const prompt =
+            LOGIN_PROMPTS.get(msg) ??
+            (this.is_login() && (this.login_prompts.has('auth_username') ? 'auth_password' : 'auth_username'))
+        return this.login_prompts.has(prompt) ? undefined : prompt
+    }
+
     // during AUTH LOGIN, command holds the base64 username or password
     loggable_command() {
         return this.authenticating ? 'AUTH' : this.command
@@ -251,7 +273,10 @@ class SMTPClient extends events.EventEmitter {
     }
 
     load_tls_options(opts = {}) {
-        this.tls_options = { servername: this.host, ...opts }
+        // RFC 6066 §3: a server name is never an IP address, and Node 26 throws on one.
+        // The certificate is checked against host then.
+        const peer = net.isIP(this.host) ? { host: this.host } : { servername: this.host }
+        this.tls_options = { ...peer, ...opts }
     }
 
     send_command(command, data) {
@@ -259,12 +284,16 @@ class SMTPClient extends events.EventEmitter {
         this.emit('client_protocol', line)
         this.command = command.toLowerCase()
         this.response = []
+        this.reader.sent()
         this.socket.write(`${line}\r\n`)
     }
 
     start_data(data) {
         this.response = []
         this.command = 'dot'
+        this.reader.sent()
+        this.sending_message = true
+        this.socket.once('unpipe', () => (this.sending_message = false))
         data.pipe(this.socket, {
             dot_stuffed: false,
             ending_dot: true,
@@ -341,8 +370,6 @@ class SMTPClient extends events.EventEmitter {
 }
 
 client_lib.smtp_client = SMTPClient
-client_lib.is_oversized_reply = is_oversized_reply
-client_lib.is_accepted = is_accepted
 
 // Get a smtp_client for the given attributes.
 // used only in testing
@@ -372,7 +399,8 @@ client_lib.onCapabilitiesOutbound = (smtp_client, secured, connection, config, o
     for (const line in smtp_client.response) {
         if (/^XCLIENT(?:\s|$)/i.test(smtp_client.response[line])) {
             if (!smtp_client.xclient && !smtp_client.xclient_rejected) {
-                smtp_client.send_command('XCLIENT', `ADDR=${connection.remote.ip}`)
+                const { ip } = connection.remote
+                smtp_client.send_command('XCLIENT', `ADDR=${net.isIPv6(ip) ? 'IPV6:' : ''}${ip}`)
                 return
             }
         }
@@ -521,6 +549,15 @@ client_lib.get_client_plugin = (plugin, connection, c, callback) => {
                     `PLAIN ${utils.base64(`${c.auth.user}\0${c.auth.user}\0${c.auth.pass}`)}`,
                 )
                 break
+            case 'login':
+                if (!c.auth.user || !c.auth.pass) {
+                    return smtp_client.emit('error', 'Must include auth.user and auth.pass for LOGIN auth.')
+                }
+                smtp_client.authenticating = true
+                smtp_client.on('auth_username', () => smtp_client.send_command(utils.base64(String(c.auth.user))))
+                smtp_client.on('auth_password', () => smtp_client.send_command(utils.base64(String(c.auth.pass))))
+                smtp_client.send_command('AUTH', 'LOGIN')
+                break
             case 'cram-md5':
                 return smtp_client.emit('error', `AUTH ${auth_type} not implemented`)
             default:
@@ -564,14 +601,6 @@ client_lib.get_client_plugin = (plugin, connection, c, callback) => {
         if (['starttls', 'ehlo'].includes(smtp_client.command)) defer_if_tls_required()
         smtp_client.call_next()
     })
-
-    if (smtp_client.connected) {
-        if (smtp_client.xclient) {
-            smtp_client.send_command('XCLIENT', `ADDR=${connection.remote.ip}`)
-        } else {
-            smtp_client.emit('helo')
-        }
-    }
 
     callback(null, smtp_client)
 }

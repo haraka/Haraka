@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 - change(outbound): a split message no longer keeps its parent in memory
 - change: simplify code added in 3.6.1
+- change(outbound): hold each SMTP conversation in awaited steps, apart from the queue
+- change(outbound): sockets no longer have send_command
+- change: smtp_client, auth_proxy and outbound read replies with smtp_reply.js
+- change(smtp_client): `response` is set when a reply is complete, and `is_accepted` and `is_oversized_reply` move to smtp_reply.js
 
 #### Fixed
 
@@ -23,9 +27,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix(outbound): keep a message when its bounce can't be queued
 - fix(outbound): a bounce reports the last attempt, not an earlier reply
 - fix(smtp_proxy): enable_outbound=false leaves relayed mail to outbound
+- fix(outbound): replace an empty Message-Id
+- fix(smtp_proxy): support auth_type=login
+- fix(smtp_client): prefix IPv6 in XCLIENT ADDR
 - fix(outbound): split mail keeps its retry count
 - fix(outbound): send_email works without a callback
 - fix(outbound): stable host in queue renames
+- fix(outbound): two replies at once no longer shift the replies after them
+- fix(outbound): report a refusal that comes before the end of the message as it was sent
+- fix(outbound): answer a repeated AUTH prompt once
+- fix(outbound): AUTH LOGIN with an all-digit user or password
+- fix(smtp_client): two replies at once no longer shift the replies after them
+- fix(smtp_client): an acceptance sent before the end of the message doesn't count as delivery
+- fix(smtp_client): on Node 26, STARTTLS with a backend at an IP address no longer crashes
+- fix(auth_proxy): a 235 sent along with an earlier reply doesn't accept a password
+- fix(auth_proxy): stop reading after a reply that is garbled or too long
+- fix(auth_proxy): accept replies without text
 
 ### [3.6.1] - 2026-12-28
 

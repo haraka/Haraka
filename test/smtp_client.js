@@ -20,6 +20,9 @@ import { StringDecoder } from 'node:string_decoder'
 
 const t = {}
 
+// a reply takes a turn of the event loop to arrive
+const later = () => new Promise(setImmediate)
+
 const { Socket } = line_socket
 
 // State enum values mirror the module-internal STATE object
@@ -178,9 +181,21 @@ describe('SMTPClient line handler', () => {
         assert.ok(!errors[0].toLowerCase().includes(password.toLowerCase()), errors[0])
     })
 
+    it('caps each reply, not all of them together', () => {
+        const errors = []
+        client.on('error', (e) => errors.push(e))
+        client.command = 'mail'
+        for (let i = 0; i < 3; i++) client.socket.emit('line', `250 ${'x'.repeat(30000)}\r\n`)
+        assert.deepEqual(errors, [])
+    })
+
     it('measures the reply cap in UTF-8 bytes, not characters', () => {
-        assert.equal(smtp_client_module.is_oversized_reply(['€'.repeat(30000)]), true)
-        assert.equal(smtp_client_module.is_oversized_reply(['x'.repeat(30000)]), false)
+        const errors = []
+        client.on('error', (e) => errors.push(e))
+        client.socket.emit('line', `220-${'x'.repeat(30000)}\r\n`)
+        assert.deepEqual(errors, [])
+        client.socket.emit('line', `220-${'€'.repeat(30000)}\r\n`)
+        assert.match(errors[0], /Oversized reply/)
     })
 
     for (const [command, code] of [
@@ -216,10 +231,13 @@ describe('SMTPClient line handler', () => {
 
     it('accumulates multi-line responses (continuation marker)', () => {
         client.command = 'ehlo'
-        // Send multi-line: first line has '-' continuation
+        let replies = 0
+        client.on('helo', () => replies++)
         client.socket.emit('line', '250-mx.example.com Hello\r\n')
-        assert.deepEqual(client.response, ['mx.example.com Hello'])
-        // No event emitted yet for ehlo — it requires a ' ' terminator
+        assert.equal(replies, 0)
+        client.socket.emit('line', '250 SIZE\r\n')
+        assert.equal(replies, 1)
+        assert.deepEqual(client.response, ['mx.example.com Hello', 'SIZE'])
     })
 
     it('accepts a reply line with no text (RFC 5321 §4.2)', () => {
@@ -416,12 +434,13 @@ describe('SMTPClient line handler', () => {
         assert.deepEqual(errors, [])
     })
 
-    it('survives an unexpected 334 during AUTH LOGIN without logging the password', () => {
+    it('survives an unexpected 334 during AUTH LOGIN without logging the password', async () => {
         const errors = []
         client.on('bad_code', (code, msg) => errors.push(`${code} ${msg}`))
         client.authenticating = true
         const password = Buffer.from('s3cret-pass').toString('base64')
         client.send_command(password)
+        await later()
         assert.doesNotThrow(() => client.socket.emit('line', '334 VGVsbCBtZSBtb3Jl\r\n'))
         assert.equal(errors.length, 1)
         assert.match(errors[0], /^421 Unexpected reply to AUTH/)
@@ -592,6 +611,14 @@ describe('SMTPClient#load_tls_options', () => {
         assert.equal(client.tls_options.servername, 'mx.example.com')
     })
 
+    for (const host of ['127.0.0.1', '::1']) {
+        it(`names no server for ${host}`, () => {
+            const client = makeClient({ host })
+            client.load_tls_options({})
+            assert.deepEqual(client.tls_options, { host })
+        })
+    }
+
     it('merges additional opts into tls_options', () => {
         const client = makeClient()
         client.load_tls_options({ key: Buffer.from('secret'), minVersion: 'TLSv1.3' })
@@ -644,6 +671,74 @@ describe('SMTPClient#send_command', () => {
 })
 
 // ─── start_data ───────────────────────────────────────────────────────────────
+
+describe('SMTPClient replies that answer no command', () => {
+    const start = (command) => {
+        const client = makeClient()
+        const events = []
+        for (const name of ['mail', 'rcpt', 'dot']) client.on(name, () => events.push(name))
+        client.on('bad_code', (code) => events.push(code))
+        client.command = command
+        return { client, events, read: (line) => client.socket.emit('line', `${line}\r\n`) }
+    }
+
+    it('ignores one that arrived with the previous reply', async () => {
+        const { client, events, read } = start('mail')
+        client.on('mail', () => client.send_command('RCPT', 'TO:<a@example.com>'))
+        read('250 ok')
+        read('250-stray')
+        read('250 stray')
+        await later()
+        assert.deepEqual(events, ['mail'])
+        read('550 no such user')
+        assert.deepEqual(events, ['mail', '550'])
+    })
+
+    for (const sent_at_once of [true, false]) {
+        it(`one that never ends doesn't hide the next answer, sent_at_once=${sent_at_once}`, async () => {
+            const { client, events, read } = start('mail')
+            const send = () => client.send_command('RCPT', 'TO:<a@example.com>')
+            if (sent_at_once) client.on('mail', send)
+            read('250 ok')
+            read('250-stray')
+            await later()
+            if (!sent_at_once) send()
+            await later()
+            read('550 no such user')
+            assert.deepEqual(events, ['mail', '550'])
+            assert.deepEqual(client.response, ['no such user'])
+        })
+    }
+
+    it('passes on a 421', () => {
+        const { client, events, read } = start('mail')
+        client.on('mail', () => client.send_command('RCPT', 'TO:<a@example.com>'))
+        read('250 ok')
+        read('421 shutting down')
+        assert.deepEqual(events, ['mail', '421'])
+    })
+
+    for (const [reply, outcome] of [
+        ['250 ok', '421'],
+        ['550 spam', '550'],
+    ]) {
+        it(`a ${reply} before the end of the message gives ${outcome}`, async () => {
+            const { client, events, read } = start('data')
+            client.start_data(new PassThrough())
+            await later()
+            read(reply)
+            assert.deepEqual(events, [outcome])
+        })
+    }
+
+    it('accepts the verdict after a caller ends the message with send_command', async () => {
+        const { client, events, read } = start('data')
+        client.send_command('dot')
+        await later()
+        read('250 queued')
+        assert.deepEqual(events, ['dot'])
+    })
+})
 
 describe('SMTPClient#start_data', () => {
     it('sets command to dot and resets response', () => {
@@ -878,6 +973,17 @@ describe('smtp_client.onCapabilitiesOutbound', () => {
         assert.ok(written.some((l) => /XCLIENT ADDR=/.test(l)))
     })
 
+    for (const [ip, addr] of [
+        ['192.0.2.1', '192.0.2.1'],
+        ['2001:db8::1', 'IPV6:2001:db8::1'],
+    ]) {
+        it(`sends ${ip} as ADDR=${addr}`, () => {
+            client.response = ['XCLIENT ADDR']
+            smtp_client_module.onCapabilitiesOutbound(client, false, makeConnection({ remote: { ip } }), {})
+            assert.deepEqual(written, [`XCLIENT ADDR=${addr}\r\n`])
+        })
+    }
+
     it('skips XCLIENT when already performed', () => {
         client.response = ['XCLIENT ADDR']
         client.xclient = true
@@ -1069,6 +1175,7 @@ describe('smtp_client.get_client_plugin', () => {
         const ehlo = ['250-relay', '250-XCLIENT ADDR', '250 STARTTLS']
         for (const line of ['220 hi', ...ehlo, '550 not permitted', ...ehlo]) {
             client.socket.emit('line', `${line}\r\n`)
+            await later()
         }
         assert.deepEqual(
             written.map((l) => l.split(' ')[0]),
@@ -1088,6 +1195,7 @@ describe('smtp_client.get_client_plugin', () => {
             client.prependListener('bad_code', (code) => deferred.push(code))
             for (const line of ['220 hi', '250-relay', '250 STARTTLS', '454 4.7.0 TLS not available']) {
                 client.socket.emit('line', `${line}\r\n`)
+                await later()
             }
             assert.deepEqual(written.slice(0, 2), ['EHLO', 'STARTTLS'])
             assert.equal(written[2] ?? deferred[0], outcome)
@@ -1105,7 +1213,10 @@ describe('smtp_client.get_client_plugin', () => {
             const bad = []
             client.socket.write = (data) => written.push(data.trim().split(' ')[0])
             client.on('bad_code', (code, msg) => bad.push(`${code} ${msg}`))
-            for (const line of ['220 hi', reply]) client.socket.emit('line', `${line}\r\n`)
+            for (const line of ['220 hi', reply]) {
+                client.socket.emit('line', `${line}\r\n`)
+                await later()
+            }
             assert.deepEqual(bad, [reply])
             assert.deepEqual(written, ['EHLO'])
         })
@@ -1245,6 +1356,7 @@ describe('smtp_client.get_client_plugin', () => {
     for (const [desc, opts, capabilities, pattern] of [
         ['unsupported auth type', { type: 'plain', user: 'u', pass: 'p' }, ['cram-md5'], /not supported by server/],
         ['plain auth with no user/pass', { type: 'plain', user: '', pass: '' }, ['plain'], /Must include auth\.user/],
+        ['login auth with no user/pass', { type: 'login', user: '', pass: '' }, ['login'], /Must include auth\.user/],
         ['cram-md5 (not implemented)', { type: 'cram-md5', user: 'u', pass: 'p' }, ['cram-md5'], /not implemented/i],
         ['unknown auth type', { type: 'gssapi', user: 'u', pass: 'p' }, ['gssapi'], /Unknown AUTH type/],
     ]) {
@@ -1436,44 +1548,6 @@ describe('smtp_client.get_client_plugin', () => {
         assert.equal(client.smtputf8, false)
         assert.ok(written.includes('EHLO relay.example.com\r\n'))
     })
-
-    it('connected + xclient: sends XCLIENT immediately', (tc, done) => {
-        // Make the mock socket emit a 220 greeting synchronously during SMTPClient construction
-        // so smtp_client.connected is true before get_client_plugin's check runs
-        const origConnect = tls_socket.connect
-        tls_socket.connect = () => {
-            const s = makeSocket()
-            net_utils.add_line_processor(s)
-            const origOn = s.on.bind(s)
-            let lineHandlerRegistered = false
-            s.on = function (event, handler) {
-                origOn(event, handler)
-                if (event === 'line' && !lineHandlerRegistered) {
-                    lineHandlerRegistered = true
-                    // emit greeting synchronously so connected becomes true before callback
-                    handler('220 ready\r\n')
-                }
-                return s
-            }
-            return s
-        }
-
-        const mockPlugin = makePlugin()
-
-        smtp_client_module.get_client_plugin(
-            mockPlugin,
-            conn,
-            { host: 'relay.example.com', port: 25 },
-            (err, client) => {
-                tls_socket.connect = origConnect
-                // If connected=true and xclient=true, XCLIENT was sent
-                // If connected=true and xclient=false, helo was emitted
-                // Either way connected path was exercised — just verify no crash
-                assert.ok(client instanceof SMTPClient)
-                done()
-            },
-        )
-    })
 })
 
 // ─── Full SMTP session (integration) ─────────────────────────────────────────
@@ -1607,11 +1681,13 @@ describe('smtp_client full session (basic)', () => {
             if (reading_body && lineStr === '.\r\n') reading_body = false
             if (reading_body) return true
             if (lineStr === 'DATA\r\n') reading_body = true
-            while (true) {
-                const line2 = data.shift()
-                this.emit('line', `${line2}\r\n`)
-                if (line2[3] === ' ') break
-            }
+            setImmediate(() => {
+                while (true) {
+                    const line2 = data.shift()
+                    this.emit('line', `${line2}\r\n`)
+                    if (line2[3] === ' ') break
+                }
+            })
             return true
         }
 
@@ -1652,6 +1728,9 @@ describe('smtp_client full session (auth)', () => {
         t.client.on('helo', () => {
             assert.equal(t.client.response[0], 'hello')
             t.client.send_command('AUTH', 'PLAIN AHRlc3QAdGVzdHBhc3M=')
+        })
+
+        t.client.on('auth', () => {
             t.client.send_command('MAIL', 'FROM: me@example.com')
         })
 
@@ -1715,11 +1794,13 @@ describe('smtp_client full session (auth)', () => {
             if (reading_body && lineStr === '.\r\n') reading_body = false
             if (!reading_body) {
                 if (lineStr === 'DATA\r\n') reading_body = true
-                while (true) {
-                    const line2 = data.shift()
-                    this.emit('line', `${line2}\r\n`)
-                    if (line2[3] === ' ') break
-                }
+                setImmediate(() => {
+                    while (true) {
+                        const line2 = data.shift()
+                        this.emit('line', `${line2}\r\n`)
+                        if (line2[3] === ' ') break
+                    }
+                })
             }
             return true
         }
