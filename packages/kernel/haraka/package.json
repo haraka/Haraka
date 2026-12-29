@@ -37,6 +37,8 @@
     "./core/video": "./src/core/video.ts",
     "./extension": "./src/extension.ts",
     "./i18n": "./src/i18n/index.ts",
+    "./idna": "./src/idna/index.ts",
+    "./idna/display": "./src/idna/display.ts",
     "./outbound": "./src/outbound/index.ts",
     "./queue": "./src/queue/index.ts",
     "./redis": "./src/redis/index.ts",
@@ -91,6 +93,8 @@
     "#bulk-events/*": "./src/bulk-events/*.ts",
     "#mailauth": "./src/mailauth/index.ts",
     "#mailauth/*": "./src/mailauth/*.ts",
+    "#idna": "./src/idna/index.ts",
+    "#idna/*": "./src/idna/*.ts",
     "#i18n": "./src/i18n/index.ts",
     "#i18n/*": "./src/i18n/*.ts"
   },
