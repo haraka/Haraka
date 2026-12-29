@@ -34,6 +34,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix(smtp_client): prefix IPv6 in XCLIENT ADDR
 - fix(outbound): split mail keeps its retry count
 - fix(outbound): send_email works without a callback
+- fix(outbound): queue filename no longer grows on each temp-fail retry
 - fix(outbound): two replies at once no longer shift the replies after them
 - fix(outbound): report a refusal that comes before the end of the message as it was sent
 - fix(outbound): answer a repeated AUTH prompt once

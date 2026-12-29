@@ -3,12 +3,17 @@ const platform_dot = `${['win32', 'win64'].includes(process.platform) ? '' : '__
 
 let QFILECOUNTER = 0
 
+const HOST_UNESCAPES = { '057': '\\', '072': ':', 137: '_' }
+
 const _qfile = {
     // File Name Format: $arrival_$nextattempt_$attempts_$pid_$uniquetag_$counter_$host
     hostname: (hostname) => {
         if (!hostname) hostname = os.hostname()
         return hostname.replace(/\\/g, '\\057').replace(/:/g, '\\072').replace(/_/g, '\\137')
     },
+
+    // parts() must return the raw host, or name(parts) re-escapes it on each rename
+    unescape_host: (host) => host.replace(/\\(057|072|137)/g, (_, octal) => HOST_UNESCAPES[octal]),
 
     name(overrides) {
         const o = overrides || {}
@@ -82,7 +87,7 @@ const _qfile = {
             pid: parseInt(p[3]),
             uid: p[4],
             counter: parseInt(p[5]),
-            host: p[6],
+            host: _qfile.unescape_host(p[6]),
             age: time - parseInt(p[0]),
         }
     },
