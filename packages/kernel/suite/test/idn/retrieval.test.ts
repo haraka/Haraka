@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
 import { type Bed, IDN, startBed } from './support/bed.ts'
-import { bug } from './support/bug.ts'
 import { accountId, basic, jmap, mailOf, waitForSubject } from './support/jmap.ts'
 import { ImapClient, plain, Pop3Client, SieveClient, SmtpClient } from './support/wire.ts'
 

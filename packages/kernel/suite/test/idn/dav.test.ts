@@ -3,7 +3,6 @@ import { after, before, describe, it } from 'node:test'
 import { calAddress } from '../../src/dav/scheduling/itip.ts'
 import { assertAscii } from './support/ascii.ts'
 import { type Bed, IDN, startBed } from './support/bed.ts'
-import { bug } from './support/bug.ts'
 import { basic } from './support/jmap.ts'
 
 /** Area G (CalDAV/CardDAV) and the calendar-address side of iMIP. */
