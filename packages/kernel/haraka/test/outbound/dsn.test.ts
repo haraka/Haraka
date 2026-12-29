@@ -45,6 +45,19 @@ describe('buildDsn', () => {
     )
   })
 
+  it('shows the U-label of an A-label recipient to people and keeps the A-label in Final-Recipient', () => {
+    const dsn = buildDsn({
+      ...base,
+      recipients: [{ address: 'x@xn--bcher-kva.example', action: 'failed', status: '5.1.1' }],
+    })
+    const [text, status] = parts(Buffer.from(dsn))
+    assert.match(
+      decode((text as string).slice((text as string).indexOf('\r\n\r\n') + 4)).toString(),
+      /^<x@bücher\.example>: 5\.1\.1$/m,
+    )
+    assert.match(status as string, /^Final-Recipient: rfc822; x@xn--bcher-kva\.example$/m)
+  })
+
   it('writes an RFC 3464 failure report in an RFC 6522 multipart/report', () => {
     const dsn = Buffer.from(
       buildDsn({

@@ -10,6 +10,7 @@ import type {
   TraceId,
 } from 'haraka/core'
 import type { SubmissionFilter } from 'haraka/core/submission'
+import { addressWithALabel } from 'haraka/idna'
 import { Address as EmailAddress } from '@haraka/email-address'
 import type { MessageIndex } from '@haraka/message-index'
 import type { Destination, QueueStore } from 'haraka/queue'
@@ -49,7 +50,9 @@ export const SUBMISSION_PROPERTIES = [
 export const MAX_RECIPIENTS = 100
 
 /** The core `Address` shape for a `user@host` (submission addresses are checked to have one `@` first). */
-export function address(email: string): Address {
+export function address(typed: string): Address {
+  // RFC 5891 §5: the queue, the route and the delivery step know one form of a domain, the A-label
+  const email = addressWithALabel(typed)
   const at = email.lastIndexOf('@')
   const user = email.slice(0, at)
   const host = email.slice(at + 1).toLowerCase()

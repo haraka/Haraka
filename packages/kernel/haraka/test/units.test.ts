@@ -897,6 +897,19 @@ describe('metrics, dns, notes, routes, config helpers', () => {
     )
   })
 
+  it('the system resolver asks node:dns for the A-label of a U-label name', async () => {
+    const asked: string[] = []
+    const seam = {
+      resolveMx: async (name: string) => {
+        asked.push(name)
+        return []
+      },
+    }
+    await systemResolver(seam as never).resolve('BÜCHER.example', 'MX')
+    await systemResolver(seam as never).resolve('_dmarc.Example.COM', 'MX')
+    assert.deepEqual(asked, ['xn--bcher-kva.example', '_dmarc.example.com'])
+  })
+
   it('an aborted lookup leaves the other queries of the shared resolver running', async () => {
     // a DNS server that never answers: each query ends by the resolver's own timeout
     const silent = dgram.createSocket('udp4')

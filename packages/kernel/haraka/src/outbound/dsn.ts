@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import type { EnhancedStatus, Reply } from '#core'
 import { date_to_str } from '@haraka/utils'
 import { encode, wrap } from 'libqp'
+import { displayAddress } from '#idna'
 import { isUtf8 } from './address.ts'
 
 export type DsnAction = 'failed' | 'delayed' | 'delivered' | 'relayed'
@@ -109,7 +110,7 @@ export function buildDsn(input: DsnInput): Uint8Array {
     const why = r.diagnostic
       ? `${r.remoteMta ? `${clean(r.remoteMta)} said: ` : ''}${r.diagnostic.code} ${clean(r.diagnostic.lines.join(' '))}`
       : r.status
-    explanation.push(`<${clean(r.address)}>: ${why}`)
+    explanation.push(`<${displayAddress(clean(r.address))}>: ${why}`)
   }
   lines.push(textPart(`${explanation.join('\r\n')}\r\n`))
   lines.push(

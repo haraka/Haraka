@@ -18,6 +18,7 @@ import {
   DNS_TYPES,
   type TypeName,
 } from './wire.ts'
+import { dnsName } from '../../dns.ts'
 
 export interface StubResolverOptions {
   /** The validating resolver (Unbound, Knot Resolver, BIND, a local systemd-resolved with DNSSEC=yes). */
@@ -145,10 +146,11 @@ export function stubResolver(opts: StubResolverOptions): DnsResolver {
   const o: Required<StubResolverOptions> = { port: 53, timeoutMs: 5000, ...opts }
   return {
     async resolve<K extends DnsRecordType>(
-      name: string,
+      typed: string,
       type: K,
       signal?: Cancellable,
     ): Promise<DnsAnswer<DnsRecordMap[K]>> {
+      const name = dnsName(typed)
       if (!(type in DNS_TYPES)) throw fail('DNS_UNSUPPORTED', `type ${type}`, false)
       const id = randomInt(0, 0x10000)
       const query = encodeQuery(id, name, type as TypeName)
