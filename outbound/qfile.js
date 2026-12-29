@@ -3,6 +3,8 @@ const platform_dot = `${['win32', 'win64'].includes(process.platform) ? '' : '__
 
 let QFILECOUNTER = 0
 
+const HOST_UNESCAPES = { '057': '\\', '072': ':', 137: '_' }
+
 const _qfile = {
     // File Name Format: $arrival_$nextattempt_$attempts_$pid_$uniquetag_$counter_$host
     hostname: (hostname) => {
@@ -10,10 +12,8 @@ const _qfile = {
         return hostname.replace(/\\/g, '\\057').replace(/:/g, '\\072').replace(/_/g, '\\137')
     },
 
-    // inverse of hostname(): parts() must hand back the raw host, or
-    // name(parts) escapes the escapes again on every queue rename
-    unescape_host: (host) =>
-        host.replace(/\\(057|072|137)/g, (match, octal) => ({ '057': '\\', '072': ':', 137: '_' })[octal]),
+    // parts() must return the raw host, or name(parts) re-escapes it on each rename
+    unescape_host: (host) => host.replace(/\\(057|072|137)/g, (_, octal) => HOST_UNESCAPES[octal]),
 
     name(overrides) {
         const o = overrides || {}
