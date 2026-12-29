@@ -104,6 +104,25 @@ describe('outbound/qfile', () => {
         it('punts on 5-part filename', () => {
             assert.deepEqual(qfile.parts('1516650518128_1516667073032_8_29538_TkPZWz'), null)
         })
+
+        it('parts() returns the raw host, so name(parts) does not re-escape it', () => {
+            const overrides = {
+                arrival: 12345,
+                next_attempt: 12345,
+                attempts: 15,
+                pid: process.pid,
+                uid: 'XXYYZZ',
+                host: 'mt_a1.example.com',
+            }
+            const name = qfile.name(overrides)
+            const parts = qfile.parts(name)
+            assert.equal(parts.host, overrides.host)
+
+            // a temp-fail rename feeds parts back into name()
+            const renamed = qfile.name({ ...parts, next_attempt: 23456 })
+            assert.equal(renamed.split('_')[6], name.split('_')[6])
+            assert.equal(qfile.parts(renamed).host, overrides.host)
+        })
     })
 
     describe('hostname', () => {
