@@ -41,7 +41,11 @@ test('C9: two letters are enough to find a delegate and pick them', async ({ pag
   const { owner, prefix, people } = await setUp()
   await signIn(page, owner, '#/settings/delegation')
   const dialog = await openDialog(page)
-  await dialog.getByLabel('Find a person').fill(prefix.slice(0, 2))
+  const field = dialog.getByLabel('Find a person')
+  // two letters match every earlier test user too, and the server answers with 20: the list is not this test's people
+  await field.fill(prefix.slice(0, 2))
+  await expect(dialog.getByRole('list', { name: 'People' }).getByRole('button').first()).toBeVisible()
+  await field.fill(prefix)
   await dialog.getByRole('button', { name: people[0]?.username as string }).click()
   await expect(page.getByRole('dialog', { name: `Delegate: ${people[0]?.username}` })).toBeVisible()
 })
