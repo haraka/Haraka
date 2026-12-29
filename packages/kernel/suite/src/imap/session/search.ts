@@ -1,4 +1,4 @@
-import type { Flag, SearchQuery } from '#store'
+import { type Flag, type SearchQuery, textQuery } from '#store'
 import type { MessageId, ThreadId, Uid } from 'haraka/core'
 import type { SearchKey, SequenceSet } from '../ast.ts'
 import { resolveRanges, resolveSet } from './resolve.ts'
@@ -118,7 +118,7 @@ export function compileSearch(key: SearchKey, ctx: SearchContext): SearchQuery {
     case 'SUBJECT':
     case 'TEXT':
     case 'TO':
-      return { key: 'text', field: TEXT_KEYS[key.key], value: key.value }
+      return textQuery(TEXT_KEYS[key.key], key.value)
     case 'HEADER':
       return { key: 'header', name: key.name, value: key.value }
     case 'LARGER':

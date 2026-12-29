@@ -1,6 +1,7 @@
 import type { AccountId, Cancellable, TenantId } from 'haraka/core'
+import { displayAddress } from 'haraka/idna'
 import { CAL, CS, D, DavError, multistatus, propstatResponse, xmlResponse } from './http.ts'
-import { propRequestOf, propstats } from './props.ts'
+import { mailtoUris, propRequestOf, propstats } from './props.ts'
 import { type DavPath, parseDavPath } from './paths.ts'
 import { type DavRequest, resolve } from './resource.ts'
 import { child, elements, textOf, type XmlElement, x, XML_NS, clark } from './xml.ts'
@@ -38,11 +39,11 @@ const SEARCHABLE: readonly (readonly [name: string, description: string])[] = [
 
 function values(p: FoundPrincipal, name: string): readonly string[] {
   if (name === D('displayname')) return [p.displayName, p.name]
-  return p.emails.flatMap((e) => [e, `mailto:${e}`])
+  return p.emails.flatMap((e) => [e, ...mailtoUris(e), displayAddress(e)])
 }
 
 const matches = (p: FoundPrincipal, names: readonly string[], text: string) =>
-  names.some((n) => values(p, n).some((v) => v.toLowerCase().includes(text.toLowerCase())))
+  names.some((n) => values(p, n).some((v) => v.toLowerCase().includes(text.normalize('NFC').toLowerCase())))
 
 /** RFC 3744 §9.5: the properties principal-property-search can match. */
 export function principalSearchPropertySet(): Response {

@@ -1,3 +1,4 @@
+import { addressKey } from 'haraka/idna/display'
 import { authenticates } from '../../dav/scheduling/auth-results.ts'
 import { authservId } from 'haraka/mailauth/authserv'
 import type { JmapClient } from '../jmap/client.ts'
@@ -35,7 +36,8 @@ export function eventSpan(e: CalendarEvent, zone: string): { start: number; end:
 export function organizerOf(e: CalendarEvent): string | null {
   const address = e.organizerCalendarAddress?.replace(/^mailto:/i, '')
   const p = Object.values(e.participants ?? {}).find(
-    (x) => x.calendarAddress?.toLowerCase() === e.organizerCalendarAddress?.toLowerCase(),
+    (x) =>
+      x.calendarAddress !== undefined && addressKey(x.calendarAddress) === addressKey(e.organizerCalendarAddress ?? ''),
   )
   if (p?.name && address) return `${p.name} <${address}>`
   return address ?? null
@@ -68,7 +70,7 @@ export interface InviteSender {
 
 /** The sender of the message an invitation came in. */
 export function inviteSender(email: Email, trusted: readonly string[]): InviteSender {
-  const from = email.from?.[0]?.email.toLowerCase() ?? ''
+  const from = addressKey(email.from?.[0]?.email ?? '')
   const ours = trustedAuthResults(email, trusted)
   const domain = from.slice(from.lastIndexOf('@') + 1)
   return { from, authenticated: from.includes('@') && ours !== null && authenticates(ours, domain) }
@@ -79,6 +81,7 @@ export function inviteSender(email: Email, trusted: readonly string[]): InviteSe
  * the sender is authenticated (RFC 5546 §6.1, RFC 6047 §3). Anyone else who knows the UID could rewrite it.
  */
 export function fromOrganizer(stored: CalendarEvent, sender: InviteSender): boolean {
-  const organizer = stored.organizerCalendarAddress?.replace(/^mailto:/i, '').toLowerCase()
+  const organizer =
+    stored.organizerCalendarAddress && addressKey(stored.organizerCalendarAddress.replace(/^mailto:/i, ''))
   return sender.authenticated && organizer !== undefined && organizer === sender.from
 }

@@ -1,3 +1,4 @@
+import { addressKey } from 'haraka/idna/display'
 import { formatAddress, invalidAddresses, parseAddresses } from '../compose.ts'
 import { calendarText as cal } from './calendar.i18n.ts'
 import { defaultUntil, type Repeat, repeatOf, ruleOf, WEEKDAYS } from './recurrence.ts'
@@ -46,8 +47,8 @@ export function videoOffered(f: EventForm, offer: VideoOffer, had: boolean): boo
 /** Whether the call is on: the user's choice, else on when someone besides the user is invited. */
 export function videoOn(f: EventForm, offer: VideoOffer): boolean {
   if (f.video !== null) return f.video
-  const own = new Set(offer.own.map((a) => a.toLowerCase()))
-  return offer.available && parseAddresses(f.participants).some((a) => !own.has(a.email.toLowerCase()))
+  const own = new Set(offer.own.map(addressKey))
+  return offer.available && parseAddresses(f.participants).some((a) => !own.has(addressKey(a.email)))
 }
 
 /** The alert choices of the dialog, in minutes before the start, worded in the app's language. */
@@ -227,13 +228,13 @@ export function eventProps(f: EventForm, before?: CalendarEvent, offer?: VideoOf
         action: 'display',
       }
   const known = new Map(
-    Object.entries(before?.participants ?? {}).map(([id, p]) => [participantEmail(p).toLowerCase(), [id, p] as const]),
+    Object.entries(before?.participants ?? {}).map(([id, p]) => [addressKey(participantEmail(p)), [id, p] as const]),
   )
   const participants: Record<string, Participant> = Object.fromEntries(
     Object.entries(before?.participants ?? {}).filter(([, p]) => participantEmail(p) === ''),
   )
   parseAddresses(f.participants).forEach((a, i) => {
-    const [id, p] = known.get(a.email.toLowerCase()) ?? [`p${i + 1}`, undefined]
+    const [id, p] = known.get(addressKey(a.email)) ?? [`p${i + 1}`, undefined]
     participants[id] =
       p === undefined
         ? {

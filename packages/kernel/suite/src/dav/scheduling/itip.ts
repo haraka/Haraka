@@ -1,3 +1,4 @@
+import { canonicalAddress } from 'haraka/idna'
 import type { JCal, JCalComponent, JCalParameters, JCalProperty, JCalValue } from '#groupware'
 
 /**
@@ -18,10 +19,15 @@ const SCHEDULED = new Set(['vevent', 'vtodo', 'vjournal'])
 /** Parameters only the scheduling server or the stored copy may carry (RFC 6638 §7). */
 const SERVER_PARAMS = ['schedule-status', 'schedule-force-send']
 
-/** A cal-address in one canonical form: `mailto:` lower-cased, the rest as given but trimmed. */
+/**
+ * A cal-address in one canonical form: `mailto:` and its address in the directory's spelling (lower-case, A-label
+ * domain), the rest lower-cased and trimmed.
+ */
 export function calAddress(value: JCalValue | undefined): string {
   const s = String(value ?? '').trim()
-  return /^mailto:/i.test(s) ? `mailto:${s.slice(7).toLowerCase()}` : s.toLowerCase()
+  if (!/^mailto:/i.test(s)) return s.toLowerCase()
+  const address = s.slice(7)
+  return `mailto:${canonicalAddress(address) ?? address.toLowerCase()}`
 }
 
 const param = (p: JCalProperty, name: string): string | undefined => {

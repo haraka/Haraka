@@ -1,3 +1,4 @@
+import { addressKey } from 'haraka/idna/display'
 import { calendarText as cal } from './calendar.i18n.ts'
 import type { CalendarEvent, Participant, ParticipantIdentity } from './types.ts'
 
@@ -21,14 +22,14 @@ export function statusWords(status: string | undefined): string {
 }
 
 const address = (p: Participant): string =>
-  (p.calendarAddress ?? (p.email ? `mailto:${p.email}` : '')).trim().toLowerCase()
+  addressKey((p.calendarAddress ?? (p.email ? `mailto:${p.email}` : '')).trim())
 
 /** The user's own participant in an event: the one whose calendar address is one of their ParticipantIdentities. */
 export function myParticipant(
   e: Pick<CalendarEvent, 'participants'>,
   identities: readonly ParticipantIdentity[],
 ): readonly [id: string, participant: Participant] | null {
-  const mine = new Set(identities.map((i) => i.calendarAddress.trim().toLowerCase()))
+  const mine = new Set(identities.map((i) => addressKey(i.calendarAddress.trim())))
   const found = Object.entries(e.participants ?? {}).find(([, p]) => mine.has(address(p)))
   return found ?? null
 }

@@ -6,6 +6,7 @@ import {
   type StoredObject,
 } from '#groupware'
 import { eventMeetingOf, VIDEO_PROPERTY } from '../../booking/video.ts'
+import { calAddress } from '../../dav/scheduling/itip.ts'
 import { isObject } from '../args.ts'
 import { terms } from '../contacts.ts'
 import { MethodError } from '../errors.ts'
@@ -52,8 +53,8 @@ export function eventsOf(o: StoredObject): StoredEvent[] {
   return events.map((event, index) => ({ id: instanceId(o.id, String(event.recurrenceId)), object: o, event, index }))
 }
 
-/** `mailto:` addresses compare case-insensitively; RFC 3986 §6.2.2 normalisation is enough for the rest. */
-export const normalAddress = (a: string) => a.trim().toLowerCase()
+/** The form calendar addresses compare in: DAV scheduling's `calAddress`, so one invitation matches in both protocols. */
+export const normalAddress = (a: string) => calAddress(a)
 
 /** draft-35 §5 `isOrigin`: no organizer, or one of the account's own addresses. */
 export function isOrigin(event: EventJson, mine: ReadonlySet<string>): boolean {

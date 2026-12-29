@@ -560,6 +560,33 @@ describe('interpreter details', () => {
     assert.deepEqual(await actions(headers, m, { separators: dash }), ['fileinto:n', 'fileinto:l', 'fileinto:b'])
     assert.deepEqual(await actions(headers, m), ['fileinto:l', 'fileinto:b'])
   })
+  it('addressSpellings: a domain matches in every spelling the caller gives, a count and a missing seam do not', async () => {
+    const spellings = (text: string) => [
+      text,
+      text.replace('a.example', 'b.example'),
+      text.replace('b.example', 'a.example'),
+    ]
+    const m = message('From: Ann <ann@a.example>', '', 'b')
+    const test = (t: string) => `require ["envelope", "fileinto", "relational"]; if ${t} { fileinto "hit"; }`
+    const hit = ['fileinto:hit']
+    const envelope = { from: 'ann@a.example', to: 'bob@a.example' }
+    for (const t of [
+      'address :domain :is "from" "b.example"',
+      'address :domain :matches "from" "b.*"',
+      'address :domain :contains "from" "b.ex"',
+      'address :all :is "from" "ann@b.example"',
+      'address :all :matches "from" "ann@b.*"',
+      'envelope :domain :is "from" "b.example"',
+      'envelope :all :is "to" "bob@b.example"',
+    ])
+      assert.deepEqual(await actions(test(t), m, { addressSpellings: spellings, envelope }), hit, t)
+    for (const t of ['address :domain :is "from" "b.example"', 'envelope :domain :is "from" "b.example"'])
+      assert.deepEqual(await actions(test(t), m, { envelope }), ['keep(implicit)'], t)
+    assert.deepEqual(
+      await actions(test('address :domain :count "eq" "from" "1"'), m, { addressSpellings: spellings }),
+      hit,
+    )
+  })
   it('list match, valid_ext_list and missing seams', async () => {
     const lists = {
       list: (name: string, v: string) => name === ':addrbook:personal' && v === 'coyote@desert.example.org',

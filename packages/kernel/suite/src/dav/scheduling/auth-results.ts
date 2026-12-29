@@ -1,3 +1,5 @@
+import { addressKey } from 'haraka/idna/display'
+
 /** One resinfo of an Authentication-Results field (RFC 8601 §2.2). */
 export interface ResInfo {
   readonly method: string
@@ -70,11 +72,11 @@ export function resinfos(value: string): ResInfo[] {
  * DKIM pass for that domain (RFC 6047 §5).
  */
 export function authenticates(value: string, fromDomain: string): boolean {
-  const domain = fromDomain.toLowerCase()
+  const domain = addressKey(fromDomain)
   return resinfos(value.replace(/\r?\n[ \t]+/g, ' ')).some(
     (r) =>
       r.result === 'pass' &&
-      ((r.method === 'dmarc' && r.props.get('header.from')?.toLowerCase() === domain) ||
-        (r.method === 'dkim' && r.props.get('header.d')?.toLowerCase() === domain)),
+      ((r.method === 'dmarc' && addressKey(r.props.get('header.from') ?? '') === domain) ||
+        (r.method === 'dkim' && addressKey(r.props.get('header.d') ?? '') === domain)),
   )
 }

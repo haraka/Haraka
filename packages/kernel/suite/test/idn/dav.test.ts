@@ -55,14 +55,10 @@ describe('G: CalDAV / WebDAV for an IDN user', () => {
     assert.match(r.text, new RegExp(`mailto:anna@${IDN.a}`))
   })
 
-  bug(
-    'IDN-DAV-2',
-    'calendar-user-address-set does not list the U-label form of the address (iTIP clients match ATTENDEE against it)',
-    async () => {
-      const r = await dav(ANNA, 'PROPFIND', `/dav/principals/${account.anna}/`, props('<c:calendar-user-address-set/>'))
-      assert.match(r.text, new RegExp(`mailto:anna@${IDN.u}`))
-    },
-  )
+  it('calendar-user-address-set also lists the U-label form of the address (iTIP clients match ATTENDEE against it)', async () => {
+    const r = await dav(ANNA, 'PROPFIND', `/dav/principals/${account.anna}/`, props('<c:calendar-user-address-set/>'))
+    assert.match(r.text, new RegExp(`mailto:anna@${IDN.u}`))
+  })
 
   it('basic auth with the A-label address reaches the same principal', async () => {
     const r = await dav(
@@ -97,13 +93,9 @@ describe('G: iTIP calendar addresses', () => {
   })
 
   for (const [label, form] of Object.entries(forms)) {
-    bug(
-      'IDN-DAV-2',
-      `calAddress(${label}) is not the A-label address, so an invitation written that way never matches the attendee or the organizer`,
-      () => {
-        assert.equal(calAddress(form), `mailto:anna@${IDN.a}`)
-      },
-    )
+    it(`calAddress(${label}) is the A-label address`, () => {
+      assert.equal(calAddress(form), `mailto:anna@${IDN.a}`)
+    })
   }
 
   const invite = (attendee: string) =>
@@ -149,33 +141,29 @@ describe('G: iTIP calendar addresses', () => {
     assert.equal(await invited(`mailto:anna@${IDN.a}`), true)
   })
 
-  bug(
-    'IDN-DAV-2',
-    'CalDAV scheduling: an organizer inviting the U-label address of a local user does not reach the attendee',
-    async () => {
-      // a second attendee form on a fresh user, so the first test's delivery does not count
-      const fresh = { username: 'carla', password: 'carla-idn-password-1' }
-      const p = await bed.operator.directory.createPrincipal({
-        kind: 'individual',
-        name: 'carla',
-        emails: [`carla@${IDN.a}`],
-        password: fresh.password,
-      })
-      const put = await dav(
-        BEN,
-        'PUT',
-        `/dav/calendars/${account.ben}/default/u-form.ics`,
-        invite(`mailto:carla@${IDN.u}`),
-        { 'content-type': 'text/calendar' },
-      )
-      assert.ok(put.status < 300)
-      await new Promise((resolve) => setTimeout(resolve, 1500))
-      let found = false
-      for (const box of ['inbox', 'default']) {
-        const r = await dav(fresh, 'PROPFIND', `/dav/calendars/${p.account}/${box}/`, props('<d:getetag/>'))
-        found ||= /\.ics/.test(r.text)
-      }
-      assert.ok(found, 'nothing reached the attendee')
-    },
-  )
+  it('CalDAV scheduling: an organizer inviting the U-label address of a local user reaches the attendee', async () => {
+    // a second attendee form on a fresh user, so the first test's delivery does not count
+    const fresh = { username: 'carla', password: 'carla-idn-password-1' }
+    const p = await bed.operator.directory.createPrincipal({
+      kind: 'individual',
+      name: 'carla',
+      emails: [`carla@${IDN.a}`],
+      password: fresh.password,
+    })
+    const put = await dav(
+      BEN,
+      'PUT',
+      `/dav/calendars/${account.ben}/default/u-form.ics`,
+      invite(`mailto:carla@${IDN.u}`),
+      { 'content-type': 'text/calendar' },
+    )
+    assert.ok(put.status < 300)
+    await new Promise((resolve) => setTimeout(resolve, 1500))
+    let found = false
+    for (const box of ['inbox', 'default']) {
+      const r = await dav(fresh, 'PROPFIND', `/dav/calendars/${p.account}/${box}/`, props('<d:getetag/>'))
+      found ||= /\.ics/.test(r.text)
+    }
+    assert.ok(found, 'nothing reached the attendee')
+  })
 })

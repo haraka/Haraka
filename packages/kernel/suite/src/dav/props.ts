@@ -1,3 +1,4 @@
+import { displayAddress } from 'haraka/idna'
 import {
   type CalendarComponent,
   type CollectionPatch,
@@ -63,6 +64,9 @@ export interface LiveProperty {
 const CALENDAR_COMPONENTS: readonly string[] = ['VEVENT', 'VTODO', 'VJOURNAL', 'VFREEBUSY']
 
 const href = (h: string) => x(D('href'), {}, h)
+/** Both spellings of an address: clients match an ATTENDEE against these as written. */
+export const mailtoUris = (email: string): string[] =>
+  [...new Set([email, displayAddress(email)])].map((e) => `mailto:${e}`)
 const is =
   (...types: DavResourceType[]) =>
   (r: Resource) =>
@@ -198,7 +202,7 @@ export const LIVE_PROPERTIES: LiveProperty[] = [
   {
     name: D('alternate-URI-set'),
     applies: is('principal'),
-    value: (r) => (r.principal?.emails ?? []).map((e) => href(`mailto:${e}`)),
+    value: (r) => (r.principal?.emails ?? []).flatMap(mailtoUris).map(href),
   },
   {
     name: D('group-membership'),
@@ -252,7 +256,7 @@ export const LIVE_PROPERTIES: LiveProperty[] = [
   {
     name: CAL('calendar-user-address-set'),
     applies: is('principal'),
-    value: (r) => [...(r.principal?.emails ?? []).map((e) => href(`mailto:${e}`)), href(r.href)],
+    value: (r) => [...(r.principal?.emails ?? []).flatMap(mailtoUris).map(href), href(r.href)],
   },
   {
     name: CAL('schedule-inbox-URL'),
