@@ -3,7 +3,7 @@
 
 import * as utils from '@haraka/utils'
 
-import smtp_client from '../smtp_client.js'
+import { is_accepted } from '../smtp_reply.js'
 import tls_socket from '../tls_socket.js'
 import obtls from './tls.js'
 import { Reply, SessionError } from './wire.js'
@@ -95,7 +95,7 @@ export class Conversation {
     }
 
     #expect_accepted(command, reply) {
-        if (!smtp_client.is_accepted(command, reply.code)) throw new Refused(reply)
+        if (!is_accepted(command, reply.code)) throw new Refused(reply)
     }
 
     async #command(verb, args) {
@@ -150,7 +150,7 @@ export class Conversation {
     async #start_tls() {
         const { mx, tls_mode } = this
         const reply = await this.#command('STARTTLS')
-        if (!smtp_client.is_accepted('starttls', reply.code)) {
+        if (!is_accepted('starttls', reply.code)) {
             // RFC 3207's refusal is 454; some servers send 5xx. A 421 closes the session (RFC 5321 §3.8)
             if (reply.code === '421') throw new Refused(reply)
             if (!/^[45]/.test(reply.code)) throw new SessionError(`unexpected reply to STARTTLS (${reply.code})`)
@@ -247,7 +247,7 @@ export class Conversation {
         for (const rcpt of recipients) {
             const reply = await this.#command('RCPT', `TO:${rcpt.format(!smtputf8)}`)
             // RFC 5321 §4.2.1: any 2yz accepts the recipient, e.g. 251 (will forward)
-            if (smtp_client.is_accepted('rcpt', reply.code)) accepted.push(rcpt)
+            if (is_accepted('rcpt', reply.code)) accepted.push(rcpt)
             // RFC 5321 §4.5.3.1.10: some servers refuse recipients past their
             // per-message limit with 552 instead of 452, so retry them later
             else this.#refuse_rcpt(rcpt, reply, reply.is_permanent && reply.code !== '552')
@@ -275,7 +275,7 @@ export class Conversation {
         for (const [i, rcpt] of accepted.entries()) {
             try {
                 const reply = i === 0 ? first_reply : await this.wire.reply()
-                if (smtp_client.is_accepted('dot', reply.code)) this.#verdicts.set(rcpt, { fate: 'delivered', reply })
+                if (is_accepted('dot', reply.code)) this.#verdicts.set(rcpt, { fate: 'delivered', reply })
                 else this.#refuse_rcpt(rcpt, reply)
             } catch (err) {
                 if (i === 0) throw err

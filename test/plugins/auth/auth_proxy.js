@@ -162,6 +162,7 @@ describe('auth/auth_proxy', () => {
             socket = line_socket.connect()
             socket.upgrade = () => socket.emit('secure')
             socket.end = () => socket.emit('close')
+            socket.destroy = socket.end
             plugin.connect_backend = () => socket
         })
 
@@ -229,7 +230,6 @@ describe('auth/auth_proxy', () => {
         }
 
         it('gives up on a backend that streams continuation lines', { timeout: 3000 }, async () => {
-            socket.destroy = () => socket.emit('close')
             const valid = await converse([
                 '220 backend ESMTP',
                 'EHLO haraka.test',

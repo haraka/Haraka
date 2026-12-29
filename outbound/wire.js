@@ -3,7 +3,7 @@
 import * as utils from '@haraka/utils'
 
 import client_pool from './client_pool.js'
-import smtp_client from '../smtp_client.js'
+import { OversizedReply, ReplyReader } from '../smtp_reply.js'
 
 // RFC 5321 §4.5.3.2, in seconds. The DATA termination wait is the long one:
 // giving up while the server is still accepting the message duplicates it.
@@ -11,8 +11,19 @@ const reply_timeouts = { data: 120, dot: 600, quit: 30 }
 const default_reply_timeout = 300
 const data_block_timeout = 180
 
-// RFC 5321 §4.2: the text after the code is optional
-const reply_regexp = /^([2345]\d\d)(?:([ -])#?(?:(\d\.\d{1,3}\.\d{1,3})\s)?(.*)|\r?\n?$)/
+const enhanced_code_regexp = /^#?(\d\.\d{1,3}\.\d{1,3})(?:\s(.*)|$)/
+
+// RFC 2034 §4 wants the enhanced code on every line; some servers send it on the first only
+function split_enhanced_code(lines) {
+    let extc
+    const text = lines.map((line) => {
+        const matches = enhanced_code_regexp.exec(line)
+        if (!matches) return line
+        extc = matches[1]
+        return matches[2] ?? ''
+    })
+    return [extc, text]
+}
 
 /** The conversation can't go on, and the server hasn't said what becomes of the message. */
 export class SessionError extends Error {}
@@ -36,9 +47,7 @@ export class Reply {
 
 export class Wire {
     #replies = []
-    #lines = []
-    #code
-    #earlier_extc
+    #reader = new ReplyReader()
     #deliver_reply = null
     #failure = null
     #fail
@@ -82,22 +91,17 @@ export class Wire {
         if (this.#quitting) return this.close()
         if (this.#failure) return
 
-        const matches = reply_regexp.exec(line)
-        if (!matches) return this.#lose(`unrecognized response: ${utils.sanitize(line)}`)
+        let read
+        try {
+            read = this.#reader.read(line)
+        } catch (err) {
+            if (err instanceof OversizedReply) return this.#lose('oversized reply')
+            return this.#lose(`unrecognized response: ${utils.sanitize(line)}`)
+        }
+        if (!read) return
+        if (!/^[2-5]/.test(read.code)) return this.#lose(`unrecognized response: ${utils.sanitize(line)}`)
 
-        const [, code, separator = ' ', line_extc, text = ''] = matches
-        // RFC 2034 §4 wants the code on every line; some servers send it on the first only
-        const extc = line_extc ?? this.#earlier_extc
-        this.#code = code
-        this.#lines.push(text)
-        if (smtp_client.is_oversized_reply(this.#lines)) return this.#lose('oversized reply')
-
-        const is_last = separator === ' '
-        this.#earlier_extc = is_last ? undefined : extc
-        if (!is_last) return
-
-        const reply = new Reply(code, extc, this.#lines)
-        this.#lines = []
+        const reply = new Reply(read.code, ...split_enhanced_code(read.lines))
         if (!this.#deliver_reply) return this.#replies.push(reply)
         this.#deliver_reply(reply)
         this.#deliver_reply = null
@@ -108,14 +112,14 @@ export class Wire {
     // injected ahead of the TLS session (RFC 3207 §4.2).
     #expect_silence() {
         if (this.#failure) throw this.#failure
-        if (!this.#replies.length && !this.#lines.length) return
+        if (!this.#replies.length && !this.#reader.partial_code) return
         this.#lose('sent a reply to no command')
         throw this.#failure
     }
 
     // RFC 5321 §3.8: a server may answer any command with 421 and close, without waiting for one
     #is_hanging_up() {
-        return (this.#replies[0]?.code ?? (this.#lines.length ? this.#code : undefined)) === '421'
+        return (this.#replies[0]?.code ?? this.#reader.partial_code) === '421'
     }
 
     /** @returns {Promise<Reply>} rejects with a SessionError when the connection is lost first */
@@ -157,7 +161,7 @@ export class Wire {
     async send_body(open_body) {
         this.#body_cut_short = true
         // unlike after other commands, the server can already be answering what comes next
-        if (this.#replies.length || this.#lines.length) return this.reply()
+        if (this.#replies.length || this.#reader.partial_code) return this.reply()
         this.#expect_silence()
         // an open that fails emits 'error', which without a listener ends the process
         const body = (this.#body = open_body())
@@ -170,7 +174,7 @@ export class Wire {
         body.pipe(this.socket, { end: false })
         const reply = this.reply()
         const early_reply = await Promise.race([sent, reply])
-        if (early_reply || this.#lines.length) return reply
+        if (early_reply || this.#reader.partial_code) return reply
         this.#deliver_reply = null
         this.#body_cut_short = false
     }

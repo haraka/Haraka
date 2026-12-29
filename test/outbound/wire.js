@@ -37,6 +37,27 @@ describe('outbound/wire', () => {
         assert.deepEqual(sent, [])
     })
 
+    for (const [line, extc, text] of [
+        ['550 5.1.1 no such user', '5.1.1', 'no such user'],
+        ['550 #5.1.1 no such user', '5.1.1', 'no such user'],
+        ['550 5.1.1', '5.1.1', ''],
+        ['550 no such user', undefined, 'no such user'],
+        ['550', undefined, ''],
+    ]) {
+        it(`reads the enhanced code of "${line}"`, async () => {
+            say(line)
+            const reply = await wire.reply()
+            assert.deepEqual([reply.code, reply.extc, reply.text], ['550', extc, text])
+        })
+    }
+
+    for (const line of ['150 odd', '650 odd', 'hello']) {
+        it(`"${line}" is no reply`, async () => {
+            say(line)
+            await assert.rejects(wire.reply(), SessionError)
+        })
+    }
+
     it('takes no 421 for the answer to STARTTLS', async () => {
         say('250 ok', '421 bye')
         await wire.reply()

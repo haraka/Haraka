@@ -29,6 +29,19 @@ const DEFAULT_REPLIES = {
     QUIT: '221 bye',
 }
 
+// a server that stalls is timed out at once, rather than after minutes
+export function time_out_stall(tc, socket, servers) {
+    const raw = socket.targetsocket // TLS replaces it
+    const timer = setInterval(() => {
+        const server = servers.find((s) => s.port === raw.remotePort)
+        // a real timeout comes long after the client has read every reply
+        if (!server?.stalled || raw.bytesRead < server.raw.bytesWritten) return
+        server.stalled = 0
+        socket.emit('timeout')
+    }, 5)
+    tc.after(() => clearInterval(timer))
+}
+
 /**
  * A server that answers each command from `replies`, over the defaults. A key is a verb,
  * 'connect', '.', or 'RCPT <user>'. A reply is a line, an array of lines, or an action:
@@ -231,20 +244,10 @@ export async function deliver(
     HMailItem.obtls.cfg ??= undefined // unset until the first delivery, and only a property can be mocked
     tc.mock.property(HMailItem.obtls, 'cfg', { no_tls_hosts: [], force_tls_hosts: [], rejectUnauthorized: false })
 
-    // a server that stalls is timed out at once, rather than after minutes
     const { get_client } = client_pool
     tc.mock.method(client_pool, 'get_client', async (...args) => {
         const socket = await get_client(...args)
-        const raw = socket.targetsocket // TLS replaces it
-        const server = running.find((s) => s.port === raw.remotePort)
-        const timer = setInterval(() => {
-            // a real timeout comes long after the client has read every reply
-            if (!server.stalled || raw.bytesRead < server.raw.bytesWritten) return
-            server.stalled = 0
-            socket.emit('timeout')
-        }, 5)
-        socket.on('close', () => clearInterval(timer))
-        tc.after(() => clearInterval(timer))
+        time_out_stall(tc, socket, running)
         return socket
     })
 
