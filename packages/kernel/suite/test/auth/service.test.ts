@@ -76,6 +76,9 @@ test('sqlite directory by default; bootstrap operator; mounts, refs and health',
       credentialEventsRef.id,
       languageOfRef.id,
       'auth.oauth',
+      // the report store is in the SQL directory's database
+      'dmarc.reports',
+      'deliver.report-intake',
       // the directory database's KV becomes every service's shared one (DAV's iMIP count, bulk-inject)
       kvServiceRef.id,
       'auth.failures',

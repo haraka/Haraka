@@ -22,9 +22,10 @@ export const AUTH_USAGE = `usage: haraka auth -c <dir> <command>
   user sign-out-everywhere <login>
   sessions <login>   the live web sessions: id, kind, remembered or not, created, last used, end if unused and its reason, latest end
   user list [--tenant <t>]   name, kind, status, addresses, then the roles when it has any
-  domain add <name> [--tenant <t>] [--alias-of <domain>] [--separators <chars>] [--language <tag>]
-  domain set <name> [--separators <chars>|default] [--language <tag>|default]   separators: some of +-_=.; empty: none;
-      language: en or fr-CA, the default for people of the domain who set none
+  domain add <name> [--tenant <t>] [--alias-of <domain>] [--separators <chars>] [--language <tag>] [--dmarc-reports on|off]
+  domain set <name> [--separators <chars>|default] [--language <tag>|default] [--dmarc-reports on|off]   separators: some of +-_=.; empty: none;
+      language: en or fr-CA, the default for people of the domain who set none;
+      dmarc-reports: read and keep the aggregate reports sent to the domain's rua addresses (dmarc_reports.ini enabled)
   domain list
   alias add <address> <target>...
   alias del <address>
@@ -120,6 +121,7 @@ const parseAuthArgs = (argv: readonly string[]) =>
       'alias-of': { type: 'string' },
       separators: { type: 'string' },
       language: { type: 'string' },
+      'dmarc-reports': { type: 'string' },
       label: { type: 'string' },
       add: { type: 'string', multiple: true, default: [] },
       remove: { type: 'string', multiple: true, default: [] },
@@ -255,6 +257,7 @@ type Values = {
   'alias-of'?: string | undefined
   separators?: string | undefined
   language?: string | undefined
+  'dmarc-reports'?: string | undefined
   label?: string | undefined
   add: string[]
   remove: string[]
@@ -296,6 +299,16 @@ const ARITY: Readonly<Record<string, number>> = {
   sessions: 2,
 }
 
+/** `--dmarc-reports`: true or false; undefined when absent, null when neither `on` nor `off`. */
+const dmarcOption = (v: Values): boolean | null | undefined =>
+  v['dmarc-reports'] === undefined
+    ? undefined
+    : v['dmarc-reports'] === 'on'
+      ? true
+      : v['dmarc-reports'] === 'off'
+        ? false
+        : null
+
 /** `user add x` is the command `user add`; every other command is its first word. */
 const commandKey = (args: readonly string[]): string | undefined => {
   const [verb, sub] = args
@@ -305,13 +318,15 @@ const commandKey = (args: readonly string[]): string | undefined => {
 /** Why `command` would refuse `args` before it touches the directory, or null when it would run. */
 function usageProblem(args: readonly string[], v: Values): string | null {
   const key = commandKey(args)
+  const dmarcSwitch = dmarcOption(v)
   const least = ARITY[key ?? '']
   if (least === undefined) return `unknown command: ${args.join(' ') || '(none)'}`
   if (args.length < least) return `${args.slice(0, 2).join(' ') || 'command'}: missing arguments`
   if (key === 'user role') return roleProblem(v.add, v.remove)
   if (key === 'user passwd' && !v['password-stdin']) return '--password-stdin is required'
-  if (key === 'domain set' && v.separators === undefined && v.language === undefined)
-    return 'domain set: --separators or --language is required'
+  if (key === 'domain set' && v.separators === undefined && v.language === undefined && dmarcSwitch === undefined)
+    return 'domain set: --separators, --language or --dmarc-reports is required'
+  if ((key === 'domain set' || key === 'domain add') && dmarcSwitch === null) return '--dmarc-reports must be on or off'
   return null
 }
 
@@ -331,6 +346,7 @@ async function command(
       ? `separators ${serverSeparators || 'none'} (default)`
       : `separators ${d.separators || 'none'}`
   const language = (d: DomainInfo) => `language ${d.language}`
+  const dmarc = (d: DomainInfo) => (d.dmarcReports ? ['dmarc-reports on'] : [])
   const writable = (): DirectoryAdmin => {
     if (!admin) throw new Error(`${directory.name} is read-only`)
     return admin
@@ -453,6 +469,7 @@ async function command(
         ...(aliasOf ? { aliasOf: aliasOf as DomainName } : {}),
         ...(v.separators === undefined || v.separators === 'default' ? {} : { separators: v.separators }),
         ...(languageOption && { language: languageOption }),
+        ...(dmarcOption(v) !== undefined && { dmarcReports: dmarcOption(v) === true }),
       })
       const stored = (await directory.domain(name)) as DomainInfo
       const details = stored.aliasOf
@@ -460,6 +477,7 @@ async function command(
         : [
             ...(stored.separators === undefined ? [] : [separators(stored)]),
             ...(stored.language ? [language(stored)] : []),
+            ...dmarc(stored),
           ]
       const of = details.length ? ` (${details.join(', ')})` : ''
       io.out(`${existing ? 'updated' : 'added'} domain ${stored.name}${of}\n`)
@@ -482,15 +500,26 @@ async function command(
           v.language === undefined
             ? found.language
             : (parseLanguage(v.language === 'default' ? null : v.language) ?? undefined),
+        dmarcReports: dmarcOption(v) === undefined ? found.dmarcReports : dmarcOption(v) === true,
       }
       await writable().upsertDomain(next)
       const stored = (await directory.domain(found.name)) as DomainInfo
-      return io.out(`${found.name}: ${separators(stored)}${stored.language ? `, ${language(stored)}` : ''}\n`)
+      return io.out(
+        `${found.name}: ${[separators(stored), ...(stored.language ? [language(stored)] : []), ...dmarc(stored)].join(', ')}\n`,
+      )
     }
     case 'domain list':
       for (const d of await writable().listDomains({}))
         io.out(
-          `${d.name}\t${d.kind}${d.kind === 'local' ? `\t${separators(d)}${d.language ? `\t${language(d)}` : ''}` : d.aliasOf ? `\t${d.aliasOf}` : ''}\n`,
+          `${d.name}\t${d.kind}${
+            d.kind === 'local'
+              ? `\t${separators(d)}${d.language ? `\t${language(d)}` : ''}${dmarc(d)
+                  .map((x) => `\t${x}`)
+                  .join('')}`
+              : d.aliasOf
+                ? `\t${d.aliasOf}`
+                : ''
+          }\n`,
         )
       return
     case 'alias add':

@@ -56,6 +56,8 @@ export interface DomainInfo {
   readonly files?: boolean
   /** The language of mail and pages for people at this domain who set none. Absent: the server's. */
   readonly language?: Locale
+  /** Whether aggregate DMARC reports to this domain's `rua` addresses are read and kept. Absent: no. */
+  readonly dmarcReports?: boolean
 }
 
 /** A masked address's state, as Fastmail's MaskedEmail JMAP extension names it. */

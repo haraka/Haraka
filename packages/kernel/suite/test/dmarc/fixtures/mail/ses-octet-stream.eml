@@ -1,0 +1,29 @@
+From: noreply-dmarc@reporter.example.net
+To: dmarc@example.com
+Subject: Dmarc Aggregate Report Domain: {example.com} Submitter: {Amazon SES} Date: {2026-12-30}
+Message-ID: <rpt-1@reporter.example.net>
+Date: Wed, 31 Dec 2026 01:00:00 +0000
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="dmarc-test-boundary"
+
+--dmarc-test-boundary
+Content-Type: text/plain; charset=utf-8
+
+This is an aggregate DMARC report.
+
+--dmarc-test-boundary
+Content-Type: application/octet-stream; name="amazonses.com!example.com!1767139200!1767225599.xml.gz"
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="amazonses.com!example.com!1767139200!1767225599.xml.gz"
+
+H4sIAAAAAAAAE5VUTW/bMAy991cIuceyXaRdAFbdqUBvBbadDcWiE6KyJEhyl/37wZH8kWDF0JOp
+R4qP71EwPJ97zT7QB7LmaVMV5Yahaa0ic3za/Pr5sv22Yc/iDjpEdZDtu7hjDDw662PTY5RKRjli
+jIH1x8bIHsVrlJqkYa8/3oDPaCrCXpIW8jAE/E7BFXiWvdNYUASecqkuU5ASFLd1WT9sq3p7XwJf
+EqlQyYiNl+aYGRiDAx7JiOrx4bG639dlCTwhUx6NumTrerfb74GP59SMX3eb2dZKwVlN7Z/GDQdN
+4YTzILaXZMQkqLU98IylAqneqRceeAoyGFx3wcZvgpww1iBwl89hAsKEuDaKatQ1Bpc5/zUTeGyt
+n8bz9vdsQLCDb7EhJ6p9XZRFXex2wBd0qmvtYKKogadggjMZfkg9yDgZkEyg4GygSNbkodfIqm50
+oJOkgS9mZLVdTsyOrATecAKfZQEpNJEiYZhvnVAq9E3nbX+9l3UiN7q9DnKIp8ZjGHRcOt4Mm/d7
+vej8fseL2YN8WIlEjW20XpyBz/GsdU3yCeOnr+wr5AH1f+lXS/gi+0l6lRZ5PcFqscBvTR6L06MF
+vvxy/gJEzLRzpgQAAA==
+
+--dmarc-test-boundary--

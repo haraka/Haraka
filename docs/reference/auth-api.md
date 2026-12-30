@@ -59,7 +59,11 @@ Scopes are protocol names: `smtp`, `imap`, `pop3`, `sieve`, `http`, and the serv
 | `DELETE /tenants/:id` | operator | — | `204`; `409 in-use` |
 | `GET /domains` | tenant | — | `{ items: DomainInfo[] }` |
 | `GET /domains/:name` | tenant | — | `DomainInfo` |
-| `PUT /domains/:name` | tenant | operator: `{ kind: local\|relay\|alias, tenant?, aliasOf?, catchAll?, separators?, language? }`; tenant admin: `{ catchAll?, separators?, language? }` on its own domains | `DomainInfo`; a new local domain also gets its role addresses (below); `400` for `separators` other than some of `+-_=.`, each once, and for a `language` other than `en`, `fr-CA` or a tag that resolves to one (`fr`) |
+| `PUT /domains/:name` | tenant | operator: `{ kind: local\|relay\|alias, tenant?, aliasOf?, catchAll?, separators?, language?, dmarcReports? }`; tenant admin: `{ catchAll?, separators?, language?, dmarcReports? }` on its own domains | `DomainInfo`; a new local domain also gets its role addresses (below); `400` for `separators` other than some of `+-_=.`, each once, and for a `language` other than `en`, `fr-CA` or a tag that resolves to one (`fr`) |
+| `GET /domains/:name/dmarc/summary` | tenant | `?days=30` | the [DMARC report](#dmarc-reports) totals of the domain and its subdomains |
+| `GET /domains/:name/dmarc/sources` | tenant | `?days=30&limit=100` | `{ items }`: per source IP |
+| `GET /domains/:name/dmarc/reports` | tenant | `?limit=50&before=` | `{ items, next }`, newest first (pass `next` as `before`) |
+| `GET /domains/:name/dmarc/reports/:id` | tenant | — | one report with its records and their DKIM and SPF results; `404` for another report |
 | `DELETE /domains/:name` | operator | — | `204`, the domain's role addresses with it; `409 in-use` while other addresses use it |
 | `GET /principals` | tenant | `?tenant=&kind=&search=&limit=&after=` | `{ items: Principal[], next }` (pass `next` as `after`) |
 | `POST /principals` | tenant | `{ name, kind?, emails?, displayName?, disabled?, quota?: { storage, messages, mailboxes }, members?, roles?, tenant?, password? }` | `201 Principal` |
@@ -78,6 +82,25 @@ Scopes are protocol names: `smtp`, `imap`, `pop3`, `sieve`, `http`, and the serv
 A tenant admin sees other tenants' ids as `404`, cannot grant `operator`, cannot create or delete domains.
 A domain, or the domain of an address, is one domain in every form: U-label or A-label, any case, NFC or NFD. The directory stores and returns the lower-case A-label (`xn--bcher-kva.example`), sign-in names and alias targets included; a name it refuses (a disallowed character, a label over 63 octets, an `xn--` label that does not decode) gets a `400` that says why. The same holds for `haraka auth domain add` and the `/api/v1/onboard/domains/:domain/...` routes.
 Errors: `400 invalid-request`, `404 not-found`, `409 conflict` / `in-use`, `405 read-only-directory` (LDAP).
+
+## DMARC reports
+
+The data of the aggregate reports read at delivery ([DMARC reports](../guide/dmarc-reports.md)); the routes answer `404`
+for a domain the caller does not manage, as for a missing one, and when the directory is not SQL. `days` and `limit`
+are whole numbers from 1 (`days` to 3660, `limit` to 1000 for sources and 500 for reports); anything else is `400`.
+A domain's data includes its subdomains': a report is kept under the policy domain it names. Times are ms since the
+epoch.
+
+- `summary`: `{ domain, days, since, reports, messages, aligned, failing, unknown, alignedPercent, dkimAligned,
+  spfAligned, dispositions: { none, quarantine, reject, unknown }, byDay: [{ day, messages, aligned, failing }],
+  reporters: [{ org, reports, messages }] }`. A message is `aligned` when DKIM or SPF aligned, `failing` when neither
+  did and one failed, `unknown` otherwise. `alignedPercent` is `aligned / (aligned + failing)`, null without either.
+  `day` is the UTC date a report's period ended.
+- `sources`: `{ ip, messages, aligned, failing, dkimAligned, spfAligned, headerFrom[], reporters[], firstSeen, lastSeen }`,
+  busiest first.
+- `reports`: `{ id, domain, org, reportId, begin, end, p, receivedAt, authenticated, messages }`. One report adds
+  `email, adkim, aspf, sp, pct, filedMessageId` and `records`: `{ seq, sourceIp, count, disposition, dkimAligned,
+  spfAligned, reason, headerFrom, envelopeFrom, auth: [{ kind: dkim|spf, domain, selector, result }] }`.
 
 ## Role addresses
 
@@ -100,9 +123,10 @@ repoints under `/aliases` stays as it is. `DELETE /domains/:name` takes the doma
 ## Types
 
 `Principal`: `{ id, kind: individual|group|list|shared|resource, name, tenant, account, emails, displayName?, disabled,
-quota?, members?, memberOf, roles? }`. `DomainInfo`: `{ name, tenant, kind, aliasOf?, catchAll?, separators?, language? }`;
+quota?, members?, memberOf, roles? }`. `DomainInfo`: `{ name, tenant, kind, aliasOf?, catchAll?, separators?, language?, dmarcReports? }`;
 `separators` (local domains): the subaddress separators, `""` for none, absent for auth.ini `[main] separators`.
 `language` (local domains): `en` or `fr-CA`, the language of mail and pages for people of the domain who chose none; `null`
 or `""` in a `PUT`, and absent in a response: the server default (`i18n.ini`).
+`dmarcReports` (local domains): `true` reads the aggregate DMARC reports sent to the domain's `rua` addresses (`dmarc_reports.ini` `enabled`); absent: no.
 `StoredCredential`: `{ id, kind: password-hash|scram-sha-256|cram-md5|app-password|totp|webauthn, label?, scopes?, createdAt,
 lastUsedAt? }`. Definitions: `packages/kernel/suite/src/auth/directory.ts`.

@@ -182,6 +182,34 @@ export interface MailingLists {
 
 export const mailingListsRef = createServiceRef<MailingLists>('deliver.lists')
 
+/**
+ * Mail that is not for a person's inbox: the DMARC aggregate reports sent to a domain's `rua` addresses. Delivery asks
+ * before it runs the account's Sieve script.
+ */
+export interface ReportIntake {
+  /**
+   * Whether mail of `size` bytes to one of `addresses` (the envelope recipient and where it resolved to) may be a
+   * report: the intake is on, the address is in the `rua` of a domain that has reports on, the message is not too large.
+   * `mailbox` is where delivery files a report, marked read.
+   */
+  wants(
+    request: { readonly addresses: readonly string[]; readonly size: number },
+    signal?: Cancellable,
+  ): Promise<ReportTarget | null>
+  /**
+   * Reads the message and keeps its data when it is a report. False: it is not one, or reading it failed, and
+   * delivery goes on as usual.
+   */
+  receive(target: ReportTarget, read: () => Promise<Uint8Array>, signal?: Cancellable): Promise<boolean>
+}
+
+export interface ReportTarget {
+  readonly domain: string
+  readonly mailbox: string
+}
+
+export const reportIntakeRef = createServiceRef<ReportIntake>('deliver.report-intake')
+
 export interface LocalDeliveryContext extends ContextKind<LocalDeliveryCtx<unknown>, LocalDelivery> {}
 
 export interface DeliverHooks {

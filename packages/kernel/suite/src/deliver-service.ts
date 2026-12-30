@@ -2,7 +2,14 @@ import os from 'node:os'
 import path from 'node:path'
 import { directoryServiceRef } from '#auth'
 import { schema } from '@haraka/config/schema'
-import { createDeliverService, createLmtpHandler, mailingListsRef, sharedFolders, startLocalDelivery } from '#deliver'
+import {
+  createDeliverService,
+  createLmtpHandler,
+  mailingListsRef,
+  reportIntakeRef,
+  sharedFolders,
+  startLocalDelivery,
+} from '#deliver'
 import { directDeliverRef, recipientCheckRef } from 'haraka/queue'
 import { imapSieveRef } from '#imap/imapsieve'
 import { DEFAULT_NAMESPACES } from '#imap/namespace'
@@ -99,6 +106,8 @@ export async function deliverService(ctx: ServiceContext): Promise<HarakaService
     forward: seams.forward,
     // the lists service may come after deliver in config/services
     lists: () => ctx.services.find(mailingListsRef),
+    // the auth service, which holds the report store, may come after deliver in config/services
+    reports: () => ctx.services.find(reportIntakeRef),
     shared,
     maxExpansion: cfg.max_expansion,
     maxInMemory: cfg.max_in_memory,

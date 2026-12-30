@@ -11,6 +11,7 @@ import {
   v6UpgradeChecks,
   v7UpgradeChecks,
   v8UpgradeChecks,
+  v9UpgradeChecks,
 } from '../../../../../conformance/auth/directory-kit.ts'
 import { maskedKit } from '../../../../../conformance/auth/masked-kit.ts'
 import { fixture, principalByAccountChecks } from './support.ts'
@@ -184,6 +185,15 @@ test('sqlite: a v8 directory upgrades in place', async () => {
   const db = openSqliteDb(':memory:')
   try {
     await v8UpgradeChecks(db)
+  } finally {
+    await db.close()
+  }
+})
+
+test('sqlite: a v9 directory upgrades in place', async () => {
+  const db = openSqliteDb(':memory:')
+  try {
+    await v9UpgradeChecks(db)
   } finally {
     await db.close()
   }

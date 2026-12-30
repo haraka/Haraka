@@ -2128,6 +2128,53 @@ timeout 120 npm run test:file -- packages/kernel/suite/test/retention/*.test.ts 
 - An export cut off by a restart stays `running` with an `updatedAt` that stopped; start it again.
 - Archived and exported files are not encrypted by this package; use the object store's encryption.
 
+## DMARC aggregate reports (`src/dmarc`)
+
+Reads the aggregate reports (RFC 7489 §7.2) mail providers send to a domain's `rua` addresses, keeps their numbers in the
+directory database and files the mail. The `auth` service holds it, because the tables are the directory's (schema v10);
+operator guide: `docs/guide/dmarc-reports.md`.
+
+### What it does
+
+- Intake: local delivery asks `ReportIntake` (`reportIntakeRef`) before the account's Sieve script. A message to a `rua`
+  address of a local domain with `DomainInfo.dmarcReports`, while `dmarc_reports.ini [main] enabled` is true, is parsed;
+  a report is stored, and delivery files the message as read in `[main] folder` (a `fileinto :create` with `\Seen`).
+  Anything else, and any error, is delivered as before. The `rua` addresses come from `_dmarc.<domain>` through the
+  server's DNS service, cached for the record's TTL.
+- Parser (`parse.ts`, `report-xml.ts`): the first gzip or zip attachment (else a bare XML part), expanded within 5 MiB
+  compressed, 50 MiB and a 200:1 ratio, the first zip entry only; XML read by a strict reader with no DOCTYPE subset and
+  no entities but the predefined ones. `report-xml.ts` is a port of the report handling of dmarcagg.py, with its
+  repairs; `THIRD-PARTY-NOTICES.md` has its licence.
+- Store (`store.ts`): `dmarc_reports`, `dmarc_records`, `dmarc_auth` and `dmarc_failures` (the newest 1000); the queries
+  behind `GET /api/v1/directory/domains/:name/dmarc/...` and `haraka dmarc summary`.
+- Retention: `keep_days` after a report's period ends; the store service's daily GC job calls `DmarcService.purge`.
+
+### Public API
+
+`createDmarcService` (the store and the intake), `DmarcStore`, `parseDmarcReportMail`, `runDmarcCli`.
+
+### Depends on / used by
+
+- Depends on: `@haraka/message-index` (the MIME tree), `haraka-suite/auth` (the SQL database, the directory), `haraka/core`
+  (the DNS service).
+- Used by: the `auth` service (provides `dmarcServiceRef` and `reportIntakeRef`), `deliver`, `store` (GC), the CLI.
+
+### Standards
+
+RFC 7489 §6.2, §6.3, §7.2 and Appendix C, RFC 8601 (Authentication-Results), RFC 6068 (`mailto:`). Source: John
+Levine's dmarcagg.py (BSD-2-Clause).
+
+### Tests
+
+```sh
+timeout 120 npm run test:file -- 'packages/kernel/suite/test/dmarc/*.test.ts'
+DMARC_SAMPLES=<dir of .eml reports> npm run test:file -- packages/kernel/suite/test/dmarc/parse.test.ts   # real reports; not in the repository
+```
+
+### Limits and gaps
+
+- No failure reports (`ruf`), no TLS-RPT, no alerts; a directory that is LDAP only keeps no reports.
+
 ## Webmail (`src/webmail`)
 
 A JMAP-only webmail for Haraka: a single-page app (Preact) and the service that serves it at `/webmail` on the

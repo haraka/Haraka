@@ -153,6 +153,64 @@ export const SCHEMA_V8: readonly string[] = ['ALTER TABLE domains ADD COLUMN fil
 /** v9: a domain's default language (a `haraka/i18n` Locale); NULL: the server's. */
 export const SCHEMA_V9: readonly string[] = ['ALTER TABLE domains ADD COLUMN language TEXT']
 
+/**
+ * v10: DMARC aggregate reports (RFC 7489 §7.2). `dmarc_reports` on a domain switches the intake on for it; NULL: off.
+ * Report ids sort by receipt time. A record is (report, seq); its auth rows and the records go with the report.
+ */
+export const SCHEMA_V10: readonly string[] = [
+  'ALTER TABLE domains ADD COLUMN dmarc_reports INTEGER',
+  `CREATE TABLE dmarc_reports (
+    id TEXT PRIMARY KEY,
+    domain TEXT NOT NULL,
+    org TEXT NOT NULL,
+    report_id TEXT NOT NULL,
+    email TEXT,
+    begin_at BIGINT NOT NULL,
+    end_at BIGINT NOT NULL,
+    adkim TEXT,
+    aspf TEXT,
+    p TEXT NOT NULL,
+    sp TEXT,
+    pct INTEGER,
+    received_at BIGINT NOT NULL,
+    authenticated INTEGER NOT NULL,
+    filed_message_id TEXT,
+    UNIQUE (org, report_id, domain)
+  )`,
+  'CREATE INDEX dmarc_reports_domain ON dmarc_reports(domain, begin_at)',
+  'CREATE INDEX dmarc_reports_end ON dmarc_reports(end_at)',
+  `CREATE TABLE dmarc_records (
+    report TEXT NOT NULL REFERENCES dmarc_reports(id) ON DELETE CASCADE,
+    seq INTEGER NOT NULL,
+    source_ip TEXT NOT NULL,
+    count BIGINT NOT NULL,
+    disposition TEXT,
+    dkim_aligned INTEGER,
+    spf_aligned INTEGER,
+    reason TEXT,
+    header_from TEXT,
+    envelope_from TEXT,
+    PRIMARY KEY (report, seq)
+  )`,
+  `CREATE TABLE dmarc_auth (
+    report TEXT NOT NULL,
+    seq INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    domain TEXT NOT NULL,
+    selector TEXT,
+    result TEXT,
+    FOREIGN KEY (report, seq) REFERENCES dmarc_records(report, seq) ON DELETE CASCADE
+  )`,
+  'CREATE INDEX dmarc_auth_record ON dmarc_auth(report, seq)',
+  `CREATE TABLE dmarc_failures (
+    id TEXT PRIMARY KEY,
+    domain TEXT NOT NULL,
+    org TEXT,
+    received_at BIGINT NOT NULL,
+    reason TEXT NOT NULL
+  )`,
+]
+
 export type MigrationStep = string | ((db: SqlDb) => Promise<void>)
 
 export const SCHEMA_V7: readonly MigrationStep[] = [bookingAddressesPerDomain]
@@ -167,5 +225,6 @@ export const MIGRATIONS: readonly (readonly MigrationStep[])[] = [
   SCHEMA_V7,
   SCHEMA_V8,
   SCHEMA_V9,
+  SCHEMA_V10,
 ]
 export const SCHEMA_VERSION = MIGRATIONS.length

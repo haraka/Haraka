@@ -27,6 +27,7 @@ import type {
   LocalRecipient,
   MailingLists,
   RecipientOutcome,
+  ReportIntake,
   SieveAction,
   SieveInput,
   SieveRunner,
@@ -70,6 +71,8 @@ export interface DeliverServiceOptions {
   readonly junk?: (item: QueueItem) => string | null
   /** Read on each delivery (the `lists` service may start after deliver); without it lists expand to members. */
   readonly lists?: () => MailingLists | undefined
+  /** Read on each delivery (the directory's service may come after deliver); without it no mail is read as a report. */
+  readonly reports?: () => ReportIntake | undefined
   /** RFC 5233 subaddress separator. Default `+`. */
   readonly detailSeparator?: string
   /** Alias/list/forward hops before a branch is a loop. Default 10. */
@@ -102,6 +105,9 @@ class Refusal extends Error {
     this.outcome = outcome
   }
 }
+
+/** A report is filed in its own mailbox, marked read: no notification, no unread count. */
+const filedAsRead = (mailbox: string): SieveAction => ({ action: 'fileinto', mailbox, flags: ['\\Seen'], create: true })
 
 const TRASH: Place = { kind: 'named', name: 'Trash', create: true, specialUse: '\\Trash' }
 
@@ -445,7 +451,7 @@ export function createDeliverService(opts: DeliverServiceOptions): Required<Deli
     }
 
     for (const { local, rcpts } of accounts.values()) {
-      const outcome = await deliverAccount(target(local), log.child({ account: local.account as AccountId }))
+      const outcome = await deliverAccount(target(local), log.child({ account: local.account as AccountId }), rcpts)
       for (const key of rcpts) collected.get(key)?.push(outcome)
     }
 
@@ -484,7 +490,11 @@ export function createDeliverService(opts: DeliverServiceOptions): Required<Deli
     }
     return outcomes
 
-    async function deliverAccount(delivery: LocalDelivery, alog: Logger): Promise<RecipientOutcome> {
+    async function deliverAccount(
+      delivery: LocalDelivery,
+      alog: Logger,
+      envelope: readonly string[],
+    ): Promise<RecipientOutcome> {
       let outcome: RecipientOutcome
       const { resolution } = delivery.rcpt
       const masked = resolution.type === 'principal' ? resolution.masked : undefined
@@ -493,10 +503,16 @@ export function createDeliverService(opts: DeliverServiceOptions): Required<Deli
         // Fastmail's disabled state: mail goes straight to Trash, so no filter or auto-reply sees it
         if (masked?.state === 'disabled') outcome = await execute(delivery, [{ action: 'keep' }], TRASH, tag, alog)
         else {
-          const actions = await sieveActions(delivery, alog)
-          const verdict = await classify(delivery)
-          outcome =
-            verdict.verdict === 'refuse' ? verdict.outcome : await execute(delivery, actions, verdict.place, tag, alog)
+          const folder = await reportFolder(delivery, envelope)
+          if (folder) outcome = await execute(delivery, [filedAsRead(folder)], { kind: 'inbox' }, tag, alog)
+          else {
+            const actions = await sieveActions(delivery, alog)
+            const verdict = await classify(delivery)
+            outcome =
+              verdict.verdict === 'refuse'
+                ? verdict.outcome
+                : await execute(delivery, actions, verdict.place, tag, alog)
+          }
         }
       } catch (err) {
         signal?.throwIfAborted()
@@ -513,6 +529,23 @@ export function createDeliverService(opts: DeliverServiceOptions): Required<Deli
         })
       kernel?.observe('delivered_local', delivery, outcome)
       return outcome
+    }
+
+    /**
+     * The mailbox for a DMARC report sent to one of the recipient's addresses, null for any other mail. A report skips
+     * the account's Sieve script (no vacation reply) but not classification: other than for the inbox it is
+     * delivered as classified.
+     */
+    async function reportFolder(delivery: LocalDelivery, envelope: readonly string[]): Promise<string | null> {
+      const intake = opts.reports?.()
+      if (!intake) return null
+      const addresses = [...envelope, delivery.rcpt.address.address]
+      const wanted = await intake.wants({ addresses, size: message.size }, signal)
+      if (!wanted) return null
+      const verdict = await classify(delivery)
+      if (verdict.verdict !== 'keep' || verdict.place.kind !== 'inbox') return null
+      const read = async () => Buffer.concat(message.chunks ?? (await readAll(await message.open(), signal)))
+      return (await intake.receive(wanted, read, signal)) ? wanted.mailbox : null
     }
 
     async function sieveActions(delivery: LocalDelivery, alog: Logger): Promise<readonly SieveAction[]> {

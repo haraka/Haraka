@@ -150,6 +150,7 @@
   },
   "files": [
     "dist",
-    "ui-dist"
+    "ui-dist",
+    "THIRD-PARTY-NOTICES.md"
   ]
 }

@@ -366,6 +366,11 @@ export const CONFIG_FILES: readonly ConfigFile[] = [
   },
   { file: 'lists.ini', services: ['lists'], shapes: [{ module: 'haraka-suite/config', name: 'listsSchema' }] },
   {
+    file: 'dmarc_reports.ini',
+    services: ['auth', 'deliver', 'store'],
+    shapes: [{ module: 'haraka-suite/config', name: 'dmarcReportsShape' }],
+  },
+  {
     file: 'retention.ini',
     services: ['store'],
     shapes: [{ module: 'haraka-suite/config', name: 'retentionConfigShape' }],
