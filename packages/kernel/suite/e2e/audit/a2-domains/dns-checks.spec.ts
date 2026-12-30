@@ -186,14 +186,20 @@ test.describe('a zone that answers SERVFAIL', () => {
   // the Publish card cannot find the DNS host either: its 502 is the correct answer
   test.use({ expectedErrors: { patterns: [/http 502/, /status of 502/] } })
 
-  test('AD-DNS-003: names that fail to resolve show "Lookup failed" with the reason', async ({ page, operator }) => {
+  test('AD-DNS-003: names that fail to resolve show "Could not check" with the lookup, the resolver and the reason', async ({
+    page,
+    operator,
+  }) => {
     const domain = `${unique('fail')}.defer.test`
     await operator.directory.putDomain({ name: domain, tenant: null, kind: 'local' })
     const table = await runCheck(page, domain)
-    await expect(table.locator('tr[data-check=mx]')).toHaveAttribute('data-status', 'error')
-    await expect(table.locator('tr[data-check=mx]').getByText('Lookup failed', { exact: true })).toBeVisible()
+    await expect(table.locator('tr[data-check=mx]')).toHaveAttribute('data-status', 'unknown')
+    await expect(table.locator('tr[data-check=mx]').getByText('Could not check', { exact: true })).toBeVisible()
+    await expect(table.locator('tr[data-check=mx]')).toContainText(
+      `Could not look up MX ${domain} (this server's resolver)`,
+    )
     await expect(table.locator('tr[data-check=mx]')).toContainText('SERVFAIL')
-    await expect(summary(page)).toContainText(/\d+ lookups? failed/)
+    await expect(summary(page)).toContainText(/\d+ could not be checked/)
   })
 })
 

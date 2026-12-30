@@ -1,10 +1,10 @@
 ---
-sourceHash: "7ecd8786e095"
+sourceHash: "92527dadbde9"
 sections:
   "haraka-v4-user-guide": "232c0773e51c"
   "install": "7fff35a86a31"
   "ports": "8700220df758"
-  "setting-up-dns": "fde13794aa16"
+  "setting-up-dns": "a62c73cd8dcc"
   "domains-and-users": "71b4378d2dce"
   "mail-clients": "fe921737e3f4"
   "calendars-and-contacts": "c6dd2e824a0a"
@@ -123,9 +123,16 @@ Ouvrez le domaine dans l’interface d’administration (**Domaines** → le dom
 2. **Voir l’aperçu** liste chaque enregistrement : création, mise à jour (seulement de ce que ce serveur a publié auparavant), inchangé, conflit, ou à la main (un nom hors de la zone). Les conflits sont les enregistrements de quelqu’un d’autre : un enregistrement SPF existant (l’aperçu montre l’enregistrement fusionné), un MX qui envoie le courrier ailleurs, un enregistrement là où doit aller un CNAME, un nom pour lequel Cloudflare agit comme mandataire. Cochez la case **Remplacer** de chaque enregistrement à modifier.
 3. **Appliquer N modifications** n’écrit que ces modifications, conserve tous les autres enregistrements au même nom et ouvre une fenêtre qui les attend. Chaque enregistrement passe de **Publication** à **Publié** (les serveurs de noms de la zone l’ont), puis à **Visible** (le résolveur du serveur, le chemin qu’empruntent les serveurs de réception, le voit), avec un minuteur; la fenêtre revérifie à intervalles croissants et indique quand chaque enregistrement est visible. Avec `[acme] enabled`, elle montre aussi le certificat des noms `mta-sts`, `autoconfig` et `autodiscover`, que le serveur commande dès que leurs enregistrements sont publiés.
 
-#### Pourquoi un enregistrement publié peut s’afficher comme non visible {#why-a-published-record-can-show-as-not-visible}
+#### Comment la vérification DNS lit le DNS {#how-the-dns-check-reads-dns}
 
-Une vérification faite avant la publication laisse aux résolveurs une réponse « aucun enregistrement » en cache, qu’ils conservent pendant le TTL négatif de la zone : le plus petit du TTL de l’enregistrement SOA et de son champ MINIMUM (15 minutes sur Route 53). Tant que ce délai n’est pas écoulé, l’enregistrement est **Publié, pas encore visible** (`pending`), et non absent : rien n’est anormal et rien n’est à corriger. Après cinq minutes, la fenêtre nomme les enregistrements encore en attente et offre **Attendre encore 5 minutes** ou **Fermer**; la vérification DNS les garde en attente, et la vérification planifiée recommence une fois le TTL négatif écoulé. Un résolveur à plusieurs nœuds de cache (comme celui du VPC AWS) peut répondre différemment d’une vérification à l’autre jusque-là.
+Chaque enregistrement est recherché auprès de chaque résolveur de `onboard.ini [dns] check_resolvers` (`host` ou `host:port`; vide = chacun des résolveurs système de cette machine, interrogé séparément, pour qu’un cache de la machine ne masque pas ce que voient les autres). Un résolveur sur la boucle locale est le cache propre de ce serveur; n’y listez un résolveur public que si vous voulez qu’il soit interrogé. Un enregistrement qu’un résolveur ne montre pas est aussi demandé aux serveurs de noms de la zone, trouvés par ses enregistrements NS.
+
+- **OK** : un résolveur autre que celui de cette machine montre l’enregistrement (celui de cette machine, s’il est le seul). Un cache périmé sur cette machine s’affiche en note sous l’enregistrement, avec les minutes qu’il lui reste : le statut ne change pas.
+- **Publié, pas encore visible** (`pending`) : les serveurs de noms ont l’enregistrement et aucun résolveur de ce genre ne le montre. Le texte donne les minutes écoulées depuis la publication et la durée pendant laquelle les caches peuvent garder l’ancienne réponse : le TTL négatif de la zone, le plus petit du TTL de l’enregistrement SOA et de son champ MINIMUM (15 minutes sur Route 53). Une vérification faite avant une publication laisse de telles réponses « aucun enregistrement » en cache; tant qu’elles n’ont pas expiré, rien n’est à corriger. Après cinq minutes, la fenêtre de publication offre **Attendre encore 5 minutes** ou **Fermer**.
+- **Avertissement** : les serveurs de noms ont l’enregistrement et aucun résolveur ne le montre une minute après l’expiration du TTL négatif. Un cache ne l’explique pas : vérifiez que les enregistrements NS du domaine chez son bureau d’enregistrement désignent ces serveurs.
+- **Vérification impossible** (`unknown`) : une recherche a échoué (délai dépassé, SERVFAIL, refus). La page nomme la recherche, le résolveur et la raison. Elle est d’abord redemandée une fois après une courte pause, et elle ne fait jamais échouer la vérification à elle seule.
+
+**Trouvé** montre ce que détient la source qui décide; la note sous un enregistrement indique ce que chaque source a vu quand elles diffèrent. **Revérifier** redemande toujours; le serveur ne garde aucune réponse d’une vérification à l’autre. Après une publication, et quand une revérification trouve le résolveur de cette machine avec une ancienne réponse que contredisent les serveurs de noms, le serveur exécute `<flush_command> flush_zone <name>` (`[dns] flush_command`, `unbound-control` par défaut), puis redemande. Il ne fait rien si le programme n’est pas installé ou si le paramètre est vide. Unbound exige `remote-control: control-enable: yes`.
 
 ### Autres hébergeurs DNS {#other-dns-hosts}
 

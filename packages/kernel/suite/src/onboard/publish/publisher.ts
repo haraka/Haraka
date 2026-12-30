@@ -23,6 +23,8 @@ export interface PublisherOptions {
   readonly providers: ProviderFactory
   readonly host: (domain: string, signal: Cancellable) => Promise<DnsHost>
   readonly records: (domain: string) => Promise<DnsRecord[]>
+  /** Called after a publish with the names it wrote, to clear caches this server holds of them. */
+  readonly onWritten?: (domain: string, names: readonly string[], signal: Cancellable) => Promise<void>
   /** The domain's tenant: its credentials are that tenant's (null: the operator's). */
   readonly tenantOf: (domain: string, signal: Cancellable) => Promise<string | null>
   readonly now: () => number
@@ -162,6 +164,11 @@ export function createPublisher(o: PublisherOptions): Publisher {
               )
             }
           })
+          await o.onWritten?.(
+            domain,
+            [...applied.upserts, ...applied.deletes].map((s) => s.name),
+            signal,
+          )
           return { zone, provider, changes, applied: { upserts: applied.upserts, deletes: applied.deletes } }
         })
       running.set(domain, run)

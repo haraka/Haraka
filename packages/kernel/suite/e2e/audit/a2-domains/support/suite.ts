@@ -9,8 +9,10 @@ import {
   dnsAuthorityRef,
   dnsProvidersRef,
   joinTxt,
+  checkResolversRef,
   cloudflareProvider,
   type ProviderCredentials,
+  resolverFlushRef,
   route53Provider,
 } from '#onboard'
 import { clockServiceRef, dnsServiceRef, type LogRecord, type Server } from 'haraka'
@@ -54,6 +56,13 @@ export interface AuditOptions {
   readonly port25?: 'open' | 'closed'
   /** `[dnsbl] enabled`; default true. */
   readonly dnsbl?: boolean
+  /**
+   * The DNS check asks two recursive resolvers: `127.0.0.1` (the suite's zone, a cache on this machine) and `172.31.0.2`
+   * (`zone.resolver('172.31.0.2')`, independent).
+   */
+  readonly resolvers?: boolean
+  /** The server can clear its own resolver's cache (`flushes`), as with Unbound's `unbound-control`. */
+  readonly flush?: boolean
   /** Never read: a different label gives a file or group its own server. */
   readonly label?: string
   readonly extraServices?: readonly string[]
@@ -70,6 +79,8 @@ export interface AuditSuite {
   /** Host names the fake CA fails to validate. */
   readonly unreachable: Set<string>
   readonly serverIp: string
+  /** The zones the server asked its resolver to forget (`flush: true`); each clears the held names of `zone`. */
+  readonly flushes: string[][]
   readonly tmp: string
   close(): Promise<void>
 }
@@ -117,6 +128,7 @@ export async function startAuditSuite(opts: AuditOptions = {}): Promise<AuditSui
   const gatewayPort = gateway ? (gateway.address() as net.AddressInfo).port : 0
   // the names in `unreachable` are ones the CA cannot reach: their HTTP-01 validation fails
   const unreachable = new Set<string>()
+  const flushes: string[][] = []
   const acme = opts.acme
     ? await startFakeAcme({
         resolve: (identifier) => ({ host: '127.0.0.1', port: unreachable.has(identifier) ? 1 : gatewayPort }),
@@ -235,6 +247,29 @@ export async function startAuditSuite(opts: AuditOptions = {}): Promise<AuditSui
       services: [
         { ref: dnsServiceRef, impl: zone },
         { ref: clockServiceRef, impl: clock },
+        ...(opts.resolvers
+          ? [
+              {
+                ref: checkResolversRef,
+                impl: [
+                  { name: '127.0.0.1', dns: zone, local: true },
+                  { name: '172.31.0.2', dns: zone.resolver('172.31.0.2'), local: false },
+                ],
+              },
+            ]
+          : []),
+        ...(opts.flush
+          ? [
+              {
+                ref: resolverFlushRef,
+                impl: async (zones: readonly string[]) => {
+                  flushes.push([...zones])
+                  zone.forget()
+                  return true
+                },
+              },
+            ]
+          : []),
         { ref: fakeRoute53Ref, impl: route53 },
         { ref: fakeCloudflareRef, impl: cloudflare },
         {
@@ -272,6 +307,7 @@ export async function startAuditSuite(opts: AuditOptions = {}): Promise<AuditSui
     acme,
     unreachable,
     serverIp: ipv4[0] as string,
+    flushes,
     tmp,
     close: cleanup,
   }

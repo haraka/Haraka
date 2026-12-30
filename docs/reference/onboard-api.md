@@ -32,7 +32,8 @@ interface DnsRecord {
   purpose: string       // one line for humans
   required: boolean     // false = recommended / optional
 }
-type CheckStatus = 'ok' | 'pending' | 'missing' | 'wrong' | 'warn' | 'error'  // pending: on the zone's name servers, not yet through resolver caches
+type CheckStatus = 'ok' | 'pending' | 'missing' | 'wrong' | 'warn' | 'error' | 'unknown'  // pending: on the zone's name servers, no independent resolver shows it; unknown: a lookup failed; error: an HTTPS probe could not connect
+interface SourceView { kind: 'authority' | 'resolver', name: string, local: boolean, sight: 'seen' | 'missing' | 'wrong' | 'unknown', found: string[], cachedFor?: number, failure?: { lookup: string, code: string, message: string } }
 interface DoctorCheck {
   id: string            // the record id, or 'ptr:<ip>', 'mta-sts-policy', 'well-known:<kind>', 'spf-lookups',
                         // 'dmarc-dkim', 'apex-cname', 'port25'
@@ -42,12 +43,14 @@ interface DoctorCheck {
   message: string       // what is wrong, why it matters and what to set; '' when ok
   fix?: string          // the exact value to set (record value, merged SPF record, PTR name)
   required: boolean     // a failing required check fails the report (required records and reverse DNS)
+  sources?: SourceView[] // what the zone's name servers and each resolver saw, when they differ; cachedFor: seconds a resolver may still answer "no record"
 }
 interface DoctorReport {
   domain: string; checkedAt: string
-  ok: boolean           // no required check failed or is pending
+  ok: boolean           // no required check failed, is pending or could not be checked
   checks: DoctorCheck[]
   negativeTtl?: number  // with a pending check: seconds resolvers may cache "no record" (min of SOA TTL and MINIMUM)
+  publishedAt?: string  // with a pending check: when this server published the records
 }
 interface DkimKeyInfo {
   selector: string
@@ -99,7 +102,7 @@ interface BlocklistStatus {
 | Method | Path | Body | Answer |
 |---|---|---|---|
 | GET | `/api/v1/onboard/domains/:domain/records` | | `{ domain, records: DnsRecord[] }` |
-| GET | `/api/v1/onboard/domains/:domain/doctor` | | `DoctorReport` (live DNS lookups; records the resolver does not show are asked again from the zone's name servers) |
+| GET | `/api/v1/onboard/domains/:domain/doctor` | | `DoctorReport` (live DNS lookups, none kept from an earlier check; records a resolver does not show are asked again from the zone's name servers) |
 | GET | `/api/v1/onboard/domains/:domain/report` | | `{ report: DoctorReport \| null }`: the latest scheduled or manual check |
 | GET | `/api/v1/onboard/domains/:domain/certificates` | | `{ acme: boolean, names: { name, status: 'waiting' \| 'ordering' \| 'issued' \| 'failed', error? }[] }`: the `mta-sts.`, `autoconfig.` and `autodiscover.` certificates; a DNS check orders the missing ones once their records are on the zone's name servers (`[acme] enabled`) |
 | GET | `/api/v1/onboard/dns-status` | | `{ domains: (DoctorReport & { tenant })[] }`, only the checks not `ok`; tenant admins get their tenant's domains |

@@ -138,6 +138,15 @@ function extract<K extends DnsRecordType>(m: WireMessage, name: string, type: K)
 }
 
 /**
+ * How long a resolver may still answer "no such record" from its cache: the SOA of the authority section, whose TTL a
+ * caching resolver counts down (RFC 2308 §3, §5); 0 without one.
+ */
+function negativeTtl(m: WireMessage): number {
+  const soa = m.authority.find((a) => a.data.type === 'SOA')
+  return soa?.data.type === 'SOA' ? Math.min(soa.ttl, soa.data.minttl) : 0
+}
+
+/**
  * A stub resolver over UDP (TCP when truncated) that reports the AD bit of a validating resolver as
  * `authenticated` (RFC 4035 §3.2.3, RFC 6840 §5.7): the DNS service DANE needs, since node:dns cannot tell. Use it
  * only with a resolver on a trusted path (localhost), as RFC 7672 §1.3 requires.
@@ -162,7 +171,7 @@ export function stubResolver(opts: StubResolverOptions): DnsResolver {
         m = viaTcp
       }
       if (m.flags.rcode === DNS_RCODE.NXDOMAIN)
-        return { records: [], authenticated: m.flags.ad, ttl: 0, nxdomain: true }
+        return { records: [], authenticated: m.flags.ad, ttl: negativeTtl(m), nxdomain: true }
       if (m.flags.rcode !== DNS_RCODE.NOERROR) {
         // a validating resolver answers SERVFAIL for bogus data (RFC 4035 §5.5)
         throw fail(
@@ -173,7 +182,7 @@ export function stubResolver(opts: StubResolverOptions): DnsResolver {
       }
       const records = extract(m, name, type)
       const ttl = Math.min(...m.answers.map((a) => a.ttl), 2 ** 31 - 1)
-      return { records, authenticated: m.flags.ad, ttl, nxdomain: false }
+      return { records, authenticated: m.flags.ad, ttl: records.length ? ttl : negativeTtl(m), nxdomain: false }
     },
   }
 }

@@ -1089,6 +1089,8 @@ Keys from [`onboardConfigShape`](../../../packages/kernel/suite/src/onboard/conf
 | `[dane] enabled` | `bool` | `false` | Publish TLSA `3 1 1` for each MX host (RFC 7672). Needs DNSSEC on the zone. |
 | `[doctor] timeout` | `duration` | `5s` | Each DNS and network check of the doctor may take this long. |
 | `[doctor] port25_probe` | `string` | `gmail-smtp-in.l.google.com:25` | A public MX the doctor connects to on port 25, to tell whether outbound SMTP is blocked; empty = no probe. |
+| `[dns] check_resolvers` | `list` | empty | Resolvers the DNS check asks, besides the zone's name servers, as `host` or `host:port` (UDP, TCP when truncated). Empty = this machine's system resolvers, each asked on its own. A public resolver is asked only when listed here. |
+| `[dns] flush_command` | `string` | `unbound-control` | After a publish, and on a re-check that finds this server's resolver holding an old answer, this program clears the written names from the resolver's cache: `<command> flush_zone <name>` (Unbound's `unbound-control`). Skipped when the program is not installed; empty = never. |
 | `[monitor] enabled` | `bool` | `true` | Run the doctor for every hosted domain on a schedule; the admin UI warns from the latest reports. |
 | `[monitor] interval` | `duration` (≥ 5m) | `1h` | Between checks of one domain, ± 10 % jitter; at least 5 minutes. |
 | `[dnsbl] enabled` | `bool` | `true` | Check the server's own sending addresses (`[main] ipv4` and `ipv6`, and the egress source addresses of shaping.yaml pools while outbound shaping is on) against DNS blocklists; the admin UI warns and the operators get a mail when an address becomes listed or delisted. |

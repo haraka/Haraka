@@ -7,15 +7,19 @@ import {
   type DnsResolver,
   HarakaError,
 } from 'haraka/core'
-import type { OnboardText } from '#admin-ui/onboard-text'
-import type { AuthorityFinder } from './authority.ts'
+import type { OnboardParam, OnboardText } from '#admin-ui/onboard-text'
+import type { Authority, AuthorityFinder } from './authority.ts'
+import { type CheckResolver, gate, LookupError, type LookupFailure, prober, type SourceView } from './lookup.ts'
 import { mergeSpf } from './publish/plan.ts'
 import type { DnsRecord } from './records.ts'
 import { english, say } from './text.ts'
 import { type PublicFetchOptions, publicFetch, readLimitedText } from 'haraka/core/public-net'
 
-/** `pending`: the zone's name servers have the record, but resolvers still answer from a cached copy without it. */
-export type CheckStatus = 'ok' | 'pending' | 'missing' | 'wrong' | 'warn' | 'error'
+/**
+ * `pending`: the zone's name servers have the record, but no independent resolver shows it yet. `unknown`: a lookup
+ * failed, so the check could not tell; it is no failure by itself. `error`: an HTTPS probe could not connect.
+ */
+export type CheckStatus = 'ok' | 'pending' | 'missing' | 'wrong' | 'warn' | 'error' | 'unknown'
 
 export interface DoctorCheck {
   readonly id: string
@@ -30,6 +34,8 @@ export interface DoctorCheck {
   readonly fix?: string
   /** A failure of a required record or of reverse DNS makes the report fail. */
   readonly required: boolean
+  /** What each source saw, when they did not all see the record. */
+  readonly sources?: readonly SourceView[]
 }
 
 export interface DoctorReport {
@@ -40,6 +46,8 @@ export interface DoctorReport {
   readonly checks: readonly DoctorCheck[]
   /** With a pending check: how long resolvers may cache "no such record" in the zone, in seconds. */
   readonly negativeTtl?: number
+  /** With a pending check: when the records were published through this server (ISO). */
+  readonly publishedAt?: string
 }
 
 export interface DoctorInputs {
@@ -52,6 +60,8 @@ export interface DoctorInputs {
   readonly mtaStsPolicy: string | null
   /** The CalDAV/CardDAV context URL; its host's `/.well-known/caldav|carddav` must redirect there (RFC 6764 §5). */
   readonly davUrl?: string | null
+  /** When this server published the records (ms); a record unseen for longer than caches can explain is a warning. */
+  readonly publishedAt?: number
 }
 
 /**
@@ -70,14 +80,20 @@ export type RedirectFetcher = (
 ) => Promise<{ status: number; location: string | null } | null>
 
 export interface DoctorOptions {
+  /** The resolver for everything but the records' sight checks, and the one source of those when `resolvers` is absent. */
   readonly dns: DnsResolver
+  /** The recursive resolvers that must show each record; default `dns` alone. */
+  readonly resolvers?: readonly CheckResolver[]
   readonly fetchPolicy?: PolicyFetcher
   readonly fetchRedirect?: RedirectFetcher
+  /** Each lookup, fetch and probe may take this long; a lookup that timed out is asked once more. */
   readonly timeoutMs?: number
+  /** The pause before that second try. Default 250. */
+  readonly retryPauseMs?: number
   readonly now?: () => number
   /** Whether this server can open an outbound SMTP connection (port 25); no `port25` check without it. */
   readonly probePort25?: (signal: Cancellable) => Promise<boolean>
-  /** Asks the zone's own name servers about the records resolvers do not show: those they have are `pending`. */
+  /** Asks the zone's own name servers about the records resolvers do not show. */
   readonly authority?: AuthorityFinder
 }
 
@@ -173,21 +189,96 @@ export async function runDoctor(
   opts: DoctorOptions,
   signal?: Cancellable,
 ): Promise<DoctorReport> {
-  const timeout = AbortSignal.timeout(opts.timeoutMs ?? 5000)
-  const sig = signal ? AbortSignal.any([signal as AbortSignal, timeout]) : timeout
-  const q = <K extends DnsRecordType>(name: string, type: K): Promise<DnsAnswer<DnsRecordMap[K]>> =>
-    opts.dns.resolve(name, type, sig)
+  const timeoutMs = opts.timeoutMs ?? 5000
+  const now = opts.now ?? Date.now
+  // each lookup, fetch and probe has its own deadline: one slow answer must not use up the time of those after it
+  const within = (): Cancellable => {
+    const deadline = AbortSignal.timeout(timeoutMs)
+    return signal ? AbortSignal.any([signal as AbortSignal, deadline]) : deadline
+  }
+  const probe = (dns: DnsResolver, g = gate(MAX_IN_FLIGHT)) =>
+    prober(dns, { timeoutMs, pauseMs: opts.retryPauseMs ?? 250, gate: g, ...(signal ? { signal } : {}) })
+  const q: Query = probe(opts.dns).q
+  const sources = (opts.resolvers ?? [{ name: '', dns: opts.dns, local: false }]).map((r) => ({
+    ...r,
+    gate: gate(MAX_IN_FLIGHT),
+  }))
+  const authorityGate = gate(MAX_IN_FLIGHT)
+  let authorityFound: Promise<Authority | null> | undefined
+  const authority = () =>
+    (authorityFound ??= opts.authority
+      ? opts.authority(inputs.domain, within()).catch(() => null)
+      : Promise.resolve(null))
+  /** Set when a record waits for caches: the report then tells when to look again. */
+  let negativeTtl: number | undefined
+
+  const sightOf = async (
+    r: DnsRecord,
+    where: Pick<SourceView, 'kind' | 'name' | 'local'>,
+    dns: DnsResolver,
+    g: ReturnType<typeof gate>,
+  ): Promise<Sighting> => {
+    const p = probe(dns, g)
+    try {
+      const result = await checkRecord(r, p.q)
+      const sight = result.status === 'missing' ? 'missing' : result.status === 'wrong' ? 'wrong' : 'seen'
+      const cachedFor = sight === 'missing' && p.negative() > 0 ? { cachedFor: p.negative() } : {}
+      return { result, view: { ...where, sight, found: result.found, ...cachedFor } }
+    } catch (err) {
+      if (!(err instanceof LookupError)) throw err
+      return { result: null, view: { ...where, sight: 'unknown', found: [], failure: err.failure } }
+    }
+  }
+
+  const decide = (r: DnsRecord, auth: Authority | null, a: Sighting | null, rs: Sighting[]): Result => {
+    const views = [...(a ? [a.view] : []), ...rs.map((s) => s.view)]
+    const sources = views.some((v) => v.sight !== 'seen') ? { sources: views } : {}
+    const answered = rs.filter((s) => s.result)
+    const independent = answered.filter((s) => !s.view.local)
+    const pool = independent.length ? independent : answered
+    const visible = pool.filter((s) => s.view.sight === 'seen')
+    const there = a?.result && (a.result.status === 'ok' || a.result.status === 'warn') ? a.result : null
+    if (answered.length === 0) return { ...(a?.result && !there ? a.result : unknown(r, views)), ...sources }
+    if (visible.length > 0) {
+      const results = visible.map((s) => s.result as Result)
+      return { ...(there ?? results.find((x) => x.status === 'warn') ?? (results[0] as Result)), ...sources }
+    }
+    const unseen = pool.find((s) => s.result?.status === 'wrong') ?? (pool[0] as Sighting)
+    if (!there || !auth) return { ...(unseen.result as Result), ...sources }
+    const limit = unseen.result?.status === 'missing' ? auth.negativeTtl : r.ttl
+    const age = inputs.publishedAt === undefined ? undefined : (now() - inputs.publishedAt) / 1000
+    negativeTtl = auth.negativeTtl
+    if (age !== undefined && age > limit + GRACE_S)
+      return {
+        status: 'warn',
+        found: there.found,
+        ...note(say('check.stale', { zone: auth.zone, age: Math.floor(age / 60), count: Math.ceil(limit / 60) })),
+        ...sources,
+      }
+    const cached = pool.reduce((most, s) => Math.max(most, s.view.cachedFor ?? 0), 0)
+    const count = Math.ceil((cached > 0 ? cached : limit) / 60)
+    const text =
+      age !== undefined && age >= 60
+        ? say('check.pending-aged', { zone: auth.zone, age: Math.floor(age / 60), count })
+        : say('check.pending', { zone: auth.zone, count })
+    return { status: 'pending', found: there.found, ...note(text), ...sources }
+  }
 
   const check = async (r: DnsRecord): Promise<DoctorCheck> => {
     const base = { id: r.id, expected: r, required: r.required }
-    try {
-      return { ...base, ...(await checkRecord(r, q)) }
-    } catch (err) {
-      const e = err as Error & { code?: string }
-      if (r.type === 'TLSA' && e.code === 'DNS_UNSUPPORTED')
-        return { ...base, status: 'warn', found: [], ...note(say('check.tlsa-unsupported', { detail: e.message })) }
-      return { ...base, status: 'error', found: [], ...note(say('check.lookup-failed', { detail: e.message })) }
+    const seen = await Promise.all(
+      sources.map((s) => sightOf(r, { kind: 'resolver', name: s.name, local: s.local }, s.dns, s.gate)),
+    )
+    const answered = seen.filter((s) => s.result)
+    let found: Authority | null = null
+    let at: Sighting | null = null
+    // the zone's name servers are asked only about a record some resolver does not show
+    if (!(answered.length > 0 && answered.length === seen.length && answered.every((s) => s.view.sight === 'seen'))) {
+      found = await authority()
+      if (found && inZone(found.zone, r.name))
+        at = await sightOf(r, { kind: 'authority', name: found.zone, local: false }, found.dns, authorityGate)
     }
+    return { ...base, ...decide(r, found, at, seen) }
   }
 
   const ptr = async (ip: string): Promise<DoctorCheck> => {
@@ -221,20 +312,15 @@ export async function runDoctor(
         }
       return { ...base, status: 'ok', found: names, message: '' }
     } catch (err) {
-      return {
-        ...base,
-        status: 'error',
-        found: [],
-        ...note(say('check.lookup-failed', { detail: (err as Error).message })),
-      }
+      return { ...base, status: 'unknown', found: [], ...note(failedText(err, say('check.resolver.system'))) }
     }
   }
 
   const policy = async (): Promise<DoctorCheck> => {
     const base = { id: 'mta-sts-policy', required: false }
     const url = `https://mta-sts.${inputs.domain}/.well-known/mta-sts.txt`
-    const got = await (opts.fetchPolicy ?? defaultFetchPolicy)(url, sig)
-    if (got === null) return { ...base, status: 'error', found: [], ...note(say('check.https-unreachable', { url })) }
+    const got = await (opts.fetchPolicy ?? defaultFetchPolicy)(url, within())
+    if (got === null) return { ...base, ...unreachable(url) }
     if (got.status !== 200)
       return {
         ...base,
@@ -252,8 +338,8 @@ export async function runDoctor(
   const wellKnown = async (kind: 'caldav' | 'carddav', davUrl: string): Promise<DoctorCheck> => {
     const base = { id: `well-known:${kind}`, required: false }
     const url = new URL(`/.well-known/${kind}`, davUrl).href
-    const got = await (opts.fetchRedirect ?? defaultFetchRedirect)(url, sig)
-    if (got === null) return { ...base, status: 'error', found: [], ...note(say('check.https-unreachable', { url })) }
+    const got = await (opts.fetchRedirect ?? defaultFetchRedirect)(url, within())
+    if (got === null) return { ...base, ...unreachable(url) }
     const target = got.location === null ? null : new URL(got.location, url).href
     const found = target === null ? [] : [target]
     if (got.status < 300 || got.status > 399 || target === null)
@@ -274,7 +360,7 @@ export async function runDoctor(
   }
 
   const port25 = async (probe: NonNullable<DoctorOptions['probePort25']>): Promise<DoctorCheck> => {
-    const open = await probe(sig)
+    const open = await probe(within())
     return {
       id: 'port25',
       required: false,
@@ -284,39 +370,22 @@ export async function runDoctor(
     }
   }
 
-  /** Re-checks the unseen records on the zone's name servers; the ones published there wait only for caches. */
-  const published = async (recordChecks: DoctorCheck[]): Promise<number | undefined> => {
-    const unseen = recordChecks.flatMap((c, i) => (c.status === 'missing' || c.status === 'wrong' ? [i] : []))
-    if (unseen.length === 0 || !opts.authority) return undefined
-    const authority = await opts.authority(inputs.domain, sig).catch(() => null)
-    if (!authority) return undefined
-    const aq = <K extends DnsRecordType>(name: string, type: K) => authority.dns.resolve(name, type, sig)
-    const inZone = (name: string) => name === authority.zone || name.endsWith(`.${authority.zone}`)
-    let pending = false
-    for (const i of unseen) {
-      const r = inputs.records[i] as DnsRecord
-      const c = recordChecks[i] as DoctorCheck
-      if (!inZone(r.name)) continue
-      const there = await checkRecord(r, aq).catch(() => null)
-      if (there?.status !== 'ok' && there?.status !== 'warn') continue
-      pending = true
-      const wait = c.status === 'missing' ? authority.negativeTtl : r.ttl
-      recordChecks[i] = {
-        id: c.id,
-        expected: r,
-        required: c.required,
-        status: 'pending',
-        found: c.found,
-        ...note(say('check.pending', { zone: authority.zone, count: Math.ceil(wait / 60) })),
-      }
-    }
-    return pending ? authority.negativeTtl : undefined
+  const unreachable = (url: string): Result => {
+    // the fetch resolves the host through this server's own resolver: a name it cannot see yet is not a server fault
+    const host = new URL(url).hostname
+    const waiting = recordChecks.some(
+      (c) =>
+        c.expected?.name === host &&
+        (c.status === 'pending' || c.status === 'unknown' || c.sources?.some((v) => v.local && v.sight !== 'seen')),
+    )
+    return waiting
+      ? { status: 'unknown', found: [], ...note(say('check.https-waiting', { url })) }
+      : { status: 'error', found: [], ...note(say('check.https-unreachable', { url })) }
   }
 
   const davUrl = inputs.davUrl ?? null
   const spf = inputs.records.find((r) => r.id === 'spf')
   const recordChecks = await Promise.all(inputs.records.map(check))
-  const negativeTtl = await published(recordChecks)
   const checks = await Promise.all([
     ...recordChecks,
     ...inputs.addresses.map(ptr),
@@ -330,11 +399,66 @@ export async function runDoctor(
   if (dmarcBeforeDkim) checks.push(dmarcBeforeDkim)
   return {
     domain: inputs.domain,
-    checkedAt: new Date((opts.now ?? Date.now)()).toISOString(),
-    ok: !checks.some((c) => failing(c) || (c.required && c.status === 'pending')),
+    checkedAt: new Date(now()).toISOString(),
+    ok: !checks.some((c) => failing(c) || (c.required && (c.status === 'pending' || c.status === 'unknown'))),
     checks,
     ...(negativeTtl === undefined ? {} : { negativeTtl }),
+    ...(negativeTtl === undefined || inputs.publishedAt === undefined
+      ? {}
+      : { publishedAt: new Date(inputs.publishedAt).toISOString() }),
   }
+}
+
+interface Sighting {
+  readonly view: SourceView
+  /** Null when the lookup failed. */
+  readonly result: Result | null
+}
+
+const MAX_IN_FLIGHT = 8
+/** Past the cache time, a name server's write may still take this long to reach all of them. */
+const GRACE_S = 60
+
+const inZone = (zone: string, name: string) => name === zone || name.endsWith(`.${zone}`)
+
+const reasonText = (f: LookupFailure): OnboardText => {
+  switch (f.code) {
+    case 'DNS_TIMEOUT':
+      return say('check.reason.timeout')
+    case 'DNS_SERVFAIL':
+      return say('check.reason.servfail')
+    case 'DNS_REFUSED':
+      return say('check.reason.refused')
+    case 'DNS_ABORTED':
+      return say('check.reason.aborted')
+    default:
+      return say('check.reason.other', { detail: f.message })
+  }
+}
+
+const failedLookup = (f: LookupFailure, resolver: OnboardParam): OnboardText =>
+  say('check.lookup-failed', { lookup: f.lookup, resolver, reason: reasonText(f) })
+
+const resolverOf = (v: SourceView): OnboardParam =>
+  v.kind === 'authority' ? say('check.resolver.authority', { zone: v.name }) : v.name || say('check.resolver.system')
+
+/** The sentence for a lookup error from the check's own resolver. */
+function failedText(err: unknown, resolver: OnboardParam): OnboardText {
+  if (err instanceof LookupError) return failedLookup(err.failure, resolver)
+  return failedLookup({ lookup: '', code: 'DNS_FAILED', message: (err as Error).message }, resolver)
+}
+
+/** Every source's lookup failed. A resolver without TLSA support is a warning, not a failure. */
+function unknown(r: DnsRecord, views: readonly SourceView[]): Result {
+  const failures = views.flatMap((v) => (v.failure ? [v] : []))
+  if (r.type === 'TLSA' && failures.length && failures.every((v) => v.failure?.code === 'DNS_UNSUPPORTED'))
+    return {
+      status: 'warn',
+      found: [],
+      ...note(say('check.tlsa-unsupported', { detail: failures[0]?.failure?.message ?? '' })),
+    }
+  const first = failures[0] as SourceView
+  return { status: 'unknown', found: [], ...note(failedLookup(first.failure as LookupFailure, resolverOf(first))) }
 }
 
 type Query = <K extends DnsRecordType>(name: string, type: K) => Promise<DnsAnswer<DnsRecordMap[K]>>
@@ -576,7 +700,9 @@ function dmarcDkim(checks: readonly DoctorCheck[]): DoctorCheck | null {
   const dmarc = checks.find((c) => c.id === 'dmarc')
   const p = dmarc?.found[0] ? tags(dmarc.found[0]).get('p') : undefined
   if (p !== 'quarantine' && p !== 'reject') return null
-  const dkim = checks.find((c) => c.id.startsWith('dkim:') && c.required && c.status !== 'ok' && c.status !== 'pending')
+  const dkim = checks.find(
+    (c) => c.id.startsWith('dkim:') && c.required && !['ok', 'pending', 'unknown'].includes(c.status),
+  )
   if (!dkim) return null
   const selector = dkim.id.slice('dkim:'.length)
   return {

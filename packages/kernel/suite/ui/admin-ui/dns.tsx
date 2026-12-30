@@ -8,11 +8,12 @@ import {
   type DnsHost,
   type DnsRecord,
   type DoctorReport,
+  type SourceView,
   onboardText,
   recordLabel,
   zoneFile,
 } from '../../src/admin-ui/onboard.ts'
-import { severityOf } from '../../src/admin-ui/dns-status.ts'
+import { failureReason, severityOf } from '../../src/admin-ui/dns-status.ts'
 import { reportCounts } from '../../src/admin-ui/wizard.ts'
 import { saveFile } from '../shared/save-file.ts'
 import { Trans, useT } from './i18n.tsx'
@@ -118,8 +119,53 @@ const STATUS = {
   missing: { label: 'status.missing', count: 'count.missing' },
   wrong: { label: 'status.wrong', count: 'count.wrong' },
   warn: { label: 'status.warn', count: 'count.warn' },
+  unknown: { label: 'status.unknown', count: 'count.unknown' },
   error: { label: 'status.error', count: 'count.error' },
 } as const satisfies Readonly<Record<CheckStatus, { label: string; count: string }>>
+
+/** What each source saw of a record: the zone's name servers and every resolver asked. */
+function Sources({ views }: { views: readonly SourceView[] }): JSX.Element {
+  const t = useT(adminDns)
+  const o = useT(onboard)
+  const who = (v: SourceView) =>
+    v.kind === 'authority'
+      ? t('source.authority', { zone: v.name })
+      : v.local
+        ? v.name
+          ? t('source.local', { name: v.name })
+          : t('source.localSystem')
+        : v.name
+          ? t('source.resolver', { name: v.name })
+          : t('source.system')
+  const what = (v: SourceView) => {
+    switch (v.sight) {
+      case 'seen':
+        return t('sight.seen')
+      case 'missing':
+        return v.cachedFor ? t('sight.missingCached', { count: Math.ceil(v.cachedFor / 60) }) : t('sight.missing')
+      case 'wrong':
+        return t('sight.wrong', { found: v.found.join(', ') })
+      case 'unknown':
+        return t('sight.unknown', {
+          lookup: v.failure?.lookup ?? '',
+          reason: v.failure ? onboardText(failureReason(v.failure), v.failure.message, o) : '',
+        })
+    }
+  }
+  return (
+    <ul class="dns-sources small-text" aria-label={t('sources.label')}>
+      {views.map((v) => (
+        <li
+          key={`${v.kind}:${v.name}`}
+          data-source={v.kind === 'authority' ? 'authority' : v.name || 'system'}
+          data-sight={v.sight}
+        >
+          <strong>{who(v)}</strong> {what(v)}
+        </li>
+      ))}
+    </ul>
+  )
+}
 
 /** `highlight`: the check a warning linked to, marked and scrolled into view. */
 export function DoctorTable({
@@ -133,6 +179,7 @@ export function DoctorTable({
   const o = useT(onboard)
   const counts = reportCounts(report)
   const waiting = !report.checks.some((c) => c.required && severityOf(c) === 'error')
+  const stillLooking = report.checks.some((c) => c.required && c.status === 'pending')
   useEffect(() => {
     if (highlight)
       document.querySelector(`tr[data-check="${CSS.escape(highlight)}"]`)?.scrollIntoView({ block: 'center' })
@@ -141,7 +188,13 @@ export function DoctorTable({
     <>
       <div role="status" class={`doctor-summary ${report.ok ? 'doctor-ok' : 'doctor-err'}`}>
         <Badge kind={report.ok ? 'ok' : waiting ? 'pending' : 'error'}>
-          {report.ok ? t('doctor.ok') : waiting ? t('doctor.waiting') : t('doctor.attention')}
+          {report.ok
+            ? t('doctor.ok')
+            : !waiting
+              ? t('doctor.attention')
+              : stillLooking
+                ? t('doctor.waiting')
+                : t('doctor.unknown')}
         </Badge>
         <span class="tnum doctor-counts">
           {Object.entries(counts)
@@ -177,7 +230,10 @@ export function DoctorTable({
               <td>
                 <Badge kind={c.status}>{t(STATUS[c.status].label)}</Badge>
               </td>
-              <td class="mono break">{c.found.join(', ') || '—'}</td>
+              <td class="break">
+                <span class="mono">{c.found.join(', ') || '—'}</span>
+                {c.sources ? <Sources views={c.sources} /> : null}
+              </td>
               <td class="break">
                 {onboardText(c.text, c.message, o)}
                 {c.fix && c.status !== 'ok' ? (

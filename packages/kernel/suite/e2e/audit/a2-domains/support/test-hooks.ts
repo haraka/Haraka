@@ -30,7 +30,15 @@ export function service(ctx: ServiceContext): HarakaService {
     }
     // a resolver cache still holding "no record" for these names; DELETE lets it expire
     if (request.method === 'POST' && path === '/__test/dns/hold') {
-      zone.hold(((await request.json()) as { names: string[] }).names)
+      const { names, resolver, ttl } = (await request.json()) as { names: string[]; resolver?: string; ttl?: number }
+      if (resolver) zone.holdAt(resolver, names, ttl ?? 300)
+      else zone.hold(names)
+      return new Response(null, { status: 204 })
+    }
+    // a recursive resolver of the check that fails every query (SERVFAIL, timeout or refused); `fail: null` repairs it
+    if (request.method === 'POST' && path === '/__test/dns/fail') {
+      const { resolver, fail } = (await request.json()) as { resolver: string; fail: 'DNS_SERVFAIL' | null }
+      zone.failAt(resolver, fail)
       return new Response(null, { status: 204 })
     }
     if (request.method === 'DELETE' && path === '/__test/dns/hold') {
