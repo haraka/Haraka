@@ -3,6 +3,7 @@
 // and passes back any errors seen on the ongoing server to the
 // originating server.
 
+import net from 'node:net'
 import url from 'node:url'
 
 import * as net_utils from '@haraka/net-utils'
@@ -526,6 +527,54 @@ export function route(next, hmail, route) {
     )
 }
 
+// The mode that queue_forward uses with `host`, after the plugin's [tls] section. Outbound doesn't apply that section.
+function get_plugin_tls_mode(plugin, host, tls) {
+    const { force_tls_hosts = [], no_tls_hosts = [], rejectUnauthorized } = plugin.tls_options ?? {}
+    // queue_forward also matches the address it connects to. For a host name it isn't known here, so any could match.
+    const may_match = !net.isIP(host) && force_tls_hosts.some((item) => net.isIP(String(item).split('/')[0]))
+    if (may_match || net_utils.ip_in_list(force_tls_hosts, host)) return 'verified'
+    if (net_utils.ip_in_list(no_tls_hosts, host)) return 'none'
+    return rejectUnauthorized && tls !== 'none' ? 'verified' : tls
+}
+
+// Adds the login and TLS mode that go with the destination of a domain section, when `mx` lacks them.
+// Outbound holds a login back until the session is encrypted, unless the mode is `none`. So the login needs a mode
+// that says which: with any other, mail to a host without STARTTLS would wait for it and bounce.
+// It also needs the mode that queue_forward would use, or a login for a verified host could go to an impostor.
+export function add_route_login(mx, cfg) {
+    if (cfg.forwarding_host_pool) return // outbound doesn't use the pool
+
+    const route = cfg.host ? cfg : { ...this.cfg.main, ...cfg }
+    // enable_tls is always set in [main], so only `tls` tells what the operator chose
+    const tls = mx.tls ?? tls_socket.get_tls_mode({ tls: route.tls })
+    const is_plaintext = tls === 'none' && String(route.tls).toLowerCase() === 'none'
+    const is_mandatory = tls_socket.is_tls_mandatory(tls)
+    const plugin_tls = get_plugin_tls_mode(this, mx.exchange, tls)
+    if (is_mandatory && plugin_tls !== 'none') mx.tls = tls
+
+    if (plugin_tls !== tls || !(is_plaintext || is_mandatory)) {
+        if (route.auth_user && route.auth_pass && !(mx.auth_user && mx.auth_pass)) {
+            const modes = plugin_tls === tls ? 'required, verified or none' : plugin_tls
+            this.logwarn(`outbound to ${mx.exchange} won't use the login, set tls to ${modes}`)
+        }
+        return
+    }
+
+    mx.tls = tls
+    for (const o of ['auth_type', 'auth_user', 'auth_pass']) {
+        if (route[o] !== undefined) mx[o] = route[o]
+    }
+}
+
+// queue.next_hop can come from another plugin
+function is_own_next_hop(plugin, cfg, next_hop) {
+    try {
+        return plugin.get_next_hop(cfg) === next_hop
+    } catch {
+        return false // an invalid host
+    }
+}
+
 export function find_mx(next, hmail, domain) {
     const qw = hmail.todo.notes.get('queue.wants')
     if (qw && !['smtp_forward', 'outbound'].includes(qw)) return next()
@@ -535,9 +584,11 @@ export function find_mx(next, hmail, domain) {
     const cfg = this.route_for(dom)
     const tls = cfg && tls_socket.get_tls_mode(cfg)
 
-    if (qw === 'smtp_forward' && hmail.todo.notes.get('queue.next_hop')) {
-        const mx = this.get_mx_next_hop(hmail.todo.notes.get('queue.next_hop'))
+    const next_hop = hmail.todo.notes.get('queue.next_hop')
+    if (qw === 'smtp_forward' && next_hop) {
+        const mx = this.get_mx_next_hop(next_hop)
         if (tls) mx.tls = tls
+        if (cfg && is_own_next_hop(this, cfg, next_hop)) this.add_route_login(mx, cfg)
         return next(OK, mx)
     }
 
@@ -561,6 +612,7 @@ export function find_mx(next, hmail, domain) {
     }
 
     if (tls) mx.tls = tls
+    this.add_route_login(mx, cfg)
 
     next(OK, mx)
 }
