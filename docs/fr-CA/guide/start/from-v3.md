@@ -91,7 +91,7 @@ Exécutez-le ensuite depuis une unité systemd sous cet utilisateur, avec `ExecS
 
 Chaque différence, avec la correspondance de configuration :
 [Mise à niveau depuis Haraka v3](../../../../packages/kernel/haraka/v3-to-v4.md) (en anglais). Chaque module d’extension
-vérifié par rapport à v3, avec son résultat : [parité des modules d’extension v3](../../../reference/v3-plugin-parity.md)
+vérifié par rapport à v3, avec son résultat : [parité des modules d’extension v3](../../reference/v3-plugin-parity.md)
 (en anglais).
 
 ## Revenir à v3 {#going-back-to-v3}
