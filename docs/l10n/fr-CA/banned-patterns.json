@@ -7,7 +7,7 @@
       "flags": "iu",
       "use": "courriel",
       "reason": "OQLF: courriel replaces e-mail and email in Quebec French.",
-      "allow": []
+      "allow": ["Email/", "jmap.email."]
     },
     {
       "id": "fr.term.mail",
@@ -15,7 +15,19 @@
       "flags": "iu",
       "use": "courriel (or message)",
       "reason": "France French or anglicism; Quebec says courriel for the medium and message for one item.",
-      "allow": ["Haraka Mail", "Apple Mail", "K-9 Mail", "Apps → Mail", "MAIL FROM", "MAIL/RCPT"]
+      "allow": [
+        "Haraka Mail",
+        "Apple Mail",
+        "K-9 Mail",
+        "Apps → Mail",
+        "MAIL FROM",
+        "MAIL/RCPT",
+        "jmap-mail-sharing",
+        "mcp.mail.",
+        "mail_search",
+        "mail_send",
+        "mail:send"
+      ]
     },
     {
       "id": "fr.term.mel",
@@ -31,7 +43,7 @@
       "flags": "iu",
       "use": "boîte aux lettres, or dossier for one mailbox",
       "reason": "Anglicism; the glossary separates the account store (boîte aux lettres) from one folder (dossier).",
-      "allow": []
+      "allow": ["Mailbox/", "Mailbox, Calendar et AddressBook", "jmap.mailbox."]
     },
     {
       "id": "fr.term.mailing",
@@ -63,7 +75,7 @@
       "flags": "iu",
       "use": "boîte de réception",
       "reason": "Untranslated folder name leaking from the server default; France and English wording.",
-      "allow": []
+      "allow": ["dav.inbox"]
     },
     {
       "id": "fr.term.trash",
@@ -79,7 +91,12 @@
       "flags": "iu",
       "use": "brouillon",
       "reason": "Untranslated folder name leaking from the server default.",
-      "allow": ["draft-ietf-jmap-filenode-22"]
+      "allow": [
+        "draft-ietf-jmap-filenode-22",
+        "draft-pot",
+        "draft-ietf-jmap-calendars-35",
+        "draft-ietf-jmap-mail-sharing-03"
+      ]
     },
     {
       "id": "fr.term.snooze",
@@ -383,7 +400,7 @@
       "flags": "iu",
       "use": "mise à jour, mettre à jour",
       "reason": "Anglicism.",
-      "allow": []
+      "allow": ["jmap.event.update", "dav.put.update"]
     },
     {
       "id": "fr.anglicism.supporter",

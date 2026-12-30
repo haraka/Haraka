@@ -30,7 +30,7 @@ One `validateName` serves every protocol.
 | Uniqueness | Per folder, ignoring case (`foldName`). The typed case is kept. JMAP `caseInsensitiveNames: true`. |
 | Unicode | Stored as NFC. JMAP refuses other forms; WebDAV normalises first. |
 | Name length | 255 UTF-8 bytes (`MAX_NAME_BYTES`) |
-| Forbidden | `/`, NUL, control characters (C0, DEL, C1), lone surrogates, U+FFFE, U+FFFF, `< > : " \ | ? *`, the names `.` and `..`, a trailing space or dot |
+| Forbidden | `/`, NUL, control characters (C0, DEL, C1), lone surrogates, U+FFFE, U+FFFF, `< > : " \ \| ? *`, the names `.` and `..`, a trailing space or dot |
 | Reserved at the top level | `Trash`, `Shared with me` |
 | Depth | 32 levels (`MAX_DEPTH`); a top-level node is level 1 |
 | Path | 1 024 bytes (`MAX_PATH_BYTES`) |
