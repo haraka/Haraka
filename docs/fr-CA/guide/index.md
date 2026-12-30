@@ -46,4 +46,4 @@ Les [guides](guides.md) couvrent chaque sujet :
 - [Localiser un module d’extension](plugins/localizing.md) : un catalogue en anglais et en français
   canadien pour le texte qu’écrit un module d’extension.
 - [Le kit de test](../../../packages/kernel/testing/README.md) (en anglais)
-- [Parité des modules d’extension v3](../../reference/v3-plugin-parity.md) (en anglais)
+- [Parité des modules d’extension v3](../reference/v3-plugin-parity.md)
