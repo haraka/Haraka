@@ -357,22 +357,49 @@ export class Kernel<H extends HookMapShape<H>> implements HookKernel<H> {
     return new LifecyclePhase(this.#host, hook, info, plan, view, args as readonly unknown[]).start()
   }
 
-  /** Returns at once; handlers run in a microtask, after the caller has written its reply. Errors are only logged. */
-  observe<N extends ObserveHookName<H>>(hook: N, target: HookTarget<H, N>, ...args: HookArgs<H, N>): void {
-    const { view, plan } = this.#view(hook, target)
+  /**
+   * Handlers run in a microtask, after the caller has written its reply. The result settles once every handler has
+   * settled or the hook's deadline has passed (a handler's own `timeout_ms` extends it); it never rejects, a failing
+   * handler is only logged. A caller that needs the observers done before its next step awaits it; there is nothing to
+   * await when no handler applies.
+   */
+  observe<N extends ObserveHookName<H>>(
+    hook: N,
+    target: HookTarget<H, N>,
+    ...args: HookArgs<H, N>
+  ): MaybePromise<void> {
+    const { info, view, plan } = this.#view(hook, target)
     if (plan === EMPTY_PLAN) return
-    queueMicrotask(() => {
-      const run = new ObserveRun(view, this.services, this.log)
-      for (const entry of plan.entries) {
-        const failed = (err: unknown, failure: PluginFailure) => this.#failed(entry, hook, failure, err, view, 'error')
-        try {
-          const r = entry.fn(new HookContext(run, entry), ...args)
-          if (r instanceof Promise) r.catch((err: unknown) => failed(err, 'reject'))
-        } catch (err) {
-          failed(err, 'throw')
+    return new Promise<void>((settled) =>
+      queueMicrotask(() => {
+        const run = new ObserveRun(view, this.services, this.log)
+        const running: Promise<unknown>[] = []
+        let waitMs = info.deadlineMs ?? this.#host.deadlineMs
+        for (const entry of plan.entries) {
+          waitMs = Math.max(waitMs, entry.timeoutMs)
+          const failed = (err: unknown, failure: PluginFailure) =>
+            this.#failed(entry, hook, failure, err, view, 'error')
+          try {
+            const r = entry.fn(new HookContext(run, entry), ...args)
+            if (r instanceof Promise) running.push(r.then(undefined, (err: unknown) => failed(err, 'reject')))
+          } catch (err) {
+            failed(err, 'throw')
+          }
         }
-      }
-    })
+        if (running.length === 0) return settled()
+        const timer = setTimeout(() => {
+          this.log
+            .child({ ...view.logContext, origin: 'core' })
+            .warn(`${hook} observers still running after ${waitMs} ms: not waited for`)
+          settled()
+        }, waitMs)
+        timer.unref()
+        void Promise.all(running).then(() => {
+          clearTimeout(timer)
+          settled()
+        })
+      }),
+    )
   }
 
   plans(): readonly ChainPlan[] {

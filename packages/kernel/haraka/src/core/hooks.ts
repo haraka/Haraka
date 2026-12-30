@@ -13,7 +13,9 @@ import type { MaybePromise } from './util.ts'
  *   which the policy turns into that phase's decision.
  * - lifecycle: every handler runs, in order, awaited, returning nothing, bounded by the phase deadline. `on_error`
  *   applies: a crash is a 4xx (421 at connect), and an `init_*` crash stops startup with the plugin named.
- * - observe: after the reply is written; never delays the protocol; errors are only logged.
+ * - observe: after the reply is written; errors are only logged. `observe` returns a promise that settles when every
+ *   handler has, or at the deadline. SMTP awaits it for `queue_ok`, so the next command waits for the handlers; no
+ *   other caller waits.
  */
 export type HookKind = 'decide' | 'provide' | 'transform' | 'check' | 'lifecycle' | 'observe'
 

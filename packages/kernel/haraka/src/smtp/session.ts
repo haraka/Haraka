@@ -10,6 +10,7 @@ import type {
   DomainName,
   Logger,
   ListenerInfo,
+  MaybePromise,
   Recipient,
   Tempfail,
   TransactionId,
@@ -186,6 +187,8 @@ export function postmasterAddress(configured: string): string {
 }
 
 const EIGHT_BIT = new Set(['8BITMIME', 'BINARYMIME'])
+
+type TransactionOutcome = 'queued' | 'rejected' | 'tempfailed' | 'reset' | 'aborted'
 
 const b64 = (data: Uint8Array) => Buffer.from(data).toString('base64')
 
@@ -579,13 +582,18 @@ export class SessionDriver implements CompatHost {
     this.#submit(r(250, undefined, greeting, ...value))
   }
 
-  async #resetTransaction(): Promise<void> {
+  #resetTransaction(): MaybePromise<void> {
     if (this.session.transaction === null) return
-    this.#endTransaction('reset')
-    await this.#rt.kernel.lifecycle('reset_transaction', this.session)
+    return this.#endAfter('reset', this.#rt.kernel.lifecycle('reset_transaction', this.session))
   }
 
-  #endTransaction(outcome: 'queued' | 'rejected' | 'tempfailed' | 'reset' | 'aborted'): void {
+  /** v3 plugins' `reset_transaction` hooks read `connection.transaction`: it ends once they are done. */
+  #endAfter(outcome: TransactionOutcome, hooks: MaybePromise<unknown>): MaybePromise<void> {
+    if (!(hooks instanceof Promise)) return this.#endTransaction(outcome)
+    return hooks.then(() => this.#endTransaction(outcome))
+  }
+
+  #endTransaction(outcome: TransactionOutcome): void {
     const txn = this.session.transaction
     // a disconnect ended it already (`closed`)
     if (txn === null) return
@@ -1081,10 +1089,7 @@ export class SessionDriver implements CompatHost {
       txn.legacy.rcpt_to = rcpts.filter((a) => !txn.dropped.has(a))
       if (txn.legacy.rcpt_to.length === 0) {
         const receipt = { id: txn.id as string }
-        const reply = queueReply(receipt, txn.id as string)
-        this.#submit(r(250, '2.0.0', reply))
-        kernel.observe('queue_ok', txn, receipt, reply)
-        return this.#finish('queued')
+        return this.#queued(txn, receipt, queueReply(receipt, txn.id as string))
       }
     }
     const hook = txn.relaying ? 'queue_outbound' : 'queue'
@@ -1146,13 +1151,17 @@ export class SessionDriver implements CompatHost {
         }
       }
     }
-    const reply = queueReply(receipt, txn.id as string)
-    this.#submit(r(250, '2.0.0', reply))
-    kernel.observe('queue_ok', txn, receipt, reply)
-    this.#finish('queued')
+    return this.#queued(txn, receipt, queueReply(receipt, txn.id as string))
   }
 
-  #finish(outcome: 'queued' | 'rejected' | 'tempfailed'): Promise<void> {
+  /** The 250, then the `queue_ok` observers; the transaction ends when they and `reset_transaction` have run. */
+  #queued(txn: SmtpTransaction, receipt: QueueReceipt, reply: string): MaybePromise<void> {
+    this.#submit(r(250, '2.0.0', reply))
+    const observed = this.#rt.kernel.observe('queue_ok', txn, receipt, reply)
+    return observed instanceof Promise ? observed.then(() => this.#finish('queued')) : this.#finish('queued')
+  }
+
+  #finish(outcome: 'queued' | 'rejected' | 'tempfailed'): MaybePromise<void> {
     const s = this.session
     const key = outcome === 'queued' ? 'accept' : outcome === 'tempfailed' ? 'tempfail' : 'reject'
     s.state.msgCount[key]++
@@ -1170,8 +1179,7 @@ export class SessionDriver implements CompatHost {
           outcome,
         })
     }
-    this.#endTransaction(outcome)
-    return Promise.resolve(this.#rt.kernel.lifecycle('reset_transaction', s)).then(() => undefined)
+    return this.#endAfter(outcome, this.#rt.kernel.lifecycle('reset_transaction', s))
   }
 
   /**
@@ -1223,7 +1231,7 @@ export class SessionDriver implements CompatHost {
 
   // --- STARTTLS, AUTH, XCLIENT
 
-  #tlsUp(tls: TlsInfo): Promise<void> {
+  #tlsUp(tls: TlsInfo): MaybePromise<void> {
     const s = this.session
     s.tls = tls
     s.state.tls = {

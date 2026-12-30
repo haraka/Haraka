@@ -73,7 +73,10 @@ export interface HookKernel<H extends HookMapShape<H>> {
     target: HookTarget<H, N>,
     ...args: HookArgs<H, N>
   ): MaybePromise<LifecycleOutcome>
-  /** Returns at once; handlers run after the reply is written. */
-  observe<N extends ObserveHookName<H>>(hook: N, target: HookTarget<H, N>, ...args: HookArgs<H, N>): void
+  /**
+   * Handlers run after the reply is written. The result settles when they all have, or at the hook's deadline, and
+   * never rejects: await it to keep the next protocol step behind the observers. Nothing to await when none applies.
+   */
+  observe<N extends ObserveHookName<H>>(hook: N, target: HookTarget<H, N>, ...args: HookArgs<H, N>): MaybePromise<void>
   plans(): readonly ChainPlan[]
 }

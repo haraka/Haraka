@@ -139,7 +139,7 @@ copy.
 | `received_line:1468` | `#received` | Same wording; prepended at end of DATA, not at DATA start |
 | `auth_results:1495`, `auth_results_clean:1530` | `connection.auth_results()` in the compat view; `smtp.ini [headers] clean_auth_results` | Incoming A-R renamed to `Original-Authentication-Results` (RFC 8601 §5). The native `auth_results` policy writes one field for the mailauth checks |
 | `queue_outbound_respond:1795`, `queue_respond:1869`, `queue_msg:1753` | `#queue` | `queue`/`queue_outbound` are `provide` hooks returning a `QueueReceipt`. With no provider the core default enqueues (below). v3's `queue` without a plugin answered 451 |
-| `queue_ok_respond:1922` | `queue_ok` `observe` | Runs after the 250 is written |
+| `queue_ok_respond:1922` | `queue_ok` `observe` | Runs after the 250 is written, before `reset_transaction`; the transaction stays bound until both are done and the next command waits for them (v3 `reset_transaction:788` paused the connection) |
 | `rset`, `quit`, `reset_transaction` | `lifecycle` hooks | Run every handler, awaited, no verdicts |
 | `cmd_internalcmd:1263` | removed | It ran any master method named over SMTP |
 | `respond:529` + `loop_respond:718` (LOOP after a connect refusal) | `#submit`, `#bannerReply` | v3 LOOP kept: after a 554 at connect every later command but QUIT gets 503 (v3 3.5.2); 421 closes |
@@ -156,7 +156,7 @@ kinds with typed decisions (`packages/kernel/haraka/src/core/hooks.ts`, `decisio
 | `transform` | each handler gets the previous value | `capabilities`; new: `body_filter`, outbound `route`, `tls_policy`, `select_egress` |
 | `check` | parallel inside a decide phase; returns findings, policy decides | new (`defineCheck`) |
 | `lifecycle` | every handler, in order, awaited, no verdict | `connect_init`, `rset`, `quit`, `reset_transaction`, `init_master`, `init_child`, `pre_send_trans_email` |
-| `observe` | after the reply is written; never delays the protocol | `queue_ok`, `disconnect`, `log`, outbound `delivered`; new `delayed` |
+| `observe` | after the reply is written; settles with its handlers or at the deadline, and only SMTP awaits it (`queue_ok`) | `queue_ok`, `disconnect`, `log`, outbound `delivered`; new `delayed` |
 
 | v3 `next(…)` | v4 return |
 | --- | --- |
