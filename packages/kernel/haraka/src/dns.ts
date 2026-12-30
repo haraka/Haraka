@@ -33,6 +33,11 @@ const lookedUp = (
 /** RFC 5891 §5.3, RFC 6055: DNS carries A-labels. A name the IDNA mapping refuses is left as it is. */
 export const dnsName = (name: string): string => domainToASCII(name) || name
 
+const resolversOf = new WeakMap<DnsResolver, Resolver>()
+
+/** The name servers a `systemResolver` asks, in order; null for any other `DnsResolver`. */
+export const systemServers = (dns: DnsResolver): string[] | null => resolversOf.get(dns)?.getServers() ?? null
+
 /** The default DNS service: node:dns with the system resolvers. No DNSSEC AD bit, so `authenticated` is false. */
 export function systemResolver(resolver = new Resolver()): DnsResolver {
   const answer = <T>(records: readonly T[], nxdomain = false): DnsAnswer<T> => ({
@@ -65,7 +70,7 @@ export function systemResolver(resolver = new Resolver()): DnsResolver {
         throw new HarakaError('DNS_UNSUPPORTED', 'TLSA lookups need a DNSSEC-aware resolver', { temporary: false })
     }
   }
-  return {
+  const service: DnsResolver = {
     async resolve<K extends DnsRecordType>(typed: string, type: K, signal?: AbortSignal) {
       signal?.throwIfAborted()
       const name = dnsName(typed)
@@ -111,4 +116,6 @@ export function systemResolver(resolver = new Resolver()): DnsResolver {
       }
     },
   }
+  resolversOf.set(service, resolver)
+  return service
 }

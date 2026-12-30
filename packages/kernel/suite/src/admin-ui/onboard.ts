@@ -22,8 +22,25 @@ export interface DnsRecord {
   readonly required: boolean
 }
 
-/** `pending`: on the zone's name servers, not yet through the resolver's cache. */
-export type CheckStatus = 'ok' | 'pending' | 'missing' | 'wrong' | 'warn' | 'error'
+/**
+ * `pending`: on the zone's name servers, no independent resolver shows it yet. `unknown`: a lookup failed, so the check
+ * could not tell. `error`: an HTTPS probe could not connect.
+ */
+export type CheckStatus = 'ok' | 'pending' | 'missing' | 'wrong' | 'warn' | 'error' | 'unknown'
+
+/** One source's view of a record: the zone's name servers or one resolver. */
+export interface SourceView {
+  readonly kind: 'authority' | 'resolver'
+  /** The zone (authority) or the resolver's address; empty for the server's system resolvers. */
+  readonly name: string
+  /** A resolver on this machine, which keeps a cache of its own. */
+  readonly local: boolean
+  readonly sight: 'seen' | 'missing' | 'wrong' | 'unknown'
+  readonly found: readonly string[]
+  /** Seconds the resolver may still answer "no such record" from its cache. */
+  readonly cachedFor?: number
+  readonly failure?: { readonly lookup: string; readonly code: string; readonly message: string }
+}
 
 export interface DoctorCheck {
   readonly id: string
@@ -38,6 +55,8 @@ export interface DoctorCheck {
   readonly fix?: string
   /** A failing required check (or reverse DNS) fails the report; others are advice. */
   readonly required: boolean
+  /** What each source saw, when they did not all see the record. */
+  readonly sources?: readonly SourceView[]
 }
 
 export interface DoctorReport {
@@ -48,6 +67,8 @@ export interface DoctorReport {
   readonly checks: readonly DoctorCheck[]
   /** With a pending check: how long resolvers may cache "no record" in the zone, in seconds. */
   readonly negativeTtl?: number
+  /** With a pending check: when the records were published through this server. */
+  readonly publishedAt?: string
 }
 
 /** The certificate of a client host name (`mta-sts.`, `autoconfig.`, `autodiscover.`). */

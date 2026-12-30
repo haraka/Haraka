@@ -5,7 +5,17 @@ const SET = 'Définissez {type} {name} {value}'
 const ONLY_MOVING = '(seulement si vous déplacez ici les courriels du domaine)'
 
 const fr: Translation<typeof onboard.en> = {
-  'check.lookup-failed': 'Échec de la recherche DNS\u00a0: {detail}',
+  'check.lookup-failed':
+    'Recherche de {lookup} impossible ({resolver})\u00a0: {reason}. Ce n’est pas un verdict sur l’enregistrement.',
+  'check.resolver.system': 'résolveur de ce serveur',
+  'check.resolver.authority': 'serveurs de noms de la zone {zone}',
+  'check.reason.timeout': 'aucune réponse à temps',
+  'check.reason.servfail': 'réponse SERVFAIL',
+  'check.reason.refused': 'requête refusée',
+  'check.reason.aborted': 'vérification annulée',
+  'check.reason.other': '{detail}',
+  'check.https-waiting':
+    '{url} n’est pas encore joignable\u00a0: le résolveur de ce serveur ne voit pas l’enregistrement DNS de son hôte, donc la connexion est impossible. La prochaine vérification réessaiera.',
   'check.tlsa-unsupported': 'Impossible de vérifier ici l’enregistrement TLSA\u00a0: {detail}',
   'check.ptr.missing':
     '{ip} n’a pas de DNS inverse (PTR)\u00a0: Gmail, Outlook et la plupart des serveurs de réception rejettent les courriels d’une adresse qui n’en a pas, ou les classent comme pourriels. Demandez à votre fournisseur d’hébergement (celui qui vous a fourni {ip}) de définir son PTR sur {mx}.',
@@ -28,6 +38,13 @@ const fr: Translation<typeof onboard.en> = {
     other:
       'Enregistrement publié sur les serveurs de noms de la zone {zone}. Les caches DNS peuvent conserver l’ancienne réponse jusqu’à {count} minutes, de sorte que certains serveurs de réception ne le voient pas encore.',
   },
+  'check.pending-aged': {
+    one: 'Enregistrement publié sur les serveurs de noms de la zone {zone} il y a {age}\u00a0min. Aucun résolveur indépendant ne le voit encore; les caches DNS peuvent conserver l’ancienne réponse encore {count} minute au plus.',
+    other:
+      'Enregistrement publié sur les serveurs de noms de la zone {zone} il y a {age}\u00a0min. Aucun résolveur indépendant ne le voit encore; les caches DNS peuvent conserver l’ancienne réponse encore {count} minutes au plus.',
+  },
+  'check.stale':
+    'Les serveurs de noms de la zone {zone} ont cet enregistrement, mais aucun résolveur ne le voit {age}\u00a0min après la publication, soit plus que la durée de conservation de l’ancienne réponse permise par la zone ({count}\u00a0min). Vérifiez que les enregistrements NS du domaine chez son bureau d’enregistrement désignent ces serveurs.',
   'check.missing.mx': `Aucun enregistrement MX\u00a0: les courriels destinés à {name} ne peuvent pas atteindre ce serveur. ${SET}`,
   'check.missing.spf': `Aucun enregistrement SPF\u00a0: les courriels envoyés depuis ce serveur échoueront à la vérification SPF. ${SET}`,
   'check.missing.dkim': `Aucun enregistrement de clé DKIM\u00a0: les serveurs de réception ne peuvent pas vérifier les signatures de ce serveur, donc DKIM et DMARC échouent. ${SET}`,

@@ -68,6 +68,7 @@ export interface DnsAnswer<T> {
   readonly records: readonly T[]
   /** DNSSEC authenticated-data bit; DANE needs it (00 §7 v4.x). False when the resolver cannot tell. */
   readonly authenticated: boolean
+  /** Seconds the answer may be cached; of an empty or NXDOMAIN answer, how long "no such record" may be (0: unknown). */
   readonly ttl: number
   /** NXDOMAIN, as distinct from an empty NOERROR answer. */
   readonly nxdomain: boolean

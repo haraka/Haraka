@@ -1445,6 +1445,19 @@ td.value {
   font-size: 13px;
 }
 
+.dns-sources {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  color: var(--muted);
+  font-family: inherit;
+}
+
+.dns-sources strong {
+  color: var(--fg);
+  font-weight: 600;
+}
+
 .doctor-counts {
   color: var(--fg);
   font-weight: 500;

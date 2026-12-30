@@ -136,15 +136,31 @@ records.
    says when every record is visible. With `[acme] enabled`, it also shows the certificate for the `mta-sts`,
    `autoconfig` and `autodiscover` names, which the server orders as soon as their records are published.
 
-#### Why a published record can show as not visible
+#### How the DNS check reads DNS
 
-A check before the publish leaves resolvers with a cached "no such record" answer, and they keep it for the zone's
-negative TTL: the lower of the SOA record's TTL and its MINIMUM field (15 minutes on Route 53). Until it runs out the
-record is **Published, not yet visible** (`pending`), not missing: nothing is wrong, and nothing needs fixing. After
-five minutes the window names the records still waiting and offers **Keep waiting 5 more minutes** or **Close**;
-the DNS check keeps them pending, and the scheduled check looks again once the negative TTL has passed. A resolver
-with several caching nodes (as the AWS VPC resolver has) can answer differently from one check to the next until
-then.
+Each record is looked up at every resolver in `onboard.ini [dns] check_resolvers` (`host` or `host:port`; empty = each
+of this machine's system resolvers on its own, so a cache on the machine does not hide what the others see). A
+resolver on loopback is this server's own cache; list a public resolver there only if you want it asked. A record that
+any resolver does not show is also asked of the zone's name servers, found through its NS records.
+
+- **OK**: a resolver other than this machine's own shows the record (this machine's own, when it is the only one).
+  A stale cache on this machine shows as a note under the record, with the minutes it has left: it does not change the
+  status.
+- **Published, not yet visible** (`pending`): the name servers have the record and no such resolver shows it. The text
+  gives the minutes since the publish and how long caches may hold the old answer: the zone's negative TTL, the lower
+  of the SOA record's TTL and its MINIMUM field (15 minutes on Route 53). A check before a publish leaves such cached
+  "no record" answers; until they expire nothing needs fixing. After five minutes the publish window offers **Keep
+  waiting 5 more minutes** or **Close**.
+- **Warning**: the name servers have the record and no resolver shows it a minute after the negative TTL has passed.
+  A cache cannot explain that: check that the domain's NS records at its registrar name those servers.
+- **Could not check** (`unknown`): a lookup failed (timeout, SERVFAIL, refused). The page names the lookup, the
+  resolver and the reason. It is asked once more after a short pause first, and it never fails the check by itself.
+
+**Found** shows what the deciding source holds; the note under a record lists what each source saw when they differ.
+**Re-check** always asks again; the server keeps no answer between checks. After a publish, and when a re-check finds
+this machine's own resolver holding an old answer the name servers contradict, the server runs
+`<flush_command> flush_zone <name>` (`[dns] flush_command`, default `unbound-control`) and asks again. It does nothing
+when the program is not installed or the setting is empty. Unbound needs `remote-control: control-enable: yes`.
 
 ### Other DNS hosts
 

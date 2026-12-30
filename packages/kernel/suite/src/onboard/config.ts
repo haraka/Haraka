@@ -51,6 +51,20 @@ export const onboardConfigShape = {
     /** A public MX the doctor connects to on port 25, to tell whether outbound SMTP is blocked; empty = no probe. */
     port25_probe: 'string=gmail-smtp-in.l.google.com:25',
   },
+  dns: {
+    /**
+     * Resolvers the DNS check asks, besides the zone's name servers, as `host` or `host:port` (UDP, TCP when
+     * truncated). Empty = this machine's system resolvers, each asked on its own. A public resolver is asked only when
+     * listed here.
+     */
+    check_resolvers: 'list=',
+    /**
+     * After a publish, and on a re-check that finds this server's resolver holding an old answer, this program clears
+     * the written names from the resolver's cache: `<command> flush_zone <name>` (Unbound's `unbound-control`). Skipped
+     * when the program is not installed; empty = never.
+     */
+    flush_command: 'string=unbound-control',
+  },
   monitor: {
     /** Run the doctor for every hosted domain on a schedule; the admin UI warns from the latest reports. */
     enabled: 'bool=true',

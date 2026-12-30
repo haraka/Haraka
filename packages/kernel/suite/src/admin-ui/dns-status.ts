@@ -2,6 +2,7 @@ import { adminDns } from './dns.i18n.ts'
 import type { DoctorCheck } from './onboard.ts'
 import { recordLabel } from './onboard.ts'
 import { formatRoute } from './routes.ts'
+import type { OnboardText } from './onboard-text.ts'
 
 /** A domain's latest DNS check as `/onboard/dns-status` lists it: only the checks that are not `ok`. */
 export interface DomainStatus {
@@ -87,4 +88,17 @@ export function dnsSummary(domains: readonly DomainStatus[] | null): {
       adminDns.t('summary.withAdvice', { count: warning }),
     ].join(' · '),
   }
+}
+
+const REASONS: Readonly<Record<string, string>> = {
+  DNS_TIMEOUT: 'check.reason.timeout',
+  DNS_SERVFAIL: 'check.reason.servfail',
+  DNS_REFUSED: 'check.reason.refused',
+  DNS_ABORTED: 'check.reason.aborted',
+}
+
+/** Why a source's lookup failed, as a message of the onboard namespace. */
+export function failureReason(failure: { readonly code: string; readonly message: string }): OnboardText {
+  const code = REASONS[failure.code]
+  return code ? { code, params: {} } : { code: 'check.reason.other', params: { detail: failure.message } }
 }

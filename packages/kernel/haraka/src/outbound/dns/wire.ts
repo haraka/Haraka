@@ -71,6 +71,7 @@ export interface WireMessage {
   readonly flags: WireFlags
   readonly question: { readonly name: string; readonly type: number } | null
   readonly answers: readonly WireRecord[]
+  readonly authority: readonly WireRecord[]
   /** The OPT record's DO bit (RFC 3225), when the message has one. */
   readonly dnssecOk: boolean
 }
@@ -358,6 +359,7 @@ export function decodeMessage(buf: Buffer): WireMessage {
     question ??= { name, type }
   }
   const answers: WireRecord[] = []
+  const authority: WireRecord[] = []
   let dnssecOk = false
   for (let i = 0; i < an + ns + ar; i++) {
     const name = r.name()
@@ -372,8 +374,9 @@ export function decodeMessage(buf: Buffer): WireMessage {
     }
     const data = readRData(r, type, len)
     if (i < an) answers.push({ name, ttl, data })
+    else if (i < an + ns) authority.push({ name, ttl, data })
   }
-  return { id, flags, question, answers, dnssecOk }
+  return { id, flags, question, answers, authority, dnssecOk }
 }
 
 export const typeName = (code: number): TypeName | undefined => NAMES.get(code)

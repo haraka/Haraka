@@ -181,7 +181,7 @@ describe('doctor', () => {
     assert.equal(reject.autoconfig, 'wrong')
   })
 
-  test('DNS failures are errors; a resolver without TLSA support is a warning; a TLSA answer without DNSSEC too', async () => {
+  test('DNS lookup failures are unknown, no failure; a resolver without TLSA support is a warning; a TLSA answer without DNSSEC too', async () => {
     const zone = zoneOf(records, { ...ptr, 'example.test': { fail: { code: 'DNS_SERVFAIL', types: ['MX'] } } })
     const plain = zoneResolver(zone)
     const noTlsa: DnsResolver = {
@@ -193,9 +193,9 @@ describe('doctor', () => {
       },
     }
     const s = statuses(await runDoctor(inputs, { dns: noTlsa, fetchPolicy: served }))
-    assert.equal(s.mx, 'error')
+    assert.equal(s.mx, 'unknown')
     assert.equal(s['tlsa:mail.example.test'], 'warn')
-    assert.equal(s['ptr:192.0.2.1'], 'error')
+    assert.equal(s['ptr:192.0.2.1'], 'unknown')
     const unsigned = statuses(await runDoctor(inputs, { dns: zoneResolver(zoneOf(records, ptr)), fetchPolicy: served }))
     assert.equal(unsigned['tlsa:mail.example.test'], 'warn')
     const ctl = new AbortController()
@@ -212,7 +212,7 @@ describe('doctor', () => {
       },
       ctl.signal,
     )
-    assert.ok(aborted.checks.every((c) => c.status === 'error'))
+    assert.ok(aborted.checks.every((c) => c.status === 'unknown'))
     assert.ok(!aborted.checks.some((c) => c.id === 'mta-sts-policy'))
   })
 

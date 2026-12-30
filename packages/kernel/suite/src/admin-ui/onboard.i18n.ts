@@ -4,7 +4,16 @@ import { defineNamespace, registerCatalog } from 'haraka/i18n'
 // blocklist answers. The server sends each as `{ code, params }` (the keys below) and keeps the English sentence in
 // `message`, `purpose`, `reason` and `meanings` for API clients; the admin UI renders the codes in the person's language.
 export const onboard = defineNamespace('admin-onboard', {
-  'check.lookup-failed': 'Lookup failed: {detail}',
+  'check.lookup-failed': 'Could not look up {lookup} ({resolver}): {reason}. This is not a verdict on the record.',
+  'check.resolver.system': "this server's resolver",
+  'check.resolver.authority': '{zone} name servers',
+  'check.reason.timeout': 'no answer in time',
+  'check.reason.servfail': 'SERVFAIL answer',
+  'check.reason.refused': 'query refused',
+  'check.reason.aborted': 'check cancelled',
+  'check.reason.other': '{detail}',
+  'check.https-waiting':
+    "{url} is not reachable yet: this server's resolver does not show the DNS record of its host, so it cannot connect. The next check asks again.",
   'check.tlsa-unsupported': 'Cannot check TLSA here: {detail}',
   'check.ptr.missing':
     '{ip} has no reverse DNS (PTR): Gmail, Outlook and most receivers reject or junk mail from an address without one. Ask your hosting provider (whoever gave you {ip}) to set its PTR to {mx}.',
@@ -27,6 +36,13 @@ export const onboard = defineNamespace('admin-onboard', {
     other:
       'Published on the {zone} name servers. DNS caches can hold the old answer for up to {count} minutes, so some receivers do not see it yet.',
   },
+  'check.pending-aged': {
+    one: 'Published on the {zone} name servers {age} min ago. No independent resolver shows it yet; DNS caches can hold the old answer for up to {count} more minute.',
+    other:
+      'Published on the {zone} name servers {age} min ago. No independent resolver shows it yet; DNS caches can hold the old answer for up to {count} more minutes.',
+  },
+  'check.stale':
+    'The {zone} name servers have this record, but no resolver shows it {age} min after publishing, longer than the zone lets caches hold the old answer ({count} min). Check that the domain’s NS records at its registrar name these servers.',
   'check.missing.mx': 'No MX record: mail for {name} cannot reach this server. Set {type} {name} {value}',
   'check.missing.spf': 'No SPF record: mail from this server will fail SPF. Set {type} {name} {value}',
   'check.missing.dkim':

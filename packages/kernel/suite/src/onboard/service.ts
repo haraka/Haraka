@@ -7,11 +7,20 @@ import { schema } from '@haraka/config/schema'
 import { type Cancellable, type DnsResolver, dnsServiceRef, metricsServiceRef, type PrincipalId } from 'haraka/core'
 import { firstProcess } from 'haraka/extension'
 import { compileShaping, outboundConfigSchema, type ShapingLayer, shapingLayerSchema } from 'haraka/outbound'
-import { adminTokenRef, configDirOf, plainHttpRef, readSmtpConfig } from 'haraka'
+import { adminTokenRef, configDirOf, plainHttpRef, readSmtpConfig, systemServers } from 'haraka'
 import type { HarakaService, HttpMount, ServiceContext, ServiceFactory } from 'haraka'
 import { createAcmeManager } from './acme/index.ts'
 import type { AcmeManagerLike } from './certificates.ts'
+import {
+  checkResolvers,
+  checkResolversRef,
+  commandFlush,
+  flushZones,
+  type ResolverFlush,
+  resolverFlushRef,
+} from './check-resolvers.ts'
 import { type OnboardConfig, onboardConfigShape } from './config.ts'
+import type { CheckResolver } from './lookup.ts'
 import type { DkimKeyFile } from './dkim.ts'
 import { dkimKeysRef, openDkimKeys } from './dkim-service.ts'
 import { authoritativeOnly, dnsAuthorityRef, findAuthority } from './authority.ts'
@@ -158,24 +167,40 @@ export function onboardService(opts: OnboardServiceOptions = {}): ServiceFactory
 
     /** The probe's answer holds for a while: every domain's check in a round shares it. */
     let probed: { target: string; at: number; open: Promise<boolean> } | undefined
-    const probePort25 = (target: string) => () => {
+    const probePort25 = (target: string, fresh: boolean) => () => {
       const now = (opts.now ?? Date.now)()
       // its own deadline: an aborted request must not leave "blocked" in the cache
-      if (probed?.target !== target || now - probed.at > PROBE_CACHE_MS)
+      if (fresh || probed?.target !== target || now - probed.at > PROBE_CACHE_MS)
         probed = { target, at: now, open: port25Probe(target)(AbortSignal.timeout(cfg().doctor.timeout)) }
       return probed.open
     }
 
     const authorityOf = () => ctx.services.find(dnsAuthorityRef) ?? findAuthority(dns())
-    const doctorOptions = () => ({
-      dns: dns(),
-      authority: authorityOf(),
-      timeoutMs: cfg().doctor.timeout,
-      ...(opts.fetchPolicy ? { fetchPolicy: opts.fetchPolicy } : {}),
-      ...(opts.fetchRedirect ? { fetchRedirect: opts.fetchRedirect } : {}),
-      ...(opts.now ? { now: opts.now } : {}),
-      ...(cfg().doctor.port25_probe ? { probePort25: probePort25(cfg().doctor.port25_probe) } : {}),
-    })
+    /** The listed resolvers; else each of the system's when that is the server's DNS service; else its one resolver. */
+    const recursive = (): readonly CheckResolver[] | undefined => {
+      const given = ctx.services.find(checkResolversRef)
+      if (given) return given
+      const listed = cfg().dns.check_resolvers
+      const specs = listed.length ? listed : (systemServers(dns()) ?? [])
+      const found = checkResolvers(specs, cfg().doctor.timeout)
+      return found.length ? found : undefined
+    }
+    const flush: ResolverFlush = (zones, signal) =>
+      (ctx.services.find(resolverFlushRef) ?? commandFlush(cfg().dns.flush_command, log))(zones, signal)
+    /** `fresh`: an explicit request, so no answer of ours is reused. */
+    const doctorOptions = (fresh: boolean) => {
+      const resolvers = recursive()
+      return {
+        dns: dns(),
+        authority: authorityOf(),
+        ...(resolvers ? { resolvers } : {}),
+        timeoutMs: cfg().doctor.timeout,
+        ...(opts.fetchPolicy ? { fetchPolicy: opts.fetchPolicy } : {}),
+        ...(opts.fetchRedirect ? { fetchRedirect: opts.fetchRedirect } : {}),
+        ...(opts.now ? { now: opts.now } : {}),
+        ...(cfg().doctor.port25_probe ? { probePort25: probePort25(cfg().doctor.port25_probe, fresh) } : {}),
+      }
+    }
 
     const secret = (await ctx.config.load('auth.ini', schema(authConfigShape))).current().value.main.secret_key
     const store = new PublishStore(
@@ -187,22 +212,27 @@ export function onboardService(opts: OnboardServiceOptions = {}): ServiceFactory
       providers: ctx.services.find(dnsProvidersRef) ?? defaultProviders,
       host: (domain, signal) => detectDnsHost(domain, dns(), signal),
       records: (domain) => records(domain),
+      onWritten: (domain, names, signal) => flush(flushZones(domain, names), signal).then(() => undefined),
       tenantOf: async (domain, signal) => (await directory?.domain(domain, signal))?.tenant ?? null,
       now: opts.now ?? Date.now,
     })
 
-    const check = async (domain: string, signal: Cancellable) => {
+    /** `published`: the records were just written; `fresh`: an explicit request. The monitor's rounds are neither. */
+    const check = async (domain: string, signal: Cancellable, o: { published?: boolean; fresh?: boolean } = {}) => {
       const c = cfg()
+      const now = (opts.now ?? Date.now)()
+      const publishedAt = o.published ? now : Date.parse(monitor.latest(domain)?.publishedAt ?? '')
       const report = await runDoctor(
         {
           domain,
           records: await records(domain),
+          ...(Number.isNaN(publishedAt) ? {} : { publishedAt }),
           mxHosts: mxHosts({ config: c, me: ctx.me }),
           addresses: [...c.main.ipv4, ...c.main.ipv6],
           mtaStsPolicy: mtaStsPolicy(client().mtaSts),
           davUrl: client().dav?.url ?? null,
         },
-        doctorOptions(),
+        doctorOptions(o.fresh ?? false),
         signal,
       )
       // the order runs on after the check: the request's signal must not end it
@@ -299,7 +329,13 @@ export function onboardService(opts: OnboardServiceOptions = {}): ServiceFactory
       publisher,
       records: (domain) => records(domain),
       doctor: async (domain, signal, published) => {
-        const report = await check(domain, signal)
+        const o = { published: published === true, fresh: true }
+        let report = await check(domain, signal, o)
+        // this server's resolver may hold an old answer the name servers contradict: clear it, then ask again
+        const stale = report.checks
+          .filter((c) => c.sources?.some((v) => v.local && (v.sight === 'missing' || v.sight === 'wrong')))
+          .flatMap((c) => c.expected?.name ?? [])
+        if (stale.length && (await flush(flushZones(domain, stale), signal))) report = await check(domain, signal, o)
         await monitor.record(report, published ? cfg().main.ttl * 1000 : undefined)
         return report
       },
