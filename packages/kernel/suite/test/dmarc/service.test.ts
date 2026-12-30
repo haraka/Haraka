@@ -34,13 +34,13 @@ test('purge removes what ended before keep_days, by the clock it is given or the
   const received = { authenticated: false, receivedAt: now, filedMessageId: null }
   await service.store.add({ ...report, reportId: 'old', end: now - 11 * DAY }, records, received)
   await service.store.add({ ...report, reportId: 'new', end: now - 9 * DAY }, records, received)
-  assert.deepEqual(await service.purge(), { reports: 1, failures: 0 })
-  assert.deepEqual(await service.purge(), { reports: 0, failures: 0 })
+  assert.deepEqual(await service.purge(), { reports: 1, failures: 0, alerts: 0 })
+  assert.deepEqual(await service.purge(), { reports: 0, failures: 0, alerts: 0 })
   assert.deepEqual(
     (await service.store.reports('example.com', 10)).items.map((r) => r.reportId),
     ['new'],
   )
   await service.store.add({ ...report, reportId: 'older', end: now - 11 * DAY }, records, received)
   const system = await createDmarcService({ config: loader, log, services }, db, new SqlDirectory({ db }))
-  assert.deepEqual(await system.purge(), { reports: 1, failures: 0 })
+  assert.deepEqual(await system.purge(), { reports: 1, failures: 0, alerts: 0 })
 })

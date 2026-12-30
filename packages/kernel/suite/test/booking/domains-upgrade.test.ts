@@ -122,11 +122,11 @@ describe('a server upgraded from directory schema v6 keeps its booking page', ()
         ),
         1,
       )
-      // the v8 to v10 migrations add these columns and tables again
+      // the v8 to v11 migrations add these columns and tables again
       await db.run('ALTER TABLE domains DROP COLUMN files_enabled')
       await db.run('ALTER TABLE domains DROP COLUMN language')
       await db.run('ALTER TABLE domains DROP COLUMN dmarc_reports')
-      for (const table of ['dmarc_auth', 'dmarc_records', 'dmarc_failures', 'dmarc_reports'])
+      for (const table of ['dmarc_alerts', 'dmarc_auth', 'dmarc_records', 'dmarc_failures', 'dmarc_reports'])
         await db.run(`DROP TABLE ${table}`)
       await db.run('UPDATE schema_version SET version = 6')
     } finally {
