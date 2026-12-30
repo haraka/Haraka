@@ -318,7 +318,7 @@ describe('client engine', () => {
   it('fails on malformed, mixed, too long and unexpected replies', () => {
     const bad = new Client().push('hello\r\n')
     assert.deepEqual(bad.events[0], { type: 'protocol-error', error: 'bad-reply' })
-    const mixed = new Client().push('220-a\r\n221 b\r\n')
+    const mixed = new Client().push('220-a\r\n421 b\r\n')
     assert.deepEqual(mixed.events[0], { type: 'protocol-error', error: 'bad-reply' })
     const many = new Client({ maxReplyLines: 2 }).push('220-a\r\n220-b\r\n220 c\r\n')
     assert.deepEqual(many.events[0], { type: 'protocol-error', error: 'reply-too-long' })
@@ -326,6 +326,11 @@ describe('client engine', () => {
     assert.deepEqual(long.events[0], { type: 'protocol-error', error: 'reply-too-long' })
     const extra = new Client().push('220 hi\r\n250 what\r\n')
     assert.deepEqual(extra.events[1], { type: 'protocol-error', error: 'unexpected-reply' })
+  })
+
+  it('takes a reply whose lines differ in the last two digits as the code of its last line', () => {
+    const c = new Client().push('220-a\r\n221 b\r\n')
+    assert.deepEqual(c.events[0], { type: 'greeting', reply: { code: 221, lines: ['a', 'b'] } })
   })
 
   it('accepts a reply line with no text (RFC 5321 §4.2, v3 #3697)', () => {

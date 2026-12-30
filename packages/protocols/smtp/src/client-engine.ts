@@ -358,7 +358,9 @@ export class SmtpClientEngineImpl implements SmtpClientEngine {
       this.#fail('bad-reply')
       return
     }
-    if (this.#lines.length && this.#lines[0]?.slice(0, 3) !== m[1]) {
+    // RFC 5321 §4.2.1 binds servers to one code per reply; a client that rejected `250-` then `251` would retry a message
+    // the peer took. A line that turns refusal into acceptance (or the reverse) still fails.
+    if (this.#lines.length && this.#lines[0]?.[0] !== m[1]?.[0]) {
       this.#fail('bad-reply')
       return
     }
