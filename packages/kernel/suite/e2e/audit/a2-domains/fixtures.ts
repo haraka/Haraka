@@ -7,7 +7,7 @@ import { OnboardApi } from '../../../src/admin-ui/onboard.ts'
 import { ServerApi } from '../../../src/admin-ui/server-api.ts'
 import { cookieFetch } from '../../../test/admin-ui/support/http.ts'
 import { resetHttps } from './support/onboard-service.ts'
-import { type AuditOptions, type AuditSuite, OPERATOR, startAuditSuite } from './support/suite.ts'
+import { type AuditOptions, type AuditSuite, OPERATOR, ROUTE53_KEY, startAuditSuite } from './support/suite.ts'
 
 export { OPERATOR }
 export const TENANT = { id: 'acme', name: 'Acme Inc', domain: 'acme.test' }
@@ -229,4 +229,32 @@ export async function mailOf(suite: AuditSuite, who: { username: string; passwor
     to: (e.to ?? []).map((a) => a.email),
     text: (e.textBody ?? []).map((p) => e.bodyValues?.[p.partId]?.value ?? '').join('\n'),
   }))
+}
+
+/** The wizard path of a publish: save the Route 53 keys, preview, apply; the dialog that waits for the records. */
+const card = (page: Page) => page.getByRole('region', { name: 'Publish DNS records' })
+
+export async function publishAll(page: Page, domain: string) {
+  await signIn(page, OPERATOR.username, OPERATOR.password)
+  await page.goto(`/admin/#/domains/${domain}`)
+  await card(page).getByLabel('Access key ID').fill(ROUTE53_KEY.accessKeyId)
+  await card(page).getByLabel('Secret access key').fill(ROUTE53_KEY.secretAccessKey)
+  await card(page).getByRole('button', { name: 'Save credentials' }).click()
+  await card(page).getByRole('button', { name: 'Preview changes' }).click()
+  await card(page)
+    .getByRole('button', { name: /^Apply \d+ changes?$/ })
+    .click()
+  return page.getByRole('dialog', { name: 'Publishing DNS records' })
+}
+
+/** A local domain with a SOA in the test zone and a Route 53 hosted zone of its own to publish into. */
+export async function route53Domain(suite: AuditSuite, operator: Api) {
+  const domain = `${unique('cert')}.test`
+  await operator.directory.putDomain({ name: domain, tenant: null, kind: 'local' })
+  await operator.onboard.generateDkim(domain, 'ed25519-sha256')
+  await publish(suite, zoneRecords(domain, 'ns-7.awsdns-07.com'))
+  expect((await operator.raw('DELETE', `/onboard/domains/${domain}/publish/credentials`)).status).toBe(204)
+  const zone = { id: `Z${unique('')}`.toUpperCase(), name: domain, sets: [] }
+  expect((await fetch(`${suite.url}/__test/route53`, { method: 'POST', body: JSON.stringify(zone) })).ok).toBe(true)
+  return domain
 }

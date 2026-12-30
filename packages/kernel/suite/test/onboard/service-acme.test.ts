@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { after, before, test } from 'node:test'
 import type { HarakaService, ServiceContext } from 'haraka'
-import { zoneResolver } from '../../../../../conformance/outbound/fake-dns.ts'
+import { type Zone, zoneResolver } from '../../../../../conformance/outbound/fake-dns.ts'
 import { type AcmeManagerLike, type AcmeOrder, onboardService, tlsaValue } from '../../src/onboard/index.ts'
 
 // A daemon-style install root (config/ directory), DANE from tls.ini and an ACME manager, without s-auth.
@@ -23,6 +23,30 @@ interface Reply {
   readonly status: string
   readonly certificates: { issuer: string }[]
   readonly orders: unknown[]
+}
+/** Every name the tests order resolves, in a zone of its own domain. */
+const soa = { SOA: [{ nsname: 'ns1.example.test', hostmaster: 'h.example.test', serial: 1, minttl: 900 }] }
+const names = [
+  'mx1.example.test',
+  ...['example.test', 'example.org'].flatMap((d) => ['mta-sts', 'autoconfig', 'autodiscover'].map((l) => `${l}.${d}`)),
+]
+const resolving: Zone = {
+  'example.test': soa,
+  'example.org': soa,
+  ...Object.fromEntries(names.map((n) => [n, { A: ['192.0.2.1'] }])),
+}
+const zones = (zone: Zone) => {
+  const dns = zoneResolver(zone)
+  return {
+    dns,
+    services: {
+      'onboard.dnsAuthority': async (domain: string) => ({
+        zone: domain.endsWith('.org') ? 'example.org' : 'example.test',
+        negativeTtl: 900,
+        dns,
+      }),
+    } as Record<string, unknown>,
+  }
 }
 let started = 0
 let stopped = 0
@@ -59,6 +83,7 @@ const acme: AcmeManagerLike = {
   },
   getOrder: (id) => orders.find((o) => o.id === id) ?? null,
   orders: () => orders,
+  failure: () => null,
   certificates: async () => [
     { names: ['mx2.example.test'], notAfter: '2027-01-01T00:00:00.000Z', issuer: 'Test CA', source: 'acme' },
   ],
@@ -71,7 +96,7 @@ const noServices = {
   get: () => {
     throw new Error('unused')
   },
-  find: () => undefined,
+  find: (ref: { id: string }) => zones(resolving).services[ref.id],
 }
 
 before(async () => {
@@ -104,7 +129,7 @@ test('DANE records from tls.ini and ACME certificates; ACME routes; responder mo
     signal: new AbortController().signal,
   } as unknown as ServiceContext
   service = await onboardService({
-    dns: zoneResolver({}),
+    dns: zones(resolving).dns,
     acme: (cfg) => {
       acmeDir = cfg.dir
       return acme
@@ -117,13 +142,13 @@ test('DANE records from tls.ini and ACME certificates; ACME routes; responder mo
   )
   assert.deepEqual(service.certStores, [acme.certStore])
   await service.start?.()
+  await service.drain?.(1000)
   // no certificate for the server's own name yet: starting orders one
   assert.deepEqual(
     orders.map((o) => o.names),
     [['mx1.example.test']],
   )
   orders.length = 0
-  await service.drain?.(1000)
   assert.equal(started, 1)
   assert.equal(stopped, 1)
   assert.deepEqual(service.health?.(), [{ name: 'onboard', ok: true }])
@@ -160,6 +185,7 @@ function fakeAcme(covered: readonly string[], open: AcmeOrder[] = []) {
     },
     getOrder: (id) => open.find((o) => o.id === id) ?? null,
     orders: () => [...open],
+    failure: () => null,
     certificates: async () => [],
     start: async () => {},
     stop: async () => {},
@@ -173,6 +199,7 @@ async function startWith(
   smtpIni: string | null,
   covered: readonly string[] = [],
   open: AcmeOrder[] = [],
+  zone: Zone = resolving,
 ) {
   if (smtpIni === null) fs.rmSync(path.join(conf, 'smtp.ini'), { force: true })
   else fs.writeFileSync(path.join(conf, 'smtp.ini'), smtpIni)
@@ -181,7 +208,8 @@ async function startWith(
   const log = createLogger({ sinks: [] }, { scope: 'boot' })
   const config = createConfigLoader({ kind: 'directory', dir: conf, watch: false }, log)
   const fake = fakeAcme(covered, open)
-  const svc = await onboardService({ dns: zoneResolver({}), acme: () => fake.acme })({
+  const dns = zones(zone)
+  const svc = await onboardService({ dns: dns.dns, acme: () => fake.acme })({
     config,
     me: 'mx1.example.test',
     root: tmp,
@@ -190,7 +218,7 @@ async function startWith(
       get: () => {
         throw new Error('unused')
       },
-      find: (ref: { id: string }) => services[ref.id],
+      find: (ref: { id: string }) => services[ref.id] ?? dns.services[ref.id],
     },
     kernel: undefined,
     signal: new AbortController().signal,
@@ -242,6 +270,11 @@ test('start orders one certificate for the server name and the service names of 
   )
   // everything covered: no order
   assert.deepEqual((await startWith({ 'auth.directory': directory }, null, all)).placed, [])
+  // a name that is not in DNS yet is left out
+  const { 'autoconfig.example.org': _, ...partial } = resolving
+  assert.deepEqual((await startWith({}, '[main]\nhost_list=example.test,example.org\n', [], [], partial)).placed, [
+    all.filter((n) => n !== 'autoconfig.example.org'),
+  ])
   // a directory that cannot list: the server's own name only
   const broken = {
     domain: async () => null,

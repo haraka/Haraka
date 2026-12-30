@@ -179,3 +179,28 @@ test('reports survive a restart; run() loops until aborted', async () => {
   assert.deepEqual(listed, [[kept]])
   assert.equal(monitor.latest('a.test'), null)
 })
+
+test('a look the certificate orders want (a failed order retried) comes before the interval', async () => {
+  let now = 1_000_000
+  let wanted: number | undefined = 5 * 60_000
+  const checked: string[] = []
+  const monitor = new DnsMonitor({
+    domains: async () => ['a.test'],
+    check: async (domain) => {
+      checked.push(domain)
+      return { domain, checkedAt: new Date(now).toISOString(), ok: true, checks: [] }
+    },
+    recheck: () => wanted,
+    now: () => now,
+    intervalMs: HOUR,
+    random: () => 0.5,
+  })
+  const signal = new AbortController().signal
+  await monitor.tick(signal)
+  now += 0.075 * HOUR
+  assert.equal(await monitor.tick(signal), 5 * 60_000)
+  now += 5 * 60_000
+  wanted = undefined
+  assert.equal(await monitor.tick(signal), HOUR)
+  assert.deepEqual(checked, ['a.test', 'a.test'])
+})

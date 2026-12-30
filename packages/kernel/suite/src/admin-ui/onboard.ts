@@ -75,7 +75,12 @@ export interface DoctorReport {
 export interface HostCertificate {
   readonly name: string
   readonly status: 'waiting' | 'ordering' | 'issued' | 'failed'
+  /** The CA's text for the last failed order. */
   readonly error?: string
+  /** The ACME error name of that failure (`dns`, `connection`, `rateLimited`, …). */
+  readonly problem?: string
+  /** When the server orders again by itself (ISO). */
+  readonly retryAt?: string
 }
 
 export interface DnsHostProvider {

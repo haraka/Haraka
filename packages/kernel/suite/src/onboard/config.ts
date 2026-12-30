@@ -113,6 +113,8 @@ export const onboardConfigShape = {
     listen: 'string=',
     /** Renew a certificate this many days before it expires. */
     renew_before_days: { type: 'int', default: 30, min: 1, max: 60 },
+    /** No order for a name starts within the hour after this many failed ones; Let's Encrypt's own limit is 5. */
+    max_failures_per_hour: { type: 'int', default: 3, min: 1, max: 5 },
   },
 } as const satisfies Shape
 

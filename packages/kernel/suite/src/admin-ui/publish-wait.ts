@@ -1,4 +1,5 @@
 import type { DoctorReport, HostCertificate, PlannedChange } from './onboard.ts'
+import { formatTime } from './format.ts'
 import { recordLabel } from './onboard.ts'
 import { adminPublish } from './publish.i18n.ts'
 
@@ -31,9 +32,13 @@ export function waitRows(changes: readonly PlannedChange[], report: DoctorReport
   })
 }
 
-/** The wait is over once every required record is visible and no certificate is still being ordered. */
+/**
+ * The wait is over once every required record is visible and each certificate is issued or failed: a failed one is
+ * ordered again by the server later, which the row says.
+ */
 export const waitDone = (rows: readonly WaitRow[], certificates: readonly HostCertificate[]): boolean =>
-  rows.every((r) => !r.required || r.state === 'visible') && !certificates.some((c) => c.status === 'ordering')
+  rows.every((r) => !r.required || r.state === 'visible') &&
+  certificates.every((c) => c.status === 'issued' || c.status === 'failed')
 
 /** Seconds before the next check: 2, 4, 8, 16, then every 30. */
 export const pollDelay = (attempt: number): number => Math.min(2 ** (attempt + 1), 30) * 1000
@@ -49,3 +54,25 @@ export function cacheNote(report: DoctorReport): string {
   if (report.negativeTtl === undefined) return adminPublish.t('cache.unknown')
   return adminPublish.t('cache.known', { count: Math.ceil(report.negativeTtl / 60) })
 }
+
+/** Why a certificate order failed, in plain words, from the CA's error name. */
+export function failureReason(c: HostCertificate): string {
+  switch (c.problem) {
+    case 'dns':
+      return adminPublish.t('wait.cert.reason.dns')
+    case 'connection':
+    case 'unauthorized':
+    case 'incorrectResponse':
+      return adminPublish.t('wait.cert.reason.challenge')
+    case 'rateLimited':
+      return adminPublish.t('wait.cert.reason.rateLimited', { time: formatTime(c.retryAt) })
+    default:
+      return adminPublish.t('wait.cert.reason.other')
+  }
+}
+
+/** When the server orders again, unless the reason already says so (a rate limit). */
+export const retryNote = (c: HostCertificate): string | null =>
+  c.retryAt === undefined || c.problem === 'rateLimited'
+    ? null
+    : adminPublish.t('wait.cert.retry', { time: formatTime(c.retryAt) })
