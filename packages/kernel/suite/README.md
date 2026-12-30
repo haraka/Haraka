@@ -1697,9 +1697,12 @@ own.
   orders certificates for the server's own name and the client host names (`mta-sts.`, `autoconfig.`,
   `autodiscover.`) of every domain it hosts (the directory's local domains, else smtp.ini `host_list`), leaving out
   the names a stored certificate or an order in flight already covers. After each DNS check (scheduled, manual or
-  after a publish) it orders the client host names of the checked domain that have no certificate once their records
-  are on the zone's name servers; a name whose order failed is ordered again 15 minutes after that order at the
-  earliest (Let's Encrypt allows 5 failed validations per host name and hour). An order holds at most 100 names (Let's
+  after a publish) it does the same for the checked domain. A name is ordered only once it resolves (A, AAAA or a
+  CNAME chain to one) through the zone's name servers and, when the DNS check has independent resolvers, through one
+  of them; until then it is `waiting`. A failed order is retried after 15 minutes, then 30, 60, … up to 6 hours, and
+  the DNS monitor looks at the domain again at that time. Let's Encrypt allows 5 failed validations per host name and
+  hour: `[acme] max_failures_per_hour` (3) is a hard cap on failed orders per name, and the failures with their next
+  attempt are kept in `<acme dir>/failures.json`, so a restart never orders again early. An order holds at most 100 names (Let's
   Encrypt's limit per certificate), a domain's names together; the cert store answers each name (SNI) with the
   certificate that holds it.
 - `/api/v1/onboard` behind `haraka-suite/auth` web sessions (CSRF, roles, tenant scoping) or the install's admin token
@@ -1707,7 +1710,7 @@ own.
   `domains/:domain/records`, `domains/:domain/doctor`, `domains/:domain/dns-host`, `domains/:domain/publish` (host,
   credentials summary, IAM policy), `publish/credentials` (PUT, DELETE), `publish/preview` and `publish` (POST
   `{ accept: [record ids] }`; tenant admins for their own domains), `domains/:domain/report` (the latest report), `domains/:domain/certificates` (the client host names' certificates:
-  `waiting`, `ordering`, `issued`, `failed`),
+  `waiting`, `ordering`, `issued`, `failed`, with the CA's `error`, its ACME `problem` name and `retryAt`),
   `dns-status` (the latest report of every domain with the failing and warning checks and the domain's tenant;
   tenant admins see their tenant's domains only), `domains/:domain/dkim` (list, generate, activate, delete),
   `certificates` (list, order), `certificates/orders/:id`, `blocklists` (operators: the status, `check`, `mutes`).
@@ -1752,7 +1755,7 @@ own.
 - `domainRecords`, `mxHosts`, `runDoctor`, `port25Probe`, `findAuthority`, `authoritativeOnly` (the resolver for checks before a publish), `dnsAuthorityRef` (an `AuthorityFinder`;
   default `findAuthority` over the server's DNS service), `DnsMonitor`, `detectDnsHost`, `dnsHostOf`, `planChanges`,
   `applyPlan`, `mergeSpf`, `createPublisher`, `PublishStore`, `route53Provider`, `cloudflareProvider`,
-  `route53Policy`, `parseCredentials`, `orderPublishedHosts`, `hostCertificates`, `failedOrders`, `RETRY_FAILED_MS`, `dnsProvidersRef` (a `ProviderFactory`; default `defaultProviders`, the real
+  `route53Policy`, `parseCredentials`, `certificateOrders`, `nameCheck`, `hostCertificates`, `failedOrders`, `FailureLedger`, `RETRY_FAILED_MS`, `dnsProvidersRef` (a `ProviderFactory`; default `defaultProviders`, the real
   APIs), `DkimKeyDirectory` (also a `DkimKeyStore` of the active keys, RSA first), `onboardMount`, `todoMount`,
   `heldPostsRef`, `DnsblMonitor`, `DEFAULT_DNSBLS`, `parseDnsbls`, `sendingAddresses`, `lookupDnsbl`,
   `dnsblNotice`, `operatorRecipients`, `runChecks`,
@@ -1778,7 +1781,7 @@ own.
 | `[monitor]` | `enabled` (true), `interval` (1h, at least 5m)                                                                                                                                                                                                                        |
 | `[dnsbl]`   | `enabled` (true), `lists` (the default lists; an entry is a zone, or `<zone>:<v4\|v6\|v4+v6>:<listed>[:<clean>]` with `\|`-separated answers or `first-last` ranges in 127.0.0.0/8), `interval` (24h, at least 1h), `dqs_key` (a Spamhaus DQS key)                     |
 | `[publish]` | `dir` (empty = `<config>/dns`: sealed credentials and the ledger of published records)                                                                                                                                                                                |
-| `[acme]`    | `enabled` (false), `directory_url` (Let's Encrypt production), `email`, `dir` (empty = `<config>/acme`), `listen` (empty = no standalone responder; unused when haraka's `http.ini [redirect]` listener is on, which serves the challenges), `renew_before_days` (30) |
+| `[acme]`    | `enabled` (false), `directory_url` (Let's Encrypt production), `email`, `dir` (empty = `<config>/acme`), `listen` (empty = no standalone responder; unused when haraka's `http.ini [redirect]` listener is on, which serves the challenges), `renew_before_days` (30), `max_failures_per_hour` (3) |
 
 ### Standards
 
@@ -2472,7 +2475,9 @@ haraka-suite/admin-ui
   Cloudflare zone-scoped API token), then Preview changes (create / update / unchanged / conflict / by hand, with the
   reason and the value written), a Replace checkbox per conflict, Apply, then a window that waits for the written
   records: each publishing → published (on the zone's name servers) → visible (through the server's resolver), with
-  an elapsed timer, the client host certificate when ACME is on, and checks with backoff (2, 4, 8, 16, then every
+  an elapsed timer, the client host certificate when ACME is on (Waiting for DNS, Ordering…, Issued; a failed order
+  gives a sentence for a name not in DNS, an unreachable port 80 or a rate limit, the next attempt, and the CA's own text
+  under Details), and checks with backoff (2, 4, 8, 16, then every
   30 s); after 5 minutes it names the records still waiting and the zone's negative TTL, with Keep waiting 5 more
   minutes or Close (the DNS check keeps them pending). Other hosts: the
   host's instructions link, copy buttons, and a zone file to copy or download.

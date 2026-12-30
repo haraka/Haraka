@@ -1104,6 +1104,7 @@ Keys from [`onboardConfigShape`](../../../packages/kernel/suite/src/onboard/conf
 | `[acme] dir` | `string` | empty | Certificates and the account key; empty = `<config>/acme`. |
 | `[acme] listen` | `string` | empty | A standalone HTTP-01 responder (`0.0.0.0:80`) when the shared listener is not on port 80; empty = none. Unused when haraka's `http.ini [redirect]` listener is on: it serves the challenges. |
 | `[acme] renew_before_days` | `int` (≥ 1, ≤ 60) | `30` | Renew a certificate this many days before it expires. |
+| `[acme] max_failures_per_hour` | `int` (≥ 1, ≤ 5) | `3` | No order for a name starts within the hour after this many failed ones; Let's Encrypt's own limit is 5. |
 
 ### `otel.ini`
 

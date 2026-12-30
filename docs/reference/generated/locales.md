@@ -32,7 +32,7 @@ The locales with a catalog. Any `fr` or `fr-*` tag resolves to `fr-CA`; any othe
 
 ## Namespaces
 
-64 namespaces and 3,184 keys in English. A namespace is `agent` until people of the community review its French and record it in `docs/l10n/fr-CA/review.json` ([how to review](../../dev/localization.md#review-a-translation)).
+64 namespaces and 3,191 keys in English. A namespace is `agent` until people of the community review its French and record it in `docs/l10n/fr-CA/review.json` ([how to review](../../dev/localization.md#review-a-translation)).
 
 | Namespace | Keys | fr-CA review | Module |
 | --- | --- | --- | --- |
@@ -56,7 +56,7 @@ The locales with a catalog. Any `fr` or `fr-*` tag resolves to `fr-CA`; any othe
 | `admin-nav` | 25 | agent | [suite/src/admin-ui/nav.i18n.ts](../../../packages/kernel/suite/src/admin-ui/nav.i18n.ts) |
 | `admin-onboard` | 113 | agent | [suite/src/admin-ui/onboard.i18n.ts](../../../packages/kernel/suite/src/admin-ui/onboard.i18n.ts) |
 | `admin-operations` | 19 | agent | [suite/src/admin-ui/operations.i18n.ts](../../../packages/kernel/suite/src/admin-ui/operations.i18n.ts) |
-| `admin-publish` | 63 | agent | [suite/src/admin-ui/publish.i18n.ts](../../../packages/kernel/suite/src/admin-ui/publish.i18n.ts) |
+| `admin-publish` | 70 | agent | [suite/src/admin-ui/publish.i18n.ts](../../../packages/kernel/suite/src/admin-ui/publish.i18n.ts) |
 | `admin-queue` | 63 | agent | [suite/src/admin-ui/queue.i18n.ts](../../../packages/kernel/suite/src/admin-ui/queue.i18n.ts) |
 | `admin-retention` | 106 | agent | [suite/src/admin-ui/retention.i18n.ts](../../../packages/kernel/suite/src/admin-ui/retention.i18n.ts) |
 | `admin-sharing` | 48 | agent | [suite/src/admin-ui/sharing.i18n.ts](../../../packages/kernel/suite/src/admin-ui/sharing.i18n.ts) |

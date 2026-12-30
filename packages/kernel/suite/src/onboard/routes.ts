@@ -3,6 +3,7 @@ import { HttpError, json, noContent, problem, readBody } from '#auth'
 import { type Cancellable, HarakaError, type Logger } from 'haraka/core'
 import { parseDomain } from 'haraka/idna'
 import type { HttpMount } from 'haraka'
+import { AcmeThrottledError } from './acme/index.ts'
 import type { AcmeManagerLike } from './certificates.ts'
 import { type DkimAlgorithm, DkimKeyError, type DkimKeyFile, dkimRecordValue } from './dkim.ts'
 import type { DnsHost } from './dns-host.ts'
@@ -239,7 +240,12 @@ export function onboardMount(opts: OnboardRoutesOptions): HttpMount {
       }
       // 202: the order runs on after this response, so the request's signal (aborted once it is sent) must not end it
       // (at most 100 names: one order)
-      const [order] = await acme().order(parsed.map((p) => (p as { domain: string }).domain))
+      const [order] = await acme()
+        .order(parsed.map((p) => (p as { domain: string }).domain))
+        .catch((err: unknown) => {
+          if (err instanceof AcmeThrottledError) throw new HttpError(429, 'acme-throttled', err.message)
+          throw err
+        })
       return json(order, 202)
     }),
     route('GET', '/certificates/orders/:id', 'operator', async ({ params }) => {

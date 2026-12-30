@@ -6,6 +6,8 @@ export interface DnsMonitorOptions {
   /** The domains to check; a rejection skips the round and keeps the reports. */
   readonly domains: (signal: Cancellable) => Promise<readonly string[]>
   readonly check: (domain: string, signal: Cancellable) => Promise<DoctorReport>
+  /** Milliseconds until something outside the report (a failed certificate order's retry) wants a look at the domain. */
+  readonly recheck?: (domain: string) => number | undefined
   readonly now: () => number
   readonly intervalMs: number
   /** Each next check is the interval ± this fraction, and first checks spread over it. Default 0.1. */
@@ -82,7 +84,7 @@ export class DnsMonitor {
     const before = this.#reports.get(report.domain)
     this.#reports.set(report.domain, report)
     const cacheMs = report.negativeTtl === undefined ? Infinity : report.negativeTtl * 1000
-    const recheck = Math.min(recheckInMs ?? Infinity, cacheMs)
+    const recheck = Math.min(recheckInMs ?? Infinity, cacheMs, this.#o.recheck?.(report.domain) ?? Infinity)
     this.#due.set(report.domain, Number.isFinite(recheck) ? this.#o.now() + recheck : this.#next())
     const required = (r: DoctorReport | undefined, s: (c: CheckStatus) => boolean) =>
       r?.checks.filter((c) => c.required && s(c.status)) ?? []
