@@ -163,6 +163,8 @@ describe('the completeness check on fixture namespaces', () => {
     assert.deepEqual(problems('Installez haraka-plugin-dkim et @haraka/plugin-spf'), [])
     assert.deepEqual(problems('Installez haraka-plugin.'), [])
     assert.deepEqual(problems('Voir (haraka-plugin-syslog), puis le module d’extension'), [])
+    assert.deepEqual(problems('Voir jmap.plugin.get, dav.plugin et $plugin'), [])
+    assert.deepEqual(problems('Voir le plugin.'), ['glossary: "plugin" is "module d’extension", not "plugin"'])
     assert.deepEqual(problems('Installez le plugin'), ['glossary: "plugin" is "module d’extension", not "plugin"'])
     assert.deepEqual(problems('Installez le plugiciel'), [
       'glossary: "plugin" is "module d’extension", not "plugiciel"',
