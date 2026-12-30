@@ -18,7 +18,9 @@ test.beforeEach(async ({ page }) => {
 const tile = (page: Page, name: string) => page.locator(`[data-kpi=${name}]`)
 const sources = (page: Page) => page.getByRole('table', { name: 'Sources', exact: true })
 const sourceIps = async (page: Page) =>
-  sources(page).locator('tbody th[scope=row]').evaluateAll((cells) => cells.map((c) => c.textContent?.split(' ')[0]))
+  sources(page)
+    .locator('tbody th[scope=row]')
+    .evaluateAll((cells) => cells.map((c) => c.textContent?.split(' ')[0]))
 
 /** Presses Tab until `target` has the focus: a control that cannot be reached from the keyboard fails here. */
 async function tabTo(page: Page, target: Locator): Promise<void> {
@@ -45,7 +47,9 @@ test('AD-DMARC-010: the summary tiles equal the numbers of the reports that were
   await expect(tile(page, 'spf')).toContainText('87.5%')
   const dispositions = tile(page, 'dispositions')
   await expect(dispositions.getByText('None', { exact: true })).toBeVisible()
-  await expect(dispositions).toContainText(`None${api.dispositions.none}Quarantine${api.dispositions.quarantine}Reject${api.dispositions.reject}`)
+  await expect(dispositions).toContainText(
+    `None${api.dispositions.none}Quarantine${api.dispositions.quarantine}Reject${api.dispositions.reject}`,
+  )
   expect(api.dispositions).toMatchObject({ none: 152, quarantine: 8, reject: 0 })
 })
 
@@ -75,7 +79,10 @@ test('AD-DMARC-012: the chart has a title per day and a table with the same numb
   await expect(row.getByRole('cell')).toHaveText(['112', '8', '0'])
   const empty = new Date(Date.now() - 5 * 86_400_000).toISOString().slice(0, 10)
   await expect(
-    page.getByRole('table', { name: 'Messages per day' }).getByRole('row', { name: new RegExp(empty) }).getByRole('cell'),
+    page
+      .getByRole('table', { name: 'Messages per day' })
+      .getByRole('row', { name: new RegExp(empty) })
+      .getByRole('cell'),
   ).toHaveText(['0', '0', '0'])
 })
 
@@ -96,7 +103,9 @@ test('AD-DMARC-013: sources: the busiest first, the failing one marked with text
   await page.getByLabel('Failing only').uncheck()
   expect(await sourceIps(page)).toHaveLength(3)
   await page.getByRole('button', { name: '7 days', exact: true }).click()
-  await expect(sources(page).getByRole('row').filter({ hasText: '203.0.113.7' }).getByRole('cell').first()).toHaveText('100')
+  await expect(sources(page).getByRole('row').filter({ hasText: '203.0.113.7' }).getByRole('cell').first()).toHaveText(
+    '100',
+  )
 })
 
 test('AD-DMARC-014: reports: newest first, with the policy and whether authenticated; one opens with its rows', async ({

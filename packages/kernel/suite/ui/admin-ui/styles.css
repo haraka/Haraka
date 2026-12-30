@@ -1978,11 +1978,24 @@ tbody tr.highlight > :first-child {
 .period {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
   margin: 0 0 16px;
+  padding: 0;
+  border: 0;
+}
+
+.period legend {
+  float: left;
+  padding: 0;
+  margin-inline-end: 4px;
+  color: var(--muted);
+  font-size: 12px;
 }
 
 .notice {
+  display: grid;
+  gap: 8px;
   background: var(--bg);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-card);
@@ -1990,12 +2003,8 @@ tbody tr.highlight > :first-child {
   margin: 0 0 16px;
 }
 
-.notice p {
-  margin: 0 0 8px;
-}
-
-.notice p:last-child {
-  margin-bottom: 0;
+.notice-line {
+  margin: 0;
 }
 
 .kpi-list {
@@ -2007,16 +2016,16 @@ tbody tr.highlight > :first-child {
   font-variant-numeric: tabular-nums;
 }
 
-.kpi-list dt,
-.kpi-list dd {
+.kpi-term,
+.kpi-count {
   margin: 0;
 }
 
-.kpi-list dt {
+.kpi-term {
   color: var(--muted);
 }
 
-.kpi-list dd {
+.kpi-count {
   text-align: end;
   font-weight: 600;
 }
@@ -2088,7 +2097,7 @@ tbody tr.highlight > :first-child {
   background: var(--muted);
 }
 
-.dmarc-days > summary {
+.dmarc-summary {
   cursor: pointer;
   min-height: 44px;
   display: flex;
@@ -2116,7 +2125,7 @@ th button.sort {
   padding: 0;
 }
 
-.dmarc-alerts li {
+.dmarc-alert {
   display: grid;
   grid-template-columns: auto 1fr auto;
   gap: 4px 12px;
@@ -2125,21 +2134,21 @@ th button.sort {
   border-bottom: 1px solid var(--line);
 }
 
-.dmarc-alerts li:last-child {
+.dmarc-alert:last-child {
   border-bottom: 0;
 }
 
-.dmarc-alerts .alert-text {
+.alert-text {
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
-.dmarc-alerts .alert-meta {
+.alert-meta {
   grid-column: 2;
   font-size: 12px;
 }
 
-.dmarc-alerts li > button {
+.alert-ack {
   grid-column: 3;
   grid-row: 1 / span 2;
 }
@@ -2159,12 +2168,12 @@ th button.sort {
 }
 
 @media (max-width: 720px) {
-  .dmarc-alerts li {
+  .dmarc-alert {
     grid-template-columns: 1fr;
   }
 
-  .dmarc-alerts .alert-meta,
-  .dmarc-alerts li > button {
+  .alert-meta,
+  .alert-ack {
     grid-column: 1;
     grid-row: auto;
     justify-self: start;

@@ -22,8 +22,7 @@ export const adminDmarc = defineNamespace('admin-dmarc', {
   'empty.title': 'No report has arrived yet',
   'empty.rua':
     'Reports arrive at the address in the domain’s DMARC record: {addresses}. Mailbox providers send them about once a day, so the first ones can take a day or two.',
-  'empty.noRua':
-    'The domain’s DMARC record has no rua= address, so no provider sends reports. Add one to the record.',
+  'empty.noRua': 'The domain’s DMARC record has no rua= address, so no provider sends reports. Add one to the record.',
   'empty.unknown':
     'Reports arrive at the address in the domain’s DMARC record. Mailbox providers send them about once a day, so the first ones can take a day or two.',
   'empty.period': {

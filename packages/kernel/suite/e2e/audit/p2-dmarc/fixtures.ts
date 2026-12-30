@@ -126,14 +126,21 @@ export async function addDomain(bed: Bed, name: string, o: DomainOptions = {}): 
 export async function seed(bed: Bed, domain: string, reports: readonly Report[] = SEED(domain)): Promise<void> {
   for (const r of reports) await deliver(bed, r)
   await expect
-    .poll(async () => ((await (await bed.operator.raw('GET', `/directory/domains/${domain}/dmarc/reports`)).json()) as { items: unknown[] }).items.length, { timeout: 20_000 })
+    .poll(
+      async () =>
+        (
+          (await (await bed.operator.raw('GET', `/directory/domains/${domain}/dmarc/reports`)).json()) as {
+            items: unknown[]
+          }
+        ).items.length,
+      { timeout: 20_000 },
+    )
     .toBe(reports.length)
   await bed.server.services.get(dmarcServiceRef).alerts.evaluate(domain)
 }
 
 /** Alerts need few messages here so a small seed opens them. */
-const INI = (enabled: boolean) =>
-  `[main]\nenabled=${enabled}\n[alerts]\nfail_source_messages=5\nenforce_messages=5\n`
+const INI = (enabled: boolean) => `[main]\nenabled=${enabled}\n[alerts]\nfail_source_messages=5\nenforce_messages=5\n`
 
 export interface WorkerFixtures {
   bedOptions: BedOptions

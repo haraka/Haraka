@@ -27,7 +27,9 @@ test('AD-DMARC-020: the alerts panel words each open alert, and acknowledging on
   await ack.click()
   await expect(list.locator('[data-alert=enforcement]')).toContainText('Acknowledged')
   await expect(ack).toHaveCount(0)
-  await expect(list.locator('[data-alert=failing-source]').getByRole('button', { name: /^Acknowledge: / })).toBeVisible()
+  await expect(
+    list.locator('[data-alert=failing-source]').getByRole('button', { name: /^Acknowledge: / }),
+  ).toBeVisible()
   const open = (await (await bed.operator.raw('GET', `/directory/domains/${domain}/dmarc/alerts?open=1`)).json()) as {
     items: { kind: string; ackedAt: number | null }[]
   }
@@ -58,10 +60,7 @@ test('AD-DMARC-021: the dashboard marker counts the open alerts nobody acknowled
   await expect(page.getByRole('heading', { level: 1, name: `DMARC reports of ${here}` })).toBeVisible()
 })
 
-test('AD-DMARC-022: the marker is gone once every alert is acknowledged', async ({
-  page,
-  bed,
-}) => {
+test('AD-DMARC-022: the marker is gone once every alert is acknowledged', async ({ page, bed }) => {
   const op = bed.operator
   for (const d of ['marker.test', 'alerts.test']) {
     const alerts = (await (await op.raw('GET', `/directory/domains/${d}/dmarc/alerts?open=1`)).json()) as {

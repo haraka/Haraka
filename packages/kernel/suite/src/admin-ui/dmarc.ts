@@ -28,7 +28,12 @@ export interface DmarcSummary {
   readonly alignedPercent: number | null
   readonly dkimAligned: number
   readonly spfAligned: number
-  readonly dispositions: { readonly none: number; readonly quarantine: number; readonly reject: number; readonly unknown: number }
+  readonly dispositions: {
+    readonly none: number
+    readonly quarantine: number
+    readonly reject: number
+    readonly unknown: number
+  }
   readonly byDay: readonly DmarcDay[]
   readonly reporters: readonly { readonly org: string; readonly reports: number; readonly messages: number }[]
 }
@@ -114,9 +119,18 @@ export interface AlertDetails {
     readonly days: number
   }
   readonly 'policy-change': { readonly domain: string; readonly previous: DmarcPolicy; readonly new: DmarcPolicy }
-  readonly enforcement: { readonly messages: number; readonly quarantine: number; readonly reject: number; readonly days: number }
+  readonly enforcement: {
+    readonly messages: number
+    readonly quarantine: number
+    readonly reject: number
+    readonly days: number
+  }
   readonly 'unreadable-report': { readonly failures: number; readonly reason: string; readonly days: number }
-  readonly 'reports-stopped': { readonly days: number; readonly reportDays: number; readonly lastReportAt: number | null }
+  readonly 'reports-stopped': {
+    readonly days: number
+    readonly reportDays: number
+    readonly lastReportAt: number | null
+  }
 }
 
 export type DmarcAlert = {

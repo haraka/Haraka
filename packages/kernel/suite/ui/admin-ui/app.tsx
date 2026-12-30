@@ -377,7 +377,8 @@ function View({ route }: { route: Route }): JSX.Element {
     case 'domains':
       if (route.id && route.sub === 'setup') return <DomainWizard key={route.id} domain={route.id} />
       if (route.id === 'new') return <DomainWizard key="new" domain={null} />
-      if (route.id && route.sub === 'dmarc') return <DomainDmarc key={`${route.id}/${route.item}`} name={route.id} reportId={route.item} />
+      if (route.id && route.sub === 'dmarc')
+        return <DomainDmarc key={`${route.id}/${route.item}`} name={route.id} reportId={route.item} />
       return route.id ? (
         <DomainDetail key={route.id} name={route.id} section={route.sub} focus={route.item} />
       ) : (

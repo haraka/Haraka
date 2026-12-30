@@ -81,10 +81,10 @@ describe('the DMARC page logic', () => {
   })
 
   test('ruaAddresses reads every mailto address of a record, without size limits', () => {
-    assert.deepEqual(ruaAddresses('v=DMARC1; p=none; rua=mailto:a@x.test!10m, mailto:b%40y.test ;ruf=mailto:f@x.test'), [
-      'a@x.test',
-      'b@y.test',
-    ])
+    assert.deepEqual(
+      ruaAddresses('v=DMARC1; p=none; rua=mailto:a@x.test!10m, mailto:b%40y.test ;ruf=mailto:f@x.test'),
+      ['a@x.test', 'b@y.test'],
+    )
     assert.deepEqual(ruaAddresses('v=DMARC1; p=none'), [])
     assert.deepEqual(ruaAddresses('v=DMARC1; p=none; rua=https://x.test/r'), [])
   })

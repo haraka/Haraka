@@ -125,7 +125,13 @@ function DayChart({ days }: { days: readonly ChartDay[] }): JSX.Element {
               <title>{label(d)}</title>
               <rect class="bar-aligned" x={x} y={base - aligned} width={bar} height={aligned} />
               <rect class="bar-unknown" x={x} y={base - aligned - unknown} width={bar} height={unknown} />
-              <rect class="bar-failing-hatch" x={x} y={base - aligned - unknown - failing} width={bar} height={failing} />
+              <rect
+                class="bar-failing-hatch"
+                x={x}
+                y={base - aligned - unknown - failing}
+                width={bar}
+                height={failing}
+              />
             </g>
           )
         })}
@@ -145,7 +151,7 @@ function DayChart({ days }: { days: readonly ChartDay[] }): JSX.Element {
         </li>
       </ul>
       <details class="dmarc-days">
-        <summary>{t('chart.table')}</summary>
+        <summary class="dmarc-summary">{t('chart.table')}</summary>
         <Table label={t('chart.tableLabel')}>
           <thead>
             <tr>
@@ -199,7 +205,7 @@ function Alerts({ domain }: { domain: string }): JSX.Element {
           {alerts.data.map((a) => {
             const text = alertText(a)
             return (
-              <li key={a.id} data-alert={a.kind}>
+              <li key={a.id} class="dmarc-alert" data-alert={a.kind}>
                 <Badge kind={a.severity === 'warn' ? 'warn' : 'muted'}>
                   {a.severity === 'warn' ? t('alert.warn') : t('alert.info')}
                 </Badge>
@@ -208,7 +214,7 @@ function Alerts({ domain }: { domain: string }): JSX.Element {
                 {a.ackedAt === null ? (
                   <button
                     type="button"
-                    class="small"
+                    class="small alert-ack"
                     disabled={ack.busy}
                     aria-label={t('alert.ack.for', { alert: text })}
                     onClick={() =>
@@ -262,16 +268,16 @@ function Tiles({ summary }: { summary: DmarcSummary }): JSX.Element {
       <div class="kpi" data-kpi="dispositions">
         <div class="kpi-label">{t('tile.dispositions')}</div>
         <dl class="kpi-list">
-          <dt>{t('disposition.none')}</dt>
-          <dd>{count(d.none)}</dd>
-          <dt>{t('disposition.quarantine')}</dt>
-          <dd>{count(d.quarantine)}</dd>
-          <dt>{t('disposition.reject')}</dt>
-          <dd>{count(d.reject)}</dd>
+          <dt class="kpi-term">{t('disposition.none')}</dt>
+          <dd class="kpi-count">{count(d.none)}</dd>
+          <dt class="kpi-term">{t('disposition.quarantine')}</dt>
+          <dd class="kpi-count">{count(d.quarantine)}</dd>
+          <dt class="kpi-term">{t('disposition.reject')}</dt>
+          <dd class="kpi-count">{count(d.reject)}</dd>
           {d.unknown > 0 ? (
             <>
-              <dt>{t('disposition.unknown')}</dt>
-              <dd>{count(d.unknown)}</dd>
+              <dt class="kpi-term">{t('disposition.unknown')}</dt>
+              <dd class="kpi-count">{count(d.unknown)}</dd>
             </>
           ) : null}
         </dl>
@@ -343,8 +349,7 @@ function Sources({ items }: { items: readonly DmarcSource[] }): JSX.Element {
                 {shown.map((s) => (
                   <tr key={s.ip} data-source={s.ip}>
                     <th scope="row" class="mono">
-                      {s.ip}{' '}
-                      {s.failing > 0 ? <Badge kind="error">{t('source.failing')}</Badge> : null}
+                      {s.ip} {s.failing > 0 ? <Badge kind="error">{t('source.failing')}</Badge> : null}
                     </th>
                     <td class="num">{count(s.messages)}</td>
                     <td class="num">{count(s.aligned)}</td>
@@ -414,7 +419,9 @@ function Reports({
                   <td class="num">{count(r.messages)}</td>
                   <td class="mono">p={r.p}</td>
                   <td>
-                    <Badge kind={r.authenticated ? 'ok' : 'muted'}>{r.authenticated ? t('auth.yes') : t('auth.no')}</Badge>
+                    <Badge kind={r.authenticated ? 'ok' : 'muted'}>
+                      {r.authenticated ? t('auth.yes') : t('auth.no')}
+                    </Badge>
                   </td>
                 </tr>
               ))}
@@ -430,7 +437,6 @@ function Reports({
     </Card>
   )
 }
-
 
 function ReportDetail({ domain, id }: { domain: string; id: string }): JSX.Element {
   const t = useT(adminDmarc)
@@ -545,13 +551,14 @@ function useRuaHint(domain: string): { addresses: string[] } | 'no-rua' | null {
 function Periods({ days, onChange }: { days: Period; onChange: (days: Period) => void }): JSX.Element {
   const t = useT(adminDmarc)
   return (
-    <div class="period" role="group" aria-label={t('period.label')}>
+    <fieldset class="period">
+      <legend>{t('period.label')}</legend>
       {PERIODS.map((p) => (
         <button key={p} type="button" aria-pressed={p === days} onClick={() => onChange(p)}>
           {t('period.option', { count: p })}
         </button>
       ))}
-    </div>
+    </fieldset>
   )
 }
 
@@ -574,19 +581,18 @@ function Overview({ name }: { name: string }): JSX.Element {
   const kept = server.data
   const stored = list.data === undefined ? undefined : list.data.length > 0
   const loaded = domain.data !== undefined && server.data !== undefined && (kept === null || stored !== undefined)
-  const error =
-    domain.error ?? server.error ?? (kept === null ? null : (summary.error ?? sources.error ?? list.error))
+  const error = domain.error ?? server.error ?? (kept === null ? null : (summary.error ?? sources.error ?? list.error))
   const on = domain.data?.dmarcReports === true
   const notice =
     kept === null ? (
       <EmptyState icon="bans" title={t('unavailable')} />
     ) : !on ? (
       <div class="notice" data-state="off">
-        <p>
+        <p class="notice-line">
           <strong>{t('off.title')}</strong>
         </p>
-        <p>{t('off.detail')}</p>
-        <p>
+        <p class="notice-line">{t('off.detail')}</p>
+        <p class="notice-line">
           <a class="button" href={formatRoute({ view: 'domains', id: name, sub: 'dmarc-setting' })}>
             {t('off.link')}
           </a>
@@ -594,10 +600,10 @@ function Overview({ name }: { name: string }): JSX.Element {
       </div>
     ) : kept === false ? (
       <div class="notice" data-state="server-off">
-        <p>
+        <p class="notice-line">
           <strong>{t('serverOff.title')}</strong>
         </p>
-        <p>{t('serverOff.detail')}</p>
+        <p class="notice-line">{t('serverOff.detail')}</p>
       </div>
     ) : null
   return (

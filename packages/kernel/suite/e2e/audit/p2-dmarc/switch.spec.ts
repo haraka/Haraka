@@ -14,7 +14,9 @@ test('AD-DMARC-001: the domain page has a Process DMARC reports switch, off unti
   await expect(box).not.toBeChecked()
   await box.check()
   await card(page).getByRole('button', { name: 'Save' }).click()
-  await expect(page.getByRole('status').filter({ hasText: `Saved the DMARC reports setting of ${domain}` })).toBeVisible()
+  await expect(
+    page.getByRole('status').filter({ hasText: `Saved the DMARC reports setting of ${domain}` }),
+  ).toBeVisible()
   expect((await bed.operator.directory.domain(domain)).dmarcReports).toBe(true)
   await page.reload()
   await expect(card(page).getByLabel('Process DMARC reports')).toBeChecked()
@@ -51,7 +53,9 @@ test('AD-DMARC-003: on but no report yet, the page names the address in the doma
   await signIn(page, OPERATOR)
   await page.goto(`/admin/#/domains/${domain}/dmarc`)
   await expect(page.getByText('No report has arrived yet')).toBeVisible()
-  await expect(page.getByText(`Reports arrive at the address in the domain’s DMARC record: postmaster@${domain}.`)).toBeVisible()
+  await expect(
+    page.getByText(`Reports arrive at the address in the domain’s DMARC record: postmaster@${domain}.`),
+  ).toBeVisible()
   await expect(page.locator('[data-kpi]')).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'Alerts' })).toBeVisible()
   await expect(page.getByText('No open alerts.')).toBeVisible()
@@ -71,7 +75,9 @@ test('AD-DMARC-004: a record without rua= is said to send no reports; with no ch
   await page.goto(`/admin/#/domains/${bare}/dmarc`)
   await expect(page.getByText('has no rua= address, so no provider sends reports')).toBeVisible()
   await page.goto(`/admin/#/domains/${unchecked}/dmarc`)
-  await expect(page.getByText('Reports arrive at the address in the domain’s DMARC record.', { exact: false })).toBeVisible()
+  await expect(
+    page.getByText('Reports arrive at the address in the domain’s DMARC record.', { exact: false }),
+  ).toBeVisible()
 })
 
 test('AD-DMARC-005: a tenant admin reads and switches its own domain, and another tenant domain is not there', async ({

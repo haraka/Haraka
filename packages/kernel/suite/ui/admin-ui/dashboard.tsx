@@ -24,7 +24,9 @@ function DmarcMarker(): JSX.Element | null {
   const { session } = useApp()
   const t = useT(adminDmarc)
   const found = useLoad(async () => {
-    const flagged = new Set((await session.directory.domains()).filter((d) => d.dmarcReports === true).map((d) => d.name))
+    const flagged = new Set(
+      (await session.directory.domains()).filter((d) => d.dmarcReports === true).map((d) => d.name),
+    )
     return flagged.size === 0 ? null : markerOf(await session.dmarc.openAlerts(), flagged)
   }, [])
   if (!found.data) return null
