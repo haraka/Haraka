@@ -24,7 +24,7 @@ Exploiter un serveur Haraka v4, un sujet par page.
   au serveur.
 - [Langues](languages.md) : l’anglais et le français canadien; le paramètre d’une personne, d’un
   serveur, d’un domaine, d’une liste et d’une page de réservation.
-- [Rapports DMARC](../../guide/dmarc-reports.md) (en anglais) : lecture des rapports agrégés envoyés aux adresses `rua` d’un domaine; paramètres, données conservées, CLI et API.
+- [Rapports DMARC](dmarc-reports.md) : lecture des rapports agrégés envoyés aux adresses `rua` d’un domaine; paramètres, données conservées, CLI et API.
 - [Domaines, utilisateurs et administration](README.md#domains-and-users) : comptes, alias, mots de
   passe d’application, interface d’administration et API.
 - [Filtres et analyseurs](README.md#filters) : filtres Sieve, réponses automatiques d’absence,
