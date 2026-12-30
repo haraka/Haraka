@@ -29,6 +29,7 @@ let now = Date.UTC(2026, 11, 9)
 let env: AcmeEnv
 let service: HarakaService
 const nameServers = zoneResolver(zone)
+const resolver = zoneResolver(zone)
 
 const operator = {
   ok: true as const,
@@ -51,7 +52,7 @@ before(async () => {
   fs.writeFileSync(path.join(conf, 'onboard.ini'), '[acme]\nenabled=true\n[doctor]\nport25_probe=\n')
   const log = createLogger({ sinks: [] }, { scope: 'boot' })
   service = await onboardService({
-    dns: zoneResolver(zone),
+    dns: resolver,
     now: () => now,
     acme: () => {
       const m = createAcmeManager({
@@ -101,16 +102,24 @@ const settled = () =>
     return !s.some((x) => x.endsWith(' ordering')) && s
   }, 'the order to settle')
 
-test('the DNS check orders the client hosts their certificate once the name servers have the records', async () => {
+test('the DNS check orders the client hosts their certificate once a resolver shows the records', async () => {
   await get(`/domains/${DOMAIN}/doctor`)
   assert.deepEqual(await certificates(), { acme: true, names: HOSTS.map((name) => ({ name, status: 'waiting' })) })
 
-  // on the name servers, still hidden by the resolver's cache: the CA asks other resolvers
+  // on the name servers only, hidden by the resolver's cache: the CA asks resolvers, so nothing is ordered yet
   const records = Object.fromEntries(HOSTS.map((h) => [h, { CNAME: ['mail.example.test'] }]))
   nameServers.set({ ...zone, ...records })
+  type Report = { checks: { id: string; status: string; visible?: boolean }[] }
+  const hidden = await get<Report>(`/domains/${DOMAIN}/doctor`)
+  const autoconfig = hidden.checks.find((c) => c.id === 'autoconfig')
+  assert.deepEqual([autoconfig?.status, autoconfig?.visible], ['ok', false])
+  assert.equal(env.acme.seen.filter((s) => s.route === 'newOrder').length, 0)
+  assert.deepEqual(await certificates(), { acme: true, names: HOSTS.map((name) => ({ name, status: 'waiting' })) })
+
+  resolver.set({ ...zone, ...records })
   env.acme.faults.rejectIdentifier = (name) => name === 'autodiscover.example.test'
-  const report = await get<{ checks: { id: string; status: string }[] }>(`/domains/${DOMAIN}/doctor`)
-  assert.equal(report.checks.find((c) => c.id === 'autoconfig')?.status, 'pending')
+  const report = await get<Report>(`/domains/${DOMAIN}/doctor`)
+  assert.deepEqual([report.checks.find((c) => c.id === 'autoconfig')?.visible], [true])
   assert.deepEqual(
     await settled(),
     HOSTS.map((h) => `${h} failed`),

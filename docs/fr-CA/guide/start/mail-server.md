@@ -1,11 +1,11 @@
 ---
-sourceHash: "5b94e659b463"
+sourceHash: "8af8d5bee0e8"
 sections:
   "a-mail-server-in-15-minutes": "4a4e2f3a86a6"
   "what-you-need": "f7316c2c7c4b"
   "install": "173c7339b0fd"
   "run-it-as-a-service": "78e0a036a805"
-  "dns": "39f8eecada5a"
+  "dns": "2fa4e5349a0c"
   "tls-with-lets-encrypt": "77264f360228"
   "first-sign-in": "39d06efcc524"
   "phones-and-desktops": "26af61ed1d11"
@@ -121,7 +121,7 @@ Demandez ensuite à votre hébergeur de faire pointer l’enregistrement PTR de 
 serveurs de réception classent comme pourriel ou refusent le courriel provenant d’une adresse qui n’en a pas.
 
 La page du domaine vérifie chaque enregistrement en direct et indique quoi changer; un enregistrement publié mais encore
-masqué par un cache DNS s’affiche comme publié, pas encore visible, pendant au plus la durée du TTL négatif de la zone. Le serveur vérifie de
+masqué par un cache DNS reste vert, avec une note neutre de propagation, pendant au plus la durée du TTL négatif de la zone. Le serveur vérifie de
 nouveau toutes les heures et affiche une bannière tant qu’un problème subsiste. Détails :
 [Configurer le DNS](../README.md#setting-up-dns).
 

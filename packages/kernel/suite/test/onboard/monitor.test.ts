@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Gauge } from 'haraka/core'
-import { type CheckStatus, DnsMonitor, type DoctorReport } from '../../src/onboard/index.ts'
+import { type CheckStatus, DnsMonitor, type DoctorCheck, type DoctorReport } from '../../src/onboard/index.ts'
 
 const HOUR = 3_600_000
 
@@ -65,7 +65,7 @@ test('first checks are spread over the second half of the jitter window, then ev
   s.advance(0.075 * HOUR)
   assert.equal(await s.monitor.tick(signal), HOUR)
   assert.deepEqual(s.checked, ['a.test', 'b.test'])
-  assert.deepEqual(Object.fromEntries(s.values), { ok: 2, pending: 0, missing: 1, wrong: 0, warn: 1, error: 0 })
+  assert.deepEqual(Object.fromEntries(s.values), { ok: 2, missing: 1, wrong: 0, warn: 1, error: 0 })
   assert.equal(s.monitor.latest('a.test')?.ok, false)
   assert.equal(s.saved.at(-1)?.length, 2)
   assert.match(s.logs.join('\n'), /a\.test: 1 required DNS check failing/)
@@ -100,29 +100,36 @@ test('a report from a manual check or a publish resets the schedule; one TTL lat
   assert.deepEqual(s.checked, ['a.test'])
 })
 
-test('pending records after a publish are not failing; the next check comes once the caches expire', async () => {
+test('records right but not yet seen by a resolver are not failing; the next check comes once the caches expire', async () => {
   const s = setup({ 'a.test': ['ok'] })
   const signal = new AbortController().signal
   await s.monitor.tick(signal)
-  const check = (id: string, status: CheckStatus) => ({ id, status, found: [], message: '', required: true })
-  const report = (...checks: ReturnType<typeof check>[]): DoctorReport => ({
+  const check = (id: string, status: CheckStatus, hidden = false): DoctorCheck => ({
+    id,
+    status,
+    found: [],
+    message: '',
+    required: true,
+    visible: !hidden,
+    ...(hidden ? { propagation: { minutes: 15 } } : {}),
+  })
+  const report = (...checks: DoctorCheck[]): DoctorReport => ({
     domain: 'a.test',
     checkedAt: '2026-12-07T00:00:00.000Z',
     ok: checks.every((c) => c.status === 'ok'),
     checks,
-    ...(checks.some((c) => c.status === 'pending') ? { negativeTtl: 900 } : {}),
+    ...(checks.some((c) => c.propagation) ? { negativeTtl: 900 } : {}),
   })
-  const pending = report(check('spf', 'pending'), check('dkim:s1', 'pending'))
+  const pending = report(check('spf', 'ok', true), check('dkim:s1', 'ok', true))
   await s.monitor.record(pending, HOUR)
   assert.deepEqual(s.logs, [
-    'dns: a.test: 2 required DNS records published, not yet visible through DNS caches (up to 15 minutes): spf, dkim:s1',
+    'dns: a.test: 2 required DNS records right on the name servers, not yet seen by an independent resolver (up to 15 minutes): spf, dkim:s1',
   ])
   assert.equal(await s.monitor.tick(signal), 900_000)
   await s.monitor.record(pending)
   assert.equal(s.logs.length, 1)
   assert.equal(await s.monitor.tick(signal), 900_000)
-  assert.equal(s.values.get('pending'), 2)
-  await s.monitor.record(report(check('spf', 'pending'), check('dkim:s1', 'missing')))
+  await s.monitor.record(report(check('spf', 'ok', true), check('dkim:s1', 'missing')))
   assert.equal(s.logs.at(-1), 'dns: a.test: 1 required DNS check failing (dkim:s1)')
   await s.monitor.record(report(check('spf', 'ok'), check('dkim:s1', 'ok')))
   assert.equal(s.logs.at(-1), 'dns: a.test: every required DNS check passes')
@@ -145,7 +152,7 @@ test('a failing check keeps the last report; a domain no longer hosted is droppe
     ['a.test'],
   )
   assert.match(s.logs.join('\n'), /broken\.test: the DNS check failed: no such domain/)
-  assert.deepEqual(Object.fromEntries(s.values), { ok: 0, pending: 0, missing: 0, wrong: 1, warn: 0, error: 0 })
+  assert.deepEqual(Object.fromEntries(s.values), { ok: 0, missing: 0, wrong: 1, warn: 0, error: 0 })
   assert.equal((await s.monitor.tick(signal)) > 0, true)
 })
 
@@ -178,4 +185,26 @@ test('reports survive a restart; run() loops until aborted', async () => {
   assert.deepEqual(waits, [HOUR, HOUR])
   assert.deepEqual(listed, [[kept]])
   assert.equal(monitor.latest('a.test'), null)
+})
+
+test('a saved report from before `pending` was dropped is not loaded', async () => {
+  const old = (domain: string, status: string) =>
+    ({
+      domain,
+      checkedAt: '',
+      ok: false,
+      checks: [{ id: 'spf', status, found: [], message: '', required: true }],
+    }) as unknown as DoctorReport
+  const monitor = new DnsMonitor({
+    domains: async () => [],
+    check: async () => old('x', 'ok'),
+    now: () => 0,
+    intervalMs: HOUR,
+    persist: { load: async () => [old('a.test', 'pending'), old('b.test', 'missing')], save: async () => {} },
+  })
+  await monitor.load()
+  assert.deepEqual(
+    monitor.reports().map((r) => r.domain),
+    ['b.test'],
+  )
 })

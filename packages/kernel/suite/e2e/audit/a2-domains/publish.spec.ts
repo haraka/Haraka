@@ -275,7 +275,7 @@ test('AD-DNS-017: Escape closes the publishing dialog like Close; the DNS check 
   await expect(page.getByRole('table', { name: 'DNS check' })).toBeVisible()
   await expect(page.getByRole('table', { name: 'DNS check' }).locator('[data-check=mx]')).toHaveAttribute(
     'data-status',
-    /ok|pending/,
+    'ok',
   )
 })
 

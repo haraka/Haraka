@@ -1,3 +1,4 @@
+import { visibleToIndependent } from '#admin-ui/dns-visible'
 import type { AcmeOrder } from './acme/index.ts'
 import type { AcmeManagerLike } from './certificates.ts'
 import type { DoctorReport } from './doctor.ts'
@@ -60,16 +61,15 @@ export async function hostCertificates(acme: AcmeManagerLike, domain: string): P
 
 /**
  * Orders a certificate for the client host names of the report's domain that have none, once their records are on
- * the zone's name servers (`ok`, or `pending` in resolver caches): the CA's HTTP-01 check needs them.
+ * the zone's name servers and an independent resolver shows them (`visibleToIndependent`): the CA asks resolvers, not
+ * only the name servers.
  */
 export async function orderPublishedHosts(
   acme: AcmeManagerLike,
   report: DoctorReport,
   now: number,
 ): Promise<readonly AcmeOrder[]> {
-  const published = new Set(
-    report.checks.flatMap((c) => (c.status === 'ok' || c.status === 'pending' ? [c.expected?.name] : [])),
-  )
+  const published = new Set(report.checks.flatMap((c) => (visibleToIndependent(c) ? [c.expected?.name] : [])))
   const names = (await uncovered(acme, serviceHosts(report.domain))).filter((name) => {
     if (!published.has(name)) return false
     const last = latestOrder(acme, name)

@@ -1,10 +1,11 @@
 import type { DoctorReport, HostCertificate, PlannedChange } from './onboard.ts'
+import { visibleToIndependent } from './dns-visible.ts'
 import { recordLabel } from './onboard.ts'
 import { adminPublish } from './publish.i18n.ts'
 
 /**
- * After a publish: `publishing` until the zone's name servers have the record, `published` while resolvers still
- * answer from a cached copy without it, `visible` once the server's resolver sees it.
+ * After a publish: `publishing` until the zone's name servers have the record, `published` while no independent
+ * resolver has shown it (they answer from a cached copy without it), `visible` once one has.
  */
 export type RecordWaitState = 'publishing' | 'published' | 'visible'
 
@@ -25,8 +26,14 @@ export const written = (changes: readonly PlannedChange[], accepted: ReadonlySet
 /** Each written record's state in `report`. */
 export function waitRows(changes: readonly PlannedChange[], report: DoctorReport): WaitRow[] {
   return changes.map((c) => {
-    const status = report.checks.find((k) => k.id === c.id)?.status
-    const state = status === 'ok' || status === 'warn' ? 'visible' : status === 'pending' ? 'published' : 'publishing'
+    const check = report.checks.find((k) => k.id === c.id)
+    const state = !check
+      ? 'publishing'
+      : visibleToIndependent(check)
+        ? 'visible'
+        : check.status === 'ok' || check.status === 'warn'
+          ? 'published'
+          : 'publishing'
     return { id: c.id, label: recordLabel(c.id), required: c.record.required, state }
   })
 }

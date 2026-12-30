@@ -9,7 +9,7 @@ import { Badge, Table } from './widgets.tsx'
 
 const STATE = {
   publishing: { label: 'wait.state.publishing', badge: 'muted' },
-  published: { label: 'wait.state.published', badge: 'pending' },
+  published: { label: 'wait.state.published', badge: 'muted' },
   visible: { label: 'wait.state.visible', badge: 'ok' },
 } as const
 

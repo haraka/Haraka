@@ -195,6 +195,7 @@ test('after a publish the wait shows each record published, then visible once th
   const wait = await applyAll(page, domain)
   const spf = wait.locator('tr[data-record="spf"]')
   await expect(spf).toHaveAttribute('data-state', 'published')
+  await expect(spf.locator('.badge-pending')).toHaveCount(0)
   await expect(wait.locator(`tr[data-record^="dkim:"]`)).toHaveAttribute('data-state', 'published')
   await expect(wait.locator('tr[data-record="dmarc"]')).toHaveAttribute('data-state', 'visible')
   await expect(wait.locator('[data-elapsed]')).toHaveText(/^0:0\d$/)
@@ -224,7 +225,9 @@ test('after a publish the wait shows each record published, then visible once th
   expect(errors).toEqual([])
 })
 
-test('closing the wait after five minutes keeps the records pending in the DNS check', async ({ page }) => {
+test('closing the wait after five minutes leaves the records right, with a propagation note, in the DNS check', async ({
+  page,
+}) => {
   const { domain, dkim } = await route53Domain('close')
   await hold([domain, dkim])
   try {
@@ -237,8 +240,37 @@ test('closing the wait after five minutes keeps the records pending in the DNS c
     await wait.getByRole('button', { name: 'Close' }).click()
     await expect(wait).toBeHidden()
     const spf = page.getByRole('table', { name: 'DNS check' }).locator('[data-check=spf]')
-    await expect(spf).toHaveAttribute('data-status', 'pending')
-    await expect(spf).toContainText('Published on the')
+    await expect(spf).toHaveAttribute('data-status', 'ok')
+    await expect(spf).toHaveAttribute('data-visible', 'false')
+    await expect(spf.locator('[data-propagation]')).toContainText('Some resolvers still serve the old answer')
+  } finally {
+    await release()
+  }
+})
+
+test('a record the wait showed visible stays visible when a cache answers "no record" again', async ({ page }) => {
+  const { domain, dkim } = await route53Domain('stays')
+  await hold([dkim])
+  try {
+    await page.clock.install({ time: T0 })
+    await signIn(page, OPERATOR.username, OPERATOR.password)
+    const wait = await applyAll(page, domain)
+    const spf = wait.locator('tr[data-record="spf"]')
+    await expect(spf).toHaveAttribute('data-state', 'visible')
+    await expect(wait.locator('tr[data-record^="dkim:"]')).toHaveAttribute('data-state', 'published')
+
+    // the resolver is a fleet: the next query for SPF reaches a cache that still holds "no record"
+    await hold([domain])
+    const polled = page.waitForResponse(
+      (r) => r.url().endsWith(`/domains/${domain}/doctor`) && r.request().method() === 'GET',
+    )
+    await page.clock.runFor(30_000)
+    await polled
+    await expect(spf).toHaveAttribute('data-state', 'visible')
+    const { onboard } = await operator()
+    const report = await onboard.doctor(domain)
+    const checked = report.checks.find((c) => c.id === 'spf')
+    expect([checked?.status, checked?.visible, checked?.propagation]).toEqual(['ok', true, undefined])
   } finally {
     await release()
   }

@@ -22,12 +22,20 @@ const change = (id: string, kind: PlannedChange['kind'], required = true): Plann
   removes: [],
   reason: '',
 })
+/** `ok+` is a right record an independent resolver shows; plain `ok` is right on the name servers only. */
 const report = (statuses: Record<string, string>, negativeTtl?: number): DoctorReport =>
   ({
     domain: 'example.test',
     checkedAt: '',
     ok: false,
-    checks: Object.entries(statuses).map(([id, status]) => ({ id, status, found: [], message: '', required: true })),
+    checks: Object.entries(statuses).map(([id, s]) => ({
+      id,
+      status: s.replace('+', ''),
+      visible: s.endsWith('+'),
+      found: [],
+      message: '',
+      required: true,
+    })),
     ...(negativeTtl === undefined ? {} : { negativeTtl }),
   }) as DoctorReport
 
@@ -48,13 +56,13 @@ test('the publish wait: written records, their states, when it is done, backoff 
     written(changes, new Set()).map((c) => c.id),
     ['spf', 'dkim:s1', 'autoconfig'],
   )
-  const rows = waitRows(wrote, report({ mx: 'ok', spf: 'pending', 'dkim:s1': 'warn', autoconfig: 'missing' }))
+  const rows = waitRows(wrote, report({ mx: 'ok+', spf: 'ok', 'dkim:s1': 'warn+', autoconfig: 'missing' }))
   assert.deepEqual(
     rows.map((r) => `${r.label} ${r.state}`),
     ['MX visible', 'SPF published', 'DKIM (s1) visible', 'Autoconfig publishing'],
   )
   assert.equal(waitDone(rows, []), false)
-  const visible = waitRows(wrote, report({ mx: 'ok', spf: 'ok', 'dkim:s1': 'ok' }))
+  const visible = waitRows(wrote, report({ mx: 'ok+', spf: 'ok+', 'dkim:s1': 'ok+' }))
   // an optional record still on its way does not hold the wait; a certificate being ordered does
   assert.equal(waitDone(visible, [{ name: 'autoconfig.example.test', status: 'failed' }]), true)
   assert.equal(waitDone(visible, [{ name: 'autoconfig.example.test', status: 'ordering' }]), false)

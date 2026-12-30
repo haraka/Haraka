@@ -33,16 +33,6 @@ const fr: Translation<typeof onboard.en> = {
   'check.well-known.wrong-target': '{url} redirige vers {target}; destination attendue\u00a0: {expected}',
   'check.port25.blocked':
     'Le port 25 sortant semble bloqué\u00a0: ce serveur n’a pas pu se connecter à un serveur de courriel public. Les courriels destinés à d’autres domaines restent en file d’attente tant que le port n’est pas ouvert. La plupart des services infonuagiques le bloquent pour les nouveaux comptes (AWS\u00a0: demandez la levée de la limite d’envoi de courriels; Google Cloud ne l’ouvre jamais)\u00a0: adressez-vous à votre fournisseur d’hébergement.',
-  'check.pending': {
-    one: 'Enregistrement publié sur les serveurs de noms de la zone {zone}. Les caches DNS peuvent conserver l’ancienne réponse jusqu’à {count} minute, de sorte que certains serveurs de réception ne le voient pas encore.',
-    other:
-      'Enregistrement publié sur les serveurs de noms de la zone {zone}. Les caches DNS peuvent conserver l’ancienne réponse jusqu’à {count} minutes, de sorte que certains serveurs de réception ne le voient pas encore.',
-  },
-  'check.pending-aged': {
-    one: 'Enregistrement publié sur les serveurs de noms de la zone {zone} il y a {age}\u00a0min. Aucun résolveur indépendant ne le voit encore; les caches DNS peuvent conserver l’ancienne réponse encore {count} minute au plus.',
-    other:
-      'Enregistrement publié sur les serveurs de noms de la zone {zone} il y a {age}\u00a0min. Aucun résolveur indépendant ne le voit encore; les caches DNS peuvent conserver l’ancienne réponse encore {count} minutes au plus.',
-  },
   'check.stale':
     'Les serveurs de noms de la zone {zone} ont cet enregistrement, mais aucun résolveur ne le voit {age}\u00a0min après la publication, soit plus que la durée de conservation de l’ancienne réponse permise par la zone ({count}\u00a0min). Vérifiez que les enregistrements NS du domaine chez son bureau d’enregistrement désignent ces serveurs.',
   'check.missing.mx': `Aucun enregistrement MX\u00a0: les courriels destinés à {name} ne peuvent pas atteindre ce serveur. ${SET}`,

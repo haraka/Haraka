@@ -35,6 +35,7 @@ import { dnsProvidersRef } from './publish/provider.ts'
 import { createPublisher, defaultProviders } from './publish/publisher.ts'
 import { PublishStore } from './publish/store.ts'
 import { type DnsRecord, domainRecords, mxHosts } from './records.ts'
+import { SeenMemory } from './seen.ts'
 import { listenForChallenges, type ResponderListener } from './responder-listener.ts'
 import { type Onboarding, type OnboardRoutesOptions, onboardMount } from './routes.ts'
 import { hasGeneratedPassword } from './generated-password.ts'
@@ -187,11 +188,13 @@ export function onboardService(opts: OnboardServiceOptions = {}): ServiceFactory
     }
     const flush: ResolverFlush = (zones, signal) =>
       (ctx.services.find(resolverFlushRef) ?? commandFlush(cfg().dns.flush_command, log))(zones, signal)
+    const seen = new SeenMemory()
     /** `fresh`: an explicit request, so no answer of ours is reused. */
     const doctorOptions = (fresh: boolean) => {
       const resolvers = recursive()
       return {
         dns: dns(),
+        seen,
         authority: authorityOf(),
         ...(resolvers ? { resolvers } : {}),
         timeoutMs: cfg().doctor.timeout,

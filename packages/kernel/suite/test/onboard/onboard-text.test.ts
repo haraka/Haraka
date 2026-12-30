@@ -17,7 +17,7 @@ import {
   reverseName,
   runDoctor,
 } from '../../src/onboard/index.ts'
-import { english, say } from '../../src/onboard/text.ts'
+import { english } from '../../src/onboard/text.ts'
 import { client, onboardConfig, zoneOf } from './support.ts'
 
 before(async () => {
@@ -158,14 +158,6 @@ describe('the doctor sends message codes beside its English sentences', () => {
 })
 
 describe('sentence order and plurals in French', () => {
-  test('minutes: one form below two, in both languages', () => {
-    const wait = (count: number) => say('check.pending', { zone: 'example.test', count })
-    assert.match(english(wait(1)), /up to 1 minute,/)
-    assert.match(english(wait(5)), /up to 5 minutes,/)
-    assert.match(inFrench(wait(1)), /jusqu’à 1 minute,/)
-    assert.match(inFrench(wait(2)), /jusqu’à 2 minutes,/)
-  })
-
   test('SPF conflict: one record or several, and "nothing new" as a nested message', () => {
     const wanted = records.find((r) => r.id === 'spf') as (typeof records)[number]
     const plan = (...values: string[]) =>

@@ -100,7 +100,7 @@ Then ask your hosting provider to set the PTR of `203.0.113.10` to `mail.example
 from an address without one.
 
 The domain page checks every record live and says what to change; a record published but still hidden by a DNS
-cache shows as published, not yet visible, for up to the zone's negative TTL. The server checks again every hour and shows a
+cache is green, with a neutral "propagating" note, for up to the zone's negative TTL. The server checks again every hour and shows a
 banner while something is wrong. Details: [Setting up DNS](../README.md#setting-up-dns).
 
 ## TLS with Let's Encrypt

@@ -28,6 +28,8 @@ export interface SourceView {
   readonly local: boolean
   readonly sight: Sight
   readonly found: readonly string[]
+  /** `seen` without a lookup showing it now: an independent resolver showed it earlier, within the memory window. */
+  readonly memory?: { readonly by: string; readonly at: string }
   /** `missing` at a resolver: seconds it may still answer "no such record" from its cache; absent when it cannot tell. */
   readonly cachedFor?: number
   readonly failure?: LookupFailure

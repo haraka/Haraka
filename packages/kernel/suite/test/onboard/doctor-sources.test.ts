@@ -94,7 +94,7 @@ describe('doctor: several sources', () => {
     assert.deepEqual(asked.queries, [])
   })
 
-  test('right after a publish: pending until an independent resolver shows it, and the found value is the name servers', async () => {
+  test('right after a publish: right on the name servers, propagating, not yet visible', async () => {
     const dns = cache(stale)
     const at = Date.parse('2026-12-30T20:15:48Z')
     const report = await run(
@@ -107,30 +107,34 @@ describe('doctor: several sources', () => {
       { publishedAt: at },
     )
     const c = check(report, 'spf')
-    assert.equal(c?.status, 'pending')
+    assert.equal(c?.status, 'ok')
     assert.deepEqual(c?.found, [spf.value])
-    assert.deepEqual(c?.text, { code: 'check.pending-aged', params: { zone: DOMAIN, age: 5, count: 10 } })
-    assert.equal(report.ok, false)
+    assert.equal(c?.visible, false)
+    assert.deepEqual(c?.propagation, { minutes: 10 })
+    assert.equal(c?.text, undefined)
+    assert.equal(report.ok, true)
     assert.equal(report.negativeTtl, 900)
     assert.equal(report.publishedAt, '2026-12-30T20:15:48.000Z')
   })
 
-  test('without a known publish time the wait is the caches’ remaining time', async () => {
+  test('without a known publish time the note is the caches’ remaining time', async () => {
     const dns = cache(stale, 225)
     const report = await run({ dns, resolvers: [resolver('172.31.0.2', dns)], authority: authority() })
-    assert.deepEqual(check(report, 'spf')?.text, { code: 'check.pending', params: { zone: DOMAIN, count: 4 } })
+    assert.deepEqual(check(report, 'spf')?.propagation, { minutes: 4 })
   })
 
-  test('a record unseen for longer than caches can explain is a warning, never blamed on a cache', async () => {
+  test('a record unseen for longer than caches can explain is a warning, not a cache note', async () => {
     const dns = cache(stale)
     const at = Date.parse('2026-12-30T20:00:00Z')
     const o = { dns, resolvers: [resolver('172.31.0.2', dns)], authority: authority() }
     const within = await run({ ...o, now: () => at + (900 + 60) * 1000 }, { publishedAt: at })
-    assert.equal(check(within, 'spf')?.status, 'pending')
+    assert.equal(check(within, 'spf')?.status, 'ok')
+    assert.equal(check(within, 'spf')?.visible, false)
     const late = await run({ ...o, now: () => at + (900 + 61) * 1000 }, { publishedAt: at })
     const c = check(late, 'spf')
     assert.equal(c?.status, 'warn')
     assert.equal(c?.text?.code, 'check.stale')
+    assert.equal(c?.propagation, undefined)
     assert.equal(late.ok, true)
   })
 

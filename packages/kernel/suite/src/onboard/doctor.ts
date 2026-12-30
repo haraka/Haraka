@@ -7,19 +7,21 @@ import {
   type DnsResolver,
   HarakaError,
 } from 'haraka/core'
+import { visibleToIndependent } from '#admin-ui/dns-visible'
 import type { OnboardParam, OnboardText } from '#admin-ui/onboard-text'
 import type { Authority, AuthorityFinder } from './authority.ts'
 import { type CheckResolver, gate, LookupError, type LookupFailure, prober, type SourceView } from './lookup.ts'
 import { mergeSpf } from './publish/plan.ts'
+import { SeenMemory } from './seen.ts'
 import type { DnsRecord } from './records.ts'
 import { english, say } from './text.ts'
 import { type PublicFetchOptions, publicFetch, readLimitedText } from 'haraka/core/public-net'
 
 /**
- * `pending`: the zone's name servers have the record, but no independent resolver shows it yet. `unknown`: a lookup
- * failed, so the check could not tell; it is no failure by itself. `error`: an HTTPS probe could not connect.
+ * A record the zone's name servers have right is `ok` whatever resolver caches still hold. `unknown`: a lookup failed on
+ * every source, so the check could not tell; it is no failure by itself. `error`: an HTTPS probe could not connect.
  */
-export type CheckStatus = 'ok' | 'pending' | 'missing' | 'wrong' | 'warn' | 'error' | 'unknown'
+export type CheckStatus = 'ok' | 'missing' | 'wrong' | 'warn' | 'error' | 'unknown'
 
 export interface DoctorCheck {
   readonly id: string
@@ -36,17 +38,21 @@ export interface DoctorCheck {
   readonly required: boolean
   /** What each source saw, when they did not all see the record. */
   readonly sources?: readonly SourceView[]
+  /** A record check: the name servers have it right and an independent resolver showed it within the last 15 minutes. */
+  readonly visible?: boolean
+  /** A right record some resolver still answers the old way for, for about this many minutes. Never a warning. */
+  readonly propagation?: { readonly minutes: number }
 }
 
 export interface DoctorReport {
   readonly domain: string
   readonly checkedAt: string
-  /** No required check fails or is pending. */
+  /** No required check fails or could not be checked. */
   readonly ok: boolean
   readonly checks: readonly DoctorCheck[]
-  /** With a pending check: how long resolvers may cache "no such record" in the zone, in seconds. */
+  /** With a record not yet visible: how long resolvers may cache "no such record" in the zone, in seconds. */
   readonly negativeTtl?: number
-  /** With a pending check: when the records were published through this server (ISO). */
+  /** With a record not yet visible: when the records were published through this server (ISO). */
   readonly publishedAt?: string
 }
 
@@ -95,12 +101,16 @@ export interface DoctorOptions {
   readonly probePort25?: (signal: Cancellable) => Promise<boolean>
   /** Asks the zone's own name servers about the records resolvers do not show. */
   readonly authority?: AuthorityFinder
+  /** What independent resolvers showed in earlier checks; share one across checks, or each check starts with none. */
+  readonly seen?: SeenMemory
 }
+
+export { visibleToIndependent }
 
 const FAILING = new Set<CheckStatus>(['missing', 'wrong', 'error'])
 const lower = (s: string) => s.toLowerCase().replace(/\.$/, '')
 
-/** A required record or the reverse DNS that is missing, wrong or could not be looked up; a `pending` one is not failing. */
+/** A required record or the reverse DNS that is missing, wrong or unreachable. */
 export const failing = (c: DoctorCheck): boolean => c.required && FAILING.has(c.status)
 
 /** `v=DKIM1; k=rsa; p=…` → tags; names lower-cased, values trimmed, whitespace inside `p=` removed. */
@@ -199,6 +209,7 @@ export async function runDoctor(
   const probe = (dns: DnsResolver, g = gate(MAX_IN_FLIGHT)) =>
     prober(dns, { timeoutMs, pauseMs: opts.retryPauseMs ?? 250, gate: g, ...(signal ? { signal } : {}) })
   const q: Query = probe(opts.dns).q
+  const memory = opts.seen ?? new SeenMemory()
   const sources = (opts.resolvers ?? [{ name: '', dns: opts.dns, local: false }]).map((r) => ({
     ...r,
     gate: gate(MAX_IN_FLIGHT),
@@ -214,7 +225,7 @@ export async function runDoctor(
 
   const sightOf = async (
     r: DnsRecord,
-    where: Pick<SourceView, 'kind' | 'name' | 'local'>,
+    where: Where,
     dns: DnsResolver,
     g: ReturnType<typeof gate>,
   ): Promise<Sighting> => {
@@ -231,37 +242,63 @@ export async function runDoctor(
   }
 
   const decide = (r: DnsRecord, auth: Authority | null, a: Sighting | null, rs: Sighting[]): Result => {
-    const views = [...(a ? [a.view] : []), ...rs.map((s) => s.view)]
-    const sources = views.some((v) => v.sight !== 'seen') ? { sources: views } : {}
-    const answered = rs.filter((s) => s.result)
-    const independent = answered.filter((s) => !s.view.local)
-    const pool = independent.length ? independent : answered
-    const visible = pool.filter((s) => s.view.sight === 'seen')
-    const there = a?.result && (a.result.status === 'ok' || a.result.status === 'warn') ? a.result : null
-    if (answered.length === 0) return { ...(a?.result && !there ? a.result : unknown(r, views)), ...sources }
-    if (visible.length > 0) {
-      const results = visible.map((s) => s.result as Result)
-      return { ...(there ?? results.find((x) => x.status === 'warn') ?? (results[0] as Result)), ...sources }
+    const at = now()
+    // only an independent resolver makes a record visible; a failed one is no witness and never hands that to this
+    // machine's own cache. Without name servers' answer, the resolvers that answered decide the status.
+    const independent = rs.filter((s) => !s.view.local)
+    const witnesses = independent.length ? independent : rs
+    const seenNow = witnesses.filter((s) => s.view.sight === 'seen')
+    const answered = witnesses.some((s) => s.result) ? witnesses.filter((s) => s.result) : rs.filter((s) => s.result)
+    const seenBy = answered.filter((s) => s.view.sight === 'seen')
+    const unseen = answered.find((s) => s.view.sight === 'wrong') ?? answered[0]
+    const verdict =
+      a?.result ??
+      (seenBy.length
+        ? (seenBy.find((s) => s.result?.status === 'warn') ?? (seenBy[0] as Sighting)).result
+        : (unseen?.result ?? null))
+    const listed = (views: readonly SourceView[]) =>
+      views.some((v) => v.sight !== 'seen' || v.memory) ? { sources: views } : {}
+    if (!verdict) {
+      const views = [...(a ? [a.view] : []), ...rs.map((s) => s.view)]
+      return { ...unknown(r, views), ...listed(views) }
     }
-    const unseen = pool.find((s) => s.result?.status === 'wrong') ?? (pool[0] as Sighting)
-    if (!there || !auth) return { ...(unseen.result as Result), ...sources }
-    const limit = unseen.result?.status === 'missing' ? auth.negativeTtl : r.ttl
-    const age = inputs.publishedAt === undefined ? undefined : (now() - inputs.publishedAt) / 1000
-    negativeTtl = auth.negativeTtl
-    if (age !== undefined && age > limit + GRACE_S)
+    if (verdict.status !== 'ok' && verdict.status !== 'warn') {
+      memory.forget(inputs.domain, r.id)
+      return { ...verdict, visible: false, ...listed([...(a ? [a.view] : []), ...rs.map((s) => s.view)]) }
+    }
+    const first = seenNow[0]
+    if (first) memory.record(inputs.domain, r.id, r.value, { by: first.view.name, at })
+    const earlier = first ? undefined : memory.get(inputs.domain, r.id, r.value, at)
+    const views = rs.map((s) =>
+      earlier && witnesses.includes(s) && (s.view.sight === 'missing' || s.view.sight === 'wrong')
+        ? { ...s.view, sight: 'seen' as const, memory: { by: earlier.by, at: new Date(earlier.at).toISOString() } }
+        : s.view,
+    )
+    const all = [...(a ? [a.view] : []), ...views]
+    const visible = first !== undefined || earlier !== undefined
+    const lacking = views.filter((v) => v.sight === 'missing' || v.sight === 'wrong')
+    if (lacking.length === 0) return { ...verdict, visible, ...listed(all) }
+    const limit = lacking.some((v) => v.sight === 'missing') ? (auth?.negativeTtl ?? r.ttl) : r.ttl
+    const age = inputs.publishedAt === undefined ? undefined : (at - inputs.publishedAt) / 1000
+    if (auth && !visible) negativeTtl = auth.negativeTtl
+    if (auth && !visible && age !== undefined && age > limit + GRACE_S)
       return {
         status: 'warn',
-        found: there.found,
+        found: verdict.found,
+        visible,
         ...note(say('check.stale', { zone: auth.zone, age: Math.floor(age / 60), count: Math.ceil(limit / 60) })),
-        ...sources,
+        ...listed(all),
       }
-    const cached = pool.reduce((most, s) => Math.max(most, s.view.cachedFor ?? 0), 0)
-    const count = Math.ceil((cached > 0 ? cached : limit) / 60)
-    const text =
-      age !== undefined && age >= 60
-        ? say('check.pending-aged', { zone: auth.zone, age: Math.floor(age / 60), count })
-        : say('check.pending', { zone: auth.zone, count })
-    return { status: 'pending', found: there.found, ...note(text), ...sources }
+    // while no independent resolver shows it, only they decide how long it takes
+    const poolViews = new Set(witnesses.map((s) => s.view))
+    const waited = visible ? lacking : lacking.filter((v) => poolViews.has(v))
+    const cached = waited.reduce((most, v) => Math.max(most, v.cachedFor ?? 0), 0)
+    return {
+      ...verdict,
+      visible,
+      propagation: { minutes: Math.ceil((cached > 0 ? cached : limit) / 60) },
+      ...listed(all),
+    }
   }
 
   const check = async (r: DnsRecord): Promise<DoctorCheck> => {
@@ -376,7 +413,7 @@ export async function runDoctor(
     const waiting = recordChecks.some(
       (c) =>
         c.expected?.name === host &&
-        (c.status === 'pending' || c.status === 'unknown' || c.sources?.some((v) => v.local && v.sight !== 'seen')),
+        (c.status === 'unknown' || c.propagation || c.sources?.some((v) => v.local && v.sight !== 'seen')),
     )
     return waiting
       ? { status: 'unknown', found: [], ...note(say('check.https-waiting', { url })) }
@@ -400,7 +437,7 @@ export async function runDoctor(
   return {
     domain: inputs.domain,
     checkedAt: new Date(now()).toISOString(),
-    ok: !checks.some((c) => failing(c) || (c.required && (c.status === 'pending' || c.status === 'unknown'))),
+    ok: !checks.some((c) => failing(c) || (c.required && c.status === 'unknown')),
     checks,
     ...(negativeTtl === undefined ? {} : { negativeTtl }),
     ...(negativeTtl === undefined || inputs.publishedAt === undefined
@@ -408,6 +445,8 @@ export async function runDoctor(
       : { publishedAt: new Date(inputs.publishedAt).toISOString() }),
   }
 }
+
+type Where = Pick<SourceView, 'kind' | 'name' | 'local'>
 
 interface Sighting {
   readonly view: SourceView
@@ -463,7 +502,7 @@ function unknown(r: DnsRecord, views: readonly SourceView[]): Result {
 
 type Query = <K extends DnsRecordType>(name: string, type: K) => Promise<DnsAnswer<DnsRecordMap[K]>>
 
-type Result = Pick<DoctorCheck, 'status' | 'found' | 'message' | 'text' | 'fix'>
+type Result = Pick<DoctorCheck, 'status' | 'found' | 'message' | 'text' | 'fix' | 'visible' | 'propagation' | 'sources'>
 
 /** The English `message` and the `text` of a check from one sentence. */
 const note = (text: OnboardText) => ({ text, message: english(text) })
@@ -700,9 +739,7 @@ function dmarcDkim(checks: readonly DoctorCheck[]): DoctorCheck | null {
   const dmarc = checks.find((c) => c.id === 'dmarc')
   const p = dmarc?.found[0] ? tags(dmarc.found[0]).get('p') : undefined
   if (p !== 'quarantine' && p !== 'reject') return null
-  const dkim = checks.find(
-    (c) => c.id.startsWith('dkim:') && c.required && !['ok', 'pending', 'unknown'].includes(c.status),
-  )
+  const dkim = checks.find((c) => c.id.startsWith('dkim:') && c.required && !['ok', 'unknown'].includes(c.status))
   if (!dkim) return null
   const selector = dkim.id.slice('dkim:'.length)
   return {

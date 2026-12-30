@@ -69,7 +69,7 @@ const check = (id: string, status: CheckStatus, required = true): DoctorCheck =>
 const report = (domain: string, ...checks: DoctorCheck[]): DoctorReport => ({
   domain,
   checkedAt: '2026-12-13T12:00:00.000Z',
-  ok: !checks.some((c) => c.required && ['missing', 'wrong', 'error', 'pending'].includes(c.status)),
+  ok: !checks.some((c) => c.required && ['missing', 'wrong', 'error'].includes(c.status)),
   checks,
 })
 const TENANTS: Readonly<Record<string, string | null>> = {
@@ -103,7 +103,7 @@ async function todo(as: string | null, method = 'GET', path = '/api/v1/todo'): P
       report('acme.test', check('mx', 'missing')),
       report('fine.test', check('mx', 'ok')),
       report('advice.test', check('port25', 'warn', false)),
-      report('waiting.test', check('mx', 'pending')),
+      report('waiting.test', { ...check('mx', 'ok'), visible: false, propagation: { minutes: 9 } }),
       report('gone.test', check('mx', 'missing')),
     ],
     verify,

@@ -174,7 +174,7 @@ Registered where the failure is handled, not through a channel.
 | `haraka_listener_refused_total` | counter | `protocol`, `reason` | Connections refused before the greeting: a listener cap (`max_connections`, `max_connections_per_ip`; SMTP, IMAP, POP3 and the HTTP listener) or a ban (`banned`). |
 | `haraka_connection_pauses_total` | counter | `side`, `reason` | Times the wire driver paused a socket under backpressure: `buffer` (unparsed input), `write` (queued output), `inflate` (compressed input). |
 | `haraka_certificate_expiry_days` | gauge | `store`, `name` | Days until a certificate expires: the store serving it (`tls.ini`, `acme`) and its first name. Alert on a low value; ACME renews by itself `renew_before_days` (onboard.ini, 30) ahead. |
-| `haraka_dns_checks` | gauge | `status` | Checks in the latest DNS report of every hosted domain (onboard's scheduled doctor, `[monitor] interval`, 1 h), by `status`: `ok`, `pending` (published, not yet through the DNS caches), `missing`, `wrong`, `warn`, `error`. No domain label; `/api/v1/onboard/dns-status` names the domains. Alert on `missing`, `wrong` or `error` above 0. |
+| `haraka_dns_checks` | gauge | `status` | Checks in the latest DNS report of every hosted domain (onboard's scheduled doctor, `[monitor] interval`, 1 h), by `status`: `ok`, `missing`, `wrong`, `warn`, `error`. No domain label; `/api/v1/onboard/dns-status` names the domains. Alert on `missing`, `wrong` or `error` above 0. |
 
 ## Node process
 
