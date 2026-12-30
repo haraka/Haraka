@@ -1,5 +1,15 @@
 # @haraka/sieve
 
+## 4.0.0-alpha.9
+
+### Patch Changes
+
+- 9fdb793: feat(sieve): addressSpellings seam for IDN
+- Updated dependencies [c2ea5fa]
+- Updated dependencies [925aad8]
+- Updated dependencies [b6bd68d]
+  - @haraka/smtp@4.0.0-alpha.7
+
 ## 4.0.0-alpha.8
 
 ### Patch Changes

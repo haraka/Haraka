@@ -1,5 +1,13 @@
 # @haraka/smtp
 
+## 4.0.0-alpha.7
+
+### Patch Changes
+
+- c2ea5fa: fix(smtp): ASCII reply branch
+- 925aad8: fix(smtp): send ASCII replies, take UTF-8 ORCPT
+- b6bd68d: fix(smtp): accept a reply that keeps its class
+
 ## 4.0.0-alpha.6
 
 ### Patch Changes

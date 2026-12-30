@@ -1,5 +1,41 @@
 # haraka-suite
 
+## 4.0.0-alpha.30
+
+### Patch Changes
+
+- c2ea5fa: fix(imap): simpler header surrogate
+- 3a69ae0: fix(jmap): queue IDN recipients as A-labels
+- c14e0a1: fix(idn): accept every form of a domain
+- 15c59eb: fix(login): focus Email before paint, not autofocus
+- 380dac4: fix(jmap): language reads skip the request limit
+- ca0237e: fix(compose): new message takes focus before paint
+- 1a3ab52: fix(webmail): delegate search starts at 2 letters
+- 9fdb793: fix(idn): match IDN addresses in every spelling
+- 925aad8: feat(imap,pop3): serve RFC 6858 surrogates, POP3 UTF8
+- 925aad8: fix(auth): A-label authserv-id in trusted ids
+- 181bade: fix(onboard): keep DKIM key times in keys.json
+- 380dac4: fix(files): rename field takes typing at once
+- Updated dependencies [3a69ae0]
+- Updated dependencies [c2ea5fa]
+- Updated dependencies [925aad8]
+- Updated dependencies [181bade]
+- Updated dependencies [925aad8]
+- Updated dependencies [925aad8]
+- Updated dependencies [925aad8]
+- Updated dependencies [3854bb9]
+- Updated dependencies [3a69ae0]
+- Updated dependencies [fd1f05b]
+- Updated dependencies [8b9008e]
+- Updated dependencies [9fdb793]
+- Updated dependencies [9ec6bec]
+- Updated dependencies [3a69ae0]
+- Updated dependencies [b6bd68d]
+- Updated dependencies [925aad8]
+  - haraka@4.0.0-alpha.30
+  - @haraka/smtp@4.0.0-alpha.7
+  - @haraka/sieve@4.0.0-alpha.9
+
 ## 4.0.0-alpha.29
 
 ### Patch Changes

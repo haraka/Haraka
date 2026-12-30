@@ -1,5 +1,26 @@
 # haraka
 
+## 4.0.0-alpha.30
+
+### Patch Changes
+
+- 3a69ae0: fix(smtp): accept U-label recipients
+- 925aad8: refactor(outbound): share header text helpers
+- 181bade: fix(queue): end a lease that expires mid-admin
+- 925aad8: fix(idna): enforce IDNA2008 label rules
+- 925aad8: fix(smtp): RFC 6531 trace, DSN and 8-bit relay
+- 3854bb9: fix(smtp): keep the transaction in queue_ok
+- 3a69ae0: fix(dns): query the A-label of an IDN name
+- fd1f05b: feat(idna): shared domain and address canonicalisation
+- 8b9008e: fix(smtp): run reset_transaction on disconnect
+- 9ec6bec: fix(smtp_forward): no DATA after a refused rcpt
+- 3a69ae0: fix(outbound): downgrade IDN mail for old peers
+- 925aad8: fix(mailauth): A-labels in DKIM, SPF, A-R for IDN
+- Updated dependencies [c2ea5fa]
+- Updated dependencies [925aad8]
+- Updated dependencies [b6bd68d]
+  - @haraka/smtp@4.0.0-alpha.7
+
 ## 4.0.0-alpha.29
 
 No changes in this release.
