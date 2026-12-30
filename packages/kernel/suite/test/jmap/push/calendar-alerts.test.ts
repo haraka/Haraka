@@ -276,6 +276,7 @@ describe('calendar alerts as Web Push', () => {
         ],
       ]),
     )
+    const start = toLocal(Date.now() + 3_600_000)
     const ev = only(
       await w.call([
         [
@@ -286,7 +287,7 @@ describe('calendar alerts as Web Push', () => {
               e: {
                 calendarIds: { [calendar]: true },
                 title: 'Shared',
-                start: toLocal(Date.now() + 3_600_000),
+                start,
                 timeZone: 'Etc/UTC',
               },
             },
@@ -316,7 +317,7 @@ describe('calendar alerts as Web Push', () => {
     await settle()
     assert.equal(w.alerts('/sub/bob').length, 1)
     assert.equal(got.tag, `alert-${ev}-bobs`)
-    assert.equal(got.url, `#/account/${A}/calendar/day/${toLocal(Date.now() + 3_600_000).slice(0, 10)}`)
+    assert.equal(got.url, `#/account/${A}/calendar/day/${start.slice(0, 10)}`)
     assert.equal(w.alerts('/sub/phone').at(-1)?.tag, `alert-${ev}-owners`)
   })
 })
