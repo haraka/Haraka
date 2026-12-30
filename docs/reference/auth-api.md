@@ -64,6 +64,9 @@ Scopes are protocol names: `smtp`, `imap`, `pop3`, `sieve`, `http`, and the serv
 | `GET /domains/:name/dmarc/sources` | tenant | `?days=30&limit=100` | `{ items }`: per source IP |
 | `GET /domains/:name/dmarc/reports` | tenant | `?limit=50&before=` | `{ items, next }`, newest first (pass `next` as `before`) |
 | `GET /domains/:name/dmarc/reports/:id` | tenant | — | one report with its records and their DKIM and SPF results; `404` for another report |
+| `GET /domains/:name/dmarc/alerts` | tenant | `?open=1` | `{ items }`: the domain's [DMARC alerts](#dmarc-reports), newest first; only the open ones with `open=1` |
+| `POST /domains/:name/dmarc/alerts/:id/ack` | tenant | — | the alert, acknowledged; `404` for another alert |
+| `GET /dmarc/alerts` | tenant | `?open=1` | `{ items }` of the domains the caller manages, each with its `domain` |
 | `DELETE /domains/:name` | operator | — | `204`, the domain's role addresses with it; `409 in-use` while other addresses use it |
 | `GET /principals` | tenant | `?tenant=&kind=&search=&limit=&after=` | `{ items: Principal[], next }` (pass `next` as `after`) |
 | `POST /principals` | tenant | `{ name, kind?, emails?, displayName?, disabled?, quota?: { storage, messages, mailboxes }, members?, roles?, tenant?, password? }` | `201 Principal` |
@@ -101,6 +104,18 @@ epoch.
 - `reports`: `{ id, domain, org, reportId, begin, end, p, receivedAt, authenticated, messages }`. One report adds
   `email, adkim, aspf, sp, pct, filedMessageId` and `records`: `{ seq, sourceIp, count, disposition, dkimAligned,
   spfAligned, reason, headerFrom, envelopeFrom, auth: [{ kind: dkim|spf, domain, selector, result }] }`.
+- `alerts`: `{ id, kind, severity, openedAt, lastSeenAt, resolvedAt, ackedAt, detail }`; `detail` is an object of numbers and
+  codes, never free text. `severity` is `warn`, or `info` for `policy-change`. Acknowledging keeps its first time.
+  `kind` and `detail`:
+
+  | `kind`              | `detail`                                                          |
+  | ------------------- | ----------------------------------------------------------------- |
+  | `failing-source`    | `{ ip, messages, days }`                                          |
+  | `failing-share`     | `{ share, messages, failing, days }`; `share` is a percent        |
+  | `policy-change`     | `{ domain, previous, new }`; each `{ p, sp, adkim, aspf, pct }`   |
+  | `enforcement`       | `{ messages, quarantine, reject, days }`                          |
+  | `unreadable-report` | `{ failures, reason, days }`; `reason` is the parser's failure code |
+  | `reports-stopped`   | `{ days, reportDays, lastReportAt }`                              |
 
 ## Role addresses
 

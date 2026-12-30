@@ -24,6 +24,8 @@ export interface IntakeOptions {
   /** The authserv-ids whose Authentication-Results this server believes. */
   readonly trusted: () => readonly string[]
   readonly now?: () => number
+  /** Called after a report or a failure was stored; a rejection is logged and does not change the delivery. */
+  readonly stored?: (domain: string) => Promise<void>
 }
 
 const HEADER_LIMIT = 64 * 1024
@@ -79,6 +81,12 @@ export function createIntake(o: IntakeOptions): ReportIntake {
     return (await o.rua.lookup(domain, signal)).includes(address.toLowerCase()) ? domain : null
   }
 
+  async function evaluate(domain: string): Promise<void> {
+    await o
+      .stored?.(domain)
+      .catch((err: unknown) => o.log.warn(`DMARC alerts for ${domain} not evaluated`, err as Error))
+  }
+
   async function handle(domain: string, raw: Uint8Array): Promise<boolean> {
     const parsed = await parseDmarcReportMail(raw)
     if (!parsed.ok && parsed.reason === 'not-a-report') return false
@@ -86,6 +94,7 @@ export function createIntake(o: IntakeOptions): ReportIntake {
     if (!parsed.ok) {
       o.log.warn(`DMARC report for ${domain} not read: ${parsed.reason}: ${parsed.detail}`)
       await o.store.addFailure({ domain, org: null, reason: `${parsed.reason}: ${parsed.detail}`, receivedAt })
+      await evaluate(domain)
       return true
     }
     const { report, records } = parsed
@@ -102,6 +111,7 @@ export function createIntake(o: IntakeOptions): ReportIntake {
       filedMessageId: messageIdOf(raw),
     })
     o.log.info(`DMARC report ${report.reportId} from ${report.org} for ${report.domain}: ${result}`)
+    if (result === 'stored') await evaluate(domain)
     return true
   }
 

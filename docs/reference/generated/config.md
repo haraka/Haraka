@@ -596,6 +596,12 @@ Keys from [`dmarcReportsShape`](../../../packages/kernel/suite/src/dmarc/service
 | `[main] keep_days` | `int` (≥ 1) | `400` | Reports are kept this many days after the period they cover; the daily housekeeping job removes older ones. |
 | `[main] folder` | `string` | `DMARC reports` | The folder of the receiving account that report mail is filed in, marked read; created on first use. |
 | `[main] max_report_bytes` | `bytes` | `10MB` | Mail larger than this is not read as a report and is delivered as usual. |
+| `[alerts] fail_source_messages` | `int` (≥ 1) | `20` | Failing source: messages from one IP address in 7 days that failed alignment, from an address that never passed. |
+| `[alerts] fail_share_percent` | `int` (≥ 1, ≤ 100) | `25` | Failing share: percent of the messages of 7 days that failed alignment. |
+| `[alerts] fail_share_min_messages` | `int` (≥ 1) | `50` | Failing share needs at least this many messages in 7 days. |
+| `[alerts] enforce_messages` | `int` (≥ 1) | `10` | Enforcement: messages receivers quarantined or rejected in 7 days because of the policy. |
+| `[alerts] stopped_days` | `int` (≥ 1, ≤ 30) | `3` | Reports stopped: no report for this many days after reports arrived on 5 of the 14 days before. |
+| `[alerts] notify` | `list` | empty | Addresses that get one plain-text mail per domain per day while a warning alert is open; empty: no mail. |
 
 ### `retention.ini`
 

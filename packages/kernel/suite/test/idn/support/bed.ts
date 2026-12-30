@@ -3,7 +3,14 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { definePlugin, dnsServiceRef, type Server } from 'haraka'
-import type { DnsAnswer, DnsRecordMap, DnsRecordType, DnsResolver } from 'haraka/core'
+import {
+  type Clock,
+  clockServiceRef,
+  type DnsAnswer,
+  type DnsRecordMap,
+  type DnsRecordType,
+  type DnsResolver,
+} from 'haraka/core'
 import { createServer } from 'haraka-suite'
 import { ApiClient } from '../../../src/admin-ui/api.ts'
 import { AuthClient } from '../../../src/admin-ui/auth.ts'
@@ -89,6 +96,8 @@ export interface BedOptions {
   readonly services?: readonly string[]
   /** Outbound goes to this smarthost port on 127.0.0.1 instead of resolving MX. */
   readonly relayPort?: number
+  /** The server's clock; the real one when absent. */
+  readonly clock?: Clock
 }
 
 export interface Bed {
@@ -157,7 +166,10 @@ export async function startBed(opts: BedOptions = {}): Promise<Bed> {
       config: { dir },
       plugins: [noPtr],
       ...(queue && { queue }),
-      services: [{ ref: dnsServiceRef, impl: zone as DnsResolver }],
+      services: [
+        { ref: dnsServiceRef, impl: zone as DnsResolver },
+        ...(opts.clock ? [{ ref: clockServiceRef, impl: opts.clock }] : []),
+      ],
       log: { sinks: [{ format: 'json', write: () => undefined }] },
     })
     await server.listen()

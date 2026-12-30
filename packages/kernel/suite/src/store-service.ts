@@ -664,11 +664,13 @@ export async function storeService(
         run: async (dryRun, signal) => {
           const outcome = await service.gc(signal, { dryRun })
           // the directory's DMARC reports ride the same daily job
-          if (!dryRun)
-            await ctx.services
-              .find(dmarcServiceRef)
-              ?.purge()
-              .catch((err: unknown) => ctx.log.warn(`DMARC report purge failed: ${(err as Error).message}`))
+          const dmarc = dryRun ? undefined : ctx.services.find(dmarcServiceRef)
+          await dmarc
+            ?.purge()
+            .catch((err: unknown) => ctx.log.warn(`DMARC report purge failed: ${(err as Error).message}`))
+          await dmarc?.alerts
+            .evaluateAll()
+            .catch((err: unknown) => ctx.log.warn(`DMARC alert evaluation failed: ${(err as Error).message}`))
           return outcome
         },
         ...(backups ? { enter: backups.enter } : {}),
