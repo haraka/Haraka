@@ -37,7 +37,7 @@ force_tls_hosts[]=mx.example.com
 no_tls_hosts[]=192.0.2.25
 ```
 
-Both lists win over a `tls` set on the MX by a `get_mx` plugin.
+Both lists win over a `tls` set on the MX by a `get_mx` plugin. A recipient domain in `no_tls_hosts` doesn't apply to an MX with `auth_user` and `auth_pass`: list its hostname or IP instead.
 
 ### outbound.bounce_message
 
