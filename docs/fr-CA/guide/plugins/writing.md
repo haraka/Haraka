@@ -1,5 +1,5 @@
 ---
-sourceHash: "eae2127a6e1d"
+sourceHash: "5e63aa25c2f0"
 sections:
   "writing-a-plugin": "4301f912654a"
   "set-up-a-project": "d2fc448a0f0a"
@@ -7,7 +7,7 @@ sections:
   "test-it": "fa5fd71bdbef"
   "install-it": "7d3ae9e7db4d"
   "a-service-plugin-video-calls-for-bookings": "fe4b0b6931c2"
-  "extension-points": "f2cd3907c880"
+  "extension-points": "ab63f3353ee6"
   "backing-up-what-a-plugin-stores": "cb7f959c4409"
   "the-same-plugin-v3-style": "40da379c6177"
 status: reviewed
@@ -281,12 +281,11 @@ le démarrage des services du serveur.
 
 | Point (`import` depuis `haraka`)   | Ajoute                                                                   |
 | ---------------------------------- | ------------------------------------------------------------------------ |
-| `adminRoutesExtensionPoint`        | des routes dans l’API d’administration                                   |
+| `adminRoutesExtensionPoint`        | des routes dans l’API d’administration : [Étendre l’API](extending-the-api.md) |
 | `backupContributorsExtensionPoint` | la sauvegarde d’un magasin de données que le module d’extension conserve |
 | `certStoresExtensionPoint`         | une source de certificats TLS                                            |
 
-haraka-suite en publie d’autres (pilotes de magasins de données, mécanismes SASL, implémentations d’annuaire, magasins
-de files d’attente, transports sortants).
+haraka-suite ajoute `storeDriversExtensionPoint` (depuis `haraka-suite/store`) : des pilotes de magasins de données, par nom.
 
 ## Sauvegarder ce qu’un module d’extension stocke {#backing-up-what-a-plugin-stores}
 

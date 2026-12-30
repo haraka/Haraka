@@ -39,7 +39,7 @@ v3; legacy stage only. Runs once in each process that hosts plugins. Native plug
 
 ### init_http
 
-v3; legacy only. Gives legacy plugins `server.http`; native plugins use the admin API extension point.
+v3; legacy only. The server never runs it and sets no `server.http`: native plugins use the admin API extension point.
 
 - Kind: lifecycle; context: `ServerContext`
 - Arguments: none

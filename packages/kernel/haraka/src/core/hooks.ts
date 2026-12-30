@@ -95,7 +95,7 @@ export interface CoreHooks {
   /** v3; legacy stage only. Runs once in each process that hosts plugins. Native plugins use `setup()`. */
   init_master: LifecycleSpec<ServerContext>
   init_child: LifecycleSpec<ServerContext>
-  /** v3; legacy only. Gives legacy plugins `server.http`; native plugins use the admin API extension point. */
+  /** v3; legacy only. The server never runs it and sets no `server.http`: native plugins use the admin API extension point. */
   init_http: LifecycleSpec<ServerContext>
   init_wss: LifecycleSpec<ServerContext>
   /** v3; legacy stage only. Native logging uses LogSink, never a hook chain (00 §3.2.9). */

@@ -1,5 +1,5 @@
 ---
-sourceHash: "761c5d3cef2b"
+sourceHash: "d08545be8ef2"
 sections:
   "haraka-v4-user-guide": "232c0773e51c"
   "install": "7fff35a86a31"
@@ -18,7 +18,7 @@ sections:
   "bounces-and-auto-replies": "b230e94773c7"
   "ai-assistants-mcp": "aba1823c8dcc"
   "milters-policy-servers-and-scanners": "bd821bd2d5c7"
-  "admin": "822fe7a3da99"
+  "admin": "c2500e1091ae"
   "durability-fsync": "fd617f6f7aa1"
   "backups": "d46576c53577"
   "cluster": "55e91d77de32"
@@ -337,7 +337,7 @@ Des assistants comme Claude, VS Code ou Cursor se connectent à `https://<mail h
 
 ## Administration {#admin}
 
-L’interface d’administration affiche aussi la file d’attente (réessayer, lever la quarantaine d’un élément, supprimer) et l’envoi en masse (suspendre, reprendre), les bannissements, les certificats et l’état de santé du serveur. Elle existe en anglais et en français canadien : **Mon compte → Langue** ([Langues](languages.md)). Les mêmes actions se trouvent dans l’API HTTP sous `/api/v1` (informations d’identification d’exploitant). Des échecs de connexion répétés bannissent l’adresse IP du client pendant un certain temps (`ban.ini`); levez le bannissement sous Bannissements.
+L’interface d’administration affiche aussi la file d’attente (réessayer, lever la quarantaine d’un élément, supprimer) et l’envoi en masse (suspendre, reprendre), les bannissements, les certificats et l’état de santé du serveur. Elle existe en anglais et en français canadien : **Mon compte → Langue** ([Langues](languages.md)). Les mêmes actions se trouvent dans l’API HTTP sous `/api/v1` (informations d’identification d’exploitant); un module d’extension ou un service peut ajouter des routes ([Étendre l’API](plugins/extending-the-api.md)). Des échecs de connexion répétés bannissent l’adresse IP du client pendant un certain temps (`ban.ini`); levez le bannissement sous Bannissements.
 
 Les routes de la file d’attente, de santé et d’explication acceptent `Authorization: Bearer <token>`. Le jeton est `http.ini [admin] token` ou, quand ce champ est vide, celui que le serveur écrit dans `<install dir>/data/admin.token` au premier démarrage avec `http.ini [main] enabled` (lisible seulement par l’utilisateur du serveur). La ligne de commande `haraka` le lit; les scripts sur le serveur le peuvent aussi. Aucune adresse n’est approuvée sans jeton, pas même localhost : un mandataire inverse sur le même hôte fait paraître chaque visiteur comme local. Supprimez le fichier et redémarrez pour le changer. Un jeton dans `<install dir>/admin.token` (4.0.0-alpha.16 et antérieures) passe dans `data/` au prochain démarrage. Le serveur doit pouvoir écrire dans `data/`; le répertoire d’installation lui-même peut appartenir à un autre utilisateur (une image de conteneur).
 

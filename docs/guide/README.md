@@ -575,7 +575,7 @@ section to `config/external.ini`; the [haraka package README](../../packages/ker
 
 The admin UI also shows the queue (retry, release a quarantined item, delete) and the bulk queue (suspend, resume), bans, certificates and server health. It comes in English and
 Canadian French: **My account → Language** ([Languages](languages.md)). The same actions are
-on the HTTP API under `/api/v1` (operator credentials). Repeated failed logins ban the client IP for a while
+on the HTTP API under `/api/v1` (operator credentials); a plugin or a service can add routes ([Extending the API](plugins/extending-the-api.md)). Repeated failed logins ban the client IP for a while
 (`ban.ini`); unban under Bans.
 
 The queue, health and explain routes take `Authorization: Bearer <token>`. The token is `http.ini [admin] token`, or
