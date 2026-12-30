@@ -242,6 +242,8 @@ The argument native handlers get; the legacy stage passes none (v3 `vrfy` gets n
 
 ### reset_transaction
 
+Runs while the transaction is still bound, also when the connection ends with one open, before `disconnect` (v3).
+
 - Kind: lifecycle; context: `SessionContext`
 - Arguments: none
 - Returns: nothing
