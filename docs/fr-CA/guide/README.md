@@ -1,10 +1,10 @@
 ---
-sourceHash: "f2629fad6bf1"
+sourceHash: "6eec3b1456bf"
 sections:
   "haraka-v4-user-guide": "232c0773e51c"
   "install": "7fff35a86a31"
   "ports": "8700220df758"
-  "setting-up-dns": "c6ea9beee847"
+  "setting-up-dns": "352089cf06c0"
   "domains-and-users": "71b4378d2dce"
   "mail-clients": "fe921737e3f4"
   "calendars-and-contacts": "c6dd2e824a0a"
@@ -128,7 +128,7 @@ Ouvrez le domaine dans l’interface d’administration (**Domaines** → le dom
 Chaque enregistrement est recherché auprès de chaque résolveur de `onboard.ini [dns] check_resolvers` (`host` ou `host:port`; vide = chacun des résolveurs système de cette machine, interrogé séparément, pour qu’un cache de la machine ne masque pas ce que voient les autres). Un résolveur sur la boucle locale est le cache propre de ce serveur; n’y listez un résolveur public que si vous voulez qu’il soit interrogé. Un enregistrement qu’un résolveur ne montre pas est aussi demandé aux serveurs de noms de la zone, trouvés par ses enregistrements NS. Un résolveur dont la recherche a échoué ne montre rien : il ne passe jamais le verdict au cache de cette machine.
 
 - **OK** : les serveurs de noms ont exactement le bon enregistrement, ou tous les résolveurs le montrent. Les caches des résolveurs ne changent jamais le statut, ne font jamais échouer la vérification et ne comptent jamais comme avertissements.
-- **Propagation** : une pastille neutre et une note, « Certains résolveurs servent encore l’ancienne réponse pendant environ N minutes », sous un enregistrement OK tant qu’un résolveur ne le montre pas encore. Le sélecteur détaille ce que chaque source a vu : `vu`, ou `pas vu` avec les minutes qu’il reste à son cache (le décompte du résolveur, sinon le TTL négatif de la zone, le plus petit du TTL de l’enregistrement SOA et de son champ MINIMUM : 15 minutes sur Route 53). Le sommaire indique « N enregistrements en cours de propagation ». La fenêtre de publication attend que ces enregistrements deviennent **Visibles**, et le serveur ne commande le certificat d’un hôte client qu’à ce moment (l’autorité de certification interroge des résolveurs, pas seulement les serveurs de noms). Après cinq minutes, elle offre **Attendre encore 5 minutes** ou **Fermer**.
+- **Propagation** : une pastille neutre et une note, « Certains résolveurs servent encore l’ancienne réponse pendant environ N minutes », sous un enregistrement OK tant qu’un résolveur ne le montre pas encore. Le sélecteur détaille ce que chaque source a vu : « vu », ou « pas vu » avec les minutes qu’il reste à son cache (le décompte du résolveur, sinon le TTL négatif de la zone, le plus petit du TTL de l’enregistrement SOA et de son champ MINIMUM : 15 minutes sur Route 53). Le sommaire indique « N enregistrements en cours de propagation ». La fenêtre de publication attend que ces enregistrements deviennent **Visibles**, et le serveur ne commande le certificat d’un hôte client qu’à ce moment (l’autorité de certification interroge des résolveurs, pas seulement les serveurs de noms). Après cinq minutes, elle offre **Attendre encore 5 minutes** ou **Fermer**.
 - **Visible** (`visible` dans le rapport) : les serveurs de noms ont le bon enregistrement et un résolveur indépendant l’a montré au cours des 15 dernières minutes. Une revérification ne le retire pas : le serveur retient la dernière observation de chaque enregistrement (en mémoire, bornée, oubliée quand la valeur attendue change ou que les serveurs de noms perdent l’enregistrement) et affiche « vu par 172.31.0.2 à 21 h 38 ».
 - **Manquant** ou **Incorrect** : les serveurs de noms n’ont pas l’enregistrement ou en détiennent une autre valeur, quoi que montrent les résolveurs.
 - **Avertissement** : les serveurs de noms ont l’enregistrement et aucun résolveur ne l’a montré une minute après l’expiration du TTL négatif. Un cache ne l’explique pas : vérifiez que les enregistrements NS du domaine chez son bureau d’enregistrement désignent ces serveurs.

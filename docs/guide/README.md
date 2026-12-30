@@ -147,8 +147,8 @@ whose lookup failed shows nothing: it never passes the verdict to this machine's
 - **OK**: the name servers have exactly the right record, or every resolver shows it. Resolver caches never change
   the status, never fail the check and never count as warnings.
 - **Propagating**: a neutral chip and a note, "Some resolvers still serve the old answer for about N more minutes",
-  under an OK record while a resolver does not show it yet. The toggle lists what each source saw: `seen`, or
-  `not seen` with the minutes its cache has left (the resolver's own count, else the zone's negative TTL, the
+  under an OK record while a resolver does not show it yet. The toggle lists what each source saw: "seen", or
+  "not seen" with the minutes its cache has left (the resolver's own count, else the zone's negative TTL, the
   lower of the SOA record's TTL and its MINIMUM field: 15 minutes on Route 53). The summary says "N records still
   propagating". The publish window waits for these records to become **Visible**, and the server orders a client
   host's certificate only then (the CA asks resolvers, not just the name servers). After five minutes it offers **Keep
