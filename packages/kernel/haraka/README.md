@@ -359,7 +359,8 @@ The kernel, hooks, decisions and error policy are on the 100% coverage list.
 
 ### Limits and gaps
 
-- Observe hooks run in a microtask; the protocol calls `observe` after it writes the reply.
+- Observe hooks run in a microtask after the protocol writes the reply. `observe` returns a promise that settles when the
+  handlers have, or at the hook's deadline. SMTP awaits it for `queue_ok`: the next command waits.
 - Core defines the service refs only. `haraka` provides DNS, metrics and the clock; KV, pub/sub and the rate limiter
   have no built-in implementation and must be injected (`createServer({ services })`).
 

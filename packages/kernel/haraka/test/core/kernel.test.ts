@@ -1133,6 +1133,41 @@ describe('lifecycle and observe', () => {
       ['plugin a throw in hook disconnect', 'plugin b reject in hook disconnect'],
     )
   })
+
+  it('observe settles once every handler has, and never rejects', async () => {
+    const done: string[] = []
+    const { kernel, session } = setup([
+      definePlugin({
+        name: 'slow',
+        hooks: {
+          disconnect: async () => {
+            await new Promise((resolve) => setTimeout(resolve, 20))
+            done.push('slow')
+          },
+        },
+      }),
+      definePlugin({ name: 'bad', hooks: { disconnect: () => Promise.reject(new Error('y')) } }),
+    ])
+    await kernel.observe('disconnect', session)
+    assert.deepEqual(done, ['slow'])
+  })
+
+  it('observe stops waiting at the hook deadline and says so', async () => {
+    const { kernel, session, records } = setup(
+      [definePlugin({ name: 'stuck', hooks: { disconnect: () => new Promise<undefined>(() => {}) } })],
+      { deadlineMs: 20 },
+    )
+    await kernel.observe('disconnect', session)
+    assert.deepEqual(
+      records.filter((r) => r.level === 'warn').map((r) => r.msg),
+      ['disconnect observers still running after 20 ms: not waited for'],
+    )
+  })
+
+  it('observe has nothing to await without a handler', () => {
+    const { kernel, session } = setup([])
+    assert.equal(kernel.observe('disconnect', session), undefined)
+  })
 })
 
 describe('scopes and plans', () => {
