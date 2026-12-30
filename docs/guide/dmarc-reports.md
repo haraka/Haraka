@@ -26,14 +26,14 @@ answer.
 A message to a `rua` address of a domain that has reports on, that has a gzip, zip or XML attachment or a `Report-ID`
 in its subject, is read as a report. Mail to the same address that is not report-shaped is delivered as usual.
 
-| Case                                                       | Data                                       | The message                           |
-| ---------------------------------------------------------- | ------------------------------------------ | ------------------------------------- |
-| A report for the domain or one of its subdomains           | Stored                                     | Filed                                 |
-| The same report again (same sender, report id and domain)  | Not stored twice                           | Filed                                 |
-| A report for another domain                                | Discarded; logged once per reporting organization | Filed                          |
-| A report that cannot be read                               | A failure row with the reason              | Filed                                 |
-| Larger than `max_report_bytes`, or not a report            | None                                       | Delivered as usual                    |
-| Any error while reading it                                 | None                                       | Delivered as usual; the error is logged |
+| Case                                                      | Data                                              | The message                             |
+| --------------------------------------------------------- | ------------------------------------------------- | --------------------------------------- |
+| A report for the domain or one of its subdomains          | Stored                                            | Filed                                   |
+| The same report again (same sender, report id and domain) | Not stored twice                                  | Filed                                   |
+| A report for another domain                               | Discarded; logged once per reporting organization | Filed                                   |
+| A report that cannot be read                              | A failure row with the reason                     | Filed                                   |
+| Larger than `max_report_bytes`, or not a report           | None                                              | Delivered as usual                      |
+| Any error while reading it                                | None                                              | Delivered as usual; the error is logged |
 
 Filed means: stored in the folder `DMARC reports` of the receiving account (the `folder` key; created on first use),
 marked read. It does not raise a notification, the account's Sieve script does not run, and no vacation reply is sent.
@@ -73,14 +73,14 @@ Haraka looks for these six conditions in the reports of each domain that has rep
 count from the end of a report's period. Every threshold is a key of `dmarc_reports.ini [alerts]`; the values below are
 the defaults.
 
-| Alert               | Severity | Opens when                                                                                              |
-| ------------------- | -------- | ------------------------------------------------------------------------------------------------------- |
+| Alert               | Severity | Opens when                                                                                                                         |
+| ------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | `failing-source`    | warn     | One IP address has 20 or more messages in the last 7 days that neither DKIM nor SPF aligned, and none of its messages ever aligned |
-| `failing-share`     | warn     | 25 % or more of the last 7 days' messages failed alignment, with at least 50 messages                  |
-| `policy-change`     | info     | A policy (`p`, `sp`, `adkim`, `aspf`, `pct`) in the last 7 days' reports was not in those of the 7 days before |
-| `enforcement`       | warn     | Receivers quarantined or rejected 10 or more messages in the last 7 days                                |
-| `unreadable-report` | warn     | A report could not be read in the last 7 days                                                           |
-| `reports-stopped`   | warn     | Reports arrived on 5 or more of the 14 days before the last 3 days, and none in the last 3 days        |
+| `failing-share`     | warn     | 25 % or more of the last 7 days' messages failed alignment, with at least 50 messages                                              |
+| `policy-change`     | info     | A policy (`p`, `sp`, `adkim`, `aspf`, `pct`) in the last 7 days' reports was not in those of the 7 days before                     |
+| `enforcement`       | warn     | Receivers quarantined or rejected 10 or more messages in the last 7 days                                                           |
+| `unreadable-report` | warn     | A report could not be read in the last 7 days                                                                                      |
+| `reports-stopped`   | warn     | Reports arrived on 5 or more of the 14 days before the last 3 days, and none in the last 3 days                                    |
 
 An alert has one row per domain and kind, and per source IP for `failing-source`. A policy is compared per policy
 domain, and a tag a report leaves out has its RFC 7489 §6.3 default. A closed alert opens again as a new episode,
@@ -100,6 +100,8 @@ out. By default `notify` is empty and no mail is sent.
 
 Operators and tenant admins find the setting on the domain page, in the card DMARC reports: the Process DMARC reports
 switch, and a link to the reports of the domain. The card says so when the server's own switch is off.
+
+![The DMARC reports page of a domain: the alerts panel, the totals for 30 days, messages per day and the sources](../images/dmarc-reports.png)
 
 The DMARC reports page of a domain (`#/domains/example.com/dmarc`) opens with the Alerts panel: each open alert in
 words, with a button to acknowledge it. Below it, for the last 7, 30 or 90 days:
