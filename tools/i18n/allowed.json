@@ -15,6 +15,11 @@
     "why": "content type"
   },
   {
+    "file": "packages/kernel/suite/src/admin-ui/dmarc.ts",
+    "text": "const policyText = (p: DmarcPolicy): string => `p=${p.p} sp=${p.sp} adkim=${p.adkim} aspf=${p.aspf} pct=${p.pct}`",
+    "why": "DMARC policy tags, as the record spells them (RFC 7489 §6.3)"
+  },
+  {
     "file": "packages/kernel/suite/src/admin-ui/onboard.ts",
     "text": "autoconfig: 'Autoconfig',",
     "why": "brand or protocol name"

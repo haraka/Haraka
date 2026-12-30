@@ -1,5 +1,6 @@
 import { ApiClient, ApiError, type FetchLike, NETWORK_ERROR } from './api.ts'
 import { AuthClient } from './auth.ts'
+import { DmarcApi } from './dmarc.ts'
 import { BansApi, DirectoryApi, MeApi, type Principal } from './directory.ts'
 import { adminErrors } from './errors.i18n.ts'
 import { describeError } from './format.ts'
@@ -75,6 +76,7 @@ export class AdminSession {
   readonly outbound: OutboundApi
   readonly storage: StorageApi
   readonly todo: TodoApi
+  readonly dmarc: DmarcApi
   readonly store = new Store<SessionState>({
     status: 'loading',
     principal: null,
@@ -107,6 +109,7 @@ export class AdminSession {
     this.outbound = new OutboundApi(this.api)
     this.storage = new StorageApi(this.api)
     this.todo = new TodoApi(this.api)
+    this.dmarc = new DmarcApi(this.api)
   }
 
   get state(): SessionState {

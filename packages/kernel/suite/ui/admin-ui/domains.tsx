@@ -12,6 +12,7 @@ import { domainName } from '../../src/admin-ui/validate.ts'
 import { OnboardingWizard, STEPS, type Step } from '../../src/admin-ui/wizard.ts'
 import { adminDns } from '../../src/admin-ui/dns.i18n.ts'
 import { BlocklistsCard } from './blocklists.tsx'
+import { DmarcCard } from './dmarc.tsx'
 import { DoctorTable, RecordsTable } from './dns.tsx'
 import { adminDomains } from './domains.i18n.ts'
 import { formValues, useAction, useApp, useLoad, useStore } from './hooks.ts'
@@ -163,7 +164,14 @@ export function DomainDetail({
     reloadStatus()
   }
   useEffect(() => {
-    const target = section === 'publish' ? 'card-publish-dns-records' : section === 'dns' ? 'card-dns-check' : null
+    const target =
+      section === 'publish'
+        ? 'card-publish-dns-records'
+        : section === 'dns'
+          ? 'card-dns-check'
+          : section === 'dmarc-setting'
+            ? 'card-dmarc'
+            : null
     const main = document.getElementById('main')
     if (!target || focus || !main) return
     // the cards above load on their own, so the page keeps growing until the person takes over
@@ -268,6 +276,7 @@ export function DomainDetail({
       {domain.data?.kind === 'local' ? (
         <SwitchCard domain={domain.data} manage={manage} onSaved={domain.reload} field="files" />
       ) : null}
+      {domain.data?.kind === 'local' ? <DmarcCard domain={domain.data} onSaved={domain.reload} /> : null}
       <DkimCard domain={name} manage={manage} onChange={records.reload} />
       <PublishCard domain={name} onPublished={showReport} />
       <Card title={t('step.records')}>

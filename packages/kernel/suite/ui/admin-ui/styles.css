@@ -1973,3 +1973,209 @@ tbody tr.highlight > :first-child {
   flex-wrap: wrap;
   gap: 0.5rem 1.5rem;
 }
+
+/* DMARC reports */
+.period {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 16px;
+  padding: 0;
+  border: 0;
+}
+
+.period legend {
+  float: left;
+  padding: 0;
+  margin-inline-end: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.notice {
+  display: grid;
+  gap: 8px;
+  background: var(--bg);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+  padding: 14px 18px;
+  margin: 0 0 16px;
+}
+
+.notice-line {
+  margin: 0;
+}
+
+.kpi-list {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 12px;
+  margin: 4px 0 0;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.kpi-term,
+.kpi-count {
+  margin: 0;
+}
+
+.kpi-term {
+  color: var(--muted);
+}
+
+.kpi-count {
+  text-align: end;
+  font-weight: 600;
+}
+
+.dmarc-chart {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-width: 760px;
+}
+
+.chart-axis {
+  stroke: var(--line-strong);
+}
+
+.chart-label {
+  fill: var(--muted);
+  font-size: 10px;
+}
+
+.bar-aligned {
+  fill: var(--ok);
+}
+
+.bar-unknown {
+  fill: var(--muted);
+}
+
+.bar-failing {
+  fill: var(--danger);
+}
+
+.bar-hatch {
+  fill: var(--bg);
+}
+
+.bar-failing-hatch {
+  fill: url(#dmarc-hatch);
+}
+
+.dmarc-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+  font-size: 12px;
+}
+
+.dmarc-legend .swatch {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-inline-end: 6px;
+  vertical-align: -1px;
+  border-radius: 2px;
+}
+
+.dmarc-legend .swatch.bar-failing-hatch {
+  background: repeating-linear-gradient(45deg, var(--danger) 0 2px, var(--bg) 2px 4px);
+}
+
+.dmarc-legend .swatch.bar-aligned {
+  background: var(--ok);
+}
+
+.dmarc-legend .swatch.bar-unknown {
+  background: var(--muted);
+}
+
+.dmarc-summary {
+  cursor: pointer;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+}
+
+th button.sort {
+  font: inherit;
+  font-weight: 600;
+  padding: 0 4px;
+  min-height: 0;
+}
+
+@media (pointer: coarse) {
+  .period button,
+  th button.sort {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+
+.dmarc-alerts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.dmarc-alert {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 4px 12px;
+  align-items: center;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.dmarc-alert:last-child {
+  border-bottom: 0;
+}
+
+.alert-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.alert-meta {
+  grid-column: 2;
+  font-size: 12px;
+}
+
+.alert-ack {
+  grid-column: 3;
+  grid-row: 1 / span 2;
+}
+
+.dmarc-marker {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  margin: 0 0 16px;
+  padding: 0 14px;
+  border: 1px solid var(--warn);
+  border-radius: var(--radius-md);
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-weight: 600;
+}
+
+@media (max-width: 720px) {
+  .dmarc-alert {
+    grid-template-columns: 1fr;
+  }
+
+  .alert-meta,
+  .alert-ack {
+    grid-column: 1;
+    grid-row: auto;
+    justify-self: start;
+  }
+}

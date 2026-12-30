@@ -91,6 +91,8 @@ export interface AdminApiOptions {
   readonly language?: () => LanguageOf | undefined
   /** The DMARC report store (an SQL directory has one): `directory/domains/:name/dmarc/...`. */
   readonly dmarc?: () => DmarcQueries | undefined
+  /** Whether the server reads DMARC reports (`dmarc_reports.ini [main] enabled`). */
+  readonly dmarcIntake?: () => boolean
 }
 
 const DIRECTORY_STATUS: Record<string, [number, string]> = {
@@ -179,6 +181,7 @@ export class AdminApi {
   readonly #store: (() => Pick<StoreService, 'ensureAccount'> | undefined) | undefined
   readonly #language: (() => LanguageOf | undefined) | undefined
   readonly #dmarc: (() => DmarcQueries | undefined) | undefined
+  readonly #dmarcIntake: () => boolean
 
   constructor(options: AdminApiOptions) {
     this.#log = options.log
@@ -186,6 +189,7 @@ export class AdminApi {
     this.#store = options.store
     this.#language = options.language
     this.#dmarc = options.dmarc
+    this.#dmarcIntake = options.dmarcIntake ?? (() => false)
     this.#dir = options.directory
     this.#web = options.webAuth
     this.#changes = options.webAuth.credentials
@@ -292,7 +296,7 @@ export class AdminApi {
     const body = (ctx: RouteContext) => readBody(ctx.request)
     return [
       ...(this.#sharing ? sharingRoutes(this.#sharing) : []),
-      ...(this.#dmarc ? dmarcRoutes(this.#dmarc, this.#dir) : []),
+      ...(this.#dmarc ? dmarcRoutes(this.#dmarc, this.#dir, this.#dmarcIntake) : []),
       route('GET', 'directory/tenants', 'operator', async ({ signal }) =>
         json({ items: await this.#admin.listTenants(signal) }),
       ),

@@ -46,6 +46,8 @@ export const dmarcReportsShape = {
 export interface DmarcService {
   readonly store: DmarcStore
   readonly intake: ReportIntake
+  /** `dmarc_reports.ini [main] enabled`, read live. */
+  enabled(): boolean
   /** The alerts about the reports: evaluated after a report is stored and by the housekeeping job. */
   readonly alerts: AlertEngine
   /** Removes the reports and failures older than `keep_days`; the housekeeping job calls it. */
@@ -116,6 +118,7 @@ export async function createDmarcService(
   })
   return {
     store,
+    enabled: () => config().enabled,
     alerts,
     intake: createIntake({
       store,

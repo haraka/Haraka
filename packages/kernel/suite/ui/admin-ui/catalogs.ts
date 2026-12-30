@@ -1,6 +1,7 @@
 // Every admin namespace, so a language loads them all before the app shows. A test fails when a `*.i18n.ts` is missing here.
 import '../../src/admin-ui/blocklists.i18n.ts'
 import '../../src/admin-ui/bulk.i18n.ts'
+import '../../src/admin-ui/dmarc.i18n.ts'
 import '../../src/admin-ui/dns.i18n.ts'
 import '../../src/admin-ui/errors.i18n.ts'
 import '../../src/admin-ui/format.i18n.ts'

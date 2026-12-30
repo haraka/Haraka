@@ -515,7 +515,7 @@ export async function createAuthService(ctx: AuthServiceContext, given: AuthServ
     ...(ban ? { bans: ban } : {}),
     sharing: () => ctx.services.find(sharingServiceRef),
     store: () => ctx.services.find(storeServiceRef),
-    ...(dmarc && { dmarc: () => dmarc.store }),
+    ...(dmarc && { dmarc: () => dmarc.store, dmarcIntake: dmarc.enabled }),
   })
 
   const oauth = cfg.oauth.enabled

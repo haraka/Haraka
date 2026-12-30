@@ -96,6 +96,25 @@ alerts, with a link to the domain's page in the admin UI, when a warn alert has 
 source IP of a failing source and no other address. It is in the language of the domain. An acknowledged alert is left
 out. By default `notify` is empty and no mail is sent.
 
+## In the admin app
+
+Operators and tenant admins find the setting on the domain page, in the card DMARC reports: the Process DMARC reports
+switch, and a link to the reports of the domain. The card says so when the server's own switch is off.
+
+The DMARC reports page of a domain (`#/domains/example.com/dmarc`) opens with the Alerts panel: each open alert in
+words, with a button to acknowledge it. Below it, for the last 7, 30 or 90 days:
+
+- the tiles: messages, the shares aligned, DKIM aligned and SPF aligned, and the dispositions;
+- the messages of each day as stacked bars, with the same numbers in a table;
+- the sources, the busiest first; sort by a column, or show only the sources that failed;
+- the reports, newest first; open one to read its rows.
+
+While the switch is off the page says how to turn it on. While the switch is on and no report has arrived, it names the
+`rua` address of the domain's DMARC record, read from the latest DNS check of the domain.
+
+The dashboard shows a DMARC marker with the number of open alerts nobody acknowledged, when a domain reads reports. It
+opens the page of the first domain with one.
+
 ## What it does not do
 
 - Failure reports (`ruf`, RFC 6591) and TLS-RPT (RFC 8460) are not read.

@@ -9,7 +9,7 @@ The locales with a catalog. Any `fr` or `fr-*` tag resolves to `fr-CA`; any othe
 | Tag | Language | Catalogs | Reviewed by the community |
 | --- | --- | --- | --- |
 | `en` | English | inline in each namespace module, `<name>.i18n.ts` | the source language |
-| `fr-CA` | Canadian French | `<name>.<tag>.ts`, loaded on demand | 0 of 63 namespaces |
+| `fr-CA` | Canadian French | `<name>.<tag>.ts`, loaded on demand | 0 of 64 namespaces |
 
 `en-XA`: English with accents, padding and brackets, to find clipped layouts and unrouted strings; never negotiated.
 
@@ -32,7 +32,7 @@ The locales with a catalog. Any `fr` or `fr-*` tag resolves to `fr-CA`; any othe
 
 ## Namespaces
 
-63 namespaces and 3,056 keys in English. A namespace is `agent` until people of the community review its French and record it in `docs/l10n/fr-CA/review.json` ([how to review](../../dev/localization.md#review-a-translation)).
+64 namespaces and 3,160 keys in English. A namespace is `agent` until people of the community review its French and record it in `docs/l10n/fr-CA/review.json` ([how to review](../../dev/localization.md#review-a-translation)).
 
 | Namespace | Keys | fr-CA review | Module |
 | --- | --- | --- | --- |
@@ -45,6 +45,7 @@ The locales with a catalog. Any `fr` or `fr-*` tag resolves to `fr-CA`; any othe
 | `admin-core` | 44 | agent | [suite/ui/admin-ui/core.i18n.ts](../../../packages/kernel/suite/ui/admin-ui/core.i18n.ts) |
 | `admin-dashboard` | 44 | agent | [suite/ui/admin-ui/dashboard.i18n.ts](../../../packages/kernel/suite/ui/admin-ui/dashboard.i18n.ts) |
 | `admin-directory` | 72 | agent | [suite/ui/admin-ui/directory.i18n.ts](../../../packages/kernel/suite/ui/admin-ui/directory.i18n.ts) |
+| `admin-dmarc` | 104 | agent | [suite/src/admin-ui/dmarc.i18n.ts](../../../packages/kernel/suite/src/admin-ui/dmarc.i18n.ts) |
 | `admin-dns` | 68 | agent | [suite/src/admin-ui/dns.i18n.ts](../../../packages/kernel/suite/src/admin-ui/dns.i18n.ts) |
 | `admin-domains` | 128 | agent | [suite/ui/admin-ui/domains.i18n.ts](../../../packages/kernel/suite/ui/admin-ui/domains.i18n.ts) |
 | `admin-egress` | 79 | agent | [suite/src/admin-ui/outbound.i18n.ts](../../../packages/kernel/suite/src/admin-ui/outbound.i18n.ts) |
