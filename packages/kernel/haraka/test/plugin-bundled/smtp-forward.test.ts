@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { after, before, describe, it } from 'node:test'
 import { createServer, type Server } from 'haraka'
+import type { Reply } from 'haraka/core'
 import { closedPort, waitFor } from '@haraka/testing'
 import { type Sink, startSink, testCerts } from '../../../../../conformance/outbound/sink.ts'
 import { Client, recordSink } from '../support.ts'
@@ -91,6 +92,7 @@ describe('queue/smtp_forward', () => {
       assert.match(last(await send(s.port, {})), /^250 2\.0\.0 downstream queued as A1 \(\S+\)$/)
       assert.deepEqual([main.messages[0]?.from, main.messages[0]?.to], ['sender@remote.test', ['user@test.com']])
       assert.match(main.messages[0]?.body.toString() ?? '', /forward me/)
+      assert.ok(main.commands.includes('1: DATA [pipelined]'), 'one recipient costs no extra round trip')
       await send(s.port, { to: ['x@other.test'], ehlo: 'relay.test' })
       assert.equal(other.messages.length, 0, 'other.test is not a local domain: refused at RCPT')
       assert.match(s.log.text(), /forwarding to 127\.0\.0\.1:\d+/)
@@ -148,6 +150,27 @@ describe('queue/smtp_forward', () => {
       } finally {
         await s.stop()
       }
+    }
+  })
+
+  it('delivers to nobody when the downstream refuses one of several recipients', async () => {
+    const refusals: Record<string, Reply> = {
+      'busy@test.com': { code: 450, enhanced: '4.2.1', lines: ['mailbox busy'] },
+      'gone@test.com': { code: 550, enhanced: '5.1.1', lines: ['no such user'] },
+    }
+    const down = await sink({ onRcpt: (to) => refusals[to] })
+    const s = await serve(`host=127.0.0.1\nport=${down.port}\n`)
+    try {
+      assert.equal(last(await send(s.port, { to: ['one@test.com', 'busy@test.com'] })), '450 4.2.1 mailbox busy')
+      assert.equal(last(await send(s.port, { to: ['gone@test.com', 'one@test.com'] })), '550 5.1.1 no such user')
+      assert.equal(down.messages.length, 0)
+      assert.match(last(await send(s.port, { to: ['one@test.com', 'two@test.com'] })), /^250 /)
+      assert.deepEqual(
+        down.messages.map((m) => m.to),
+        [['one@test.com', 'two@test.com']],
+      )
+    } finally {
+      await s.stop()
     }
   })
 

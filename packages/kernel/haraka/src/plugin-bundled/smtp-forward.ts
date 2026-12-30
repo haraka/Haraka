@@ -165,6 +165,7 @@ async function transactions(
     const res = await client.transaction(
       { from: envelope.from, mailParams: {}, rcpts: rcpts.map((address) => ({ address, params: {} })) },
       body(),
+      { everyRcpt: true },
     )
     // v3: the first refused command refuses the whole transaction
     const refused = [res.mail, ...res.rcpts, ...(res.final ? [res.final] : [])].find((x) => x.code >= 400)
