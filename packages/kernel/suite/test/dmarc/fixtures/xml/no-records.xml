@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<feedback>
+  <report_metadata>
+    <org_name>Quiet Reporter</org_name>
+    <email>r@q.example.net</email>
+    <report_id>quiet-1</report_id>
+    <date_range>
+      <begin>1767139200</begin>
+      <end>1767225599</end>
+    </date_range>
+  </report_metadata>
+  <policy_published>
+    <domain>example.com</domain>
+    <adkim>r</adkim>
+    <aspf>r</aspf>
+    <p>none</p>
+    <sp>none</sp>
+    <pct>100</pct>
+  </policy_published>
+</feedback>

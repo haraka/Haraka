@@ -52,6 +52,8 @@ export interface Domain {
   readonly separators?: string
   /** Absent: the server's default language. */
   readonly language?: 'en' | 'fr-CA'
+  /** Absent: the domain's aggregate DMARC reports are not read. */
+  readonly dmarcReports?: boolean
   /** Accounts here may make masked addresses here. Absent: only on their primary address's domain. */
   readonly maskedEmail?: boolean
   /** Accounts whose primary address is here may publish booking pages. Absent: they may. */

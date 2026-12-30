@@ -5,6 +5,7 @@
 export { i18nConfigShape } from './i18n-server.ts'
 export { deliverSchema } from './deliver-service.ts'
 export { listsSchema } from './lists-service.ts'
+export { dmarcReportsShape } from './dmarc/service.ts'
 export { storeShape } from './store-service.ts'
 export { packConfigShape } from '#blob-pack'
 export { davConfigShape } from '#dav'

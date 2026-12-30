@@ -11,6 +11,7 @@ import {
   v6UpgradeChecks,
   v7UpgradeChecks,
   v8UpgradeChecks,
+  v9UpgradeChecks,
 } from '../../../../conformance/auth/directory-kit.ts'
 import { maskedKit } from '../../../../conformance/auth/masked-kit.ts'
 import { type PostgresContainer, startPostgres } from '../../../../conformance/auth/postgres.ts'
@@ -83,6 +84,10 @@ test('postgres: a v7 directory upgrades in place', async () => {
 
 test('postgres: a v8 directory upgrades in place', async () => {
   await v8UpgradeChecks(await fresh())
+})
+
+test('postgres: a v9 directory upgrades in place', async () => {
+  await v9UpgradeChecks(await fresh())
 })
 
 test('postgres: concurrent migrations agree; a newer schema is refused', async () => {

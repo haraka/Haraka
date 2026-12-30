@@ -88,6 +88,7 @@
     "reference/files.md": 2,
     "reference/mcp-threat-model.md": 2,
     "guide/languages.md": 1,
+    "guide/dmarc-reports.md": 1,
     "guide/plugins/localizing.md": 2
   },
   "english": [

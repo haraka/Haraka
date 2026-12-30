@@ -38,6 +38,8 @@ import type { SqlDb } from './directory/sql-db.ts'
 import { SqlKeyValueStore } from './directory/sql-kv.ts'
 import { migrate, SqlDirectory } from './directory/sql.ts'
 import { passwordNotifier } from './notice.ts'
+import { createDmarcService, dmarcServiceRef } from '../dmarc/service.ts'
+import { reportIntakeRef } from '../deliver/index.ts'
 import { openSqliteDb } from './directory/sqlite.ts'
 import { type MetadataFetch, OAuthServer } from './oauth/server.ts'
 import { createOidcVerifier } from './oidc.ts'
@@ -396,6 +398,8 @@ export async function createAuthService(ctx: AuthServiceContext, given: AuthServ
   const banCfg = (await ctx.config.load('ban.ini', banConfigSchema)).current().value
   const root = seams.cwd ?? ctx.root ?? process.cwd()
   const opened = await openDirectory(cfg, root, log, seams)
+  // the reports live in the directory's SQL database: LDAP alone keeps none
+  const dmarc = opened.db ? await createDmarcService(ctx, opened.db, opened.directory, seams.now) : null
   const store = openKv(cfg, ctx.services, opened.db, log, seams.now)
   const kv = store.kv
   if (store.volatile) log.warn('auth.ini [kv]: web sessions are kept in memory and end when the server restarts')
@@ -511,6 +515,7 @@ export async function createAuthService(ctx: AuthServiceContext, given: AuthServ
     ...(ban ? { bans: ban } : {}),
     sharing: () => ctx.services.find(sharingServiceRef),
     store: () => ctx.services.find(storeServiceRef),
+    ...(dmarc && { dmarc: () => dmarc.store }),
   })
 
   const oauth = cfg.oauth.enabled
@@ -590,6 +595,12 @@ export async function createAuthService(ctx: AuthServiceContext, given: AuthServ
       { ref: credentialEventsRef as ServiceRef<unknown>, impl: credentials },
       { ref: languageOfRef as ServiceRef<unknown>, impl: languageOf },
       ...(oauth ? [{ ref: oauthServiceRef as ServiceRef<unknown>, impl: oauth }] : []),
+      ...(dmarc
+        ? [
+            { ref: dmarcServiceRef as ServiceRef<unknown>, impl: dmarc },
+            { ref: reportIntakeRef as ServiceRef<unknown>, impl: dmarc.intake },
+          ]
+        : []),
       // the default shared KV: services that keep counters across processes (DAV's iMIP limit) find it
       ...(store.persistent && !ctx.services.find(kvServiceRef)
         ? [{ ref: kvServiceRef as ServiceRef<unknown>, impl: kv }]

@@ -72,6 +72,7 @@ import { backupConfigShape } from './backup/config.ts'
 import { backupMaintenance } from './backup/job.ts'
 import { createMaintenance, storeMaintenanceRef, sweepFiles } from './store-maintenance.ts'
 import { renamingForgedAuthResults, trustedAuthserv } from './auth-results.ts'
+import { dmarcServiceRef } from './dmarc/service.ts'
 import { type Factory, type StoreDriverRegistry, storeDriverRegistry } from './store-drivers.ts'
 
 // blob-s3, store-postgres and search-postgres are imported only when store.ini selects them: a worker without them
@@ -660,7 +661,16 @@ export async function storeService(
       schedule: firstProcess(),
       gc: {
         intervalMs: cfg.gc.interval,
-        run: (dryRun, signal) => service.gc(signal, { dryRun }),
+        run: async (dryRun, signal) => {
+          const outcome = await service.gc(signal, { dryRun })
+          // the directory's DMARC reports ride the same daily job
+          if (!dryRun)
+            await ctx.services
+              .find(dmarcServiceRef)
+              ?.purge()
+              .catch((err: unknown) => ctx.log.warn(`DMARC report purge failed: ${(err as Error).message}`))
+          return outcome
+        },
         ...(backups ? { enter: backups.enter } : {}),
       },
       backup: backups?.backup ?? null,

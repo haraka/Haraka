@@ -35,6 +35,7 @@ verdict rules over the plugin's findings.
 | [`store.ini`](#storeini) | schema |
 | [`files.ini`](#filesini) | schema |
 | [`lists.ini`](#listsini) | schema |
+| [`dmarc_reports.ini`](#dmarc_reportsini) | schema |
 | [`retention.ini`](#retentionini) | schema |
 | [`backup.ini`](#backupini) | schema |
 | [`bulk-events.ini`](#bulk-eventsini) | schema |
@@ -582,6 +583,19 @@ Keys from [`listsSchema`](../../../packages/kernel/suite/src/lists-service.ts).
 | `[store] path` | `path` | `data/lists.sqlite` | SQLite file; a relative path is relative to the working directory. |
 | `[store] url` | `secret` | unset | Postgres connection string. |
 | `[store] schema` | `string` | `haraka_lists` | Postgres schema of the list tables. |
+
+### `dmarc_reports.ini`
+
+Read by `haraka-suite`.
+
+Keys from [`dmarcReportsShape`](../../../packages/kernel/suite/src/dmarc/service.ts).
+
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `[main] enabled` | `bool` | `false` | Read and keep the aggregate DMARC reports sent to the `rua` addresses of the domains that have them switched on. |
+| `[main] keep_days` | `int` (≥ 1) | `400` | Reports are kept this many days after the period they cover; the daily housekeeping job removes older ones. |
+| `[main] folder` | `string` | `DMARC reports` | The folder of the receiving account that report mail is filed in, marked read; created on first use. |
+| `[main] max_report_bytes` | `bytes` | `10MB` | Mail larger than this is not read as a report and is delivered as usual. |
 
 ### `retention.ini`
 

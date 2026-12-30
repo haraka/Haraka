@@ -1,0 +1,29 @@
+From: noreply-dmarc@reporter.example.net
+To: dmarc@example.com
+Subject: Report Domain: example.com Submitter: yahoo.com Report-ID: <1767139200.5873451092>
+Message-ID: <rpt-1@reporter.example.net>
+Date: Wed, 31 Dec 2026 01:00:00 +0000
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="dmarc-test-boundary"
+
+--dmarc-test-boundary
+Content-Type: text/plain; charset=utf-8
+
+This is an aggregate DMARC report.
+
+--dmarc-test-boundary
+Content-Type: application/gzip; name="reporter.example.net!example.com!1767139200!1767225599.xml.gz"
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="reporter.example.net!example.com!1767139200!1767225599.xml.gz"
+
+H4sIAAAAAAAAE81UTXObMBC951cwvgcBruN4ZqP01F/QHnpiZLEYTUCrSCJN/n0HS2DZ46SdTA89
+SXr7+XYfwOPr0GcvaJ0i/bAq82KVoZbUKH14WP34/u32fpU98htoEZu9kE/8JsvAoiHr6wG9aIQX
+E5ZlQPZQazEg/yk6ImDLO5hxEKrnzSCs7LA3X98mL6VlLmkAFqzBM6ZXDS+3d9tyvauKIt/cb9df
+NmWxq4CdHEJAIzzWVuhDrJVlsMeD0kk8sIDMdtQhe1VtNrsdsOkdkrHzbEu1lC0Y6pV8q82475Xr
+cGmEBqE0x1cxmB4Ds4gFB9E8qYFbYOESQWfaIzadATL8eRRWaK80AjMRdeewm3EjPd8UwKbz2PK1
+9sCiJDt3aunXMgtHo5VYK8OrYp0XeVmu8y2wEzw7Shq152UFLNxmPJbDF9GPws/TCBNRzpBTXpHm
+mqauUyTxm8ZhhHPATpOJpNtoWMaTULyoCWwhBqpB7ZVX6JaoDkWDtm4tDedLSg0x0WU4iNF3tUU3
+9v6U8aLZPwkg6nvKEUnFR8IXe5SeLHdVUd0BW94L9bQmJEP5B/WTIQO7JDw5zxL6GzWVuyov8io/
+fn7vqumTYko/hA8k1QrVX5VUMPyPkrq60T2NWmI+VyB7eH+xjlof6H1qucBOP/vfLEB6CSAGAAA=
+
+--dmarc-test-boundary--

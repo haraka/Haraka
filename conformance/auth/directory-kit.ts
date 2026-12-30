@@ -12,6 +12,7 @@ import {
   SCHEMA_V6,
   SCHEMA_V7,
   SCHEMA_V8,
+  SCHEMA_V9,
   SCHEMA_VERSION,
   type SqlDb,
   SqlDirectory,
@@ -171,6 +172,59 @@ export function directoryKit(name: string, target: KitTarget): void {
         assert.equal((await d.domain('relay.example'))?.language, undefined)
         assert.equal(await domainLanguage(d, 'relay.example'), null)
         assert.equal(await domainLanguage(d, 'nowhere.example'), null)
+      } finally {
+        await fresh.close()
+      }
+    })
+
+    test('domains: the dmarcReports switch is stored per local domain, three-valued', async () => {
+      const fresh = await target.open()
+      try {
+        const d = new SqlDirectory({ db: fresh, ...fastHash })
+        const put = (name: string, kind: 'local' | 'relay', dmarcReports?: boolean) =>
+          d.admin.upsertDomain({
+            name: name as DomainName,
+            tenant: null,
+            kind,
+            ...(dmarcReports === undefined ? {} : { dmarcReports }),
+          })
+        const stored = async () =>
+          (await fresh.all("SELECT dmarc_reports FROM domains WHERE name = 'dmarc.example'"))[0]?.dmarc_reports
+        await put('dmarc.example', 'local', true)
+        assert.equal((await d.domain('dmarc.example'))?.dmarcReports, true)
+        assert.equal((await d.admin.listDomains({})).find((x) => x.name === 'dmarc.example')?.dmarcReports, true)
+        await put('dmarc.example', 'local', false)
+        assert.equal((await d.domain('dmarc.example'))?.dmarcReports, false)
+        assert.equal(Number(await stored()), 0)
+        await put('dmarc.example', 'local')
+        assert.deepEqual(await d.domain('dmarc.example'), { name: 'dmarc.example', tenant: null, kind: 'local' })
+        assert.equal(await stored(), null)
+        await put('relay.example', 'relay', true)
+        assert.equal((await d.domain('relay.example'))?.dmarcReports, undefined)
+      } finally {
+        await fresh.close()
+      }
+    })
+
+    test('dmarc tables: a report, its records and results go with the report; (org, report id, domain) is unique', async () => {
+      const fresh = await target.open()
+      try {
+        const report = (id: string) =>
+          fresh.run(
+            `INSERT INTO dmarc_reports (id, domain, org, report_id, begin_at, end_at, p, received_at, authenticated)
+             VALUES ($1, 'a.example', 'org', 'r1', 1, 2, 'none', 3, 0)`,
+            [id],
+          )
+        await report('1')
+        await assert.rejects(report('2'))
+        await fresh.run("INSERT INTO dmarc_records (report, seq, source_ip, count) VALUES ('1', 0, '2001:db8::1', 5)")
+        await fresh.run("INSERT INTO dmarc_auth (report, seq, kind, domain) VALUES ('1', 0, 'dkim', 'a.example')")
+        await assert.rejects(
+          fresh.run("INSERT INTO dmarc_records (report, seq, source_ip, count) VALUES ('none', 0, '1.2.3.4', 1)"),
+        )
+        assert.equal(await fresh.run("DELETE FROM dmarc_reports WHERE id = '1'"), 1)
+        assert.equal((await fresh.all('SELECT * FROM dmarc_records')).length, 0)
+        assert.equal((await fresh.all('SELECT * FROM dmarc_auth')).length, 0)
       } finally {
         await fresh.close()
       }
@@ -809,4 +863,39 @@ export async function v8UpgradeChecks(db: SqlDb): Promise<void> {
   assert.equal(await domainLanguage(dir, 'old.example'), null)
   await dir.admin.upsertDomain({ name: 'old.example' as DomainName, tenant: null, kind: 'local', language: 'fr-CA' })
   assert.equal(await domainLanguage(dir, 'old.example'), 'fr-CA')
+}
+
+/**
+ * A v9 directory (before the DMARC report tables) on an empty `db` upgrades in place: each domain keeps its row and its
+ * language, and has the DMARC reports switch off until it is set.
+ */
+export async function v9UpgradeChecks(db: SqlDb): Promise<void> {
+  await db.run('CREATE TABLE schema_version (version INTEGER NOT NULL)')
+  for (const s of [
+    ...SCHEMA_V1,
+    ...SCHEMA_V2,
+    ...SCHEMA_V3,
+    ...SCHEMA_V4,
+    ...SCHEMA_V5,
+    ...SCHEMA_V6,
+    ...SCHEMA_V8,
+    ...SCHEMA_V9,
+  ])
+    await db.run(s)
+  await db.run('INSERT INTO schema_version (version) VALUES (9)')
+  await db.run(
+    "INSERT INTO domains (name, tenant, kind, language, created_at) VALUES ('old.example', NULL, 'local', 'fr-CA', 1)",
+  )
+  assert.deepEqual(await migrate(db), { from: 9, to: SCHEMA_VERSION })
+  assert.ok(SCHEMA_VERSION > 9)
+  const dir = new SqlDirectory({ db, ...fastHash })
+  assert.deepEqual(await dir.domain('old.example'), {
+    name: 'old.example',
+    tenant: null,
+    kind: 'local',
+    language: 'fr-CA',
+  })
+  await dir.admin.upsertDomain({ name: 'old.example' as DomainName, tenant: null, kind: 'local', dmarcReports: true })
+  assert.equal((await dir.domain('old.example'))?.dmarcReports, true)
+  assert.deepEqual(await db.all('SELECT * FROM dmarc_reports'), [])
 }

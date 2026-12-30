@@ -28,6 +28,8 @@ import { booleanField, HttpError, json, noContent, problem, readBody } from './h
 import type { CredentialActor, CredentialChange, Credentials } from '../credentials.ts'
 import type { VerifiedRequest, WebAuth } from './web-auth.ts'
 import { sharingRoutes } from './sharing-admin.ts'
+import { dmarcRoutes } from './dmarc-admin.ts'
+import type { DmarcQueries } from '../../dmarc/store.ts'
 
 /** What the admin API needs from `haraka/ban`, structurally. */
 export interface BanAdmin {
@@ -87,6 +89,8 @@ export interface AdminApiOptions {
   readonly store?: () => Pick<StoreService, 'ensureAccount'> | undefined
   /** The language resolver, looked up per request: `/me` reports and saves the caller's language through it. */
   readonly language?: () => LanguageOf | undefined
+  /** The DMARC report store (an SQL directory has one): `directory/domains/:name/dmarc/...`. */
+  readonly dmarc?: () => DmarcQueries | undefined
 }
 
 const DIRECTORY_STATUS: Record<string, [number, string]> = {
@@ -174,12 +178,14 @@ export class AdminApi {
   readonly #sharing: (() => SharingService | undefined) | undefined
   readonly #store: (() => Pick<StoreService, 'ensureAccount'> | undefined) | undefined
   readonly #language: (() => LanguageOf | undefined) | undefined
+  readonly #dmarc: (() => DmarcQueries | undefined) | undefined
 
   constructor(options: AdminApiOptions) {
     this.#log = options.log
     this.#sharing = options.sharing
     this.#store = options.store
     this.#language = options.language
+    this.#dmarc = options.dmarc
     this.#dir = options.directory
     this.#web = options.webAuth
     this.#changes = options.webAuth.credentials
@@ -286,6 +292,7 @@ export class AdminApi {
     const body = (ctx: RouteContext) => readBody(ctx.request)
     return [
       ...(this.#sharing ? sharingRoutes(this.#sharing) : []),
+      ...(this.#dmarc ? dmarcRoutes(this.#dmarc, this.#dir) : []),
       route('GET', 'directory/tenants', 'operator', async ({ signal }) =>
         json({ items: await this.#admin.listTenants(signal) }),
       ),
@@ -333,6 +340,7 @@ export class AdminApi {
           ...(typeof b.bookingPages === 'boolean' ? { bookingPages: b.bookingPages } : {}),
           ...(typeof b.videoCalls === 'boolean' ? { videoCalls: b.videoCalls } : {}),
           ...(typeof b.files === 'boolean' ? { files: b.files } : {}),
+          ...(typeof b.dmarcReports === 'boolean' ? { dmarcReports: b.dmarcReports } : {}),
           ...(language ? { language } : {}),
         }
         if (domain.catchAll) await this.#managed(ctx.caller, domain.catchAll, ctx.signal)

@@ -452,6 +452,7 @@ function domainFrom(row: SqlRow): DomainInfo {
     ...(row.video_calls === null ? {} : { videoCalls: Number(row.video_calls) === 1 }),
     ...(row.files_enabled === null ? {} : { files: Number(row.files_enabled) === 1 }),
     ...(row.language === null ? {} : { language: str(row.language) as Locale }),
+    ...(row.dmarc_reports === null ? {} : { dmarcReports: Number(row.dmarc_reports) === 1 }),
   }
 }
 
@@ -688,12 +689,12 @@ class SqlDirectoryAdmin implements DirectoryAdmin {
     if (problem) throw new DirectoryError('DIRECTORY_INVALID', problem)
     const language = parseLanguage(d.language)
     await this.#db.run(
-      `INSERT INTO domains (name, tenant, kind, alias_of, catch_all, separators, masked_email, booking_pages, video_calls, files_enabled, language, created_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+      `INSERT INTO domains (name, tenant, kind, alias_of, catch_all, separators, masked_email, booking_pages, video_calls, files_enabled, language, dmarc_reports, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
        ON CONFLICT (name) DO UPDATE SET tenant = excluded.tenant, kind = excluded.kind, alias_of = excluded.alias_of,
        catch_all = excluded.catch_all, separators = excluded.separators, masked_email = excluded.masked_email,
        booking_pages = excluded.booking_pages, video_calls = excluded.video_calls, files_enabled = excluded.files_enabled,
-       language = excluded.language`,
+       language = excluded.language, dmarc_reports = excluded.dmarc_reports`,
       [
         name,
         d.tenant,
@@ -706,6 +707,7 @@ class SqlDirectoryAdmin implements DirectoryAdmin {
         local && d.videoCalls !== undefined ? (d.videoCalls ? 1 : 0) : null,
         local && d.files !== undefined ? (d.files ? 1 : 0) : null,
         local ? language : null,
+        local && d.dmarcReports !== undefined ? (d.dmarcReports ? 1 : 0) : null,
         this.#now(),
       ],
       signal,

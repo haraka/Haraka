@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<feedback>
+  <report_metadata>
+    <org_name>Italian ISP</org_name>
+    <email>abuse@isp.example.it</email>
+    <report_id>it-2026-12-30</report_id>
+    <date_range>
+      <begin>1767139200</begin>
+      <end>1767225599</end>
+    </date_range>
+  </report_metadata>
+  <policy_published>
+    <domain>example.com</domain>
+    <adkim>r</adkim>
+    <aspf>r</aspf>
+    <p>none</p>
+    <sp>none</sp>
+    <pct>100</pct>
+  </policy_published>
+  <record>
+    <row>
+      <source_ip>192.0.2.55</source_ip>
+      <count>2</count>
+      <policy_evaluated>
+        <disposition>none</disposition>
+        <dkim>fail</dkim>
+        <spf>fail</spf>
+      </policy_evaluated>
+    </row>
+    <identities>
+      <header_from>example.com</header_from>
+    </identities>
+    <auth_results>
+      <dkim>
+        <domain></domain>
+        <result>none</result>
+        <selector>x</selector>
+      </dkim>
+      <dkim>
+        <domain>example.com</domain>
+        <result>none</result>
+        <selector>sel</selector>
+      </dkim>
+      <spf>
+        <domain>example.com</domain>
+        <result>hardfail</result>
+      </spf>
+    </auth_results>
+  </record>
+</feedback>
