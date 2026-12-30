@@ -67,12 +67,42 @@ A message is aligned when DKIM or SPF passed for a domain that matches the From 
 ([RFC 7489 §3.1](https://www.rfc-editor.org/rfc/rfc7489#section-3.1)). Some reporters leave the results out; those
 messages count as unknown and are left out of the aligned share.
 
+## Alerts
+
+Haraka looks for these six conditions in the reports of each domain that has reports on. The windows end now; times
+count from the end of a report's period. Every threshold is a key of `dmarc_reports.ini [alerts]`; the values below are
+the defaults.
+
+| Alert               | Severity | Opens when                                                                                              |
+| ------------------- | -------- | ------------------------------------------------------------------------------------------------------- |
+| `failing-source`    | warn     | One IP address has 20 or more messages in the last 7 days that neither DKIM nor SPF aligned, and none of its messages ever aligned |
+| `failing-share`     | warn     | 25 % or more of the last 7 days' messages failed alignment, with at least 50 messages                  |
+| `policy-change`     | info     | A policy (`p`, `sp`, `adkim`, `aspf`, `pct`) in the last 7 days' reports was not in those of the 7 days before |
+| `enforcement`       | warn     | Receivers quarantined or rejected 10 or more messages in the last 7 days                                |
+| `unreadable-report` | warn     | A report could not be read in the last 7 days                                                           |
+| `reports-stopped`   | warn     | Reports arrived on 5 or more of the 14 days before the last 3 days, and none in the last 3 days        |
+
+An alert has one row per domain and kind, and per source IP for `failing-source`. A policy is compared per policy
+domain, and a tag a report leaves out has its RFC 7489 §6.3 default. A closed alert opens again as a new episode,
+without its acknowledgement. An alert closes after its condition has been false for 24 hours; `policy-change` closes 7
+days after it opened. Turning the domain's switch off closes its alerts.
+
+Haraka evaluates a domain after it stores a report, at most once in 10 minutes, and in the daily housekeeping job.
+`GET /api/v1/directory/domains/example.com/dmarc/alerts` and `POST .../alerts/:id/ack` read and acknowledge them
+([directory API](../reference/auth-api.md#dmarc-reports)).
+
+`[alerts] notify` is a list of addresses. While it is set, one plain-text mail a day per domain lists the open
+alerts, with a link to the domain's page in the admin UI, when a warn alert has opened since the last mail. It names the
+source IP of a failing source and no other address. It is in the language of the domain. An acknowledged alert is left
+out. By default `notify` is empty and no mail is sent.
+
 ## In the admin app
 
 Operators and tenant admins find the setting on the domain page, in the card DMARC reports: the Process DMARC reports
 switch, and a link to the reports of the domain. The card says so when the server's own switch is off.
 
-The DMARC reports page of a domain (`#/domains/example.com/dmarc`) shows, for the last 7, 30 or 90 days:
+The DMARC reports page of a domain (`#/domains/example.com/dmarc`) opens with the Alerts panel: each open alert in
+words, with a button to acknowledge it. Below it, for the last 7, 30 or 90 days:
 
 - the tiles: messages, the shares aligned, DKIM aligned and SPF aligned, and the dispositions;
 - the messages of each day as stacked bars, with the same numbers in a table;
@@ -89,7 +119,7 @@ opens the page of the first domain with one.
 
 - Failure reports (`ruf`, RFC 6591) and TLS-RPT (RFC 8460) are not read.
 - `rua` addresses at other domains' hosts are not followed. Only mail delivered here is read.
-- Reports are not forwarded and no alert is sent.
+- Reports are not forwarded.
 
 The report parser is a port of John Levine's `dmarcagg.py`
 ([dmarcanal](https://github.com/jrlevine/dmarcanal), BSD-2-Clause; the notice is in `THIRD-PARTY-NOTICES.md` of

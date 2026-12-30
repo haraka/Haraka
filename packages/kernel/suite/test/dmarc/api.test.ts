@@ -172,7 +172,7 @@ describe('the DMARC query API', () => {
       },
     ])
 
-    const id = open.json?.items[0].id as string
+    const id = (open.json as Json).items[0].id as string
     assert.equal((await call('user', 'POST', `${base}/alerts/${id}/ack`)).status, 403)
     assert.equal((await call('ta', 'POST', 'directory/domains/other.example/dmarc/alerts/x/ack')).status, 404)
     assert.equal((await call('ta', 'POST', `${base}/alerts/nope/ack`)).status, 404)

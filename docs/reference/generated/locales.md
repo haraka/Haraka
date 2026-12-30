@@ -9,7 +9,7 @@ The locales with a catalog. Any `fr` or `fr-*` tag resolves to `fr-CA`; any othe
 | Tag | Language | Catalogs | Reviewed by the community |
 | --- | --- | --- | --- |
 | `en` | English | inline in each namespace module, `<name>.i18n.ts` | the source language |
-| `fr-CA` | Canadian French | `<name>.<tag>.ts`, loaded on demand | 0 of 62 namespaces |
+| `fr-CA` | Canadian French | `<name>.<tag>.ts`, loaded on demand | 0 of 63 namespaces |
 
 `en-XA`: English with accents, padding and brackets, to find clipped layouts and unrouted strings; never negotiated.
 
@@ -32,7 +32,7 @@ The locales with a catalog. Any `fr` or `fr-*` tag resolves to `fr-CA`; any othe
 
 ## Namespaces
 
-62 namespaces and 3,046 keys in English. A namespace is `agent` until people of the community review its French and record it in `docs/l10n/fr-CA/review.json` ([how to review](../../dev/localization.md#review-a-translation)).
+63 namespaces and 3,056 keys in English. A namespace is `agent` until people of the community review its French and record it in `docs/l10n/fr-CA/review.json` ([how to review](../../dev/localization.md#review-a-translation)).
 
 | Namespace | Keys | fr-CA review | Module |
 | --- | --- | --- | --- |
@@ -65,6 +65,7 @@ The locales with a catalog. Any `fr` or `fr-*` tag resolves to `fr-CA`; any othe
 | `autoconfig-profile` | 2 | agent | [suite/src/autoconfig/mobileconfig.i18n.ts](../../../packages/kernel/suite/src/autoconfig/mobileconfig.i18n.ts) |
 | `booking` | 24 | agent | [suite/src/booking/booking.i18n.ts](../../../packages/kernel/suite/src/booking/booking.i18n.ts) |
 | `booking-visitor` | 50 | agent | [suite/src/webmail/book.i18n.ts](../../../packages/kernel/suite/src/webmail/book.i18n.ts) |
+| `dmarc-notice` | 10 | agent | [suite/src/dmarc/notice.i18n.ts](../../../packages/kernel/suite/src/dmarc/notice.i18n.ts) |
 | `imip-mail` | 8 | agent | [suite/src/dav/scheduling/imip.i18n.ts](../../../packages/kernel/suite/src/dav/scheduling/imip.i18n.ts) |
 | `list-notices` | 23 | agent | [suite/src/lists/notices.i18n.ts](../../../packages/kernel/suite/src/lists/notices.i18n.ts) |
 | `list-pages` | 55 | agent | [suite/src/lists/pages.i18n.ts](../../../packages/kernel/suite/src/lists/pages.i18n.ts) |
