@@ -347,7 +347,7 @@ Règles des montages :
 - Retirer une route, ou ajouter les routes d’un module d’extension, sans redémarrage.
 - Des routes d’un module d’extension v3. Le crochet `init_http` ne s’exécute jamais, `server.http` n’est pas défini et
   express n’est pas disponible. Portez les routes dans un module d’extension natif
-  ([parité des modules d’extension v3](../../../reference/v3-plugin-parity.md) (en anglais)).
+  ([parité des modules d’extension v3](../../reference/v3-plugin-parity.md)).
 - Étendre JMAP, la messagerie Web, DAV, IMAP ou l’API de l’annuaire. Ils n’ont aucun point d’extension. Outils MCP : la
   source contient `mcpServiceFactory({ tools })`, et `haraka-suite` ne l’exporte pas.
 - Une description OpenAPI des routes des modules d’extension.

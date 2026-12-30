@@ -422,6 +422,7 @@ describe('where a route is served', () => {
   it('the plain-HTTP redirect listener sends admin routes to https', async () => {
     const server = await createServer({
       config: {
+        smtp: { 'listener:mx': { host: '127.0.0.1', port: 0, tls: 'none' } },
         http: { main: { port: 0 }, redirect: { enabled: true, port: 0 } },
         log: { main: { level: 'emerg' } },
         plugins: ['rules'],
@@ -503,6 +504,7 @@ describe('what a plugin cannot do', () => {
       write('config/me', 'mail.example.com\n')
       write('config/plugins', 'old_http\n')
       write('config/services', 'smtp\n')
+      write('config/smtp.ini', '[listener:mx]\nhost=127.0.0.1\nport=0\ntls=none\n')
       write('config/http.ini', '[main]\nport=0\n')
       write('config/log.ini', '[main]\nlevel=emerg\n')
       write(
