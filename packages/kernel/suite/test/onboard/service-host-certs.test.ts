@@ -109,8 +109,9 @@ test('the DNS check orders the client hosts their certificate once the name serv
   const records = Object.fromEntries(HOSTS.map((h) => [h, { CNAME: ['mail.example.test'] }]))
   nameServers.set({ ...zone, 'mail.example.test': { A: ['192.0.2.1'] }, ...records })
   env.acme.faults.rejectIdentifier = (name) => name === 'autodiscover.example.test'
-  const report = await get<{ checks: { id: string; status: string }[] }>(`/domains/${DOMAIN}/doctor`)
-  assert.equal(report.checks.find((c) => c.id === 'autoconfig')?.status, 'pending')
+  const report = await get<{ checks: { id: string; status: string; visible?: boolean }[] }>(`/domains/${DOMAIN}/doctor`)
+  const hidden = report.checks.find((c) => c.id === 'autoconfig')
+  assert.deepEqual([hidden?.status, hidden?.visible], ['ok', false])
   assert.deepEqual(
     await settled(),
     HOSTS.map((h) => `${h} failed`),

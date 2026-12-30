@@ -31,16 +31,6 @@ export const onboard = defineNamespace('admin-onboard', {
   'check.well-known.wrong-target': '{url} redirects to {target}; expected {expected}',
   'check.port25.blocked':
     'Outbound port 25 looks blocked: this server could not connect to a public mail server. Mail to other domains stays queued until it opens. Most clouds block it for new accounts (AWS: request removal of the email sending limitation; Google Cloud never opens it): ask your hosting provider.',
-  'check.pending': {
-    one: 'Published on the {zone} name servers. DNS caches can hold the old answer for up to {count} minute, so some receivers do not see it yet.',
-    other:
-      'Published on the {zone} name servers. DNS caches can hold the old answer for up to {count} minutes, so some receivers do not see it yet.',
-  },
-  'check.pending-aged': {
-    one: 'Published on the {zone} name servers {age} min ago. No independent resolver shows it yet; DNS caches can hold the old answer for up to {count} more minute.',
-    other:
-      'Published on the {zone} name servers {age} min ago. No independent resolver shows it yet; DNS caches can hold the old answer for up to {count} more minutes.',
-  },
   'check.stale':
     'The {zone} name servers have this record, but no resolver shows it {age} min after publishing, longer than the zone lets caches hold the old answer ({count} min). Check that the domain’s NS records at its registrar name these servers.',
   'check.missing.mx': 'No MX record: mail for {name} cannot reach this server. Set {type} {name} {value}',

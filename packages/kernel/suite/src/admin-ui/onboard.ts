@@ -23,10 +23,10 @@ export interface DnsRecord {
 }
 
 /**
- * `pending`: on the zone's name servers, no independent resolver shows it yet. `unknown`: a lookup failed, so the check
- * could not tell. `error`: an HTTPS probe could not connect.
+ * `unknown`: a lookup failed, so the check could not tell. `error`: an HTTPS probe could not connect. A record the
+ * zone's name servers have right is `ok` whatever resolver caches still hold.
  */
-export type CheckStatus = 'ok' | 'pending' | 'missing' | 'wrong' | 'warn' | 'error' | 'unknown'
+export type CheckStatus = 'ok' | 'missing' | 'wrong' | 'warn' | 'error' | 'unknown'
 
 /** One source's view of a record: the zone's name servers or one resolver. */
 export interface SourceView {
@@ -37,6 +37,8 @@ export interface SourceView {
   readonly local: boolean
   readonly sight: 'seen' | 'missing' | 'wrong' | 'unknown'
   readonly found: readonly string[]
+  /** `seen` without a lookup showing it now: an independent resolver showed it earlier. */
+  readonly memory?: { readonly by: string; readonly at: string }
   /** Seconds the resolver may still answer "no such record" from its cache. */
   readonly cachedFor?: number
   readonly failure?: { readonly lookup: string; readonly code: string; readonly message: string }
@@ -57,17 +59,21 @@ export interface DoctorCheck {
   readonly required: boolean
   /** What each source saw, when they did not all see the record. */
   readonly sources?: readonly SourceView[]
+  /** A record check: the name servers have it right and an independent resolver has shown it lately. */
+  readonly visible?: boolean
+  /** Resolvers still serve the old answer for about this many minutes. The check itself is right. */
+  readonly propagation?: { readonly minutes: number }
 }
 
 export interface DoctorReport {
   readonly domain: string
   readonly checkedAt: string
-  /** No required check failed or is pending. */
+  /** No required check failed or could not be checked. */
   readonly ok: boolean
   readonly checks: readonly DoctorCheck[]
-  /** With a pending check: how long resolvers may cache "no record" in the zone, in seconds. */
+  /** With a record not yet visible: how long resolvers may cache "no record" in the zone, in seconds. */
   readonly negativeTtl?: number
-  /** With a pending check: when the records were published through this server. */
+  /** With a record not yet visible: when the records were published through this server. */
   readonly publishedAt?: string
 }
 

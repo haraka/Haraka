@@ -32,8 +32,8 @@ interface DnsRecord {
   purpose: string       // one line for humans
   required: boolean     // false = recommended / optional
 }
-type CheckStatus = 'ok' | 'pending' | 'missing' | 'wrong' | 'warn' | 'error' | 'unknown'  // pending: on the zone's name servers, no independent resolver shows it; unknown: a lookup failed; error: an HTTPS probe could not connect
-interface SourceView { kind: 'authority' | 'resolver', name: string, local: boolean, sight: 'seen' | 'missing' | 'wrong' | 'unknown', found: string[], cachedFor?: number, failure?: { lookup: string, code: string, message: string } }
+type CheckStatus = 'ok' | 'missing' | 'wrong' | 'warn' | 'error' | 'unknown'  // a record the zone's name servers have right is ok whatever caches hold; unknown: every source's lookup failed; error: an HTTPS probe could not connect
+interface SourceView { kind: 'authority' | 'resolver', name: string, local: boolean, sight: 'seen' | 'missing' | 'wrong' | 'unknown', found: string[], memory?: { by: string, at: string }, cachedFor?: number, failure?: { lookup: string, code: string, message: string } }
 interface DoctorCheck {
   id: string            // the record id, or 'ptr:<ip>', 'mta-sts-policy', 'well-known:<kind>', 'spf-lookups',
                         // 'dmarc-dkim', 'apex-cname', 'port25'
@@ -43,14 +43,16 @@ interface DoctorCheck {
   message: string       // what is wrong, why it matters and what to set; '' when ok
   fix?: string          // the exact value to set (record value, merged SPF record, PTR name)
   required: boolean     // a failing required check fails the report (required records and reverse DNS)
-  sources?: SourceView[] // what the zone's name servers and each resolver saw, when they differ; cachedFor: seconds a resolver may still answer "no record"
+  sources?: SourceView[] // what the zone's name servers and each resolver saw, when they differ; memory: seen earlier, not now; cachedFor: seconds a resolver may still answer "no record"
+  visible?: boolean     // record checks: the name servers have it right and an independent resolver showed it in the last 15 minutes
+  propagation?: { minutes: number } // a right record some resolver still answers the old way for, about this long; never a warning
 }
 interface DoctorReport {
   domain: string; checkedAt: string
-  ok: boolean           // no required check failed, is pending or could not be checked
+  ok: boolean           // no required check failed or could not be checked; resolver caches do not count
   checks: DoctorCheck[]
-  negativeTtl?: number  // with a pending check: seconds resolvers may cache "no record" (min of SOA TTL and MINIMUM)
-  publishedAt?: string  // with a pending check: when this server published the records
+  negativeTtl?: number  // with a record not yet visible: seconds resolvers may cache "no record" (min of SOA TTL and MINIMUM)
+  publishedAt?: string  // with a record not yet visible: when this server published the records
 }
 interface DkimKeyInfo {
   selector: string

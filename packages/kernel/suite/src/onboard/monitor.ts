@@ -24,7 +24,7 @@ export interface DnsMonitorOptions {
   readonly log?: Pick<Logger, 'info' | 'warn'>
 }
 
-const STATUSES: readonly CheckStatus[] = ['ok', 'pending', 'missing', 'wrong', 'warn', 'error']
+const STATUSES: readonly CheckStatus[] = ['ok', 'missing', 'wrong', 'warn', 'error']
 const FAILING = new Set<CheckStatus>(['missing', 'wrong', 'error'])
 
 const sleepFor = (ms: number, signal: AbortSignal) => sleep(ms, undefined, { signal }).catch(() => {})
@@ -57,7 +57,9 @@ export class DnsMonitor {
   }
 
   async load(): Promise<void> {
-    for (const r of (await this.#o.persist?.load()) ?? []) this.#reports.set(r.domain, r)
+    // a report saved before `pending` became `ok` + `propagation` has a status no page knows
+    for (const r of (await this.#o.persist?.load()) ?? [])
+      if (!r.checks.some((c) => (c.status as string) === 'pending')) this.#reports.set(r.domain, r)
     this.#count()
   }
 
@@ -70,8 +72,8 @@ export class DnsMonitor {
 
   /**
    * Keeps `report` as the domain's latest and schedules its next check: after `recheckInMs` (a publish: the answers
-   * change once resolvers' cached copies expire, one TTL), else one interval; sooner when records are pending, once
-   * the negative answers cached before the publish have expired.
+   * change once resolvers' cached copies expire, one TTL), else one interval; sooner when records are not yet visible
+   * to independent resolvers, once the negative answers cached before the publish have expired.
    */
   async record(report: DoctorReport, recheckInMs?: number): Promise<void> {
     this.#keep(report, recheckInMs)
@@ -81,21 +83,23 @@ export class DnsMonitor {
   #keep(report: DoctorReport, recheckInMs?: number): void {
     const before = this.#reports.get(report.domain)
     this.#reports.set(report.domain, report)
-    const pendingMs = report.negativeTtl === undefined ? Infinity : report.negativeTtl * 1000
-    const recheck = Math.min(recheckInMs ?? Infinity, pendingMs, this.#o.recheck?.(report.domain) ?? Infinity)
+    const cacheMs = report.negativeTtl === undefined ? Infinity : report.negativeTtl * 1000
+    const recheck = Math.min(recheckInMs ?? Infinity, cacheMs, this.#o.recheck?.(report.domain) ?? Infinity)
     this.#due.set(report.domain, Number.isFinite(recheck) ? this.#o.now() + recheck : this.#next())
     const required = (r: DoctorReport | undefined, s: (c: CheckStatus) => boolean) =>
       r?.checks.filter((c) => c.required && s(c.status)) ?? []
     const failing = required(report, (s) => FAILING.has(s))
-    const pending = required(report, (s) => s === 'pending')
+    const unseen = (r: DoctorReport | undefined) =>
+      r?.checks.filter((c) => c.required && c.visible === false && c.propagation) ?? []
+    const waiting = unseen(report)
     const n = (k: number, what: string) => `${k} required DNS ${what}${k === 1 ? '' : 's'}`
     if (failing.length && !required(before, (s) => FAILING.has(s)).length)
       this.#o.log?.warn(
         `dns: ${report.domain}: ${n(failing.length, 'check')} failing (${failing.map((c) => c.id).join(', ')})`,
       )
-    else if (!failing.length && pending.length && !required(before, (s) => s === 'pending').length)
+    else if (!failing.length && waiting.length && !unseen(before).length)
       this.#o.log?.info(
-        `dns: ${report.domain}: ${n(pending.length, 'record')} published, not yet visible through DNS caches (up to ${Math.ceil(pendingMs / 60_000)} minutes): ${pending.map((c) => c.id).join(', ')}`,
+        `dns: ${report.domain}: ${n(waiting.length, 'record')} right on the name servers, not yet seen by an independent resolver (up to ${Math.ceil(cacheMs / 60_000)} minutes): ${waiting.map((c) => c.id).join(', ')}`,
       )
     else if (report.ok && before?.ok === false)
       this.#o.log?.info(`dns: ${report.domain}: every required DNS check passes`)

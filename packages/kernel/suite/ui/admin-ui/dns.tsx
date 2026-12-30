@@ -115,7 +115,6 @@ export function RecordsTable({ records }: { records: readonly DnsRecord[] }): JS
 
 const STATUS = {
   ok: { label: 'status.ok', count: 'count.ok' },
-  pending: { label: 'status.pending', count: 'count.pending' },
   missing: { label: 'status.missing', count: 'count.missing' },
   wrong: { label: 'status.wrong', count: 'count.wrong' },
   warn: { label: 'status.warn', count: 'count.warn' },
@@ -140,7 +139,9 @@ function Sources({ views }: { views: readonly SourceView[] }): JSX.Element {
   const what = (v: SourceView) => {
     switch (v.sight) {
       case 'seen':
-        return t('sight.seen')
+        return v.memory
+          ? t('sight.remembered', { by: v.memory.by || t('source.system'), time: formatTime(v.memory.at) })
+          : t('sight.seen')
       case 'missing':
         return v.cachedFor ? t('sight.missingCached', { count: Math.ceil(v.cachedFor / 60) }) : t('sight.missing')
       case 'wrong':
@@ -160,7 +161,7 @@ function Sources({ views }: { views: readonly SourceView[] }): JSX.Element {
           data-source={v.kind === 'authority' ? 'authority' : v.name || 'system'}
           data-sight={v.sight}
         >
-          <strong>{who(v)}</strong> {what(v)}
+          <Trans ns={adminDns} k="source.line" slots={{ who: <strong>{who(v)}</strong> }} values={{ what: what(v) }} />
         </li>
       ))}
     </ul>
@@ -178,8 +179,8 @@ export function DoctorTable({
   const t = useT(adminDns)
   const o = useT(onboard)
   const counts = reportCounts(report)
-  const waiting = !report.checks.some((c) => c.required && severityOf(c) === 'error')
-  const stillLooking = report.checks.some((c) => c.required && c.status === 'pending')
+  const red = report.checks.some((c) => c.required && severityOf(c) === 'error')
+  const propagating = report.checks.filter((c) => c.propagation).length
   useEffect(() => {
     if (highlight)
       document.querySelector(`tr[data-check="${CSS.escape(highlight)}"]`)?.scrollIntoView({ block: 'center' })
@@ -187,20 +188,17 @@ export function DoctorTable({
   return (
     <>
       <div role="status" class={`doctor-summary ${report.ok ? 'doctor-ok' : 'doctor-err'}`}>
-        <Badge kind={report.ok ? 'ok' : waiting ? 'pending' : 'error'}>
-          {report.ok
-            ? t('doctor.ok')
-            : !waiting
-              ? t('doctor.attention')
-              : stillLooking
-                ? t('doctor.waiting')
-                : t('doctor.unknown')}
+        <Badge kind={report.ok ? 'ok' : red ? 'error' : 'pending'}>
+          {report.ok ? t('doctor.ok') : red ? t('doctor.attention') : t('doctor.unknown')}
         </Badge>
         <span class="tnum doctor-counts">
           {Object.entries(counts)
             .map(([k, count]) => t(STATUS[k as CheckStatus].count, { count }))
             .join(' · ')}
         </span>
+        {propagating > 0 ? (
+          <span class="muted tnum doctor-propagating">{t('doctor.propagating', { count: propagating })}</span>
+        ) : null}
         <span class="muted tnum doctor-time">{t('doctor.checked', { time: formatTime(report.checkedAt) })}</span>
       </div>
       <Table label={t('doctor.title')}>
@@ -218,6 +216,7 @@ export function DoctorTable({
               key={c.id}
               data-check={c.id}
               data-status={c.status}
+              data-visible={c.visible === undefined ? undefined : String(c.visible)}
               class={c.id === highlight ? 'highlight' : undefined}
               aria-current={c.id === highlight ? 'true' : undefined}
             >
@@ -229,10 +228,25 @@ export function DoctorTable({
               </th>
               <td>
                 <Badge kind={c.status}>{t(STATUS[c.status].label)}</Badge>
+                {c.propagation ? (
+                  <span data-chip="propagating">
+                    {' '}
+                    <Badge kind="muted">{t('propagation.chip')}</Badge>
+                  </span>
+                ) : null}
               </td>
               <td class="break">
                 <span class="mono">{c.found.join(', ') || '—'}</span>
-                {c.sources ? <Sources views={c.sources} /> : null}
+                {c.sources && c.propagation ? (
+                  <details class="dns-propagation" data-propagation={c.propagation.minutes}>
+                    <summary class="muted small-text">
+                      {t('propagation.note', { count: c.propagation.minutes })}
+                    </summary>
+                    <Sources views={c.sources} />
+                  </details>
+                ) : c.sources ? (
+                  <Sources views={c.sources} />
+                ) : null}
               </td>
               <td class="break">
                 {onboardText(c.text, c.message, o)}

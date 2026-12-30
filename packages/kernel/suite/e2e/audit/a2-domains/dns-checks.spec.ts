@@ -154,7 +154,7 @@ test('AD-DNS-003 / AD-DNS-019: reverse DNS: absent, other name, no forward recor
   await expect(table.locator(row)).toContainText('mail.admin.test')
 })
 
-test('AD-DNS-003: a published record the resolver cannot see yet is "Published, not yet visible", and the summary waits for caches', async ({
+test('AD-DNS-003: a record right on the name servers is OK while a resolver cache still hides it: a neutral note, not a warning', async ({
   page,
   operator,
   suite,
@@ -172,11 +172,15 @@ test('AD-DNS-003: a published record the resolver cannot see yet is "Published, 
   try {
     const table = await runCheck(page, domain)
     const mx = table.locator('tr[data-check=mx]')
-    await expect(mx).toHaveAttribute('data-status', 'pending')
-    await expect(mx.getByText('Published, not yet visible')).toBeVisible()
-    await expect(mx).toContainText(/Published on the .* name servers/)
-    await expect(summary(page)).toContainText('Waiting for DNS caches')
-    await expect(summary(page)).toContainText(/\d+ published, not yet visible/)
+    await expect(mx).toHaveAttribute('data-status', 'ok')
+    await expect(mx).toHaveAttribute('data-visible', 'false')
+    await expect(mx.locator('[data-chip=propagating]')).toHaveText('Propagating')
+    await expect(mx.locator('[data-propagation]')).toContainText(
+      /Some resolvers still serve the old answer for about \d+ more minutes?/,
+    )
+    await expect(summary(page)).toContainText('All required records are right')
+    await expect(summary(page)).toContainText(/\d+ records? still propagating/)
+    await expect(table.locator('tr[data-status=warn], tr[data-status=pending]')).toHaveCount(0)
   } finally {
     await fetch(`${suite.url}/__test/dns/hold`, { method: 'DELETE' })
   }

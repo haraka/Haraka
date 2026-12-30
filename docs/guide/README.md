@@ -132,29 +132,37 @@ records.
    Cloudflare proxies. Tick the **Replace** box of each one to change.
 3. **Apply N changes** writes only those changes, keeps every other record at the name, and opens a window that waits for
    them. Each record goes from **Publishing** to **Published** (the zone's own name servers have it) to **Visible**
-   (the server's resolver, the path receivers use, sees it), with a timer; the window checks again with backoff and
+   (an independent resolver, the path receivers use, has shown it), with a timer; the window checks again with backoff and
    says when every record is visible. With `[acme] enabled`, it also shows the certificate for the `mta-sts`,
    `autoconfig` and `autodiscover` names, which the server orders as soon as their records are published.
 
 #### How the DNS check reads DNS
 
-Each record is looked up at every resolver in `onboard.ini [dns] check_resolvers` (`host` or `host:port`; empty = each
-of this machine's system resolvers on its own, so a cache on the machine does not hide what the others see). A
-resolver on loopback is this server's own cache; list a public resolver there only if you want it asked. A record that
-any resolver does not show is also asked of the zone's name servers, found through its NS records.
+Each record is looked up at every resolver in `onboard.ini [dns] check_resolvers` (`host` or `host:port`; empty =
+each of this machine's system resolvers on its own, so a cache on the machine does not hide what the others see). A
+resolver on loopback is this server's own cache; list a public resolver there only if you want it asked. A record
+that any resolver does not show is also asked of the zone's name servers, found through its NS records. A resolver
+whose lookup failed shows nothing: it never passes the verdict to this machine's own cache.
 
-- **OK**: a resolver other than this machine's own shows the record (this machine's own, when it is the only one).
-  A stale cache on this machine shows as a note under the record, with the minutes it has left: it does not change the
-  status.
-- **Published, not yet visible** (`pending`): the name servers have the record and no such resolver shows it. The text
-  gives the minutes since the publish and how long caches may hold the old answer: the zone's negative TTL, the lower
-  of the SOA record's TTL and its MINIMUM field (15 minutes on Route 53). A check before a publish leaves such cached
-  "no record" answers; until they expire nothing needs fixing. After five minutes the publish window offers **Keep
+- **OK**: the name servers have exactly the right record, or every resolver shows it. Resolver caches never change
+  the status, never fail the check and never count as warnings.
+- **Propagating**: a neutral chip and a note, "Some resolvers still serve the old answer for about N more minutes",
+  under an OK record while a resolver does not show it yet. The toggle lists what each source saw: "seen", or
+  "not seen" with the minutes its cache has left (the resolver's own count, else the zone's negative TTL, the
+  lower of the SOA record's TTL and its MINIMUM field: 15 minutes on Route 53). The summary says "N records still
+  propagating". The publish window waits for these records to become **Visible**, and the server orders a client
+  host's certificate only then (the CA asks resolvers, not just the name servers). After five minutes it offers **Keep
   waiting 5 more minutes** or **Close**.
-- **Warning**: the name servers have the record and no resolver shows it a minute after the negative TTL has passed.
-  A cache cannot explain that: check that the domain's NS records at its registrar name those servers.
-- **Could not check** (`unknown`): a lookup failed (timeout, SERVFAIL, refused). The page names the lookup, the
-  resolver and the reason. It is asked once more after a short pause first, and it never fails the check by itself.
+- **Visible** (`visible` in the report): the name servers have the record right and an independent resolver showed it
+  within the last 15 minutes. A re-check does not take it back: the server remembers the last sighting of each record
+  (in memory, bounded, forgotten when the expected value changes or the name servers lose the record) and says "seen
+  by 172.31.0.2 at 21:38".
+- **Missing** or **Wrong**: the name servers lack the record or hold another value, whatever resolvers show.
+- **Warning**: the name servers have the record and no resolver has shown it a minute after the negative TTL has
+  passed. A cache cannot explain that: check that the domain's NS records at its registrar name those servers.
+- **Could not check** (`unknown`): every source's lookup failed (timeout, SERVFAIL, refused). The page names the
+  lookup, the resolver and the reason. It is asked once more after a short pause first, and it never fails the check
+  by itself.
 
 **Found** shows what the deciding source holds; the note under a record lists what each source saw when they differ.
 **Re-check** always asks again; the server keeps no answer between checks. After a publish, and when a re-check finds

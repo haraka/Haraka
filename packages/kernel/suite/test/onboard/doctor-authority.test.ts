@@ -73,17 +73,18 @@ describe('doctor: the authoritative check', () => {
   })
   after(() => ns.close())
 
-  test('published records a stale resolver cache still hides are pending, then visible once the cache expires', async () => {
+  test('published records a stale resolver cache still hides are right and propagating, then visible once the cache expires', async () => {
     const dns = zoneResolver(stale)
     const authority = findAuthority(dns, { port: ns.port, allow: loopback })
     const report = await runDoctor(inputs, { dns, authority })
-    assert.deepEqual(statuses(report), { spf: 'pending', 'dkim:s1': 'pending', dmarc: 'ok', 'tls-rpt': 'missing' })
-    assert.equal(report.ok, false)
+    assert.deepEqual(statuses(report), { spf: 'ok', 'dkim:s1': 'ok', dmarc: 'ok', 'tls-rpt': 'missing' })
+    assert.equal(report.ok, true)
     assert.equal(report.negativeTtl, 900)
-    const pending = report.checks.find((c) => c.id === 'spf')
-    assert.equal(pending?.fix, undefined)
-    assert.match(pending?.message ?? '', /example\.test name servers.*5 minutes/)
-    assert.deepEqual(pending?.text, { code: 'check.pending', params: { zone: 'example.test', count: 5 } })
+    const hidden = report.checks.find((c) => c.id === 'spf')
+    assert.equal(hidden?.fix, undefined)
+    assert.equal(hidden?.visible, false)
+    assert.deepEqual(hidden?.propagation, { minutes: 5 })
+    assert.equal(report.checks.find((c) => c.id === 'dmarc')?.visible, true)
     // a DKIM key on its way through the caches is not a DMARC-before-DKIM problem
     assert.equal(
       report.checks.some((c) => c.id === 'dmarc-dkim'),
@@ -94,6 +95,8 @@ describe('doctor: the authoritative check', () => {
     const later = await runDoctor(inputs, { dns, authority })
     assert.deepEqual(statuses(later), { spf: 'ok', 'dkim:s1': 'ok', dmarc: 'ok', 'tls-rpt': 'missing' })
     assert.equal(later.negativeTtl, undefined)
+    assert.equal(later.checks.find((c) => c.id === 'spf')?.visible, true)
+    assert.equal(later.checks.find((c) => c.id === 'spf')?.propagation, undefined)
   })
 
   test('nothing is asked when resolvers show every record', async () => {
@@ -112,7 +115,8 @@ describe('doctor: the authoritative check', () => {
         dns,
         authority: findAuthority(dns, { port: tcp.port, allow: loopback }),
       })
-      assert.equal(statuses(report).spf, 'pending')
+      assert.equal(statuses(report).spf, 'ok')
+      assert.equal(report.checks.find((c) => c.id === 'spf')?.visible, false)
     } finally {
       await tcp.close()
     }
