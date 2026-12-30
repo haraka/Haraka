@@ -84,6 +84,7 @@
     "guide/start/bulk.md": 1,
     "guide/start/from-v3.md": 1,
     "guide/plugins/writing.md": 2,
+    "guide/plugins/extending-the-api.md": 2,
     "reference/sharing.md": 2,
     "reference/files.md": 2,
     "reference/mcp-threat-model.md": 2,

@@ -254,11 +254,11 @@ the API of a point the server publishes; the plugin's `setup` runs before the se
 
 | Point (`import` from `haraka`) | Adds |
 | ------------------------------ | ---- |
-| `adminRoutesExtensionPoint`    | routes on the admin API |
+| `adminRoutesExtensionPoint`    | routes on the admin API: [Extending the API](extending-the-api.md) |
 | `backupContributorsExtensionPoint` | the backup of a store the plugin keeps |
 | `certStoresExtensionPoint`     | a source of TLS certificates |
 
-haraka-suite publishes more (store drivers, SASL mechanisms, directory backends, queue stores, outbound transports).
+haraka-suite adds `storeDriversExtensionPoint` (from `haraka-suite/store`): store drivers by name.
 
 ## Backing up what a plugin stores
 

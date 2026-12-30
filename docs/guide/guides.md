@@ -21,3 +21,4 @@ Running a Haraka v4 server, one topic per page.
   old mail by policy, holds and exports.
 - [Upgrades](upgrading.md): moving to a newer v4 release.
 - [Serve a website](README.md#serve-a-website-from-haraka): a static site on the HTTPS listener.
+- [Extending the API](plugins/extending-the-api.md): routes a plugin or a service adds to the HTTP listener.
