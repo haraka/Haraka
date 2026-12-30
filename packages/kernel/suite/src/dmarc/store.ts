@@ -1,6 +1,7 @@
-import { randomBytes } from 'node:crypto'
 import type { SqlDb, SqlRow, SqlValue } from '../auth/directory/sql-db.ts'
 import type { DmarcRecord, DmarcReport } from './report-xml.ts'
+import { type AlertQueries, type AlertStore, createAlertStore } from './alert-store.ts'
+import { ALIGNED, FAILING, inDomain, newId, num, sum } from './store-sql.ts'
 
 export const DAY_MS = 86_400_000
 /** `dmarc_failures` keeps this many rows, the newest. */
@@ -93,7 +94,7 @@ export interface Failure {
 }
 
 /** What the query API and the CLI read. */
-export interface DmarcQueries {
+export interface DmarcQueries extends AlertQueries {
   summary(domain: string, days: number): Promise<Summary>
   sources(domain: string, days: number, limit: number): Promise<readonly SourceSummary[]>
   reports(
@@ -105,30 +106,16 @@ export interface DmarcQueries {
   failures(domain: string, limit: number): Promise<readonly Failure[]>
 }
 
-export interface DmarcStore extends DmarcQueries {
+export interface DmarcStore extends DmarcQueries, AlertStore {
   /** Stores one report with its records in one transaction; 'duplicate' when (org, report id, domain) is stored. */
   add(report: DmarcReport, records: readonly DmarcRecord[], received: ReceivedReport): Promise<'stored' | 'duplicate'>
   addFailure(f: { domain: string; org: string | null; reason: string; receivedAt: number }): Promise<void>
-  /** Removes the reports that ended before `before`, and the failures received before it. */
-  purge(before: number): Promise<{ reports: number; failures: number }>
+  /** Removes the reports that ended before `before`, and the failures received and the alerts closed before it. */
+  purge(before: number): Promise<{ reports: number; failures: number; alerts: number }>
 }
 
-const num = (v: unknown): number => Number(v ?? 0)
 const bool = (v: unknown): boolean | null => (v === null || v === undefined ? null : Number(v) === 1)
 const bit = (v: boolean | null): number | null => (v === null ? null : v ? 1 : 0)
-/** A time-ordered id: reports and failures sort by when they arrived. */
-const newId = (at: number) => `${String(at).padStart(13, '0')}-${randomBytes(4).toString('hex')}`
-
-/** `domain` and its subdomains: reports name the policy domain they were sent for. */
-const inDomain = (column: string, domain: string, params: SqlValue[]): string => {
-  params.push(domain, `%.${domain.replace(/[\\%_]/g, '\\$&')}`)
-  return `(${column} = $${params.length - 1} OR ${column} LIKE $${params.length} ESCAPE '\\')`
-}
-
-const ALIGNED = '(x.dkim_aligned = 1 OR x.spf_aligned = 1)'
-const FAILING =
-  '(COALESCE(x.dkim_aligned, 0) + COALESCE(x.spf_aligned, 0) = 0 AND (x.dkim_aligned = 0 OR x.spf_aligned = 0))'
-const sum = (when: string) => `SUM(CASE WHEN ${when} THEN x.count ELSE 0 END)`
 
 const day = (index: number) => new Date(index * DAY_MS).toISOString().slice(0, 10)
 
@@ -149,6 +136,8 @@ export function createDmarcStore(db: SqlDb, now: () => number = Date.now): Dmarc
   }
 
   return {
+    ...createAlertStore(db, now),
+
     async add(report, records, received) {
       const id = newId(received.receivedAt)
       return db.transaction(async (tx) => {
@@ -233,6 +222,7 @@ export function createDmarcStore(db: SqlDb, now: () => number = Date.now): Dmarc
       return db.transaction(async (tx) => ({
         reports: await tx.run('DELETE FROM dmarc_reports WHERE end_at < $1', [before]),
         failures: await tx.run('DELETE FROM dmarc_failures WHERE received_at < $1', [before]),
+        alerts: await tx.run('DELETE FROM dmarc_alerts WHERE resolved_at < $1', [before]),
       }))
     },
 

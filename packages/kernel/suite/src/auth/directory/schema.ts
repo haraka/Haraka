@@ -211,6 +211,27 @@ export const SCHEMA_V10: readonly string[] = [
   )`,
 ]
 
+/**
+ * v11: alerts about a domain's DMARC reports. One row per (domain, kind, item): `item` is the source IP of a failing
+ * source, else empty. A condition that returns reopens its row. `detail` is JSON.
+ */
+export const SCHEMA_V11: readonly string[] = [
+  `CREATE TABLE dmarc_alerts (
+    id TEXT PRIMARY KEY,
+    domain TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    item TEXT NOT NULL,
+    severity TEXT NOT NULL,
+    opened_at BIGINT NOT NULL,
+    last_seen_at BIGINT NOT NULL,
+    resolved_at BIGINT,
+    acked_at BIGINT,
+    notified_at BIGINT,
+    detail TEXT NOT NULL,
+    UNIQUE (domain, kind, item)
+  )`,
+]
+
 export type MigrationStep = string | ((db: SqlDb) => Promise<void>)
 
 export const SCHEMA_V7: readonly MigrationStep[] = [bookingAddressesPerDomain]
@@ -226,5 +247,6 @@ export const MIGRATIONS: readonly (readonly MigrationStep[])[] = [
   SCHEMA_V8,
   SCHEMA_V9,
   SCHEMA_V10,
+  SCHEMA_V11,
 ]
 export const SCHEMA_VERSION = MIGRATIONS.length

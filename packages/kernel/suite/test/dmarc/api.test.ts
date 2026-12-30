@@ -135,6 +135,64 @@ describe('the DMARC query API', () => {
     assert.equal((await call('ta', 'POST', `${base}/summary`, {})).status, 405)
   })
 
+  test('alerts: per domain, open only with open=1, acknowledged by POST; the dashboard lists the domains the caller administers', async () => {
+    const condition = (kind: 'unreadable-report' | 'enforcement', item = '') => ({
+      kind,
+      severity: 'warn' as const,
+      item,
+      detail: { failures: 2, reason: 'bad-gzip', days: 7 },
+    })
+    await store.reconcile('acme.example', [condition('unreadable-report')], NOW, () => true)
+    await store.reconcile('other.example', [condition('unreadable-report')], NOW, () => true)
+    await store.reconcile('acme.example', [], NOW + 1, () => true)
+    await store.reconcile('acme.example', [condition('enforcement')], NOW + 2, () => true)
+
+    const all = await call('ta', 'GET', `${base}/alerts`)
+    assert.equal(all.status, 200)
+    assert.deepEqual(
+      all.json?.items.map((a: Json) => [a.kind, a.resolvedAt]),
+      [
+        ['enforcement', null],
+        ['unreadable-report', NOW + 1],
+      ],
+    )
+    const open = await call('root', 'GET', `${base}/alerts?open=1`)
+    assert.deepEqual(open.json?.items, [
+      {
+        id: open.json?.items[0].id,
+        kind: 'enforcement',
+        severity: 'warn',
+        openedAt: NOW + 2,
+        lastSeenAt: NOW + 2,
+        resolvedAt: null,
+        ackedAt: null,
+        detail: { failures: 2, reason: 'bad-gzip', days: 7 },
+      },
+    ])
+
+    const id = open.json?.items[0].id as string
+    assert.equal((await call('user', 'POST', `${base}/alerts/${id}/ack`)).status, 403)
+    assert.equal((await call('ta', 'POST', 'directory/domains/other.example/dmarc/alerts/x/ack')).status, 404)
+    assert.equal((await call('ta', 'POST', `${base}/alerts/nope/ack`)).status, 404)
+    const acked = await call('ta', 'POST', `${base}/alerts/${id}/ack`)
+    assert.equal(acked.status, 200)
+    assert.equal(acked.json?.ackedAt, NOW)
+    assert.equal(acked.json?.domain, undefined)
+    assert.equal((await call('ta', 'GET', `${base}/alerts?open=1`)).json?.items[0].ackedAt, NOW)
+
+    const mine = await call('ta', 'GET', 'directory/dmarc/alerts?open=1')
+    assert.deepEqual(
+      mine.json?.items.map((a: Json) => [a.domain, a.kind]),
+      [['acme.example', 'enforcement']],
+    )
+    const every = await call('root', 'GET', 'directory/dmarc/alerts?open=1')
+    assert.deepEqual(every.json?.items.map((a: Json) => [a.domain, a.kind]).sort(), [
+      ['acme.example', 'enforcement'],
+      ['other.example', 'unreadable-report'],
+    ])
+    assert.equal((await call('user', 'GET', 'directory/dmarc/alerts')).status, 403)
+  })
+
   test('without a report store (an LDAP directory) the routes are not there', async () => {
     withStore = false
     try {
