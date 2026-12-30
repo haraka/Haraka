@@ -306,6 +306,19 @@ describe('milter client against a scripted milter', () => {
     await quitSeen(m)
     assert.match(m.trace().join(''), /^ODCHDMADMDRDTL+NBDEQ$/)
   })
+
+  it('aborts the unfinished message, then quits, when the client drops the connection (#3858)', async () => {
+    const m = await milter()
+    const s = await server({ 'milter.test': { socket: m.socket } })
+    const c = await Client.connect(s.port)
+    await c.read()
+    await c.send('EHLO client.test')
+    await c.send('MAIL FROM:<a@x.test>')
+    await c.send('RCPT TO:<b@example.com>')
+    c.close()
+    await quitSeen(m)
+    assert.equal(m.trace().join(''), 'ODCHDMDRAQ')
+  })
 })
 
 describe('milter failures', () => {
@@ -415,6 +428,6 @@ describe('milter sessions', () => {
     assert.match(await ask(c, 'MAIL FROM:<a@x.test>'), /^250/)
     c.close()
     await quitSeen(a)
-    assert.equal(a.trace().join(''), 'ODCHDMADMQ')
+    assert.equal(a.trace().join(''), 'ODCHDMADMAQ')
   })
 })

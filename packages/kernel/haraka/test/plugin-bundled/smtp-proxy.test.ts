@@ -131,6 +131,20 @@ describe('queue/smtp_proxy', () => {
     }
   })
 
+  it('releases the downstream connection once when the client drops mid-transaction (#3858)', async () => {
+    const down = await sink()
+    const s = await serve(`host=127.0.0.1\nport=${down.port}\n`)
+    const c = await Client.connect(s.port)
+    await c.read()
+    await c.send('EHLO client.test')
+    assert.match(await c.send('MAIL FROM:<a@remote.test>'), /^250 /)
+    assert.match(await c.send('RCPT TO:<x@test.com>'), /^250 /)
+    c.close()
+    await waitFor(() => down.commands.some((l) => / QUIT/.test(l)), 'QUIT downstream')
+    await s.stop()
+    assert.equal(down.commands.filter((l) => / QUIT/.test(l)).length, 1)
+  })
+
   it('answers 451 when the downstream host is unreachable, and refuses a downstream DATA', async () => {
     const s = await serve(`host=127.0.0.1\nport=${await closedPort()}\n`)
     try {

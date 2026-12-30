@@ -107,6 +107,7 @@ export interface SmtpHooks<B extends MessageBody = MessageBody> {
   noop: DecideSpec<SessionContext, [], Refuse>
   rset: LifecycleSpec<SessionContext>
   quit: LifecycleSpec<SessionContext>
+  /** Runs while the transaction is still bound, also when the connection ends with one open, before `disconnect` (v3). */
   reset_transaction: LifecycleSpec<SessionContext>
   disconnect: ObserveSpec<SessionContext>
   /** Runs on every reject/tempfail before it is sent. `accept` overrides it and resumes the original chain (v3 OK). */

@@ -225,6 +225,8 @@ export class SessionDriver implements CompatHost {
   /** The client's SASL responses for the exchange in progress; read once at success, then dropped. */
   #authResponses: Uint8Array[] = []
   #closed = false
+  /** A `reset_transaction` chain is running: the disconnect cancels it instead of starting another. */
+  #resetting = false
   /** The command waiting for its reply; a v3 plugin answering through `connection.respond` fills it. */
   #pending = false
   #legacyReplied = false
@@ -405,7 +407,12 @@ export class SessionDriver implements CompatHost {
     s.remote.closed = true
     this.#rt.kernel.abort(s)
     this.#sasl?.abort()
-    if (s.transaction) this.#endTransaction('aborted')
+    // v3 (connection.js disconnect()) runs reset_transaction with the transaction bound, then disconnect, also after
+    // QUIT, an idle timeout or a socket error; one already running for it is not run again
+    if (s.transaction) {
+      if (this.#resetting) this.#endTransaction('aborted')
+      else await this.#runReset('aborted')
+    }
     this.#rt.kernel.observe('disconnect', s)
     if (this.#conn.log.isLevelEnabled('notice'))
       this.#log.notice(
@@ -584,13 +591,18 @@ export class SessionDriver implements CompatHost {
 
   #resetTransaction(): MaybePromise<void> {
     if (this.session.transaction === null) return
-    return this.#endAfter('reset', this.#rt.kernel.lifecycle('reset_transaction', this.session))
+    return this.#runReset('reset')
   }
 
   /** v3 plugins' `reset_transaction` hooks read `connection.transaction`: it ends once they are done. */
-  #endAfter(outcome: TransactionOutcome, hooks: MaybePromise<unknown>): MaybePromise<void> {
+  #runReset(outcome: TransactionOutcome): MaybePromise<void> {
+    const hooks = this.#rt.kernel.lifecycle('reset_transaction', this.session)
     if (!(hooks instanceof Promise)) return this.#endTransaction(outcome)
-    return hooks.then(() => this.#endTransaction(outcome))
+    this.#resetting = true
+    return hooks.then(() => {
+      this.#resetting = false
+      this.#endTransaction(outcome)
+    })
   }
 
   #endTransaction(outcome: TransactionOutcome): void {
@@ -1179,7 +1191,9 @@ export class SessionDriver implements CompatHost {
           outcome,
         })
     }
-    return this.#endAfter(outcome, this.#rt.kernel.lifecycle('reset_transaction', s))
+    // `closed` ran reset_transaction for a transaction still open at the disconnect
+    if (this.#closed) return
+    return this.#runReset(outcome)
   }
 
   /**
