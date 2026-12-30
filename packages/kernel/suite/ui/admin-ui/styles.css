@@ -1973,3 +1973,139 @@ tbody tr.highlight > :first-child {
   flex-wrap: wrap;
   gap: 0.5rem 1.5rem;
 }
+
+/* DMARC reports */
+.period {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 16px;
+}
+
+.notice {
+  background: var(--bg);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+  padding: 14px 18px;
+  margin: 0 0 16px;
+}
+
+.notice p {
+  margin: 0 0 8px;
+}
+
+.notice p:last-child {
+  margin-bottom: 0;
+}
+
+.kpi-list {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 12px;
+  margin: 4px 0 0;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.kpi-list dt,
+.kpi-list dd {
+  margin: 0;
+}
+
+.kpi-list dt {
+  color: var(--muted);
+}
+
+.kpi-list dd {
+  text-align: end;
+  font-weight: 600;
+}
+
+.dmarc-chart {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 280px;
+}
+
+.chart-axis {
+  stroke: var(--line-strong);
+}
+
+.chart-label {
+  fill: var(--muted);
+  font-size: 11px;
+}
+
+.bar-aligned {
+  fill: var(--ok);
+}
+
+.bar-unknown {
+  fill: var(--muted);
+}
+
+.bar-failing {
+  fill: var(--danger);
+}
+
+.bar-hatch {
+  fill: var(--bg);
+}
+
+.bar-failing-hatch {
+  fill: url(#dmarc-hatch);
+}
+
+.dmarc-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+  font-size: 12px;
+}
+
+.dmarc-legend .swatch {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-inline-end: 6px;
+  vertical-align: -1px;
+  border-radius: 2px;
+}
+
+.dmarc-legend .swatch.bar-failing-hatch {
+  background: repeating-linear-gradient(45deg, var(--danger) 0 2px, var(--bg) 2px 4px);
+}
+
+.dmarc-legend .swatch.bar-aligned {
+  background: var(--ok);
+}
+
+.dmarc-legend .swatch.bar-unknown {
+  background: var(--muted);
+}
+
+.dmarc-days > summary {
+  cursor: pointer;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+}
+
+th button.sort {
+  font: inherit;
+  font-weight: 600;
+  padding: 0 4px;
+  min-height: 0;
+}
+
+@media (pointer: coarse) {
+  .period button,
+  th button.sort {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}

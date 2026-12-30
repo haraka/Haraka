@@ -16,6 +16,7 @@ import { BulkQueue } from './bulk.tsx'
 import { Certificates } from './certificates.tsx'
 import { Dashboard } from './dashboard.tsx'
 import { DnsBanner } from './dns-banner.tsx'
+import { DomainDmarc } from './dmarc.tsx'
 import { DomainDetail, Domains, DomainWizard } from './domains.tsx'
 import { Egress, Shaping } from './egress.tsx'
 import { GroupDetail, Groups } from './groups.tsx'
@@ -376,6 +377,7 @@ function View({ route }: { route: Route }): JSX.Element {
     case 'domains':
       if (route.id && route.sub === 'setup') return <DomainWizard key={route.id} domain={route.id} />
       if (route.id === 'new') return <DomainWizard key="new" domain={null} />
+      if (route.id && route.sub === 'dmarc') return <DomainDmarc key={`${route.id}/${route.item}`} name={route.id} reportId={route.item} />
       return route.id ? (
         <DomainDetail key={route.id} name={route.id} section={route.sub} focus={route.item} />
       ) : (

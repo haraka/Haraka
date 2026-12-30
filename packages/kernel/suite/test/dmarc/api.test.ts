@@ -12,6 +12,7 @@ let f: Fixture
 let api: AdminApi
 let store: DmarcStore
 let withStore = true
+let intake = true
 const tokens: Record<string, string> = {}
 let reportId = ''
 
@@ -25,6 +26,7 @@ before(async () => {
     directory: f.dir,
     webAuth: new WebAuth({ authenticator: auth, sessions, kv }),
     dmarc: () => (withStore ? store : undefined),
+    dmarcIntake: () => intake,
   })
   const admin = f.dir.admin
   await admin.upsertTenant({ id: 'acme' as TenantId, name: 'Acme' })
@@ -135,10 +137,22 @@ describe('the DMARC query API', () => {
     assert.equal((await call('ta', 'POST', `${base}/summary`, {})).status, 405)
   })
 
+  test('status: whether the server reads reports at all, for the operator and any tenant admin', async () => {
+    for (const who of ['root', 'ta']) assert.deepEqual((await call(who, 'GET', 'directory/dmarc')).json, { enabled: true })
+    intake = false
+    try {
+      assert.deepEqual((await call('ta', 'GET', 'directory/dmarc')).json, { enabled: false })
+    } finally {
+      intake = true
+    }
+    assert.equal((await call('user', 'GET', 'directory/dmarc')).status, 403)
+  })
+
   test('without a report store (an LDAP directory) the routes are not there', async () => {
     withStore = false
     try {
       assert.equal((await call('root', 'GET', `${base}/summary`)).status, 404)
+      assert.equal((await call('root', 'GET', 'directory/dmarc')).status, 404)
     } finally {
       withStore = true
     }

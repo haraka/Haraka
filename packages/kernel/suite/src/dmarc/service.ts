@@ -24,6 +24,8 @@ export const dmarcReportsShape = {
 export interface DmarcService {
   readonly store: DmarcStore
   readonly intake: ReportIntake
+  /** `dmarc_reports.ini [main] enabled`, read live. */
+  enabled(): boolean
   /** Removes the reports and failures older than `keep_days`; the housekeeping job calls it. */
   purge(): Promise<{ reports: number; failures: number }>
 }
@@ -50,6 +52,7 @@ export async function createDmarcService(
   const log = ctx.log.child({ origin: 'dmarc' })
   return {
     store,
+    enabled: () => config().enabled,
     intake: createIntake({
       store,
       rua: createRuaLookup(() => ctx.services.get(dnsServiceRef), clock),
