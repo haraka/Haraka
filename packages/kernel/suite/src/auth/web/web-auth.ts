@@ -359,12 +359,17 @@ export class WebAuth {
 
   /** A session that asked to be remembered gets a persistent cookie that ends with the session; any other ends with the browser. */
   #setCookie(token: string, session: WebSession): string {
-    const maxAge = session.remember ? `; Max-Age=${this.#secondsToAbsoluteEnd(session)}` : ''
+    const maxAge = session.remember ? `; Max-Age=${this.#secondsUntil(this.#sessions.absoluteEnd(session))}` : ''
     return `${this.#cookie}=${token}; Path=/; HttpOnly; Secure; SameSite=Strict${maxAge}`
   }
 
-  #secondsToAbsoluteEnd(session: WebSession): number {
-    return Math.max(0, Math.floor((this.#sessions.absoluteEnd(session) - this.#now()) / 1000))
+  #secondsUntil(at: number): number {
+    return Math.max(0, Math.floor((at - this.#now()) / 1000))
+  }
+
+  /** OAuth's `expires_in`: how long the token lasts if it is not used again. */
+  #secondsToEnd(session: WebSession): number {
+    return this.#secondsUntil(this.#sessions.endsAt(session).at)
   }
 
   #clearCookie(): string {
@@ -435,13 +440,13 @@ export class WebAuth {
             signal,
             this.#auth.credentialId(identity),
             undefined,
-            !isToken && rememberField(body),
+            rememberField(body),
           )
           if (isToken) {
             return json({
               access_token: token,
               token_type: 'Bearer',
-              expires_in: this.#secondsToAbsoluteEnd(session),
+              expires_in: this.#secondsToEnd(session),
               ...this.#describe(identity, session),
             })
           }
@@ -532,7 +537,7 @@ export class WebAuth {
         ...describe,
         access_token: auth.token,
         token_type: 'Bearer',
-        expires_in: this.#secondsToAbsoluteEnd(auth.session),
+        expires_in: this.#secondsToEnd(auth.session),
       })
     }
     const { token, session } = await this.#sessions.create(auth.identity, 'bearer', signal)
@@ -541,7 +546,7 @@ export class WebAuth {
       ...describe,
       access_token: token,
       token_type: 'Bearer',
-      expires_in: this.#secondsToAbsoluteEnd(session),
+      expires_in: this.#secondsToEnd(session),
     })
   }
 

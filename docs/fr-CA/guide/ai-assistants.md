@@ -76,7 +76,7 @@ l’objet avant chaque envoi.
 Les messages d’autres personnes peuvent contenir du texte écrit pour tromper un assistant. Haraka marque le contenu des
 messages, des événements et des contacts comme non fiable dans chaque réponse, et aucun outil ne sert à la fois à lire
 le courriel et à l’envoyer. Accordez tout de même seulement ce dont vous avez besoin. Ce que ces valeurs par défaut
-empêchent et n’empêchent pas est décrit dans le [modèle de menaces MCP](../../reference/mcp-threat-model.md) (en anglais).
+empêchent et n’empêchent pas est décrit dans le [modèle de menaces MCP](../reference/mcp-threat-model.md).
 
 ## Période d’historique visible par un assistant {#how-much-history-an-assistant-sees}
 

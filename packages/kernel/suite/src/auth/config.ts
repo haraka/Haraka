@@ -107,8 +107,8 @@ export const authConfigShape = {
     /** Name of the session cookie. */
     cookie_name: 'string=__Host-haraka_session',
     /**
-     * A session that did not tick "Keep me signed in" ends after this long unused, and when the browser closes. Use
-     * extends it, up to `absolute`.
+     * A session that did not tick "Keep me signed in" (or send `remember` to `POST /auth/token`) ends after this long
+     * unused, and a cookie ends when the browser closes. Use extends it, up to `absolute`.
      */
     idle: 'duration=8h',
     /** A session that did not tick "Keep me signed in" ends this long after login, used or not. */

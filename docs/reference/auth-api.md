@@ -25,7 +25,7 @@ through `/api/v1/directory/principals/:id` a change to the caller's own password
 | Method and path | Body | Answer |
 | --- | --- | --- |
 | `POST /auth/login` | `{ username, password, totp?, remember? }` (JSON or form; `remember: true`, or `on` in a form, keeps the session as long as `remember_idle`/`remember_absolute`, otherwise `idle`/`absolute` and a cookie that ends with the browser) | `200 { principal, account, username, tenant, domain, csrfToken, expiresAt }` + `Set-Cookie`. `401 totp-required`: resend with `totp`. `401 invalid-credentials`. `403 csrf` for a cross-origin login. App passwords are refused here |
-| `POST /auth/token` | same | `200 { access_token, token_type: "Bearer", expires_in, principal, … }`; app passwords scoped `http` (or unscoped) work without TOTP |
+| `POST /auth/token` | `{ username, password, totp?, remember? }` (`remember` as for login) | `200 { access_token, token_type: "Bearer", expires_in, principal, … }`; `expires_in` is the seconds until the token ends if it is not used again, the moment `expiresAt` of `GET /auth/session` reports. Each use moves that moment out, up to `absolute` (`remember_absolute` with `remember`) after sign-in; `idle`, `absolute`, `remember_idle` and `remember_absolute` in `auth.ini [web]` set the limits. App passwords scoped `http` (or unscoped) work without TOTP |
 | `GET /auth/session` | — | `200 { principal, account, username, tenant, domain, csrfToken?, expiresAt? }`; `expiresAt` (ms) is when the session ends if it is not used again |
 | `POST /auth/logout` | — | `204`; clears the cookie |
 | `POST /auth/password` | `{ current, new }` | `200` + a fresh session (cookie or `access_token`); every other session of the principal is revoked. `400 weak-password` |

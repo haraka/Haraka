@@ -68,7 +68,10 @@ const isWordChar = (c: string | undefined) => c !== undefined && c.toLowerCase()
 
 const PACKAGE_CHARS = 'abcdefghijklmnopqrstuvwxyz0123456789-_./@'
 
-/** Whether the token around `at` is an npm package name or an address: lowercase ASCII with `/`, `@` or two hyphens, or `haraka-…`. */
+/**
+ * Whether the token around `at` is an identifier, not a word: an npm package name or an address (lowercase ASCII with
+ * `/`, `@` or two hyphens, or `haraka-…`), a dotted id (`dav.inbox`) or a `$keyword`.
+ */
 function isPackageName(hay: string, at: number, end: number): boolean {
   let from = at
   while (from > 0 && !' ()[]«»"\'`,;:!?'.includes(hay[from - 1] as string)) from--
@@ -76,10 +79,12 @@ function isPackageName(hay: string, at: number, end: number): boolean {
   while (to < hay.length && !' ()[]«»"\'`,;:!?'.includes(hay[to] as string)) to++
   let token = hay.slice(from, to)
   while (token.endsWith('.')) token = token.slice(0, -1)
+  if (token.startsWith('$')) return true
   const hyphens = token.split('-').length - 1
+  const dots = token.split('.').length - 1
   return (
     [...token].every((c) => PACKAGE_CHARS.includes(c)) &&
-    (token.includes('/') || token.includes('@') || hyphens >= 2 || token.startsWith('haraka-'))
+    (token.includes('/') || token.includes('@') || hyphens >= 2 || dots >= 1 || token.startsWith('haraka-'))
   )
 }
 

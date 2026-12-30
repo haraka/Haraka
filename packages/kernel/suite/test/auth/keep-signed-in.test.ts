@@ -435,8 +435,153 @@ describe('what carries the choice, and what makes no session', () => {
     assert.equal(token.headers.get('set-cookie'), null)
     const [only, ...none] = await h.svc.webAuth.sessions.list(principal)
     assert.equal(only?.session.kind, 'bearer')
-    assert.equal(only?.session.remember, undefined, 'a token never asks to be remembered')
+    assert.equal(only?.session.remember, true)
     assert.equal(none.length, 0)
+    await h.close()
+  })
+})
+
+describe('bearer tokens from /auth/token', () => {
+  const HOUR = 3_600_000
+  const credentials = { username: 'alice@example.com', password: 'pencil-pencil' }
+  interface Answer {
+    access_token: string
+    expires_in: number
+    expiresAt: number
+  }
+  const token = async (h: Harness, extra: object = {}): Promise<Answer> => {
+    const res = await h.svc.webAuth.handle(
+      new Request(`${BASE}/auth/token`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ ...credentials, ...extra }),
+      }),
+      undefined,
+      { ip: '198.51.100.7', secure: true },
+    )
+    assert.equal(res.status, 200)
+    return (await res.json()) as Answer
+  }
+  const bearer = (t: string) => ({ authorization: `Bearer ${t}` })
+  const session = async (h: Harness, t: string) =>
+    h.svc.webAuth.handle(new Request(`${BASE}/auth/session`, { headers: bearer(t) }))
+
+  test('expires_in is the idle window, the moment /auth/session reports', async () => {
+    const h = await boot()
+    const t = await token(h)
+    assert.equal(t.expires_in, 8 * 3600)
+    assert.equal(t.expiresAt, START + 8 * HOUR)
+    await h.close()
+  })
+
+  test('near the absolute cap expires_in is what is left of it', async () => {
+    const h = await boot()
+    const t = await token(h)
+    for (let at = 6; at <= 29 * 24 + 20; at += 6) {
+      h.clock.now = START + at * HOUR
+      assert.equal((await session(h, t.access_token)).status, 200, `hour ${at}`)
+    }
+    h.clock.now = START + 29 * DAY + 20 * HOUR + 3 * HOUR
+    assert.equal((await session(h, t.access_token)).status, 200)
+    const changed = await h.svc.webAuth.handle(
+      new Request(`${BASE}/auth/password`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...bearer(t.access_token) },
+        body: JSON.stringify({ current: 'pencil-pencil', new: 'a-longer-new-password' }),
+      }),
+      undefined,
+      { ip: '198.51.100.7', secure: true },
+    )
+    assert.equal(changed.status, 200)
+    const answer = (await changed.json()) as Answer
+    assert.equal(answer.expires_in, 3600, 'the password change reports the unused end, which is the cap')
+    assert.equal(answer.expiresAt, START + 30 * DAY)
+    await h.close()
+  })
+
+  test('a password change reports the unused end of the session it came with', async () => {
+    const h = await boot()
+    const t = await token(h)
+    h.clock.now = START + 3 * HOUR
+    const change = (headers: Record<string, string>, next: string, current: string) =>
+      h.svc.webAuth.handle(
+        new Request(`${BASE}/auth/password`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', ...headers },
+          body: JSON.stringify({ current, new: next }),
+        }),
+        undefined,
+        { ip: '198.51.100.7', secure: true },
+      )
+    const answer = (await (
+      await change(bearer(t.access_token), 'a-longer-new-password', 'pencil-pencil')
+    ).json()) as Answer
+    assert.equal(answer.expires_in, Math.floor((answer.expiresAt - h.clock.now) / 1000))
+    assert.equal(answer.expires_in, 8 * 3600)
+    const basic = `Basic ${Buffer.from('alice@example.com:a-longer-new-password').toString('base64')}`
+    const fresh = (await (
+      await change({ authorization: basic }, 'another-new-password', 'a-longer-new-password')
+    ).json()) as Answer
+    assert.equal(fresh.expires_in, 8 * 3600, 'a request without a session gets a new token')
+    await h.close()
+  })
+
+  test('a token used every 6 hours outlives idle and dies at absolute', async () => {
+    const h = await boot()
+    const t = await token(h)
+    for (let at = 6; at < 30 * 24; at += 6) {
+      h.clock.now = START + at * HOUR
+      assert.equal((await session(h, t.access_token)).status, 200, `hour ${at}`)
+    }
+    h.clock.now = START + 30 * DAY + 1000
+    assert.equal((await session(h, t.access_token)).status, 401)
+    await h.close()
+  })
+
+  test('an unused token dies after idle', async () => {
+    const h = await boot()
+    const t = await token(h)
+    h.clock.now = START + 8 * HOUR + 1000
+    assert.equal((await session(h, t.access_token)).status, 401)
+    await h.close()
+  })
+
+  test('remember: true gives the remember lifetimes; without it nothing changes', async () => {
+    const h = await boot()
+    const kept = await token(h, { remember: true })
+    assert.equal(kept.expires_in, 30 * 86_400)
+    assert.equal(kept.expiresAt, START + 30 * DAY)
+    const plain = await token(h)
+    assert.equal(plain.expires_in, 8 * 3600)
+    assert.equal((await token(h, { remember: false })).expires_in, 8 * 3600)
+    h.clock.now = START + 10 * DAY
+    assert.equal((await session(h, kept.access_token)).status, 200)
+    assert.equal((await session(h, plain.access_token)).status, 401)
+    await h.close()
+  })
+
+  test('a remembered token ends at remember_absolute; a remember that is no boolean is refused', async () => {
+    const h = await boot({ remember_idle: '2d', remember_absolute: '5d' })
+    const kept = await token(h, { remember: true })
+    assert.equal(kept.expires_in, 2 * 86_400)
+    for (const day of [1.5, 3, 4.5]) {
+      h.clock.now = START + day * DAY
+      assert.equal((await session(h, kept.access_token)).status, 200, `day ${day}`)
+    }
+    assert.equal(
+      ((await (await session(h, kept.access_token)).json()) as { expiresAt: number }).expiresAt,
+      START + 5 * DAY,
+    )
+    h.clock.now = START + 5 * DAY + 1000
+    assert.equal((await session(h, kept.access_token)).status, 401)
+    const res = await h.svc.webAuth.handle(
+      new Request(`${BASE}/auth/token`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ ...credentials, remember: 'maybe' }),
+      }),
+    )
+    assert.equal(res.status, 400)
     await h.close()
   })
 })
