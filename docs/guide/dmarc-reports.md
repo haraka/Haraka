@@ -67,6 +67,24 @@ A message is aligned when DKIM or SPF passed for a domain that matches the From 
 ([RFC 7489 §3.1](https://www.rfc-editor.org/rfc/rfc7489#section-3.1)). Some reporters leave the results out; those
 messages count as unknown and are left out of the aligned share.
 
+## In the admin app
+
+Operators and tenant admins find the setting on the domain page, in the card DMARC reports: the Process DMARC reports
+switch, and a link to the reports of the domain. The card says so when the server's own switch is off.
+
+The DMARC reports page of a domain (`#/domains/example.com/dmarc`) shows, for the last 7, 30 or 90 days:
+
+- the tiles: messages, the shares aligned, DKIM aligned and SPF aligned, and the dispositions;
+- the messages of each day as stacked bars, with the same numbers in a table;
+- the sources, the busiest first; sort by a column, or show only the sources that failed;
+- the reports, newest first; open one to read its rows.
+
+While the switch is off the page says how to turn it on. While the switch is on and no report has arrived, it names the
+`rua` address of the domain's DMARC record, read from the latest DNS check of the domain.
+
+The dashboard shows a DMARC marker with the number of open alerts nobody acknowledged, when a domain reads reports. It
+opens the page of the first domain with one.
+
 ## What it does not do
 
 - Failure reports (`ruf`, RFC 6591) and TLS-RPT (RFC 8460) are not read.

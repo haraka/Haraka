@@ -2025,7 +2025,7 @@ tbody tr.highlight > :first-child {
   display: block;
   width: 100%;
   height: auto;
-  max-height: 280px;
+  max-width: 760px;
 }
 
 .chart-axis {
@@ -2034,7 +2034,7 @@ tbody tr.highlight > :first-child {
 
 .chart-label {
   fill: var(--muted);
-  font-size: 11px;
+  font-size: 10px;
 }
 
 .bar-aligned {
@@ -2107,5 +2107,66 @@ th button.sort {
   th button.sort {
     min-height: 44px;
     min-width: 44px;
+  }
+}
+
+.dmarc-alerts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.dmarc-alerts li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 4px 12px;
+  align-items: center;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.dmarc-alerts li:last-child {
+  border-bottom: 0;
+}
+
+.dmarc-alerts .alert-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.dmarc-alerts .alert-meta {
+  grid-column: 2;
+  font-size: 12px;
+}
+
+.dmarc-alerts li > button {
+  grid-column: 3;
+  grid-row: 1 / span 2;
+}
+
+.dmarc-marker {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  margin: 0 0 16px;
+  padding: 0 14px;
+  border: 1px solid var(--warn);
+  border-radius: var(--radius-md);
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-weight: 600;
+}
+
+@media (max-width: 720px) {
+  .dmarc-alerts li {
+    grid-template-columns: 1fr;
+  }
+
+  .dmarc-alerts .alert-meta,
+  .dmarc-alerts li > button {
+    grid-column: 1;
+    grid-row: auto;
+    justify-self: start;
   }
 }

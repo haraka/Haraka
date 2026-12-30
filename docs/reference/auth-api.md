@@ -60,6 +60,7 @@ Scopes are protocol names: `smtp`, `imap`, `pop3`, `sieve`, `http`, and the serv
 | `GET /domains` | tenant | — | `{ items: DomainInfo[] }` |
 | `GET /domains/:name` | tenant | — | `DomainInfo` |
 | `PUT /domains/:name` | tenant | operator: `{ kind: local\|relay\|alias, tenant?, aliasOf?, catchAll?, separators?, language?, dmarcReports? }`; tenant admin: `{ catchAll?, separators?, language?, dmarcReports? }` on its own domains | `DomainInfo`; a new local domain also gets its role addresses (below); `400` for `separators` other than some of `+-_=.`, each once, and for a `language` other than `en`, `fr-CA` or a tag that resolves to one (`fr`) |
+| `GET /dmarc` | tenant | — | `{ enabled }`: the server's own switch (`dmarc_reports.ini`); `404` where the directory keeps no reports |
 | `GET /domains/:name/dmarc/summary` | tenant | `?days=30` | the [DMARC report](#dmarc-reports) totals of the domain and its subdomains |
 | `GET /domains/:name/dmarc/sources` | tenant | `?days=30&limit=100` | `{ items }`: per source IP |
 | `GET /domains/:name/dmarc/reports` | tenant | `?limit=50&before=` | `{ items, next }`, newest first (pass `next` as `before`) |

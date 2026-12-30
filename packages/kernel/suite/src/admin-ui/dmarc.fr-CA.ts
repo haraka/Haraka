@@ -38,7 +38,7 @@ const fr: Translation<typeof adminDmarc.en> = {
   'tile.aligned.meta': '{aligned} sur {known} messages',
   'tile.dkim': 'Alignés DKIM',
   'tile.spf': 'Alignés SPF',
-  'tile.share.meta': 'des messages avec un résultat',
+  'tile.share.meta': 'des résultats connus',
   'tile.dispositions': 'Dispositions',
   'disposition.none': 'Aucune',
   'disposition.quarantine': 'Quarantaine',
@@ -96,6 +96,38 @@ const fr: Translation<typeof adminDmarc.en> = {
   'col.envelope': 'De (enveloppe)',
   'col.results': 'Résultats DKIM et SPF',
   yes: 'oui',
+  'alerts.title': 'Alertes',
+  'alerts.none': 'Aucune alerte ouverte.',
+  'alerts.list': 'Alertes ouvertes',
+  'alert.warn': 'Avertissement',
+  'alert.info': 'Avis',
+  'alert.opened': 'Ouverte le {time}',
+  'alert.acked': 'Prise en compte le {time}',
+  'alert.ack': 'Prendre en compte',
+  'alert.ack.for': 'Prendre en compte\u00a0: {alert}',
+  'alert.failing-source': {
+    one: '{ip}\u00a0: {count} message des {days} derniers jours a échoué à l’alignement DMARC, et cette adresse n’a jamais réussi.',
+    other:
+      '{ip}\u00a0: {count} messages des {days} derniers jours ont échoué à l’alignement DMARC, et cette adresse n’a jamais réussi.',
+  },
+  'alert.failing-share': '{share} des {messages} messages des {days} derniers jours ont échoué à l’alignement DMARC.',
+  'alert.policy-change': 'La politique DMARC de {domain} est passée de {previous} à {current}.',
+  'alert.enforcement': {
+    one: '{count} message des {days} derniers jours a été mis en quarantaine ou rejeté à cause de la politique DMARC.',
+    other:
+      '{count} messages des {days} derniers jours ont été mis en quarantaine ou rejetés à cause de la politique DMARC.',
+  },
+  'alert.unreadable-report': {
+    one: '{count} rapport des {days} derniers jours n’a pas pu être lu ({reason}).',
+    other: '{count} rapports des {days} derniers jours n’ont pas pu être lus ({reason}).',
+  },
+  'alert.reports-stopped': {
+    one: 'Aucun rapport DMARC n’est arrivé depuis {count} jour, alors que des rapports arrivaient régulièrement auparavant.',
+    other:
+      'Aucun rapport DMARC n’est arrivé depuis {count} jours, alors que des rapports arrivaient régulièrement auparavant.',
+  },
+  'marker.label': 'DMARC',
+  'marker.count': { one: '{count} alerte DMARC ouverte', other: '{count} alertes DMARC ouvertes' },
   no: 'non',
 }
 export default fr

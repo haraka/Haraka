@@ -4,6 +4,7 @@ import type { JSX } from 'preact'
 import { useState } from 'preact/hooks'
 import type { Domain } from '../../src/admin-ui/directory.ts'
 import {
+  alertText,
   type ChartDay,
   chartDays,
   type DmarcReport,
@@ -175,6 +176,60 @@ function DayChart({ days }: { days: readonly ChartDay[] }): JSX.Element {
         </Table>
       </details>
     </>
+  )
+}
+
+/** The open alerts of the domain, each with the way to acknowledge it. */
+function Alerts({ domain }: { domain: string }): JSX.Element {
+  const t = useT(adminDmarc)
+  const { session, reloadStatus } = useApp()
+  const alerts = useLoad(() => session.dmarc.alerts(domain), [domain])
+  const ack = useAction()
+  return (
+    <Card id="card-dmarc-alerts" title={t('alerts.title')}>
+      <ErrorText error={alerts.error ?? ack.error} />
+      {alerts.data === undefined ? (
+        alerts.error ? null : (
+          <Loading message={t('loading')} />
+        )
+      ) : alerts.data.length === 0 ? (
+        <p class="muted">{t('alerts.none')}</p>
+      ) : (
+        <ul class="dmarc-alerts" aria-label={t('alerts.list')}>
+          {alerts.data.map((a) => {
+            const text = alertText(a)
+            return (
+              <li key={a.id} data-alert={a.kind}>
+                <Badge kind={a.severity === 'warn' ? 'warn' : 'muted'}>
+                  {a.severity === 'warn' ? t('alert.warn') : t('alert.info')}
+                </Badge>
+                <span class="alert-text">{text}</span>
+                <span class="alert-meta muted">{t('alert.opened', { time: formatTime(a.openedAt) })}</span>
+                {a.ackedAt === null ? (
+                  <button
+                    type="button"
+                    class="small"
+                    disabled={ack.busy}
+                    aria-label={t('alert.ack.for', { alert: text })}
+                    onClick={() =>
+                      ack.run(async () => {
+                        await session.dmarc.ackAlert(domain, a.id)
+                        alerts.reload()
+                        reloadStatus()
+                      })
+                    }
+                  >
+                    {t('alert.ack')}
+                  </button>
+                ) : (
+                  <span class="alert-meta muted">{t('alert.acked', { time: formatTime(a.ackedAt) })}</span>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </Card>
   )
 }
 
@@ -557,6 +612,7 @@ function Overview({ name }: { name: string }): JSX.Element {
       </div>
       <ErrorText error={error} />
       {loaded ? notice : error ? null : <Loading message={t('loading')} />}
+      {loaded && kept !== null && (on || stored) ? <Alerts domain={name} /> : null}
       {loaded && stored === false && on && kept === true ? (
         <EmptyState
           icon="mail"

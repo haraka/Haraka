@@ -1,4 +1,6 @@
-import { ApiError, type ApiClient, seg } from './api.ts'
+import { currentLocale, formatNumber } from 'haraka/i18n'
+import { type ApiClient, ApiError, seg } from './api.ts'
+import { adminDmarc } from './dmarc.i18n.ts'
 
 /** The shapes of the DMARC routes of the directory API (`src/auth/web/dmarc-admin.ts`), as JSON. */
 
@@ -86,6 +88,50 @@ export interface DmarcReport extends DmarcReportListing {
   readonly records: readonly DmarcRecord[]
 }
 
+export type AlertKind =
+  | 'failing-source'
+  | 'failing-share'
+  | 'policy-change'
+  | 'enforcement'
+  | 'unreadable-report'
+  | 'reports-stopped'
+
+export interface DmarcPolicy {
+  readonly p: string
+  readonly sp: string
+  readonly adkim: string
+  readonly aspf: string
+  readonly pct: number
+}
+
+/** What each kind carries: numbers and codes only; the wording is the page's. */
+export interface AlertDetails {
+  readonly 'failing-source': { readonly ip: string; readonly messages: number; readonly days: number }
+  readonly 'failing-share': {
+    readonly share: number
+    readonly messages: number
+    readonly failing: number
+    readonly days: number
+  }
+  readonly 'policy-change': { readonly domain: string; readonly previous: DmarcPolicy; readonly new: DmarcPolicy }
+  readonly enforcement: { readonly messages: number; readonly quarantine: number; readonly reject: number; readonly days: number }
+  readonly 'unreadable-report': { readonly failures: number; readonly reason: string; readonly days: number }
+  readonly 'reports-stopped': { readonly days: number; readonly reportDays: number; readonly lastReportAt: number | null }
+}
+
+export type DmarcAlert = {
+  [K in AlertKind]: {
+    readonly id: string
+    readonly kind: K
+    readonly severity: 'warn' | 'info'
+    readonly openedAt: number
+    readonly lastSeenAt: number
+    readonly resolvedAt: number | null
+    readonly ackedAt: number | null
+    readonly detail: AlertDetails[K]
+  }
+}[AlertKind]
+
 /** `directory/domains/:name/dmarc/...`: the operator and the tenant admin of the domain's tenant. */
 export class DmarcApi {
   readonly #api: ApiClient
@@ -111,6 +157,14 @@ export class DmarcApi {
   reports = (domain: string, before?: string): Promise<{ items: readonly DmarcReportListing[]; next: string | null }> =>
     this.#api.get(`${this.#of(domain)}/reports?limit=25${before ? `&before=${seg(before)}` : ''}`)
   report = (domain: string, id: string): Promise<DmarcReport> => this.#api.get(`${this.#of(domain)}/reports/${seg(id)}`)
+  /** The domain's open alerts, newest first. */
+  alerts = async (domain: string): Promise<readonly DmarcAlert[]> =>
+    (await this.#api.get<{ items: DmarcAlert[] }>(`${this.#of(domain)}/alerts?open=1`)).items
+  ackAlert = (domain: string, id: string): Promise<DmarcAlert> =>
+    this.#api.post(`${this.#of(domain)}/alerts/${seg(id)}/ack`)
+  /** The open alerts of every domain the caller administers, newest first. */
+  openAlerts = async (): Promise<readonly (DmarcAlert & { readonly domain: string })[]> =>
+    (await this.#api.get<{ items: (DmarcAlert & { domain: string })[] }>('/directory/dmarc/alerts?open=1')).items
 }
 
 const DAY_MS = 86_400_000
@@ -158,6 +212,45 @@ export function listSources(items: readonly DmarcSource[], sort: SourceSort, fai
   return items
     .filter((s) => !failingOnly || s.failing > 0)
     .toSorted((a, b) => b[sort] - a[sort] || b.messages - a.messages || (a.ip < b.ip ? -1 : a.ip > b.ip ? 1 : 0))
+}
+
+const policyText = (p: DmarcPolicy): string => `p=${p.p} sp=${p.sp} adkim=${p.adkim} aspf=${p.aspf} pct=${p.pct}`
+
+/** What an alert says, in the language on screen. */
+export function alertText(a: DmarcAlert): string {
+  const t = adminDmarc.t
+  switch (a.kind) {
+    case 'failing-source':
+      return t('alert.failing-source', { ip: a.detail.ip, count: a.detail.messages, days: a.detail.days })
+    case 'failing-share':
+      return t('alert.failing-share', {
+        share: formatNumber(currentLocale(), a.detail.share / 100, { style: 'percent', maximumFractionDigits: 1 }),
+        messages: a.detail.messages,
+        days: a.detail.days,
+      })
+    case 'policy-change':
+      return t('alert.policy-change', {
+        domain: a.detail.domain,
+        previous: policyText(a.detail.previous),
+        current: policyText(a.detail.new),
+      })
+    case 'enforcement':
+      return t('alert.enforcement', { count: a.detail.messages, days: a.detail.days })
+    case 'unreadable-report':
+      return t('alert.unreadable-report', { count: a.detail.failures, days: a.detail.days, reason: a.detail.reason })
+    case 'reports-stopped':
+      return t('alert.reports-stopped', { count: a.detail.days })
+  }
+}
+
+/** Where the dashboard's DMARC marker leads: the open alerts nobody acknowledged, and the domain of the newest. */
+export function markerOf(
+  alerts: readonly { readonly domain: string; readonly ackedAt: number | null }[],
+  flagged: ReadonlySet<string>,
+): { readonly count: number; readonly domain: string } | null {
+  const unseen = alerts.filter((a) => a.ackedAt === null && flagged.has(a.domain))
+  const first = unseen[0]
+  return first ? { count: unseen.length, domain: first.domain } : null
 }
 
 /** The `rua` addresses of a DMARC record, without the `!size` limit: `rua=mailto:a@x!10m,mailto:b@y` -> a@x, b@y. */

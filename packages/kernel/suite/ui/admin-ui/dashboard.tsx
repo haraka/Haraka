@@ -1,6 +1,8 @@
 import { currentLocale, formatNumber } from 'haraka/i18n'
 import { Fragment, type JSX } from 'preact'
 import { dnsSummary } from '../../src/admin-ui/dns-status.ts'
+import { markerOf } from '../../src/admin-ui/dmarc.ts'
+import { adminDmarc } from '../../src/admin-ui/dmarc.i18n.ts'
 import { formatTime, relativeTime } from '../../src/admin-ui/format.ts'
 import { parsePrometheus, summarize } from '../../src/admin-ui/metrics.ts'
 import { adminNav } from '../../src/admin-ui/nav.i18n.ts'
@@ -16,6 +18,27 @@ import { Icon } from './icons.tsx'
 import { Badge, Card, ErrorText, Loading, Page, Table } from './widgets.tsx'
 
 const count = (v: number): string => formatNumber(currentLocale(), v)
+
+/** The open DMARC alerts nobody acknowledged, across the domains that read reports; it opens the page of the first. */
+function DmarcMarker(): JSX.Element | null {
+  const { session } = useApp()
+  const t = useT(adminDmarc)
+  const found = useLoad(async () => {
+    const flagged = new Set((await session.directory.domains()).filter((d) => d.dmarcReports === true).map((d) => d.name))
+    return flagged.size === 0 ? null : markerOf(await session.dmarc.openAlerts(), flagged)
+  }, [])
+  if (!found.data) return null
+  return (
+    <a
+      class="dmarc-marker"
+      href={formatRoute({ view: 'domains', id: found.data.domain, sub: 'dmarc' })}
+      aria-label={t('marker.count', { count: found.data.count })}
+    >
+      <span>{t('marker.label')}</span>
+      <Badge kind="warn">{count(found.data.count)}</Badge>
+    </a>
+  )
+}
 
 function DnsKpi(): JSX.Element {
   const { dns } = useApp()
@@ -129,6 +152,7 @@ export function Dashboard(): JSX.Element {
       }
     >
       <Attention />
+      <DmarcMarker />
       <section class="kpi-strip" aria-label={t('summary.label')}>
         <div class="kpi">
           <div class="kpi-label">{t('health')}</div>
