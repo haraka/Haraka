@@ -119,6 +119,31 @@ describe('stored reports', () => {
     assert.deepEqual(s.dispositions, { none: 2, quarantine: 0, reject: 0, unknown: 3 })
   })
 
+  test('optional fields that are absent read back as null', async () => {
+    const odd = parseReportXml(xmlFixture('odd-values'))
+    const { items } = await store.reports('odd.example', 5)
+    const stored = await store.report('odd.example', items[0]?.id as string)
+    assert.equal(stored?.pct, null)
+    assert.equal(stored?.records.at(-1)?.headerFrom, null)
+    assert.equal(stored?.records.at(-1)?.dkimAligned, null)
+    assert.equal(stored?.records.at(-1)?.reason, null)
+    const bare = {
+      ...odd.report,
+      email: null,
+      adkim: null,
+      aspf: null,
+      sp: null,
+      reportId: 'bare',
+      domain: 'bare.example',
+    }
+    await store.add(bare, [], { authenticated: false, receivedAt: NOW, filedMessageId: null })
+    const read = await store.report('bare.example', (await store.reports('bare.example', 1)).items[0]?.id as string)
+    assert.deepEqual(
+      [read?.email, read?.adkim, read?.aspf, read?.sp, read?.filedMessageId, read?.records.length],
+      [null, null, null, null, null, 0],
+    )
+  })
+
   test('the report list pages newest first', async () => {
     for (let i = 0; i < 5; i++)
       await store.add(

@@ -35,15 +35,19 @@ const records: Record<string, string[]> = {
 const dns: DnsResolver = {
   async resolve(name: string) {
     const found = records[name]
-    return { records: found ?? [], authenticated: false, ttl: 300, nxdomain: !found } as DnsAnswer<never>
+    return { records: found ?? [], authenticated: false, ttl: 300, nxdomain: !found } as unknown as DnsAnswer<never>
   },
 }
 const { log, lines } = logger()
 let failAdd = false
+let failDirectory = false
 const intake = createIntake({
   store: { ...reports, add: (...a) => (failAdd ? Promise.reject(new Error('disk full')) : reports.add(...a)) },
   rua: createRuaLookup(() => dns),
-  directory,
+  directory: {
+    ...directory,
+    domain: (...a) => (failDirectory ? Promise.reject(new Error('directory down')) : directory.domain(...a)),
+  } as typeof directory,
   log,
   config: () => config,
   trusted: () => ['mx.example.com'],
@@ -220,6 +224,17 @@ describe('report mail through delivery', () => {
     }).toString()
     assert.deepEqual(await where(await deliver('postmaster@example.com', mail(noFile))), FILED)
     assert.equal((await reports.failures('example.com', 5)).length, 2)
+  })
+
+  test('a directory that fails delivers the message as usual and logs it', async () => {
+    failDirectory = true
+    try {
+      assert.deepEqual(await where(await deliver('postmaster@example.com', mail(report('ipv6')))), ['INBOX', []])
+    } finally {
+      failDirectory = false
+    }
+    assert.ok(lines.some((l) => l.includes('address check failed')))
+    assert.equal(await count(), 2)
   })
 
   test('a message over max_report_bytes is delivered as usual', async () => {

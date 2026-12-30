@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { after, test } from 'node:test'
-import { runAuthCli } from '#auth'
+import { type AuthCliIo, runAuthCli } from '#auth'
 import { runDmarcCli } from '../../src/dmarc/cli.ts'
 import { gzipMail, xmlFixture, zipMail } from './support.ts'
 
@@ -12,7 +12,7 @@ fs.mkdirSync(path.join(root, 'config'))
 fs.writeFileSync(path.join(root, 'config', 'auth.ini'), '[main]\nscrypt_cost=10\nscram_iterations=4096\n')
 after(() => fs.rmSync(root, { recursive: true, force: true }))
 
-async function run(cli: typeof runAuthCli, ...args: string[]) {
+async function run(cli: (argv: readonly string[], io: AuthCliIo) => Promise<number>, ...args: string[]) {
   let out = ''
   let err = ''
   const code = await cli(['-c', root, ...args], {
@@ -104,6 +104,12 @@ test('haraka dmarc summary: totals, pass rate, the busiest sources, the reporter
     (await dmarc('summary', 'nobody.example')).out,
     /^nobody\.example, last 30 days: 0 reports, 0 messages, no result aligned\n/,
   )
+})
+
+test('import keeps a report for the most specific domain that has the switch on', async () => {
+  assert.equal((await auth('domain', 'add', 'mail.example.com', '--dmarc-reports', 'on')).code, 0)
+  const sub = eml('sub2.eml', gzipMail(xmlFixture('subdomain')))
+  assert.match((await dmarc('import', sub)).out, /duplicate Sub Reporter sub-1 for mail\.example\.com/)
 })
 
 test('usage: unknown commands, missing arguments, a bad --days, help', async () => {

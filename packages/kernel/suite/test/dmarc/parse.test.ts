@@ -274,6 +274,22 @@ describe('what is not a report, and what cannot be read', () => {
     await refused(reportMail({ type: 'application/zip', data }), 'too-large')
   })
 
+  test('a mail without a Subject, a zip method that is not stored or deflate, a damaged deflate stream', async () => {
+    const bare = gzipMail(xml)
+      .toString()
+      .replace(/^Subject:.*\r\n/m, '')
+    assert.equal((await parsed(Buffer.from(bare))).records.length, 3)
+    const data = zip([{ name: 'r.xml', data: xml }])
+    const eocd = data.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]))
+    const central = data.readUInt32LE(eocd + 16)
+    const method = Buffer.from(data)
+    method.writeUInt16LE(12, central + 10)
+    await refused(reportMail({ type: 'application/zip', data: method }), 'bad-zip')
+    const damaged = Buffer.from(data)
+    damaged.fill(0xff, 30 + 'r.xml'.length, 30 + 'r.xml'.length + 8)
+    await refused(reportMail({ type: 'application/zip', data: damaged }), 'bad-zip')
+  })
+
   test('a zip whose entry is not the size it declares', async () => {
     const data = zip([{ name: 'r.xml', data: xml }])
     const eocd = data.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]))
@@ -314,6 +330,14 @@ describe('what is not a report, and what cannot be read', () => {
 
   test('malformed XML', async () => {
     for (const bad of [
+      '<!ELEMENT feedback ANY><feedback/>',
+      '<feedback><a b="x<y"/></feedback>',
+      '<feedback><a b/></feedback>',
+      "<feedback><a b='x></feedback>",
+      '<feedback></ feedback',
+      '<feedback><x:y/></feedback>',
+      '<feedback><![CDATA[x</feedback>',
+      '<feedback><?pi</feedback>',
       '<feedback><a></b></feedback>',
       '<feedback>',
       '<feedback a=1></feedback>',
@@ -326,6 +350,11 @@ describe('what is not a report, and what cannot be read', () => {
       '',
     ])
       await refused(reportMail({ type: 'application/xml', data: Buffer.from(bad) }), 'bad-xml')
+  })
+
+  test('an XML declaration naming an encoding the platform does not know is read as UTF-8', async () => {
+    const data = Buffer.from(xml.toString().replace('encoding="UTF-8"', 'encoding="x-nonsense"'))
+    assert.equal((await parsed(reportMail({ type: 'application/xml', data }))).records.length, 3)
   })
 
   test('more records than the cap', () => {

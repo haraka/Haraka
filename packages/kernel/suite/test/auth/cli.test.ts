@@ -276,7 +276,7 @@ test('domain separators: set on add, changed with domain set, shown by domain li
   assert.equal((await cli('domain set nowhere.example --separators -')).err, 'no domain nowhere.example\n')
   const missing = await cli('domain set sep.example')
   assert.equal(missing.code, 2)
-  assert.match(missing.err, /^domain set: --separators or --language is required\n/)
+  assert.match(missing.err, /^domain set: --separators, --language or --dmarc-reports is required\n/)
   assert.match((await cli('--help')).out, /domain set <name> \[--separators <chars>\|default\]/)
 })
 
@@ -313,7 +313,7 @@ test('domain language: set on add, changed with domain set, kept by a separators
   assert.equal((await cli('domain set nowhere.example --language en')).err, 'no domain nowhere.example\n')
   const missing = await cli('domain set lang.example')
   assert.equal(missing.code, 2)
-  assert.match(missing.err, /^domain set: --separators or --language is required\n/)
+  assert.match(missing.err, /^domain set: --separators, --language or --dmarc-reports is required\n/)
   assert.match(
     (await cli('--help')).out,
     /domain set <name> \[--separators <chars>\|default\] \[--language <tag>\|default\]/,

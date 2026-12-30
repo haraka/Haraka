@@ -45,6 +45,8 @@ export async function runDmarcCli(argv: readonly string[], io: AuthCliIo): Promi
     return 2
   }
   return withDirectory(values.config, io, async ({ directory, db }) => {
+    // an LDAP-only directory keeps no SQL database; the CLI tests open SQLite ones only
+    /* node:coverage ignore next 4 */
     if (!db) {
       io.err(`${directory.name}: reports are kept in an SQL directory\n`)
       return 1

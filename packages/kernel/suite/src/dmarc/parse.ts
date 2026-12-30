@@ -4,10 +4,10 @@ import { type ParsedReport, parseReportXml, type ParseFailureReason, ReportFailu
 
 export type { ParseFailureReason } from './report-xml.ts'
 
-/** What a report mail may carry: the attachment as sent, and what it expands to. */
+/** The largest attachment as sent, and the largest it may expand to. */
 export const MAX_COMPRESSED = 5 * 1024 * 1024
 export const MAX_DECOMPRESSED = 50 * 1024 * 1024
-/** A report compresses about 20:1; a tenth of the cap is allowed to expand at most this much, so a bomb stops early. */
+/** Reports compress about 20:1: expansion beyond this multiple of the compressed size is a bomb, stopped before the absolute cap. */
 const MAX_RATIO = 200
 const RATIO_FLOOR = 64 * 1024
 
