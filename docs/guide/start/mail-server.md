@@ -123,6 +123,13 @@ orders one certificate for the mail host and the client names of every domain it
 and renews it 30 days before it expires. **Certificates** in the admin UI shows it. For your own
 certificate instead, leave ACME off and replace `config/tls_key.pem` and `config/tls_cert.pem`.
 
+A name is ordered only once it resolves through the zone's own name servers and, if `[dns] check_resolvers` lists
+independent resolvers, through one of them. Until then the publish dialog shows **Waiting for DNS**, and the DNS check
+orders the certificate by itself when the name appears. Let's Encrypt allows five failed validations per name and hour,
+so a failed order is retried after 15 minutes, then 30, 60 and so on up to 6 hours, never more than
+`max_failures_per_hour` (3) times an hour. The dialog says in plain words why an order failed and when the next try is;
+the CA's own text is under **Details**. The schedule is kept in `acme/failures.json` and survives restarts.
+
 ## First sign-in
 
 1. Open `https://mail.example.com/admin/`, sign in as `admin@example.com`, and change the password under **My

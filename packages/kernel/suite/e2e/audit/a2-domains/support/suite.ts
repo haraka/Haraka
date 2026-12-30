@@ -95,6 +95,12 @@ export async function startAuditSuite(opts: AuditOptions = {}): Promise<AuditSui
   const logs: LogRecord[] = []
   const zone = new Zone()
   const clock = new TestClock()
+  // the CA orders the server's own name and the client hosts CNAME to it: both must be in DNS before an order starts
+  if (opts.acme) {
+    zone.stand(ME, 'A', (opts.ipv4 ?? ['192.0.2.10'])[0] as string)
+    zone.stand('admin.test', 'SOA', 'ns1.admin.test hostmaster.admin.test 1 900')
+    zone.stand('admin.test', 'NS', 'ns1.admin.test')
+  }
   const published = new Map<string, string[]>()
   const ipv4 = opts.ipv4 ?? ['192.0.2.10']
   // the "server's own AWS identity" is the SDK's default chain: here the fake's key, never what this machine has

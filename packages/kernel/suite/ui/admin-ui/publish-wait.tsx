@@ -2,7 +2,16 @@ import type { JSX } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { DoctorReport, HostCertificate, PlannedChange } from '../../src/admin-ui/onboard.ts'
 import { adminPublish } from '../../src/admin-ui/publish.i18n.ts'
-import { cacheNote, elapsed, pollDelay, WAIT_MS, waitDone, waitRows } from '../../src/admin-ui/publish-wait.ts'
+import {
+  cacheNote,
+  elapsed,
+  failureReason,
+  pollDelay,
+  retryNote,
+  WAIT_MS,
+  waitDone,
+  waitRows,
+} from '../../src/admin-ui/publish-wait.ts'
 import { useApp } from './hooks.ts'
 import { Trans, useT } from './i18n.tsx'
 import { Badge, Table } from './widgets.tsx'
@@ -64,10 +73,9 @@ export function PublishWait({
     let live = true
     const timer = setTimeout(async () => {
       try {
-        const [next, certs] = await Promise.all([
-          session.onboard.doctor(domain),
-          session.onboard.hostCertificates(domain),
-        ])
+        // the check orders the certificates whose names it sees: read them after it
+        const next = await session.onboard.doctor(domain)
+        const certs = await session.onboard.hostCertificates(domain)
         if (!live) return
         setReport(next)
         setCertificates(certs.names)
@@ -121,7 +129,14 @@ export function PublishWait({
               </th>
               <td>
                 <Badge kind={CERT[c.status].badge}>{t(CERT[c.status].label)}</Badge>
-                {c.error ? <div class="muted small-text break">{c.error}</div> : null}
+                {c.status === 'failed' ? <div class="small-text">{failureReason(c)}</div> : null}
+                {retryNote(c) ? <div class="muted small-text">{retryNote(c)}</div> : null}
+                {c.error ? (
+                  <details class="small-text">
+                    <summary>{t('wait.cert.details')}</summary>
+                    <div class="muted break">{c.error}</div>
+                  </details>
+                ) : null}
               </td>
             </tr>
           ))}
@@ -130,7 +145,11 @@ export function PublishWait({
       {late ? (
         <div role="alert" class="wait-late">
           <p>
-            {unseen.length ? t('wait.unseen', { records: unseen.map((r) => r.label).join(', ') }) : t('wait.ordering')}{' '}
+            {unseen.length
+              ? t('wait.unseen', { records: unseen.map((r) => r.label).join(', ') })
+              : certificates?.some((c) => c.status === 'waiting')
+                ? t('wait.certs.waiting')
+                : t('wait.ordering')}{' '}
             {unseen.length ? cacheNote(report) : null}
           </p>
           <p class="buttons">

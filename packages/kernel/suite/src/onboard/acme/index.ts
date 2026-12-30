@@ -1,6 +1,7 @@
 export * from './client.ts'
 export * from './csr.ts'
 export * from './der.ts'
+export * from './failures.ts'
 export * from './jws.ts'
 export * from './manager.ts'
 export * from './responder.ts'

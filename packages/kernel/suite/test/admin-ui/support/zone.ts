@@ -8,6 +8,7 @@ import { type DnsAnswer, type DnsRecordMap, type DnsRecordType, type DnsResolver
  */
 export class Zone implements DnsResolver {
   readonly #records = new Map<string, string[]>()
+  readonly #standing: [string, string, string][] = []
   readonly #held = new Set<string>()
   readonly #others = new Map<string, OtherResolver>()
 
@@ -27,8 +28,15 @@ export class Zone implements DnsResolver {
     }
   }
 
+  /** Like `publish`, and a record `clear` keeps: the server's own host, which tests do not publish. */
+  stand(name: string, type: string, value: string): void {
+    this.#standing.push([name, type, value])
+    this.publish(name, type, value)
+  }
+
   clear(): void {
     this.#records.clear()
+    for (const [name, type, value] of this.#standing) this.publish(name, type, value)
     this.release()
   }
 

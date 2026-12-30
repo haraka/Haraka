@@ -104,7 +104,7 @@ interface BlocklistStatus {
 | GET | `/api/v1/onboard/domains/:domain/records` | | `{ domain, records: DnsRecord[] }` |
 | GET | `/api/v1/onboard/domains/:domain/doctor` | | `DoctorReport` (live DNS lookups, none kept from an earlier check; records a resolver does not show are asked again from the zone's name servers) |
 | GET | `/api/v1/onboard/domains/:domain/report` | | `{ report: DoctorReport \| null }`: the latest scheduled or manual check |
-| GET | `/api/v1/onboard/domains/:domain/certificates` | | `{ acme: boolean, names: { name, status: 'waiting' \| 'ordering' \| 'issued' \| 'failed', error? }[] }`: the `mta-sts.`, `autoconfig.` and `autodiscover.` certificates; a DNS check orders the missing ones once their records are on the zone's name servers (`[acme] enabled`) |
+| GET | `/api/v1/onboard/domains/:domain/certificates` | | `{ acme: boolean, names: { name, status: 'waiting' \| 'ordering' \| 'issued' \| 'failed', error?, problem?, retryAt? }[] }`: the `mta-sts.`, `autoconfig.` and `autodiscover.` certificates (`[acme] enabled`). A DNS check orders the missing ones once each name resolves through the zone's name servers and an independent resolver; until then it is `waiting`. `error` is the CA's text for the last failed order, `problem` its ACME error name (`dns`, `connection`, `rateLimited`, …), `retryAt` (ISO) when the server orders again by itself |
 | GET | `/api/v1/onboard/dns-status` | | `{ domains: (DoctorReport & { tenant })[] }`, only the checks not `ok`; tenant admins get their tenant's domains |
 | GET | `/api/v1/onboard/domains/:domain/dns-host` | | `DnsHost` for a domain or any host name below a zone, in the directory or not; 502 `dns-lookup-failed` |
 | GET | `/api/v1/onboard/domains/:domain/publish` | | `{ host: DnsHost, credentials: summary \| null, policy: string \| null }` (Route 53 IAM policy) |
@@ -117,7 +117,7 @@ interface BlocklistStatus {
 | POST | `/api/v1/onboard/domains/:domain/dkim/:selector/activate` | `{ force?: boolean }` | `{ keys }`; 409 `dkim-not-published` unless the zone's name servers have the TXT record (or `force`) |
 | DELETE | `/api/v1/onboard/domains/:domain/dkim/:selector` | | 204; 409 when the key is active |
 | GET | `/api/v1/onboard/certificates` | | `{ certificates: Certificate[], orders: AcmeOrder[] }` |
-| POST | `/api/v1/onboard/certificates` | `{ names: string[] }` | 202 `AcmeOrder` (ACME HTTP-01) |
+| POST | `/api/v1/onboard/certificates` | `{ names: string[] }` | 202 `AcmeOrder` (ACME HTTP-01); 429 `acme-throttled` once a name's failed orders reach `[acme] max_failures_per_hour` within the hour |
 | GET | `/api/v1/onboard/certificates/orders/:id` | | `AcmeOrder` |
 | GET | `/api/v1/onboard/blocklists` | | `BlocklistStatus` (operators) |
 | POST | `/api/v1/onboard/blocklists/check` | | `BlocklistStatus` after checking every address now (operators); 429 `rate-limited` with `Retry-After` within a minute of the last; 409 `dnsbl-disabled` |

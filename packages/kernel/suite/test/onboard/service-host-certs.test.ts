@@ -107,7 +107,7 @@ test('the DNS check orders the client hosts their certificate once the name serv
 
   // on the name servers, still hidden by the resolver's cache: the CA asks other resolvers
   const records = Object.fromEntries(HOSTS.map((h) => [h, { CNAME: ['mail.example.test'] }]))
-  nameServers.set({ ...zone, ...records })
+  nameServers.set({ ...zone, 'mail.example.test': { A: ['192.0.2.1'] }, ...records })
   env.acme.faults.rejectIdentifier = (name) => name === 'autodiscover.example.test'
   const report = await get<{ checks: { id: string; status: string }[] }>(`/domains/${DOMAIN}/doctor`)
   assert.equal(report.checks.find((c) => c.id === 'autoconfig')?.status, 'pending')

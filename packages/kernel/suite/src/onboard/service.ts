@@ -25,7 +25,8 @@ import type { DkimKeyFile } from './dkim.ts'
 import { dkimKeysRef, openDkimKeys } from './dkim-service.ts'
 import { authoritativeOnly, dnsAuthorityRef, findAuthority } from './authority.ts'
 import { detectDnsHost } from './dns-host.ts'
-import { hostCertificates, orderPublishedHosts, serviceHosts, uncovered } from './host-certificates.ts'
+import { certificateOrders, hostCertificates, serviceHosts } from './host-certificates.ts'
+import { nameCheck } from './name-check.ts'
 import { type PolicyFetcher, port25Probe, type RedirectFetcher, runDoctor } from './doctor.ts'
 import { type Dnsbl, lookupDnsbl, parseDnsbls, sendingAddresses } from './dnsbl.ts'
 import { dnsblNotice, operatorRecipients } from './dnsbl-mail.ts'
@@ -67,6 +68,7 @@ const defaultAcme: NonNullable<OnboardServiceOptions['acme']> = (cfg, ctx) =>
     dir: cfg.dir,
     log: ctx.log,
     renewBeforeDays: cfg.renew_before_days,
+    maxFailuresPerHour: cfg.max_failures_per_hour,
     ...(cfg.email ? { email: cfg.email } : {}),
   })
 
@@ -187,6 +189,24 @@ export function onboardService(opts: OnboardServiceOptions = {}): ServiceFactory
     }
     const flush: ResolverFlush = (zones, signal) =>
       (ctx.services.find(resolverFlushRef) ?? commandFlush(cfg().dns.flush_command, log))(zones, signal)
+    const certOrders = acme
+      ? certificateOrders({
+          acme,
+          resolving: (names, signal) =>
+            nameCheck({
+              dns: dns(),
+              authority: authorityOf(),
+              ...(recursive() ? { resolvers: recursive() } : {}),
+              timeoutMs: cfg().doctor.timeout,
+            })(names, signal),
+          now: opts.now ?? Date.now,
+          log,
+        })
+      : undefined
+    /** The names whose certificates a look at `domain` may order: the server's own and the client hosts'. */
+    const certificateNames = (domain: string) => [ctx.me, ...serviceHosts(domain)]
+    const publishedAt = new Map<string, number>()
+
     /** `fresh`: an explicit request, so no answer of ours is reused. */
     const doctorOptions = (fresh: boolean) => {
       const resolvers = recursive()
@@ -221,12 +241,12 @@ export function onboardService(opts: OnboardServiceOptions = {}): ServiceFactory
     const check = async (domain: string, signal: Cancellable, o: { published?: boolean; fresh?: boolean } = {}) => {
       const c = cfg()
       const now = (opts.now ?? Date.now)()
-      const publishedAt = o.published ? now : Date.parse(monitor.latest(domain)?.publishedAt ?? '')
+      const publishedMs = o.published ? now : Date.parse(monitor.latest(domain)?.publishedAt ?? '')
       const report = await runDoctor(
         {
           domain,
           records: await records(domain),
-          ...(Number.isNaN(publishedAt) ? {} : { publishedAt }),
+          ...(Number.isNaN(publishedMs) ? {} : { publishedAt: publishedMs }),
           mxHosts: mxHosts({ config: c, me: ctx.me }),
           addresses: [...c.main.ipv4, ...c.main.ipv6],
           mtaStsPolicy: mtaStsPolicy(client().mtaSts),
@@ -235,9 +255,9 @@ export function onboardService(opts: OnboardServiceOptions = {}): ServiceFactory
         doctorOptions(o.fresh ?? false),
         signal,
       )
-      // the order runs on after the check: the request's signal must not end it
-      if (acme)
-        await orderPublishedHosts(acme, report, (opts.now ?? Date.now)()).catch((err: Error) =>
+      await certOrders
+        ?.sweep(certificateNames(domain), signal)
+        .catch((err: Error) =>
           log.warn(`acme: cannot order the certificate for ${domain}'s client hosts: ${err.message}`),
         )
       return report
@@ -253,11 +273,13 @@ export function onboardService(opts: OnboardServiceOptions = {}): ServiceFactory
           .get(metricsServiceRef)
           .gauge('dns_checks', 'Checks in the latest DNS report of every domain, by status', ['status']),
       }),
+      ...(certOrders && { recheck: (domain: string) => certOrders.nextLook(certificateNames(domain)) }),
       log,
       ...(opts.wait ? { wait: opts.wait } : {}),
     })
     const stopMonitor = new AbortController()
     let monitoring: Promise<void> | undefined
+    let sweeping: Promise<void> | undefined
 
     const outboundIni = await ctx.config.load('outbound.ini', outboundConfigSchema)
     const shapingFiles = [
@@ -330,6 +352,7 @@ export function onboardService(opts: OnboardServiceOptions = {}): ServiceFactory
       records: (domain) => records(domain),
       doctor: async (domain, signal, published) => {
         const o = { published: published === true, fresh: true }
+        if (published) publishedAt.set(domain, (opts.now ?? Date.now)())
         let report = await check(domain, signal, o)
         // this server's resolver may hold an old answer the name servers contradict: clear it, then ask again
         const stale = report.checks
@@ -342,7 +365,7 @@ export function onboardService(opts: OnboardServiceOptions = {}): ServiceFactory
       latest: (domain) => monitor.latest(domain),
       certificates: async (domain) => ({
         acme: acme !== undefined,
-        names: acme ? await hostCertificates(acme, domain) : [],
+        names: acme ? await hostCertificates(acme, domain, publishedAt.get(domain)) : [],
       }),
       reports: () => monitor.reports(),
       dnsHost: (domain, signal) => detectDnsHost(domain, dns(), signal),
@@ -428,17 +451,17 @@ export function onboardService(opts: OnboardServiceOptions = {}): ServiceFactory
           challenges = await listenForChallenges(acmeCfg.listen, acme.responder)
           log.info(`acme: HTTP-01 responder on ${acmeCfg.listen} (port ${challenges.port})`)
         }
-        // quickstart's promise: enabling ACME gets the server its certificates, no operator order needed
-        const names = await uncovered(acme, [ctx.me, ...(await hostedDomains()).flatMap(serviceHosts)])
-        if (names.length) {
-          // more names than one certificate holds: one order per chunk (AcmeManager.order)
-          for (const order of await acme.order(names))
-            log.info(`acme: ordered a certificate for ${order.names.join(', ')} (${order.id})`)
-        }
+        // quickstart's promise: enabling ACME gets the server its certificates, no operator order needed. The names
+        // are looked up first, so the sweep runs on after start.
+        sweeping = (async () => {
+          const names = [ctx.me, ...(await hostedDomains()).flatMap(serviceHosts)]
+          await certOrders?.sweep(names, stopMonitor.signal)
+        })().catch((err: Error) => log.warn(`acme: cannot order the certificates at start: ${err.message}`))
       },
       drain: async () => {
         stopMonitor.abort()
         await monitoring
+        await sweeping
         await challenges?.close()
         await acme?.stop()
       },

@@ -1,12 +1,12 @@
 ---
-sourceHash: "5b94e659b463"
+sourceHash: "085abc713149"
 sections:
   "a-mail-server-in-15-minutes": "4a4e2f3a86a6"
   "what-you-need": "f7316c2c7c4b"
   "install": "173c7339b0fd"
   "run-it-as-a-service": "78e0a036a805"
   "dns": "39f8eecada5a"
-  "tls-with-lets-encrypt": "77264f360228"
+  "tls-with-lets-encrypt": "1b62b17af7eb"
   "first-sign-in": "39d06efcc524"
   "phones-and-desktops": "26af61ed1d11"
   "next": "5cd539ae1f95"
@@ -144,6 +144,14 @@ démarrage, le serveur commande un certificat pour l’hôte de messagerie et po
 héberge, le sert sur chaque port TLS et le renouvelle 30 jours avant son expiration. **Certificats**, dans l’interface
 d’administration, le montre. Pour utiliser plutôt votre propre certificat, laissez ACME désactivé et remplacez
 `config/tls_key.pem` et `config/tls_cert.pem`.
+
+Un nom n’est commandé qu’une fois résolu par les serveurs de noms de la zone et, si `[dns] check_resolvers` liste des
+résolveurs indépendants, par l’un d’eux. D’ici là, la fenêtre de publication affiche **En attente du DNS** et la
+vérification DNS commande le certificat d’elle-même dès que le nom apparaît. Let’s Encrypt n’accepte que cinq validations
+échouées par nom et par heure : une commande échouée est reprise après 15 minutes, puis 30, 60, et ainsi de suite jusqu’à
+6 heures, et jamais plus de `max_failures_per_hour` (3) fois par heure. La fenêtre dit en mots simples pourquoi la commande
+a échoué et quand aura lieu le prochain essai; le texte de l’autorité se trouve sous **Détails**. Le calendrier est
+conservé dans `acme/failures.json` et survit aux redémarrages.
 
 ## Première connexion {#first-sign-in}
 
