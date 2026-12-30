@@ -33,7 +33,7 @@ pas de liens publics, pas de versions de fichiers et pas de recherche dans le co
 [Limites](#limits).
 
 L’interface WebDAV et JMAP, les codes d’erreur et les limites sont décrits dans la
-[référence de Fichiers](../../reference/files.md) (en anglais).
+[référence de Fichiers](../reference/files.md).
 
 ## Activer ou désactiver {#turn-it-on-or-off}
 
@@ -230,7 +230,7 @@ norme. Les noms, les propriétés et le comportement peuvent changer dans la pro
 session liste aussi `https://harakamail.com/jmap/filenode-draft` avec `"revision": 22` et `"experimental": true`;
 consultez cette entrée avant de vous appuyer sur un format d’échange.
 
-Utilisez-le pour les programmes. La [référence](../../reference/files.md#jmap) (en anglais) liste ce qui est pris en
+Utilisez-le pour les programmes. La [référence](../reference/files.md#jmap) liste ce qui est pris en
 charge, ce que le serveur ajoute (`harakamail.com:trashedFrom`) et ce qu’il omet.
 
 ## Sauvegardes et nettoyage des blobs {#backups-and-garbage-collection}
@@ -249,4 +249,4 @@ sandbox` et `X-Content-Type-Options: nosniff`, avec WebDAV comme avec JMAP. Le s
   vous perdez l’ordinateur.
 - Le type de média d’un fichier est celui que le client a envoyé. Le serveur n’analyse pas les fichiers.
 - Sous une conservation à des fins juridiques, les fichiers supprimés restent sur le serveur sous forme de copies
-  masquées : [référence](../../reference/files.md#legal-hold) (en anglais).
+  masquées : [référence](../reference/files.md#legal-hold).

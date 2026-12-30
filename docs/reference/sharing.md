@@ -428,7 +428,7 @@ Invariants the suite checks besides the rows (one test each):
 | `membership_ttl` | 60 | seconds a session caches group memberships |
 | `max_grants` | 100 | entries per object ACL (jmap-mail-sharing §3.5) |
 | `users_may_share_with_anyone` | false | users may grant `anyone` (admins always may) |
-| `freebusy` | tenant | `tenant`: new accounts' calendar template `anyone: 0`; `none` |
+| `freebusy` | `tenant` | `tenant`: new accounts' calendar template `anyone: 0`; `none` |
 | `directory_book` | true | the virtual company address book |
 
 ## Sources
