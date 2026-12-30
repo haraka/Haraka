@@ -1,5 +1,14 @@
 # haraka
 
+## 4.0.0-alpha.31
+
+### Patch Changes
+
+- 819b0d6: fix(onboard): DNS check asks each source
+- 87559f7: feat(sasl): DomainInfo dmarcReports
+- affd577: fix(deps): @haraka/config 2.2.1
+- ce48b38: docs: init_http is never run
+
 ## 4.0.0-alpha.30
 
 ### Patch Changes

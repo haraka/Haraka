@@ -1,5 +1,23 @@
 # haraka-suite
 
+## 4.0.0-alpha.31
+
+### Patch Changes
+
+- eb7165c: feat(admin-ui): DMARC reports page and switch
+- 819b0d6: fix(onboard): DNS check asks each source
+- e38dfd9: fix(onboard): order certs once DNS has the names
+- 8ce5921: fix(auth): token expires_in, remember
+- affd577: fix(deps): @haraka/config 2.2.1
+- 87559f7: feat(dmarc): read aggregate DMARC reports
+- 7a4aa56: fix(onboard): DNS check no longer flaps
+- 165bb64: feat(dmarc): alerts about DMARC reports
+- Updated dependencies [819b0d6]
+- Updated dependencies [87559f7]
+- Updated dependencies [affd577]
+- Updated dependencies [ce48b38]
+  - haraka@4.0.0-alpha.31
+
 ## 4.0.0-alpha.30
 
 ### Patch Changes
