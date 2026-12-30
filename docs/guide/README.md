@@ -307,7 +307,7 @@ webmail the number can be too high.
 
 The sign-in forms of the webmail and the admin UI have **Keep me signed in on this device**, ticked by default. The
 choice goes with the password, the authentication code and a passkey sign-in alike. The OAuth sign-in and consent pages for
-connected apps offer a passkey but have no such box (a passkey sign-in there is not remembered), and a session from `POST /auth/token` is never remembered: those sessions follow `idle`
+connected apps offer a passkey but have no such box (a passkey sign-in there is not remembered), and a session from `POST /auth/token` is remembered only when its body has `remember: true`: otherwise it follows `idle`
 and `absolute`.
 
 | `auth.ini [web]` | default | applies to |
