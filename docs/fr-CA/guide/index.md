@@ -32,7 +32,7 @@ Les [guides](guides.md) couvrent chaque sujet :
 - [Clients de courriel](README.md#mail-clients),
   [calendriers et contacts](README.md#calendars-and-contacts), [fichiers](files.md), [assistants d’IA](ai-assistants.md),
   [essais avec de vrais clients](real-clients.md)
-- [Interface d’administration et API](README.md#admin), [métriques](../../METRICS.md) (en anglais)
+- [Interface d’administration et API](README.md#admin), [métriques](../METRICS.md)
 - [Langues](languages.md) : l’anglais et le français canadien, valeurs par défaut d’un serveur, d’un
   domaine, d’une liste et d’une page de réservation
 - [Sauvegardes](README.md#backups), [durabilité](README.md#durability-fsync),
@@ -47,4 +47,4 @@ Les [guides](guides.md) couvrent chaque sujet :
 - [Localiser un module d’extension](plugins/localizing.md) : un catalogue en anglais et en français
   canadien pour le texte qu’écrit un module d’extension.
 - [Le kit de test](../../../packages/kernel/testing/README.md) (en anglais)
-- [Parité des modules d’extension v3](../../reference/v3-plugin-parity.md) (en anglais)
+- [Parité des modules d’extension v3](../reference/v3-plugin-parity.md)

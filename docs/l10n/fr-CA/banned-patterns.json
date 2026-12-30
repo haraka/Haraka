@@ -127,7 +127,7 @@
       "flags": "iu",
       "use": "transférer",
       "reason": "Anglicism; the glossary says transférer. Header names such as X-Forwarded-For stay English.",
-      "allow": ["X-Forwarded-For", "X-Forwarded-Proto", "X-Forwarded-Host"]
+      "allow": ["X-Forwarded-For", "X-Forwarded-Proto", "X-Forwarded-Host", "smtp-forward.test.ts"]
     },
     {
       "id": "fr.term.reset",
