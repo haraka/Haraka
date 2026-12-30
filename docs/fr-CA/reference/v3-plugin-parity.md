@@ -6,9 +6,8 @@ sections:
   "plugins-installed-with-v3-optionaldependencies-of-haraka-342": "a818f32e8568"
   "third-party-npm-plugins-top-downloads-scratchcompat-surface": "6c51c88ab403"
   "core-features": "ec128f6417ab"
-status: reviewed
+status: machine
 translatedBy: agent
-reviewedBy: agent-rd4
 ---
 
 # Parité des fonctions de Haraka v3 → v4 {#haraka-v3--v4-feature-parity}

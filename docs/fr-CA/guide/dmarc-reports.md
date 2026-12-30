@@ -28,7 +28,7 @@ Les rapports ne sont lus que lorsque les deux commutateurs sont activés. Les de
 1. `dmarc_reports.ini [main] enabled = true`. Toutes les clés figurent dans la
    [référence de configuration](../../reference/generated/config.md#dmarc_reportsini) (en anglais).
 2. Le domaine : `haraka auth domain set example.com --dmarc-reports on`, ou `"dmarcReports": true` dans
-   `PUT /api/v1/directory/domains/example.com` (l’[API de l’annuaire](../../reference/auth-api.md), en anglais).
+   `PUT /api/v1/directory/domains/example.com` (l’[API de l’annuaire](../reference/auth-api.md)).
 
 L’enregistrement DMARC du domaine doit nommer une adresse qui livre à un compte d’ici, par exemple
 `_dmarc.example.com TXT "v=DMARC1; p=none; rua=mailto:postmaster@example.com"`. L’adresse peut être un alias. Les
@@ -81,7 +81,7 @@ Les rapports sont conservés dans la base de données d’annuaire SQL. Un annua
 - `haraka dmarc import file.eml ...` : lit des courriels de rapport enregistrés dans la base de données, pour un domaine
   dont les rapports sont activés. La commande fonctionne même si le commutateur global est désactivé.
 - `GET /api/v1/directory/domains/example.com/dmarc/summary`, `sources`, `reports` et `reports/:id` :
-  l’[API de l’annuaire](../../reference/auth-api.md#dmarc-reports) (en anglais) répond à l’exploitant et à l’administrateur
+  l’[API de l’annuaire](../reference/auth-api.md#dmarc-reports) répond à l’exploitant et à l’administrateur
   ou à l’administratrice du locataire du domaine.
 
 Un message est aligné quand DKIM ou SPF a réussi pour un domaine qui correspond au domaine De
@@ -111,7 +111,7 @@ commutateur du domaine ferme ses alertes.
 
 Haraka évalue un domaine après avoir conservé un rapport, au plus une fois toutes les 10 minutes, et pendant la tâche
 quotidienne d’entretien. `GET /api/v1/directory/domains/example.com/dmarc/alerts` et `POST .../alerts/:id/ack` les lisent
-et les prennent en compte ([API de l’annuaire](../../reference/auth-api.md#dmarc-reports), en anglais).
+et les prennent en compte ([API de l’annuaire](../reference/auth-api.md#dmarc-reports)).
 
 `[alerts] notify` est une liste d’adresses. Tant qu’elle est définie, un courriel en texte brut par jour et par domaine
 énumère les alertes ouvertes, avec un lien vers la page du domaine dans l’interface d’administration, lorsqu’une alerte

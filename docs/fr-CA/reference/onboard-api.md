@@ -14,7 +14,7 @@ translatedBy: agent
 Montée par le service de `haraka-suite/onboard` à `/api/v1/onboard` (un HttpMount en `auth: 'none'` qui vérifie lui-même
 chaque requête, comme `/api/v1/directory` de `haraka-suite/auth`). JSON en entrée et en sortie; les erreurs sont des
 détails de problème selon la RFC 9457 (`{ type, title, status, detail? }`, `content-type: application/problem+json`),
-comme dans l’[API d’authentification](../../reference/auth-api.md) (en anglais).
+comme dans l’[API d’authentification](auth-api.md).
 
 ## Qui peut appeler {#who-may-call}
 

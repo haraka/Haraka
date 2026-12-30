@@ -10,9 +10,8 @@ sections:
   "role-addresses": "7bc608864645"
   "apiv1bans-operators": "6454f62c7354"
   "types": "bec9d6288605"
-status: reviewed
+status: machine
 translatedBy: agent
-reviewedBy: agent-rd4
 ---
 
 # API HTTP d’authentification {#auth-http-api}
