@@ -2131,7 +2131,7 @@ timeout 120 npm run test:file -- packages/kernel/suite/test/retention/*.test.ts 
 ## DMARC aggregate reports (`src/dmarc`)
 
 Reads the aggregate reports (RFC 7489 §7.2) mail providers send to a domain's `rua` addresses, keeps their numbers in the
-directory database and files the mail. The `auth` service holds it, because the tables are the directory's (schema v10);
+directory database and files the mail. The `auth` service holds it, because the tables are the directory's (schema v10, v11);
 operator guide: `docs/guide/dmarc-reports.md`.
 
 ### What it does
@@ -2148,6 +2148,11 @@ operator guide: `docs/guide/dmarc-reports.md`.
 - Store (`store.ts`): `dmarc_reports`, `dmarc_records`, `dmarc_auth` and `dmarc_failures` (the newest 1000); the queries
   behind `GET /api/v1/directory/domains/:name/dmarc/...` and `haraka dmarc summary`.
 - Retention: `keep_days` after a report's period ends; the store service's daily GC job calls `DmarcService.purge`.
+- Alerts (`alerts.ts`, `alert-store.ts`, schema v11 `dmarc_alerts`): `evaluate` turns the facts the store reads into
+  conditions; the store reopens, updates or closes the one row per (domain, kind, item). `AlertEngine` runs per domain,
+  serialised: after a stored report (debounced to 10 minutes per domain) and in the daily GC job (`evaluateAll`, which
+  also closes the alerts of a domain whose switch is off). `notice.ts` writes the `[alerts] notify` mail through
+  `queueSystemMail`, in the domain's language. The routes are `dmarc-admin.ts`.
 
 ### Public API
 
