@@ -108,7 +108,7 @@
     "postpublish": "node ../../../tools/prepack.ts"
   },
   "dependencies": {
-    "@haraka/config": "^2.2.1",
+    "@haraka/config": "^2.3.0",
     "@haraka/constants": "2.0.0",
     "@haraka/dsn": "2.1.0",
     "@haraka/email-address": "^3.1.7",
