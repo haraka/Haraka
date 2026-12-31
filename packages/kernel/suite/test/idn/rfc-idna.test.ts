@@ -45,6 +45,7 @@ describe('N1: IDNA2008 domain names', () => {
   it('refuses a name with a right-to-left label and a label that breaks the Bidi rule', async () => {
     const res = await put('مثال.1com')
     assert.equal(res.status, 400)
-    assert.match(((await res.json()) as { detail: string }).detail, /RFC 5893/)
+    // Node 26's own UTS 46 check refuses this name before ours, with the generic message
+    assert.match(((await res.json()) as { detail: string }).detail, /RFC 5893|not a valid internationalized domain name/)
   })
 })
