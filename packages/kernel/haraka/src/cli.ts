@@ -42,7 +42,6 @@ import {
   pluginLine,
   readFiles,
   unchecked,
-  type UnknownKey,
   unknownKeys,
   v3Notes,
 } from './config-check.ts'
@@ -321,13 +320,11 @@ export async function checkConfig(dir: string, extensions: readonly HarakaExtens
   const read = await readFiles({ services, plugins }, root)
   // smtp.ini's values: readSmtpConfig and readListeners above, which first map v3's keys onto v4's
   problems.push(...(await invalidValues(dir, loader, new Map([...read].filter(([file]) => file !== 'smtp.ini')))))
-  const found = unknownKeys(dir, read)
-  const unknown = found.filter((u) => u.v3 === undefined)
-  const ownedBy = (u: UnknownKey) => read.get(u.file)?.plugin
-  problems.push(...unknown.filter((u) => ownedBy(u) === undefined).map((u) => describeUnknown(u)))
-  const warnings = unknown
-    .filter((u) => ownedBy(u) !== undefined)
-    .map((u) => describeUnknown(u, ` (plugin ${ownedBy(u)})`))
+  const unknown = unknownKeys(dir, read)
+  const owner = (u: { readonly file: string }) => read.get(u.file)?.plugin
+  const found = unknown.filter((u) => owner(u) === undefined)
+  problems.push(...found.filter((u) => u.v3 === undefined).map((u) => describeUnknown(u)))
+  const warnings = unknown.filter((u) => owner(u) !== undefined).map((u) => describeUnknown(u, ` (plugin ${owner(u)})`))
   problems.push(...(await deniedFiles(dir, loader)))
   // a file these cannot read is a problem above already
   const listeners = await listenersOn(loader, services, extensions).catch(() => [])
