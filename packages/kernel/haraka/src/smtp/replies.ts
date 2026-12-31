@@ -2,6 +2,7 @@ import type { Decision, Reply, ReplyText } from '#core'
 import { type LegacyVerdict, legacyReply, type ReplyEffect, type RespondHook } from '@haraka/smtp'
 import * as constants from '@haraka/constants'
 import { legacyVerdicts } from '../legacy/plugins.ts'
+import { queueReply } from './hooks.ts'
 
 const C = constants as unknown as Record<string, number>
 const VERDICTS: readonly LegacyVerdict[] = [
@@ -40,6 +41,12 @@ function dsnOf(msg: unknown): { code: number; enhanced?: `${2 | 4 | 5}.${number}
   return enhanced ? { code: d.code, enhanced, text } : { code: d.code, text }
 }
 
+/** v3 `queue_respond` and `queue_outbound_respond` end every reply in the transaction id, refusals included. */
+const withQueueId = (reply: Reply, queueId: string): Reply => ({
+  ...reply,
+  lines: reply.lines.map((l, i) => (i === reply.lines.length - 1 ? queueReply(l, queueId) : l)),
+})
+
 /**
  * The one place a phase outcome becomes a reply. Legacy verdicts go through smtp's v3 reply table, oddities
  * included (00 §3.2.2); native decisions carry their own codes, and an undecided phase uses the table's CONT cell,
@@ -49,6 +56,7 @@ export function mapReply(
   hook: RespondHook,
   decision: Decision | undefined,
   vars: Readonly<Record<string, string>> = {},
+  queueId?: string,
 ): MappedReply {
   const legacy = decision === undefined ? undefined : legacyVerdicts.get(decision)
   if (decision === undefined || legacy !== undefined) {
@@ -58,7 +66,8 @@ export function mapReply(
     const given =
       dsn ?? (typeof msg === 'string' || Array.isArray(msg) ? (msg as string | readonly string[]) : undefined)
     const r = legacyReply(hook, verdict, given, vars)
-    return { reply: r.reply, effects: r.effects, close: r.effects.includes('close') }
+    const reply = r.reply !== null && queueId !== undefined ? withQueueId(r.reply, queueId) : r.reply
+    return { reply, effects: r.effects, close: r.effects.includes('close') }
   }
   const cont = legacyReply(hook, 'CONT', undefined, vars)
   switch (decision.action) {
