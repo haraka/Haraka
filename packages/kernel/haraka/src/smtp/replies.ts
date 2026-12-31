@@ -18,6 +18,12 @@ const VERDICTS: readonly LegacyVerdict[] = [
 ]
 const BY_NUMBER = new Map<number, LegacyVerdict>(VERDICTS.map((v) => [C[v.toLowerCase()] as number, v]))
 
+/** The v3 verdict a legacy plugin returned for this decision. */
+export const legacyVerdictOf = (decision: Decision): LegacyVerdict | undefined => {
+  const legacy = legacyVerdicts.get(decision)
+  return legacy === undefined ? undefined : BY_NUMBER.get(legacy.retval)
+}
+
 export interface MappedReply {
   /** Null: nothing to send (`next-phase`, `core-default`, `no-reply`). */
   readonly reply: Reply | null
@@ -60,7 +66,7 @@ export function mapReply(
 ): MappedReply {
   const legacy = decision === undefined ? undefined : legacyVerdicts.get(decision)
   if (decision === undefined || legacy !== undefined) {
-    const verdict = legacy === undefined ? 'CONT' : (BY_NUMBER.get(legacy.retval) ?? 'CONT')
+    const verdict = (decision && legacyVerdictOf(decision)) ?? 'CONT'
     const msg = legacy?.msg
     const dsn = dsnOf(msg)
     const given =
