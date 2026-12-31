@@ -7,14 +7,35 @@ import type { ExtensionPoint, ExtensionPointBinding, ServiceRef, Services } from
 import type { StandardSchemaV1 } from './standard-schema.ts'
 import type { MaybePromise } from './util.ts'
 
+/** How a plugin's extra config file is read; the three flat formats are v3's `list`, `value` and `data`. */
+export type ConfigFileFormat = 'list' | 'value' | 'data' | 'json' | 'yaml' | 'hjson' | 'ini'
+
+/** An extra file of a plugin. A missing one is the format's empty value unless `required`. */
+export interface PluginFileSpec {
+  readonly file: string
+  readonly format: ConfigFileFormat
+  readonly required?: boolean
+  /** Validates an ini, json, yaml or hjson file. */
+  readonly schema?: StandardSchemaV1<unknown, unknown>
+}
+
 /**
  * A plugin's config file and its schema. The daemon reads `file` (ini/json/yaml) from the config dir; library mode
  * passes the same shape as a plain object (00 §9.5). Precedence: env > file > schema defaults.
+ *
+ * `files` are the plugin's other files, under `config.files.<name>` beside the main file's snapshot; `defaults` is
+ * the plugin's own config dir, merged key by key under the operator's files. `C` includes `files` when it is set, so
+ * `schema` validates the main file only.
  */
 export interface PluginConfigSpec<C> {
   readonly file: string
-  readonly schema: StandardSchemaV1<unknown, C>
+  readonly schema: StandardSchemaV1<unknown, MainConfig<C>>
+  readonly files?: Readonly<Record<string, PluginFileSpec>>
+  readonly defaults?: string | URL
 }
+
+/** What the main file's schema returns: `C` without the `files` the plugin's other files add. */
+export type MainConfig<C> = C extends { readonly files: unknown } ? unknown : C
 
 export interface SetupEnv<C> {
   /** Scope marker `boot`, origin = the plugin. */

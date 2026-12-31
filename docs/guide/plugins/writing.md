@@ -64,7 +64,7 @@ export default definePlugin({
   also come from
   the environment (`HARAKA_SUBJECT_FILTER__MAIN__WORDS`). The schema language is in the
   [@haraka/config README](https://github.com/haraka/haraka-config#schema-api); any Standard Schema (zod, valibot)
-  works too.
+  works too. More files and shipped defaults: [Config files](#config-files).
 - A hook returns nothing to let the message go on, or a decision: `reject(550, '5.7.1', 'text')`, `tempfail()`,
   `discard()`, all exported by `haraka`. A throw or a timeout becomes a `451`, so the sender retries.
 - `ctx.results.add` records what the plugin found, for the logs and later plugins.
@@ -218,6 +218,176 @@ Copy `plugins/subject_filter.ts` into the server's `plugins/` directory and `con
 `config/`, add `subject_filter` to `config/plugins` and restart. A plugin there imports `haraka` from the running
 server, also with a global install. A plugin published to npm as `haraka-plugin-<name>` ships compiled JavaScript:
 Node does not strip types under `node_modules`.
+
+## Config files
+
+A plugin's `config` names its main file. It can also read other files, and ship default config of its own. The example,
+`dnsbl_lite`, refuses clients whose address starts with a listed prefix (`dnsbl_lite.zones`), says why from a table
+(`[routes]`), rewrites aliases (`dnsbl_lite.aliases.json`) and limits recipients per domain (one section per domain).
+
+`plugins/dnsbl_lite/index.ts`:
+
+```ts
+import { definePlugin, parseAddress, reject, tempfail } from 'haraka'
+
+export default definePlugin({
+  name: 'dnsbl_lite',
+  config: {
+    file: 'dnsbl_lite.ini',
+    schema: {
+      main: { text: 'string=Listed', max: 'int=3' },
+      routes: 'map<string>',
+      '*': { max: 'int=3' },
+    },
+    files: {
+      zones: { file: 'dnsbl_lite.zones', format: 'list' },
+      aliases: { file: 'dnsbl_lite.aliases.json', format: 'json', schema: { aliases: 'map<email>' } },
+    },
+    defaults: new URL('./config/', import.meta.url),
+  },
+  hooks: {
+    connect(ctx) {
+      const { zones } = ctx.config.files
+      const zone = zones.find((prefix) => ctx.session.remote.ip.startsWith(prefix))
+      if (zone === undefined) return
+      return reject(554, '5.7.1', ctx.config.routes[zone] ?? ctx.config.main.text)
+    },
+    rcpt(ctx, rcpt) {
+      const { aliases } = ctx.config.files.aliases
+      const target = aliases[rcpt.address.address]
+      if (target !== undefined) ctx.txn.envelope.replaceRecipient(ctx.txn.rcpts.length - 1, parseAddress(target))
+      const max = ctx.config[rcpt.address.host ?? '']?.max ?? ctx.config.main.max
+      if (ctx.txn.rcpts.length > max) return tempfail(452, '4.5.3', 'Too many recipients')
+    },
+  },
+})
+```
+
+- `file` and `schema` are the main file, as above. `ctx.config` is its snapshot, with `ctx.config.files.<name>` for
+  each entry of `files`.
+- `files` names the other files. `format` says how one is read, and sets the type of `ctx.config.files.<name>`:
+
+  | `format` | Type | Read as |
+  | -------- | ---- | ------- |
+  | `list` | `readonly string[]` | lines trimmed; blank lines and `#` comments skipped |
+  | `value` | `string \| null` | the first line that is not a comment |
+  | `data` | `readonly string[]` | every line as written |
+  | `json`, `yaml`, `hjson`, `ini` | `unknown`; with a `schema`, its output type | parsed; the `schema` takes the same kinds as the main file's |
+
+- `defaults` is the plugin's own config directory, a path or a `file:` URL. The server reads each of the plugin's files
+  from it first and puts the operator's file over it. Ini, json and yaml merge key by key, so `[routes]` has the shipped
+  entries and the operator's. A `list`, `value` or `data` file does not merge: the operator's file replaces the shipped one.
+  The plugin ships the directory with its code.
+- `routes: 'map<string>'` is a section whose keys are data. `'*'` is the shape of every other section, one per domain
+  here, and the sections come back under their own names. `keys` is a section of bare keys. The
+  [@haraka/config README](https://github.com/haraka/haraka-config#schema-api) has all three.
+- `files` is a reserved section name: `definePlugin` throws when the main schema has one and the plugin declares `files`.
+- Environment variables set none of these: not the extra files, and not `map`, `keys` or `'*'` entries.
+
+The shipped defaults, `plugins/dnsbl_lite/config/dnsbl_lite.ini`:
+
+```ini
+[main]
+text = Listed by the shipped defaults
+
+[routes]
+198.51.100. = Documentation range, shipped
+```
+
+`plugins/dnsbl_lite/config/dnsbl_lite.zones`:
+
+```list
+198.51.100.
+```
+
+`plugins/dnsbl_lite/config/dnsbl_lite.aliases.json`:
+
+```json
+{
+  "aliases": {
+    "postmaster@example.com": "ann@example.com"
+  }
+}
+```
+
+The operator's `config/dnsbl_lite.ini`:
+
+```ini
+[main]
+max = 2
+
+[routes]
+203.0.113. = Listed by the operator
+
+[example.com]
+max = 1
+```
+
+`config/dnsbl_lite.zones`:
+
+```list
+# one client address prefix per line
+203.0.113.
+192.0.2.
+```
+
+The plugin then refuses `203.0.113.x` with `Listed by the operator` (the operator's route), `192.0.2.x` with `Listed by the
+shipped defaults` (`main.text` comes from the defaults, `max` from the operator) and lets `198.51.100.x` in: the
+operator's zones file replaced the shipped list. `postmaster@example.com` goes to `ann@example.com`, from the shipped
+`dnsbl_lite.aliases.json`.
+
+### Missing, invalid and changed files
+
+- A missing extra file is the empty value of its format: `[]` for `list` and `data`, `null` for `value`, `{}` for the
+  rest (a `schema` sees that `{}`). With `required: true` the start fails and names the plugin and the file. A missing
+  main file is the schema's defaults, as before.
+- A file that is there and invalid fails the start, naming the plugin, the file and the key:
+  `plugin dnsbl_lite: dnsbl_lite.aliases.json: aliases.sales: expected an email address`.
+- A plugin has one snapshot of all its files. A good edit of any file swaps the whole snapshot and runs `env.onReload`
+  once. An invalid edit of any file keeps the last good snapshot of all of them, and the log names the file and the key.
+  The server watches every file of the plugin. It reads the `defaults` directory again on a reload but does not watch
+  it: a change there takes a restart.
+
+### Library mode
+
+With `createServer({ config })` the config is objects. The main file is named without its extension, as before; an
+extra file is named by its full file name, and its value is an array for `list` and `data`, a string for `value`, and an
+object for the other formats. The `defaults` directory is not read: the objects are the whole config.
+
+`library.ts`:
+
+```ts
+import type { createServer } from 'haraka'
+
+type Config = Parameters<typeof createServer>[0]['config']
+
+export const libraryConfig: Config = {
+  smtp: { main: { host_list: 'example.com' }, 'listener:mx': { host: '127.0.0.1', port: 0, tls: 'none' } },
+  http: { main: { enabled: false } },
+  log: { main: { level: 'emerg' } },
+  me: 'mx.test',
+  plugins: ['dnsbl_lite', 'capture'],
+  dnsbl_lite: { main: { max: 5 }, routes: { '203.0.113.': 'Listed here' } },
+  'dnsbl_lite.zones': ['203.0.113.', '198.51.100.'],
+  'dnsbl_lite.aliases.json': { aliases: { 'sales@example.com': 'bob@example.com' } },
+}
+```
+
+### Checking the files
+
+`haraka config check` validates every extra file of every configured native plugin as it does the main file, and
+names the plugin and the file in an error. A key or section that no schema entry, `map`, `keys` or `'*'` claims is a
+warning, not an error, because v3 ignored it and so does the server. `dnsbl_lite.ini` with `tex = x` under `[main]` and
+`maxx = 4` under `[example.com]`:
+
+```text
+config OK (/etc/haraka/config)
+warning: dnsbl_lite.ini line 2: [main] tex: unknown key (plugin dnsbl_lite); did you mean text?
+warning: dnsbl_lite.ini line 7: [example.com] maxx: unknown key (plugin dnsbl_lite); did you mean max?
+listeners: mx 127.0.0.1:0
+```
+
+Only ini keys are checked this way; the values of a json or yaml file are checked, and the check says that its keys are not.
 
 ## A service plugin: video calls for bookings
 

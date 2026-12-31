@@ -1,12 +1,13 @@
 ---
-sourceHash: "eb4c24cb72cf"
+sourceHash: "e105174b352c"
 sections:
   "writing-a-plugin": "4301f912654a"
   "set-up-a-project": "d2fc448a0f0a"
-  "the-native-plugin": "b3be88ac5619"
+  "the-native-plugin": "37037f013394"
   "notes": "41a7e5f265ae"
   "test-it": "fa5fd71bdbef"
   "install-it": "7d3ae9e7db4d"
+  "config-files": "950f8f21ddc8"
   "a-service-plugin-video-calls-for-bookings": "fe4b0b6931c2"
   "extension-points": "ab63f3353ee6"
   "backing-up-what-a-plugin-stores": "cb7f959c4409"
@@ -83,7 +84,7 @@ export default definePlugin({
   tableau de chaînes. Un fichier invalide empêche le démarrage; une modification invalide par la suite conserve la
   dernière bonne configuration. Chaque clé peut aussi provenir de l’environnement (`HARAKA_SUBJECT_FILTER__MAIN__WORDS`).
   Le langage des schémas est décrit dans le [README de @haraka/config](https://github.com/haraka/haraka-config#schema-api);
-  tout Standard Schema (zod, valibot) fonctionne aussi.
+  tout Standard Schema (zod, valibot) fonctionne aussi. Plus de fichiers et des valeurs par défaut livrées : [Fichiers de configuration](#config-files).
 - Un crochet ne renvoie rien pour laisser le message poursuivre son chemin, ou renvoie une décision : `reject(550, '5.7.1', 'text')`,
   `tempfail()`, `discard()`, tous exportés par `haraka`. Une exception ou un dépassement de délai devient un `451` : le
   serveur expéditeur réessaie.
@@ -243,6 +244,178 @@ Copiez `plugins/subject_filter.ts` dans le dossier `plugins/` du serveur et `con
 `config/`, ajoutez `subject_filter` à `config/plugins` et redémarrez. Un module d’extension placé là importe `haraka` depuis
 le serveur en cours d’exécution, même avec une installation globale. Un module d’extension publié sur npm sous le nom
 `haraka-plugin-<name>` est livré en JavaScript compilé : Node ne retire pas les types sous `node_modules`.
+
+## Fichiers de configuration {#config-files}
+
+La clé `config` d’un module d’extension nomme son fichier principal. Le module peut aussi lire d’autres fichiers et livrer sa
+propre configuration par défaut. L’exemple, `dnsbl_lite`, refuse les clients dont l’adresse commence par un préfixe de la
+liste (`dnsbl_lite.zones`), donne la raison à partir d’une table (`[routes]`), réécrit des alias (`dnsbl_lite.aliases.json`)
+et limite les destinataires par domaine (une section par domaine).
+
+`plugins/dnsbl_lite/index.ts` :
+
+```ts
+import { definePlugin, parseAddress, reject, tempfail } from 'haraka'
+
+export default definePlugin({
+  name: 'dnsbl_lite',
+  config: {
+    file: 'dnsbl_lite.ini',
+    schema: {
+      main: { text: 'string=Listed', max: 'int=3' },
+      routes: 'map<string>',
+      '*': { max: 'int=3' },
+    },
+    files: {
+      zones: { file: 'dnsbl_lite.zones', format: 'list' },
+      aliases: { file: 'dnsbl_lite.aliases.json', format: 'json', schema: { aliases: 'map<email>' } },
+    },
+    defaults: new URL('./config/', import.meta.url),
+  },
+  hooks: {
+    connect(ctx) {
+      const { zones } = ctx.config.files
+      const zone = zones.find((prefix) => ctx.session.remote.ip.startsWith(prefix))
+      if (zone === undefined) return
+      return reject(554, '5.7.1', ctx.config.routes[zone] ?? ctx.config.main.text)
+    },
+    rcpt(ctx, rcpt) {
+      const { aliases } = ctx.config.files.aliases
+      const target = aliases[rcpt.address.address]
+      if (target !== undefined) ctx.txn.envelope.replaceRecipient(ctx.txn.rcpts.length - 1, parseAddress(target))
+      const max = ctx.config[rcpt.address.host ?? '']?.max ?? ctx.config.main.max
+      if (ctx.txn.rcpts.length > max) return tempfail(452, '4.5.3', 'Too many recipients')
+    },
+  },
+})
+```
+
+- `file` et `schema` désignent le fichier principal, comme plus haut. `ctx.config` est son instantané, avec
+  `ctx.config.files.<name>` pour chaque entrée de `files`.
+- `files` nomme les autres fichiers. `format` dit comment on lit un fichier et fixe le type de `ctx.config.files.<name>` :
+
+  | `format` | Type | Lu comme |
+  | -------- | ---- | -------- |
+  | `list` | `readonly string[]` | lignes rognées; lignes vides et commentaires `#` ignorés |
+  | `value` | `string \| null` | la première ligne qui n’est pas un commentaire |
+  | `data` | `readonly string[]` | chaque ligne telle qu’écrite |
+  | `json`, `yaml`, `hjson`, `ini` | `unknown`; avec un `schema`, son type de sortie | analysé; le `schema` accepte les mêmes formes que celui du fichier principal |
+
+- `defaults` est le dossier de configuration propre au module, un chemin ou une URL `file:`. Le serveur lit d’abord chaque
+  fichier du module dans ce dossier, puis superpose le fichier de l’exploitant. Les fichiers ini, json et yaml fusionnent clé par
+  clé : `[routes]` contient les entrées livrées et celles de l’exploitant. Un fichier `list`, `value` ou `data` ne fusionne pas :
+  le fichier de l’exploitant remplace celui qui est livré. Le module livre ce dossier avec son code.
+- `routes: 'map<string>'` est une section dont les clés sont des données. `'*'` est la forme de toutes les autres sections, une
+  par domaine ici, et ces sections reviennent sous leur propre nom. `keys` est une section de clés nues. Le
+  [README de @haraka/config](https://github.com/haraka/haraka-config#schema-api) décrit les trois.
+- `files` est un nom de section réservé : `definePlugin` lève une erreur quand le schéma principal en a une et que le module
+  déclare `files`.
+- Les variables d’environnement n’en fixent aucune : ni les fichiers supplémentaires, ni les entrées de `map`, de `keys` ou de `'*'`.
+
+Les valeurs par défaut livrées, `plugins/dnsbl_lite/config/dnsbl_lite.ini` :
+
+```ini
+[main]
+text = Listed by the shipped defaults
+
+[routes]
+198.51.100. = Documentation range, shipped
+```
+
+`plugins/dnsbl_lite/config/dnsbl_lite.zones` :
+
+```list
+198.51.100.
+```
+
+`plugins/dnsbl_lite/config/dnsbl_lite.aliases.json` :
+
+```json
+{
+  "aliases": {
+    "postmaster@example.com": "ann@example.com"
+  }
+}
+```
+
+Le `config/dnsbl_lite.ini` de l’exploitant :
+
+```ini
+[main]
+max = 2
+
+[routes]
+203.0.113. = Listed by the operator
+
+[example.com]
+max = 1
+```
+
+`config/dnsbl_lite.zones` :
+
+```list
+# one client address prefix per line
+203.0.113.
+192.0.2.
+```
+
+Le module refuse alors `203.0.113.x` avec `Listed by the operator` (la route de l’exploitant), refuse `192.0.2.x` avec `Listed by
+the shipped defaults` (`main.text` vient des valeurs par défaut, `max` de l’exploitant) et laisse passer `198.51.100.x` : le
+fichier de zones de l’exploitant a remplacé la liste livrée. `postmaster@example.com` est dirigé vers `ann@example.com`, d’après
+le `dnsbl_lite.aliases.json` livré.
+
+### Fichiers manquants, invalides ou modifiés {#missing-invalid-and-changed-files}
+
+- Un fichier supplémentaire manquant vaut la valeur vide de son format : `[]` pour `list` et `data`, `null` pour `value`,
+  `{}` pour les autres (un `schema` voit ce `{}`). Avec `required: true`, le démarrage échoue et nomme le module et le fichier.
+  Un fichier principal manquant donne les valeurs par défaut du schéma, comme avant.
+- Un fichier présent mais invalide fait échouer le démarrage, en nommant le module, le fichier et la clé :
+  `plugin dnsbl_lite: dnsbl_lite.aliases.json: aliases.sales: expected an email address`.
+- Un module a un seul instantané de tous ses fichiers. Une bonne modification de n’importe quel fichier remplace tout
+  l’instantané et exécute `env.onReload` une fois. Une modification invalide de n’importe quel fichier conserve le dernier bon
+  instantané de tous, et le journal nomme le fichier et la clé. Le serveur surveille chaque fichier du module. Il relit le
+  dossier `defaults` lors d’un rechargement, mais ne le surveille pas : une modification à cet endroit demande un redémarrage.
+
+### Mode bibliothèque {#library-mode}
+
+Avec `createServer({ config })`, la configuration est faite d’objets. Le fichier principal porte son nom sans extension, comme
+avant; un fichier supplémentaire porte son nom complet, et sa valeur est un tableau pour `list` et `data`, une chaîne pour
+`value` et un objet pour les autres formats. Le dossier `defaults` n’est pas lu : les objets forment toute la configuration.
+
+`library.ts` :
+
+```ts
+import type { createServer } from 'haraka'
+
+type Config = Parameters<typeof createServer>[0]['config']
+
+export const libraryConfig: Config = {
+  smtp: { main: { host_list: 'example.com' }, 'listener:mx': { host: '127.0.0.1', port: 0, tls: 'none' } },
+  http: { main: { enabled: false } },
+  log: { main: { level: 'emerg' } },
+  me: 'mx.test',
+  plugins: ['dnsbl_lite', 'capture'],
+  dnsbl_lite: { main: { max: 5 }, routes: { '203.0.113.': 'Listed here' } },
+  'dnsbl_lite.zones': ['203.0.113.', '198.51.100.'],
+  'dnsbl_lite.aliases.json': { aliases: { 'sales@example.com': 'bob@example.com' } },
+}
+```
+
+### Vérifier les fichiers {#checking-the-files}
+
+`haraka config check` valide chaque fichier supplémentaire de chaque module natif configuré comme le fichier principal, et
+nomme le module et le fichier dans une erreur. Une clé ou une section qu’aucune entrée du schéma, `map`, `keys` ou `'*'` ne
+réclame est un avertissement, pas une erreur, car v3 l’ignorait et le serveur aussi. Un `dnsbl_lite.ini` avec `tex = x` sous
+`[main]` et `maxx = 4` sous `[example.com]` :
+
+```text
+config OK (/etc/haraka/config)
+warning: dnsbl_lite.ini line 2: [main] tex: unknown key (plugin dnsbl_lite); did you mean text?
+warning: dnsbl_lite.ini line 7: [example.com] maxx: unknown key (plugin dnsbl_lite); did you mean max?
+listeners: mx 127.0.0.1:0
+```
+
+Seules les clés ini sont vérifiées ainsi : les valeurs d’un fichier json ou yaml le sont, et la vérification précise que ses clés ne le sont pas.
 
 ## Un module d’extension de service : appels vidéo pour les réservations {#a-service-plugin-video-calls-for-bookings}
 

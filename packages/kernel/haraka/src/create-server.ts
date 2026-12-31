@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { authPolicyRef, directoryServiceRef, saslServiceRef } from '#sasl'
 import type HarakaNotes from '@haraka/notes'
-import { type ConfigLoader, type ConfigSchema, createConfigLoader, schema } from '@haraka/config/schema'
+import { type ConfigLoader, createConfigLoader, type LibraryConfig, schema } from '@haraka/config/schema'
 import type { BlobStore } from '#core/blob'
 import {
   type AnyPluginDefinition,
@@ -106,7 +106,7 @@ import { bindLegacy, legacyPluginDefinition, loadLegacyPlugin } from './legacy/p
 import { backupContributorsExtensionPoint, backupContributorsRef, createBackupContributors } from './backup/types.ts'
 import { registerCoreBackup } from './backup/contributors.ts'
 import { Registry, subscribeMetrics } from './metrics.ts'
-import { followConfig, pluginConfig } from './plugin-config.ts'
+import { configSettled, followConfig, onConfigSwap, pluginConfig } from './plugin-config.ts'
 import { skipExpanders } from './smtp/expansion.ts'
 import { defaultEnqueue } from './queue-default.ts'
 import {
@@ -428,7 +428,10 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
   const v3XclientHosts = ((await loader.raw('xclient.hosts', 'list')) ?? []) as readonly string[]
   const xclientHosts = [...smtpCfg.xclient.hosts, ...v3XclientHosts]
   const xclient = xclientHosts.length === 0 ? null : addressList(xclientHosts)
-  const configOf = pluginConfig(loader)
+  const configOf = pluginConfig(loader, {
+    ...(configDir === null && { library: options.config as LibraryConfig }),
+    log: boot,
+  })
   const pluginRoot = root ?? process.cwd()
   // the embedder's plugins and the install's own plugins/<name> files and packages: v3's renamed names never shadow them
   const ownPlugin = (name: string) =>
@@ -1101,7 +1104,11 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
       }
       throw new HarakaError('LISTENER_UNKNOWN', `no listener named ${listenerName}`)
     },
-    reload: () => loader.reload(),
+    reload: async () => {
+      const results = await loader.reload()
+      await configSettled(loader)
+      return results
+    },
     health,
     explain,
     async drain(deadlineMs) {
@@ -1266,12 +1273,11 @@ async function setupPlugins(
       onReload: (step) => void reloads.push(step),
     })
     if (reloads.length === 0 || def.config === undefined) continue
-    const handle = await loader.load(def.config.file, def.config.schema as ConfigSchema<unknown>)
     shutdown.push(
-      handle.subscribe(async (next) => {
+      await onConfigSwap(loader, def, async (config) => {
         for (const step of reloads) {
           try {
-            await step(next.value as never)
+            await step(config as never)
           } catch (err) {
             pluginLog.error(`reload of ${def.config?.file} failed: ${(err as Error).message}`, err as Error)
           }

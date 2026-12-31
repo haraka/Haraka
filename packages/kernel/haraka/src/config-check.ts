@@ -7,11 +7,19 @@ import { CONFIG_FILES, type KeyPattern, type V3Setting } from './config-files.ts
 import { httpEnabled, httpSchema, readListeners, serviceListenerSchema } from './config.ts'
 import type { HarakaExtension } from './extension.ts'
 import { importInstalled } from './installed.ts'
+import { defaultsDirOf, fileSchema } from './plugin-config.ts'
 
 type LoadSchema = Parameters<ConfigLoader['load']>[1]
 
-/** A file's schema, or a shape mounted under each section `at` matches. */
-type FileSchema = { readonly schema: LoadSchema } | { readonly at: string; readonly shape: Shape }
+type LoadOptions = NonNullable<Parameters<ConfigLoader['load']>[2]>
+
+/**
+ * A file's schema, or a shape mounted under each section `at` matches. `plugin` names the owner of a plugin's extra
+ * file in its problems; `load` is how the plugin reads it.
+ */
+type FileSchema =
+  | { readonly schema: LoadSchema; readonly plugin?: string; readonly load?: LoadOptions }
+  | { readonly at: string; readonly shape: Shape }
 
 /**
  * A config file the configured services and plugins read: its schemas, every key they define (null: unknown), and
@@ -21,6 +29,10 @@ export interface ReadFile {
   readonly keys: readonly KeyPattern[] | null
   readonly schemas: readonly FileSchema[]
   readonly v3: readonly V3Setting[]
+  /** A native plugin's own file: a key its schema does not define is a warning, as v3 ignored it. */
+  readonly plugin?: string
+  /** A schema validates the values, but only ini keys are checked against it. */
+  readonly typed?: true
 }
 
 export interface Readers {
@@ -34,11 +46,22 @@ const SERVICE_INI = '<service>.ini'
 
 const isField = (v: unknown): boolean => typeof v === 'string' || typeof (v as { type?: unknown }).type === 'string'
 
-/** `[section, key]` of every field; ini sections are flat, so a nested shape's path joins into the section name. */
+const isCollection = (v: unknown): boolean => {
+  const type = typeof v === 'string' ? v : (v as { type: string }).type
+  return type === 'keys' || type.startsWith('map<')
+}
+
+/**
+ * `[section, key]` of every field; ini sections are flat, so a nested shape's path joins into the section name. A
+ * `map<T>` or `keys` section takes any key, and a `'*'` entry stands for any section (`<section>`).
+ */
 function keysOf(shape: Shape, at: string | undefined, prefix: readonly string[] = []): KeyPattern[] {
+  const section = (path: readonly string[]) => [...(at === undefined ? [] : [at]), ...path].join('.')
   return Object.entries(shape).flatMap(([key, v]) => {
-    if (!isField(v)) return keysOf(v as Shape, at, [...prefix, key])
-    return [[[...(at === undefined ? [] : [at]), ...prefix].join('.'), key] as const]
+    const name = key === '*' ? '<section>' : key
+    if (!isField(v)) return keysOf(v as Shape, at, [...prefix, name])
+    if (isCollection(v)) return [[section([...prefix, name]), '<key>'] as const]
+    return [[section(prefix), key] as const]
   })
 }
 
@@ -59,7 +82,7 @@ export function matches(pattern: string, name: string): boolean {
  */
 export async function readFiles(readers: Readers, root: string | null): Promise<Map<string, ReadFile>> {
   const services = new Set(readers.services)
-  const plugins = new Map(readers.plugins.flatMap((d) => (d.config ? [[d.config.file, d.config.schema]] : [])))
+  const plugins = new Map(readers.plugins.flatMap((d) => (d.config ? [[d.config.file, d]] : [])))
   const listeners = CONFIG_FILES.find((e) => e.file === SERVICE_INI)?.shapes ?? []
   const out = new Map<string, ReadFile>()
   for (const entry of CONFIG_FILES) {
@@ -88,16 +111,48 @@ export async function readFiles(readers: Readers, root: string | null): Promise<
     }
     out.set(entry.file, { keys, schemas, v3: entry.v3 ?? [] })
   }
-  for (const [file, fileSchema] of plugins) {
+  for (const [file, def] of plugins) {
     if (out.has(file)) continue
-    const shape = (fileSchema as { shape?: Shape }).shape
-    const keys =
-      shape === undefined || !file.endsWith('.ini')
-        ? null
-        : [...keysOf(shape, undefined), ['policy', '<rule>'] as const]
-    out.set(file, { keys, schemas: [{ schema: fileSchema as LoadSchema }], v3: [] })
+    const config = def.config as NonNullable<AnyPluginDefinition['config']>
+    out.set(file, {
+      keys: iniKeys(file, config.schema),
+      schemas: [{ schema: config.schema as LoadSchema, load: loadOptions(config.defaults) }],
+      v3: [],
+      plugin: def.name,
+    })
+  }
+  for (const def of readers.plugins) {
+    const config = def.config
+    for (const entry of Object.values(config?.files ?? {})) {
+      if (out.has(entry.file)) continue
+      const schemas = [
+        {
+          schema: fileSchema(entry),
+          plugin: def.name,
+          load: { ...loadOptions(config?.defaults), format: entry.format as never, optional: entry.required !== true },
+        },
+      ]
+      out.set(entry.file, {
+        keys: entry.format === 'ini' && entry.schema !== undefined ? iniKeys(entry.file, entry.schema) : null,
+        schemas,
+        v3: [],
+        plugin: def.name,
+        ...(entry.schema !== undefined && { typed: true as const }),
+      })
+    }
   }
   return out
+}
+
+function loadOptions(defaults: string | URL | undefined): LoadOptions {
+  const defaultsDir = defaultsDirOf(defaults)
+  return defaultsDir === undefined ? {} : { defaultsDir }
+}
+
+/** The keys an ini file's schema defines, and the operator's `[policy]` rules; null for any other format. */
+function iniKeys(file: string, schema: object): KeyPattern[] | null {
+  const shape = (schema as { shape?: Shape }).shape
+  return shape === undefined || !file.endsWith('.ini') ? null : [...keysOf(shape, undefined), ['policy', '<rule>']]
 }
 
 /** A key (or, without `key`, a section) no schema of its file defines; `v3`: a v3 key v4 does not use, and why. */
@@ -259,19 +314,19 @@ export function v3Notes(found: readonly UnknownKey[]): string[] {
   })
 }
 
-function describeIssues(err: ConfigError, file: string, text: string): string[] {
+function describeIssues(err: ConfigError, file: string, text: string, plugin?: string): string[] {
   return err.issues.map((issue) => {
     const [first, ...rest] = issue.path
     const key = rest.length ? issue.path.at(-1) : undefined
     const section = rest.length ? issue.path.slice(0, -1).join('.') : first
     const line = issue.line ?? (section === undefined ? undefined : lineOf(text, section, key))
-    const where = `${file}${line === undefined ? '' : ` line ${line}`}`
+    const where = `${file}${line === undefined ? '' : ` line ${line}`}${plugin === undefined ? '' : ` (plugin ${plugin})`}`
     const what = section === undefined ? '' : key === undefined ? `[${section}]: ` : `[${section}] ${key}: `
     return `${where}: ${what}${issue.message}`
   })
 }
 
-/** Loads each file present in `dir` through each of its schemas; the problems found, once each. */
+/** Loads each file present in `dir` (or in its plugin's defaults) through each of its schemas; the problems found, once each. */
 export async function invalidValues(
   dir: string,
   loader: ConfigLoader,
@@ -280,19 +335,23 @@ export async function invalidValues(
   const problems = new Set<string>()
   for (const [file, { schemas }] of files) {
     const full = path.join(dir, file)
-    if (!fs.existsSync(full)) continue
-    const text = fs.readFileSync(full, 'utf8')
-    const sections = Object.keys(parseIni(file, text).value as object)
+    const text = fs.existsSync(full) ? fs.readFileSync(full, 'utf8') : ''
     for (const fileSchema of schemas) {
+      const load = 'load' in fileSchema ? fileSchema.load : undefined
+      const shipped = load?.defaultsDir !== undefined && fs.existsSync(path.join(load.defaultsDir, file))
+      if (!fs.existsSync(full) && !shipped && load?.optional !== false) continue
       const mounted =
         'at' in fileSchema
-          ? sections.filter((s) => matches(fileSchema.at, s)).map((s) => schema({ [s]: fileSchema.shape }))
+          ? Object.keys(parseIni(file, text).value as object)
+              .filter((s) => matches(fileSchema.at, s))
+              .map((s) => schema({ [s]: fileSchema.shape }))
           : [fileSchema.schema]
       for (const s of mounted) {
         try {
-          await loader.load(file, s)
+          await loader.load(file, s, load)
         } catch (err) {
-          for (const p of describeIssues(err as ConfigError, file, text)) problems.add(p)
+          const plugin = 'plugin' in fileSchema ? fileSchema.plugin : undefined
+          for (const p of describeIssues(err as ConfigError, file, text, plugin)) problems.add(p)
         }
       }
     }
@@ -346,9 +405,12 @@ export function unchecked(dir: string, read: ReadonlyMap<string, ReadFile>, v3Pl
   const v3Reader = (file: string) => v3Plugins.find((p) => v3ConfigName(p) === file.slice(0, file.lastIndexOf('.')))
   const notRead = present.filter((f) => !read.has(f) && shaped.has(f))
   const unread = notRead.filter((f) => v3Reader(f) === undefined)
-  const noSchema = present.filter((f) => (read.has(f) ? read.get(f)?.keys === null : !shaped.has(f)))
+  const keysUnchecked = present.filter((f) => (read.has(f) ? read.get(f)?.keys === null : !shaped.has(f)))
+  const typed = keysUnchecked.filter((f) => read.get(f)?.typed)
+  const noSchema = keysUnchecked.filter((f) => !read.get(f)?.typed)
   return [
     ...(noSchema.length ? [`keys not checked (no schema): ${noSchema.join(', ')}`] : []),
+    ...(typed.length ? [`keys not checked (not an ini file): ${typed.join(', ')}`] : []),
     ...notRead.flatMap((f) => {
       const plugin = v3Reader(f)
       return plugin === undefined ? [] : [`keys not checked (read by v3 plugin ${plugin}): ${f}`]
