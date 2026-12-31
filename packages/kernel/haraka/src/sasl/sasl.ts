@@ -47,7 +47,7 @@ export interface SaslExchange {
   abort(): void
 }
 
-/** A mechanism plugin. Registered on `saslMechanismsExtensionPoint`. */
+/** A mechanism plugin. */
 export interface SaslMechanism {
   readonly name: MechanismName
   /** Needs TLS before it is offered (PLAIN, LOGIN: 06 M16). */

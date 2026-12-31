@@ -241,4 +241,71 @@ describe('admin route table', () => {
       await server.close()
     }
   })
+
+  describe('route paths', () => {
+    let server: Awaited<ReturnType<typeof createServer>>
+    const literal = [
+      '/x/a.b',
+      '/x/a+b',
+      '/x/(a)',
+      '/x/[ab]',
+      '/x/a*',
+      '/x/a|b',
+      '/x/y$',
+      '/x/a?',
+      '/x/a{2}',
+      '/x/:id/c.d',
+    ]
+    before(async () => {
+      const plugin = definePlugin({
+        name: 'literal_paths',
+        extends: ['haraka'],
+        setup(env) {
+          for (const path of literal) {
+            env.extensionPoint(adminRoutesExtensionPoint).add({
+              method: 'GET',
+              path,
+              scope: 'operator',
+              handle: (_req, p) => new Response(`${path} ${JSON.stringify(p)}`),
+            })
+          }
+        },
+      })
+      server = await createServer({
+        config: { http: { main: { enabled: false } }, log: { main: { level: 'emerg' } }, plugins: ['literal_paths'] },
+        plugins: [plugin],
+      })
+    })
+    after(() => server.close())
+
+    const answer = async (path: string) => {
+      const res = await server.services.get(httpDispatchRef)(
+        new Request(`http://localhost/api/v1${path}`, { headers: { authorization: `Bearer ${server.adminToken}` } }),
+      )
+      return res.status === 200 ? await res.text() : res.status
+    }
+
+    it('match every character literally', async () => {
+      for (const path of ['/x/a.b', '/x/a+b', '/x/(a)', '/x/[ab]', '/x/a*', '/x/a|b', '/x/y$']) {
+        assert.equal(await answer(path), `${path} {}`)
+      }
+    })
+
+    it('do not widen a match', async () => {
+      for (const path of ['/x/aXb', '/x/aab', '/x/a', '/x/b', '/x/ab', '/x/aa', '/x/y', '/x/', '/x/a2']) {
+        assert.equal(await answer(path), 404, path)
+      }
+    })
+
+    it('escape the text around a :name parameter', async () => {
+      assert.equal(await answer('/x/7/c.d'), '/x/:id/c.d {"id":"7"}')
+      assert.equal(await answer('/x/7/cXd'), 404)
+    })
+
+    it('ignore a trailing slash and decode the parameter', async () => {
+      assert.equal(await answer('/x/a.b/'), '/x/a.b {}')
+      assert.equal(await answer('/x/a%20b/c.d'), '/x/:id/c.d {"id":"a b"}')
+      assert.equal(await answer('/X/a.b'), 404)
+    })
+  })
 })

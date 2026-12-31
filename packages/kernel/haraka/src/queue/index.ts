@@ -1,5 +1,4 @@
-import { createExtensionPoint, createServiceRef } from '#core'
-import type { OutboundTransport } from './outbound.ts'
+import { createServiceRef } from '#core'
 import type { QueueStore } from './store.ts'
 
 export type * from './item.ts'
@@ -41,9 +40,3 @@ export {
 } from './fs-store.ts'
 
 export const queueStoreRef = createServiceRef<QueueStore>('queue.store')
-export const queueStoresExtensionPoint = createExtensionPoint<{
-  add(name: string, create: (opts: Readonly<Record<string, unknown>>) => QueueStore): void
-}>('queue.stores')
-export const outboundTransportsExtensionPoint = createExtensionPoint<{ add(transport: OutboundTransport): void }>(
-  'queue.outboundTransports',
-)

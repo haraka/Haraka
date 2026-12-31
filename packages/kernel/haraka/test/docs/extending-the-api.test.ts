@@ -14,12 +14,9 @@ import {
   type OperatorAuth,
   operatorAuthRef,
   type Server,
-  type SetupEnv,
 } from 'haraka'
 import type { HarakaExtension } from 'haraka/extension'
-import { queueStoresExtensionPoint } from 'haraka/queue'
-import { saslMechanismsExtensionPoint } from 'haraka/sasl'
-import type { LogRecord, LogSink } from 'haraka/core'
+import { createExtensionPoint, type LogRecord, type LogSink } from 'haraka/core'
 
 /** Verifies docs/guide/plugins/extending-the-api.md: the example install runs, and every rule the page states holds. */
 
@@ -485,12 +482,14 @@ describe('what a plugin cannot do', () => {
     await assert.rejects(start(plugin), { code: 'EXTENSION_POINT_DENIED' })
   })
 
-  it('finds no extension point for SASL mechanisms or queue stores: the server publishes none', async () => {
-    const wants = (name: string, use: (env: SetupEnv<unknown>) => unknown) =>
-      definePlugin({ name, extends: ['haraka'], setup: (env) => void use(env) })
-    const sasl = wants('wants_sasl', (env) => env.extensionPoint(saslMechanismsExtensionPoint))
-    const queue = wants('wants_queue', (env) => env.extensionPoint(queueStoresExtensionPoint))
-    for (const plugin of [sasl, queue]) await assert.rejects(start(plugin), { code: 'EXTENSION_POINT_MISSING' })
+  it('finds no extension point that nothing publishes', async () => {
+    const unpublished = createExtensionPoint<{ add(x: string): void }>('docs.unpublished')
+    const plugin = definePlugin({
+      name: 'wants_unpublished',
+      extends: ['haraka'],
+      setup: (env) => void env.extensionPoint(unpublished),
+    })
+    await assert.rejects(start(plugin), { code: 'EXTENSION_POINT_MISSING' })
   })
 
   it('a v3 plugin gets no init_http hook and no server.http', async () => {

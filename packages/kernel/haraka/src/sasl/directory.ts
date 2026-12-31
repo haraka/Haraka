@@ -162,7 +162,7 @@ export interface StoredCredential {
 }
 
 /**
- * The directory extension point (07 §4.3 `directory/`): internal (SQLite/Postgres), LDAP, SQL, OIDC. Accounts are not
+ * The directory backend interface (07 §4.3 `directory/`): internal (SQLite/Postgres), LDAP, SQL, OIDC. Accounts are not
  * config; they live here. A backend that cannot do an operation omits the optional method.
  */
 export interface DirectoryBackend {
