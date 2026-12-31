@@ -551,7 +551,7 @@ class HMailItem extends events.EventEmitter {
 
         if (refusal) {
             if (refusal.is_permanent) return this.bounce(`${refusal}`, { mx })
-            if (!bounced.length) return this.temp_fail(`Upstream error: ${refusal}`)
+            if (!bounced.length) return this.temp_fail(`Remote error: ${refusal}`)
         }
 
         const refused = [
@@ -688,7 +688,7 @@ class HMailItem extends events.EventEmitter {
      *
      * - dsn_remote_mta
      *
-     * Upstream code/message goes here:
+     * Remote code/message goes here:
      * - dsn_smtp_code
      * - dsn_smtp_extc
      * - dsn_smtp_response
