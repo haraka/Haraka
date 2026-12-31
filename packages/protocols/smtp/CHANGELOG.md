@@ -1,5 +1,11 @@
 # @haraka/smtp
 
+## 4.0.0-alpha.8
+
+### Patch Changes
+
+- 6d80a16: docs: JSDoc for the plugin objects reference
+
 ## 4.0.0-alpha.7
 
 ### Patch Changes

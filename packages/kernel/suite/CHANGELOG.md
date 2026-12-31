@@ -1,5 +1,31 @@
 # haraka-suite
 
+## 4.0.0-alpha.32
+
+### Patch Changes
+
+- 1a05ee1: fix(deps): @haraka/config 2.3.0
+- 6d9d49c: fix: escape admin route paths; drop dead points
+- 5c938e9: refactor: PackageExtension
+- 70e0010: fix(dmarc): domain delete removes its reports
+- 6d80a16: docs: JSDoc for the plugin objects reference
+- Updated dependencies [8945893]
+- Updated dependencies [4818f8f]
+- Updated dependencies [9f64012]
+- Updated dependencies [1a05ee1]
+- Updated dependencies [6d9d49c]
+- Updated dependencies [3d0db2f]
+- Updated dependencies [5c938e9]
+- Updated dependencies [7ba37a6]
+- Updated dependencies [5312040]
+- Updated dependencies [6d80a16]
+- Updated dependencies [2296291]
+- Updated dependencies [70cfb38]
+- Updated dependencies [8b61345]
+  - haraka@4.0.0-alpha.32
+  - @haraka/smtp@4.0.0-alpha.8
+  - @haraka/sieve@4.0.0-alpha.10
+
 ## 4.0.0-alpha.31
 
 ### Patch Changes

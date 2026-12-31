@@ -1,5 +1,25 @@
 # haraka
 
+## 4.0.0-alpha.32
+
+### Patch Changes
+
+- 8945893: feat(plugin): config files and defaults
+- 4818f8f: fix(v3): helo DISCONNECT sends the hello
+- 9f64012: feat: write v3 result keys for rspamd, auth, tls
+- 1a05ee1: fix(deps): @haraka/config 2.3.0
+- 6d9d49c: fix: escape admin route paths; drop dead points
+- 3d0db2f: feat(mailauth): v3 keys in the spf results
+- 5c938e9: refactor: PackageExtension
+- 7ba37a6: feat: redisServiceRef for plugins
+- 5312040: feat: root exports for plugin authors
+- 6d80a16: docs: JSDoc for the plugin objects reference
+- 2296291: feat(notes): notes.x shares the v3 store
+- 70cfb38: fix(v3): reply codes match v3 on the wire
+- 8b61345: feat(rspamd): v3 symbols map
+- Updated dependencies [6d80a16]
+  - @haraka/smtp@4.0.0-alpha.8
+
 ## 4.0.0-alpha.31
 
 ### Patch Changes
