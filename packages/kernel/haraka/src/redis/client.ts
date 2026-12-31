@@ -29,7 +29,7 @@ export interface RedisClientOptions extends RedisEndpointOptions {
  * Redis (or Valkey) commands with replies. Without `reconnect`, one connection made on the first command and again
  * on the first one after it drops: a caller that retries anyway (a poll) needs no reconnect loop.
  */
-export interface RedisClient {
+export interface RawRedisClient {
   /**
    * The reply; rejects with a `RespError` for the command's error reply, else with an `Error` when the connection
    * fails (a refused AUTH or SELECT, a protocol violation, a drop) or the client is closed.
@@ -55,7 +55,7 @@ interface Connection {
 
 const ignore = () => undefined
 
-export function createRedisClient(opts: RedisClientOptions = {}): RedisClient {
+export function createRedisClient(opts: RedisClientOptions = {}): RawRedisClient {
   const { host, port, username, password, db } = redisEndpoint(opts)
   const { reconnect, logger } = opts
   const prefix = opts.logPrefix ?? 'redis'

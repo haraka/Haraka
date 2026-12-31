@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto'
 import net from 'node:net'
 import { after, test } from 'node:test'
 import { createLogger } from '#core'
-import { createRedisClient, createRespParser, type RedisClient } from '#redis'
+import { createRedisClient, createRespParser, type RawRedisClient } from '#redis'
 import { waitFor } from '@haraka/testing'
 import { shapingEvent, shapingStoreConformance } from '../../../../../conformance/outbound/shaping-kit.ts'
 import { lazyValkey } from '../../../../../conformance/lib/valkey.ts'
@@ -13,7 +13,7 @@ import { reportFromChild } from '../../../../../conformance/outbound/shaping-rep
 const valkey = lazyValkey('haraka-v4-t2s-valkey-shaping')
 after(() => valkey.stop())
 
-async function withClient<T>(fn: (c: RedisClient) => Promise<T>): Promise<T> {
+async function withClient<T>(fn: (c: RawRedisClient) => Promise<T>): Promise<T> {
   const { port, password } = await valkey.get()
   const c = createRedisClient({ port, password })
   try {

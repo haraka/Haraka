@@ -179,8 +179,8 @@ The server (`-c <dir>` alone) keeps `console.log` on stdout, as v3 did.
 
 ### Internal subpaths
 
-Every `exports` key except `.`. Used by haraka-suite and the add-ons; a plugin imports the root. `redis` is the raw
-client and unstable.
+Every `exports` key except `.`. Used by haraka-suite and the add-ons; a plugin imports the root (Redis for plugins is
+`redisServiceRef`). `redis` is the raw client and unstable.
 
 - `haraka/backup`: backup contributors and file helpers
 - `haraka/ban`: the ban service
@@ -1006,7 +1006,8 @@ node --test 'packages/kernel/haraka/test/blob-s3/**/*.test.ts'   # starts and re
 ## Redis and Valkey client (`src/redis`)
 
 A small Redis and Valkey client over `node:net`: RESP2 encoding and parsing, and commands with replies. Used by
-`haraka-suite/notify` (pub/sub), `haraka/shaping-cluster` (shaping state) and `haraka/ban` (its key-value store).
+`haraka-suite/notify` (pub/sub), `haraka/shaping-cluster` (shaping state), `haraka/ban` (its key-value store) and the
+plugin-facing service below.
 
 ### What it does
 
@@ -1029,10 +1030,25 @@ A small Redis and Valkey client over `node:net`: RESP2 encoding and parsing, and
   their causes, each line starting with `logPrefix` (default `redis`).
 - `redisEndpoint(opts)`, `RedisEndpointOptions`, `RedisClientOptions`, `RedisLog`.
 - `encodeCommand(args)`, `createRespParser()`, `RespError`, `RespValue`.
+- `redisConfigShape`, `redisConfigSchema`, `redisEndpointOf(config)`: `redis.ini`.
+
+### Redis for plugins (`redisServiceRef`)
+
+The server provides `redisServiceRef` (id `core.redis`, exported by the root `haraka`) for native plugins, unless an
+embedder injects its own. It is a typed, promise-based client over `createRedisClient`: `get`, `set` (with a TTL),
+`del`, `incr`, `expire`, `ttl`, `mget`, `hget`, `hset`, `hgetall`, `hincrby`, `hdel`, `command(args)` for the rest and
+`multi()` for a MULTI/EXEC transaction. Values are strings. Failures are `HarakaError`s: `REDIS_COMMAND` for an error
+reply, `REDIS_UNAVAILABLE` (temporary, naming host:port) for a connection that is down. The guide has the details
+([Redis](../../../docs/guide/plugins/writing.md#redis)). Pub/sub, TLS, Cluster and Sentinel are not in it.
+
+- It opens no connection until the first command, reconnects with the raw client's backoff, and each worker process
+  has its own connection. The server closes it at shutdown.
+- `redis.ini` is read at start (v3 `haraka-plugin-redis` keys: `[server]` `host`, `port`, `db`, `username`, `password`
+  over `[opts]`). A reload that changes them replaces the connection on the next command.
 
 ### Configuration
 
-None read by the package.
+`redis.ini`, read by the server for `redisServiceRef`; none by the raw client.
 
 ### Standards
 

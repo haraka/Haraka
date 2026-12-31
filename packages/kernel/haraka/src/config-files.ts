@@ -193,6 +193,24 @@ export const CONFIG_FILES: readonly ConfigFile[] = [
       },
     ],
   },
+  {
+    file: 'redis.ini',
+    always: true,
+    shapes: [{ module: 'haraka/redis', name: 'redisConfigShape', schema: 'redisConfigSchema' }],
+    v3: [
+      {
+        keys: anyKey('pubsub'),
+        v4: 'v4 has no pub/sub service for plugins',
+      },
+      {
+        keys: ['path', 'tls', 'connectTimeout', 'noDelay', 'keepAlive', 'reconnectStrategy'].flatMap((key) => [
+          ['server', key] as const,
+          ['opts', key] as const,
+        ]),
+        v4: 'the connection is plain TCP to `host` and `port`; it times out after five seconds and reconnects with a growing delay',
+      },
+    ],
+  },
   { file: 'log.ini', always: true, shapes: [{ module: 'haraka/config', name: 'logShape', schema: 'logSchema' }] },
   {
     file: 'me',

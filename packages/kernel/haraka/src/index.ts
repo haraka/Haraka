@@ -29,6 +29,13 @@ export { v3HeadersDecoded } from './legacy/headers-decoded.ts'
 export { systemResolver, systemServers } from './dns.ts'
 export { parseRequestUrl } from './http.ts'
 export { queueStoreRef } from '#queue'
+export {
+  type RedisClient,
+  type RedisMulti,
+  type RedisReply,
+  type RedisValue,
+  redisServiceRef,
+} from './redis/service.ts'
 export type {
   AttemptEnd,
   DelayInfo,

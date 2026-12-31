@@ -107,6 +107,7 @@ The root has what a plugin uses: the definitions, decisions, contexts, notes and
 Every other subpath of the package (`haraka/core`, `haraka/queue`, `haraka/redis`, …) is internal. haraka-suite and
 the add-ons use them, and they may change in any release. [The list](../../../packages/kernel/haraka/README.md#internal-subpaths)
 is in the package README. `haraka/redis` is a raw client: a plugin that imports it must pin the `haraka` version.
+A plugin that needs Redis imports `redisServiceRef` from `haraka` instead: see [Redis](#redis).
 
 ## Notes
 
@@ -403,6 +404,105 @@ listeners: mx 127.0.0.1:0
 ```
 
 Only ini keys are checked this way; the values of a json or yaml file are checked, and the check says that its keys are not.
+
+## Redis
+
+A plugin that keeps state across connections and workers, such as a counter or a list of known senders, asks for the
+Redis service. The server provides it, so a plugin imports `redisServiceRef` from `haraka` and gets the client from
+`env.services` or `ctx.services`. Valkey works as well.
+
+The plugin `conn_count` refuses the connections of an address past `max` in `window` seconds. `plugins/conn_count.ts`:
+
+```ts
+import { definePlugin, redisServiceRef, tempfail } from 'haraka'
+
+export default definePlugin({
+  name: 'conn_count',
+  config: {
+    file: 'conn_count.ini',
+    schema: { main: { max: 'int=3', window: 'int=60' } },
+  },
+  hooks: {
+    async connect(ctx) {
+      const redis = ctx.services.get(redisServiceRef)
+      const key = `conn_count:${ctx.session.remote.ip}`
+      const [count] = await redis.multi().incr(key).expire(key, ctx.config.main.window).exec()
+      if (count > ctx.config.main.max) return tempfail(421, '4.7.0', 'Too many connections from your address')
+    },
+  },
+})
+```
+
+`conn_count.ini`:
+
+```ini
+[main]
+max = 3
+window = 60
+```
+
+`multi()` sends the two commands as one transaction. Each new connection restarts the expiry, so an address that keeps
+connecting stays counted.
+
+### Where the server is
+
+The server reads `redis.ini`, the file of the v3 `haraka-plugin-redis`, so a v3 install keeps its file. `config/redis.ini`:
+
+```ini
+[server]
+host = 127.0.0.1
+port = 6379
+db = 2
+
+[opts]
+password = secret
+```
+
+- `[server]` keys: `host` (`127.0.0.1`), `port` (`6379`), `db` (v3's `database` is read too; default 0), `username`,
+  `password`.
+- `[opts]` takes `username`, `password`, `db` and `database`, as v3 does. A key in `[server]` wins.
+- `[pubsub]` and the node-redis socket options (`path`, `tls`, …) are not read. The connection is plain TCP, to one
+  server: no TLS, Cluster or Sentinel.
+- A change to the file applies without a restart. A new host, port or login makes the next command connect to it.
+
+### What the client does
+
+- The server connects when the first plugin runs a command. A server whose plugins never ask for Redis opens no
+  connection.
+- Each worker process has its own connection.
+- Replies come as strings. A value goes in as the text it is given, so a number is stored as its digits and nothing is
+  turned to or from JSON.
+- If the connection drops, the client reconnects with a growing delay (100 ms to 5 s). Commands fail at once while it
+  waits. A command in flight when the connection drops fails too, and Redis may have run it.
+- A command rejects with a `HarakaError`. `REDIS_COMMAND` means Redis refused it (a wrong type, a syntax error).
+  `REDIS_UNAVAILABLE` means there is no answer (`temporary` is true) and names the host and port. A hook that throws
+  gets the usual [451](#the-native-plugin), or 421 from `connect`.
+- The server closes the connection at shutdown, after the commands in flight.
+
+### Commands
+
+Typed methods, each with `string` keys; the value of `set` and `hset` may be a string or a number:
+
+| Method | Redis | Reply |
+| ------ | ----- | ----- |
+| `get(key)` | GET | `string \| null` |
+| `set(key, value, ttlSeconds?)` | SET [EX] | |
+| `del(...keys)` | DEL | count deleted |
+| `incr(key, by = 1)` | INCRBY | the new `number`; no expiry is set |
+| `expire(key, seconds)` | EXPIRE | `boolean` |
+| `ttl(key)` | TTL | seconds; -1 no expiry, -2 no key |
+| `mget(...keys)` | MGET | `(string \| null)[]` |
+| `hget(key, field)` | HGET | `string \| null` |
+| `hset(key, { field: value })` | HSET | count of new fields |
+| `hgetall(key)` | HGETALL | `Record<string, string>`, `{}` if no key |
+| `hincrby(key, field, by = 1)` | HINCRBY | the new `number` |
+| `hdel(key, ...fields)` | HDEL | count deleted |
+
+`command(['ZADD', key, 1, 'member'])` runs any other command and returns its raw reply. `multi()` queues the same
+methods and `command`, and `exec()` returns the replies in order, each typed like the method. A command that fails
+rejects `exec()`, and the others have run: Redis does not roll back.
+
+A plugin that needs pub/sub or a Redis feature past this client keeps using its own library.
 
 ## A service plugin: video calls for bookings
 
