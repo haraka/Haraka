@@ -18,7 +18,7 @@ import {
   operatorAuthRef,
   type Server,
 } from 'haraka'
-import type { HarakaExtension } from 'haraka/extension'
+import type { PackageExtension } from 'haraka/extension'
 
 /** Verifies docs/guide/plugins/extending-the-api.md: the example install runs, and every rule the page states holds. */
 
@@ -179,7 +179,7 @@ describe('the rules of admin routes', () => {
     },
   }
   /** A mount: the longest prefix beats an admin route below it. */
-  const extension: HarakaExtension = {
+  const extension: PackageExtension = {
     name: 'rules',
     boot: () => ({
       clash: () => ({
@@ -346,7 +346,7 @@ describe('the rules of mounts', () => {
     },
     ...extra,
   })
-  const extension: HarakaExtension = {
+  const extension: PackageExtension = {
     name: 'mounts',
     boot: () => ({
       mounts: () => ({

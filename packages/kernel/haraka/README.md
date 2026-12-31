@@ -28,7 +28,7 @@ socket layer (`wire`), the v3 plugin runner (`v3`), the queue stores (`queue`, `
 haraka command (npx haraka), not src/cli.ts`. So do a suite plugin in `config/plugins` (`junk_classify`, `imip`,
   `rspamd_learn`) that the install does not provide itself, and a suite command (`haraka auth`, `roles`, `blob`, `store`, `mcp`, `quickstart`): `src/cli.ts` is the MTA
   alone (`src/suite-names.ts` lists the names).
-- Extensions (`HarakaExtension`, `haraka/extension`): a package passes itself to `createServer({ extensions })` and the
+- Extensions (`PackageExtension`, `haraka/extension`): a package passes itself to `createServer({ extensions })` and the
   CLI's `main(argv, io, extensions)` to add service factories by `config/services` name, hook-table entries, built-in
   plugins (imported only when `config/plugins` names them), CLI subcommands and a step the supervisor runs before its
   workers. haraka imports no extension; its `haraka` bin (`src/bin.ts`) hands over to haraka-suite's CLI when Node
@@ -199,7 +199,7 @@ client and unstable.
 - `haraka/core/spool`: the encrypted body spool
 - `haraka/core/submission`: the submission sender check
 - `haraka/core/video`: the video provider contract
-- `haraka/extension`: `HarakaExtension` and the CLI it extends
+- `haraka/extension`: `PackageExtension` and the CLI it extends
 - `haraka/i18n`: message catalogs and language choice
 - `haraka/idna`: internationalized domain names and addresses
 - `haraka/idna/display`: the display form of a domain, for browser bundles
@@ -257,7 +257,7 @@ and queue directories are writable, as the user that runs it. It prints errors, 
 `error:` or `note:` and sorted by file and line, all on stdout. A last `listeners:` line names what the server would
 listen on, in config/services order, then HTTP: `<name> <address>`, or `<name> off` for a listener an empty value turns
 off (`imap.ini [listener] imap=`); an extension names its services' listeners without a `[listener:<name>]` section
-(`HarakaExtension.listeners`).
+(`PackageExtension.listeners`).
 
 ## Standards
 

@@ -5,7 +5,7 @@ import { schema } from '@haraka/config/schema'
 const keyed = (listener: Readonly<Record<string, string>>) =>
   Object.entries(listener).map(([name, address]) => `${name} ${address === '' ? 'off' : address}`)
 
-/** The suite's listeners no `[listener:<name>]` section configures (`HarakaExtension.listeners`). */
+/** The suite's listeners no `[listener:<name>]` section configures (`PackageExtension.listeners`). */
 export async function suiteListeners(service: string, loader: ConfigLoader): Promise<readonly string[]> {
   if (service === 'imap') {
     const { imapConfigShape } = await import('#imap/config')

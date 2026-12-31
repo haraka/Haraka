@@ -5,7 +5,7 @@ import type { AnyPluginDefinition } from '#core'
 import { parse as parseYaml } from 'yaml'
 import { CONFIG_FILES, type KeyPattern, type V3Setting } from './config-files.ts'
 import { httpEnabled, httpSchema, readListeners, serviceListenerSchema } from './config.ts'
-import type { HarakaExtension } from './extension.ts'
+import type { PackageExtension } from './extension.ts'
 import { importInstalled } from './installed.ts'
 import { defaultsDirOf, fileSchema } from './plugin-config.ts'
 
@@ -430,7 +430,7 @@ const address = (host: string, port: number) => (/[:,]/.test(host) ? `[${host}]:
 export async function listenersOn(
   loader: ConfigLoader,
   services: readonly string[],
-  extensions: readonly Pick<HarakaExtension, 'listeners'>[],
+  extensions: readonly Pick<PackageExtension, 'listeners'>[],
 ): Promise<string[]> {
   const out: string[] = []
   for (const service of services) {

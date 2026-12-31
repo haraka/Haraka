@@ -46,7 +46,7 @@ import {
   v3Notes,
 } from './config-check.ts'
 import { BUILTIN_SERVICES, builtinPlugins, createServer, resolveFactory } from './create-server.ts'
-import type { HarakaExtension } from './extension.ts'
+import type { PackageExtension } from './extension.ts'
 import { createHookTable } from './hook-table.ts'
 import { SUITE_COMMANDS, SUITE_HINT } from './suite-names.ts'
 import { install } from './install.ts'
@@ -73,7 +73,7 @@ v3 compatibility:
   haraka --qlist | --qstat [-c <dir>]       the queue (admin API)
   haraka --qunstick [domain] [-c <dir>]     retry deferred mail now`
 
-const usage = (extensions: readonly HarakaExtension[]) =>
+const usage = (extensions: readonly PackageExtension[]) =>
   [USAGE_HEAD, ...extensions.flatMap((e) => (e.usage ? [e.usage] : [])), USAGE_TAIL].join('\n')
 
 export interface CliIo {
@@ -216,10 +216,10 @@ const quietLog = (): Logger => createLogger({ sinks: [], level: 'emerg' }, { sco
 
 const rootOf = (dir: string) => (path.basename(dir) === 'config' ? path.dirname(dir) : dir)
 
-const writesOne = (dir: string, extensions: readonly HarakaExtension[]) =>
+const writesOne = (dir: string, extensions: readonly PackageExtension[]) =>
   `(haraka -i ${rootOf(dir)}${extensions.some((e) => e.commands?.quickstart) ? ' or haraka quickstart <domain>' : ''} writes one)`
 
-const noConfig = (dir: string, extensions: readonly HarakaExtension[]) =>
+const noConfig = (dir: string, extensions: readonly PackageExtension[]) =>
   `config directory ${dir} does not exist ${writesOne(dir, extensions)}`
 
 export interface ConfigReport {
@@ -236,7 +236,7 @@ export interface ConfigReport {
  * Loads everything boot validates, without listening or loading plugins' code: the core files, and the files of the
  * configured services and plugins through their schemas, keys none of them defines included.
  */
-export async function checkConfig(dir: string, extensions: readonly HarakaExtension[] = []): Promise<ConfigReport> {
+export async function checkConfig(dir: string, extensions: readonly PackageExtension[] = []): Promise<ConfigReport> {
   if (!fs.statSync(dir, { throwIfNoEntry: false }))
     return { problems: [noConfig(dir, extensions)], warnings: [], notes: [], listeners: [] }
   if (!fs.readdirSync(dir, { withFileTypes: true }).some((f) => f.isFile() && !f.name.startsWith('.')))
@@ -424,7 +424,7 @@ export async function runDaemon(
   dir: string,
   log: Logger,
   script: string,
-  extensions: readonly HarakaExtension[] = [],
+  extensions: readonly PackageExtension[] = [],
   getuid: () => number | undefined = () => process.getuid?.(),
 ): Promise<Daemon> {
   process.title = processTitle()
@@ -546,7 +546,7 @@ const parseCliArgs = (argv: readonly string[]) =>
 export async function main(
   argv: readonly string[],
   io: CliIo = defaultIo,
-  extensions: readonly HarakaExtension[] = [],
+  extensions: readonly PackageExtension[] = [],
 ): Promise<number | Daemon> {
   try {
     return await dispatch(argv, io, extensions)
@@ -561,7 +561,7 @@ export async function main(
 async function dispatch(
   argv: readonly string[],
   io: CliIo,
-  extensions: readonly HarakaExtension[],
+  extensions: readonly PackageExtension[],
 ): Promise<number | Daemon> {
   for (const e of extensions) {
     const command = e.commands?.[argv[0] ?? '']
@@ -659,7 +659,7 @@ export function bootFailure(err: unknown): string {
 }
 
 /** Runs the CLI as its process: exits with a command's code, or keeps the daemon running until a signal. */
-export function runCli(extensions: readonly HarakaExtension[] = [], command = 'haraka'): void {
+export function runCli(extensions: readonly PackageExtension[] = [], command = 'haraka'): void {
   main(process.argv.slice(2), { ...defaultIo, command }, extensions).then(
     (r) => (typeof r === 'number' ? process.exit(r) : stopOnSignals(r)),
     (err: unknown) => {
