@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
 import { accept, compileRule, discard, disconnect, quarantine, reject, tempfail } from '#core'
+import { compileRules, matchRule } from '../../src/core/kernel/policy.ts'
 
 describe('compileRule', () => {
   it('parses verb, code, enhanced code and text', () => {
@@ -31,5 +32,29 @@ describe('compileRule', () => {
     ]) {
       assert.throws(() => compileRule('spf', 'k=v', bad), { code: 'POLICY_RULE_INVALID' })
     }
+  })
+})
+
+describe('matchRule', () => {
+  const rules = compileRules('rspamd', {
+    'action=reject': 'reject',
+    'symbols=R_DKIM_ALLOW': 'quarantine',
+    'tags=a': 'ignore',
+  })
+
+  it('matches a scalar and any element of a list', () => {
+    assert.equal(matchRule(rules, { action: 'reject' })?.key, 'action=reject')
+    assert.equal(matchRule(rules, { tags: ['b', 'a'] })?.key, 'tags=a')
+    assert.equal(matchRule(rules, { action: 'no_action', tags: ['b'] }), undefined)
+  })
+
+  it('matches each key of a map finding, never its values', () => {
+    const symbols = { R_DKIM_ALLOW: { name: 'R_DKIM_ALLOW', score: -0.2 }, BAYES_SPAM: { name: 'x', score: 5 } }
+    const hit = matchRule(rules, { score: 5, symbols })
+    assert.equal(hit?.key, 'symbols=R_DKIM_ALLOW')
+    assert.deepEqual(hit?.rule, quarantine('rspamd: symbols=R_DKIM_ALLOW'))
+    assert.equal(matchRule(rules, { symbols: { BAYES_SPAM: symbols.BAYES_SPAM } }), undefined)
+    assert.equal(matchRule(rules, { symbols: { other: { name: 'R_DKIM_ALLOW' } } }), undefined)
+    assert.equal(matchRule(rules, { symbols: {} }), undefined)
   })
 })

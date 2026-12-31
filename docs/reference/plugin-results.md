@@ -37,23 +37,20 @@ plugins: deprecated, kept for compatibility, not frozen. Native keys do not chan
 
 ### rspamd
 
-Entry `rspamd`, transaction scope, written once the scan answers. An unreachable Rspamd gives `action=error` and none of
-the compat keys.
+Entry `rspamd`, transaction scope, written once the scan answers. An unreachable Rspamd gives `action=error`, an empty
+`symbols` and no `required_score`.
 
 | Key | Value | Since | Status | Read by |
 | --- | --- | --- | --- | --- |
 | `action` | Rspamd's action, spaces as underscores (`no_action`, `add_header`, `reject`, `skipped`, `error`) | native | current | karma (`action`), wildduck family and zilter (`action`) |
 | `score` | the message's score | native | current | karma (232 to 236), wildduck family, zilter |
 | `required` | the score Rspamd rejects at | native | current | |
-| `symbols` | list of symbol names, highest score first | native | current | karma (`symbols`, matched against the names) |
-| `is_spam` | `true` for every action but `no_action` and `greylist`; Rspamd's own answer when it gives one | v3 compat | deprecated: kept for v3 plugins, not frozen | karma (`is_spam`) |
+| `symbols` | Rspamd's map of symbol name to `{ name, score, metric_score, description, options }`, as the reply gave it; `{}` when nothing was scanned | v3 compat (replaces the native list of names) | deprecated: kept for v3 plugins, not frozen | karma (`symbols`, matched against the values: no award fires, as in v3), `haraka-plugin-dmarc-perl` (`symbols.R_DKIM_ALLOW`), the wildduck family (`key in symbols`, `blacklist`, `softlist`), zilter |
 | `required_score` | the same number as `required` | v3 compat | deprecated: kept for v3 plugins, not frozen | |
 
-`is_spam` and `required_score` are not findings: rules and policies match on the native keys only.
+`required_score` is not a finding: rules and policies match on the native keys only. A rule matches a map finding by its keys, so `symbols=R_DKIM_ALLOW = quarantine` under `[policy]` in `rspamd.ini` matches a message that scored that symbol.
 
-Two v3 shapes are not reproduced. v3 wrote `action` with spaces (`add header`) and `symbols` as a map of name to
-score. The wildduck family, `haraka-plugin-dmarc-perl` and zilter read `symbols` as that map, so they see no symbols
-from the native check. Karma's `symbols` awards match names, which v3's map never gave it.
+haraka-plugin-rspamd 1.6.2 does not write `is_spam`, so the native check does not either, and karma awards 237 and 238 (`is_spam`) never fire with either. v3 wrote `action` with spaces (`add header`); the native key keeps its underscores (`add_header`), so the wildduck family stores `_spam_action` differently.
 
 ### auth and relay
 

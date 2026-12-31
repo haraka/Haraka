@@ -1,0 +1,37 @@
+{
+  "name": "haraka-plugin-dmarc-perl",
+  "version": "1.0.3",
+  "description": "Haraka plugin that DMARC validates incoming messages",
+  "main": "index.js",
+  "scripts": {
+    "lint": "npx eslint *.js test/*.js",
+    "lintfix": "npx eslint --fix *.js test/*.js",
+    "cover": "NODE_ENV=cov npx nyc --reporter=lcovonly npm run test",
+    "test": "npx mocha"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/haraka/haraka-plugin-dmarc-perl.git"
+  },
+  "keywords": [
+    "haraka",
+    "plugin",
+    "dmarc-perl"
+  ],
+  "author": "Matt Simerson <matt@tnpi.net>",
+  "license": "MIT",
+  "bugs": {
+    "url": "https://github.com/haraka/haraka-plugin-dmarc-perl/issues"
+  },
+  "homepage": "https://github.com/haraka/haraka-plugin-dmarc-perl#readme",
+  "devDependencies": {
+    "eslint": ">=6",
+    "eslint-plugin-haraka": "*",
+    "haraka-test-fixtures": "*",
+    "mocha": "*"
+  },
+  "dependencies": {
+    "address-rfc2821": "*",
+    "address-rfc2822": "*"
+  }
+}

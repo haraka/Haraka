@@ -38,12 +38,23 @@ export type RspamdAction =
   | 'skipped'
   | 'error'
 
+/** One entry of a `/checkv2` reply's `symbols`. */
+export interface RspamdSymbol {
+  readonly name?: string
+  readonly score?: number
+  readonly metric_score?: number
+  readonly description?: string
+  readonly options?: readonly string[]
+}
+
+/** The reply's `symbols` as Rspamd sent it: symbol name to its entry. */
+export type RspamdSymbols = Readonly<Record<string, RspamdSymbol>>
+
 interface CheckReply {
   readonly action?: string
-  readonly is_spam?: boolean
   readonly score?: number
   readonly required_score?: number
-  readonly symbols?: Readonly<Record<string, { readonly score?: number }>>
+  readonly symbols?: RspamdSymbols
   readonly milter?: {
     readonly add_headers?: Readonly<
       Record<string, string | { readonly value: string } | readonly { readonly value: string }[]>
@@ -98,15 +109,16 @@ const values = (v: string | { readonly value: string } | readonly { readonly val
 
 /**
  * Rspamd over its HTTP API (`/checkv2`), as a check: findings `action` (Rspamd's action, spaces as underscores), `score`, `required`, `symbols`
- * (names, highest score first). Defaults: `action=reject` → 550 5.7.1, `action=soft_reject` and `action=greylist`
+ * (the reply's map of symbol name to `{ name, score, metric_score, description, options }`; rules `symbols=NAME`
+ * match each name, and `{}` when nothing was scanned). Defaults: `action=reject` → 550 5.7.1, `action=soft_reject` and `action=greylist`
  * → 451 4.7.1; `add_header`/`rewrite_subject` go to Junk through the `junk` policy. An unreachable Rspamd gives
  * `action=error` and no verdict, so mail keeps flowing (`action=error = tempfail` makes it strict).
  *
- * A scan also writes `is_spam` and `required_score` to the same results entry, the keys karma's result_awards and other
- * v3 plugins read. They are not findings, so rules and policies cannot match on them.
+ * A scan also writes `required_score` to the same results entry, the key haraka-plugin-rspamd wrote for v3 plugins. It is
+ * not a finding, so rules and policies cannot match on it.
  */
 export const rspamdCheck = defineCheck<
-  { action: RspamdAction; score: number; required: number; symbols: string[] },
+  { action: RspamdAction; score: number; required: number; symbols: RspamdSymbols },
   'body',
   RspamdConfig,
   'data_post'
@@ -122,7 +134,7 @@ export const rspamdCheck = defineCheck<
   },
   async run(ctx, { body }) {
     const cfg = ctx.config.main
-    const none = { score: 0, required: 0, symbols: [] as string[] }
+    const none = { score: 0, required: 0, symbols: {} }
     if (body.size > cfg.max_size) return { action: 'skipped', ...none }
     let reply: CheckReply
     try {
@@ -156,14 +168,10 @@ export const rspamdCheck = defineCheck<
         }
       }
     }
-    const symbols = Object.entries(reply.symbols ?? {})
-      .sort(([, a], [, b]) => (b.score ?? 0) - (a.score ?? 0))
-      .map(([name]) => name)
     const action = (reply.action ?? 'no action').replaceAll(' ', '_') as RspamdAction
     const required = reply.required_score ?? 0
-    // Rspamd 1.x answered is_spam itself; it counts every action but no_action and greylist
-    ctx.results.add({ is_spam: reply.is_spam ?? !['no_action', 'greylist'].includes(action), required_score: required })
-    return { action, score: reply.score ?? 0, required, symbols }
+    ctx.results.add({ required_score: required })
+    return { action, score: reply.score ?? 0, required, symbols: reply.symbols ?? {} }
   },
 })
 
