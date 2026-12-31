@@ -165,6 +165,7 @@ export interface MailboxView {
   uidToSeq(uid: Uid): number | undefined
 }
 
+/** The state of one IMAP session. */
 export interface ImapSessionState {
   readonly id: SessionId
   readonly listener: ListenerInfo
@@ -202,7 +203,9 @@ export interface CommandResult {
 }
 
 export interface ImapCtx<C> extends BaseCtx<C> {
+  /** The IMAP session. */
   readonly imap: ImapSessionState
+  /** The command being handled; null outside one. */
   readonly command: CommandId | null
 }
 
@@ -213,6 +216,7 @@ export interface ImapAppendInfo {
   readonly flags: readonly string[]
 }
 
+/** For the IMAP hooks of haraka-suite. */
 export interface ImapContext extends ContextKind<ImapCtx<unknown>, ImapSessionState> {}
 
 /** A crash in an IMAP decide hook is a tagged `NO [UNAVAILABLE]` (RFC 5530), the IMAP form of a 4xx (00 §9.1). */

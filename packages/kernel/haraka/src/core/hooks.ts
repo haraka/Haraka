@@ -5,7 +5,7 @@ import type { MessageBody } from './message.ts'
 import type { MaybePromise } from './util.ts'
 
 /**
- * 00 §4.1, plus `lifecycle` (decisions-needed #8).
+ * How a hook's handlers run and what they return.
  * - decide: series, first decision wins.
  * - provide: series, first value (or decision) wins; `value` is what is provided.
  * - transform: series, each handler gets the previous `value` and may return a new one; `undefined` keeps it.
@@ -25,8 +25,15 @@ export interface ContextKind<Ctx extends BaseCtx<unknown> = BaseCtx<unknown>, Ta
   readonly target: Target
 }
 
+/**
+ * For hooks of the server process, not of a session: the v3 `init_*` and `log` hooks. Native plugins use `setup(env)`.
+ */
 export interface ServerContext extends ContextKind<ServerCtx<unknown>, ServerInfo> {}
+/**
+ * For hooks that run in a session, with or without a transaction: connect, HELO/EHLO, AUTH, commands and disconnect.
+ */
 export interface SessionContext extends ContextKind<SessionCtx<unknown>, Session> {}
+/** For hooks that run while a transaction exists: from MAIL FROM to the queue. */
 export interface TransactionContext<B extends MessageBody = MessageBody>
   extends ContextKind<TransactionCtx<unknown, B>, Transaction<B>> {}
 

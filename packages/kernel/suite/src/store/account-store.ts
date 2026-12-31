@@ -209,9 +209,11 @@ export interface AccountEvent {
 }
 
 export interface AccountCtx<C> extends BaseCtx<C> {
+  /** The store event. */
   readonly event: AccountEvent
 }
 
+/** For the store's after-commit events in haraka-suite. */
 export interface AccountContext extends ContextKind<AccountCtx<unknown>, AccountEvent> {}
 
 /** Store events as observe hooks. They fire after commit, from whichever process committed. */

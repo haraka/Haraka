@@ -129,6 +129,7 @@ export interface ImipService {
 
 export const imipServiceRef = createServiceRef<ImipService>('groupware.imip')
 
+/** One iMIP message, sent or received. */
 export interface ImipEvent {
   readonly account: AccountId
   readonly direction: 'outbound' | 'inbound'
@@ -136,9 +137,11 @@ export interface ImipEvent {
 }
 
 export interface ImipCtx<C> extends BaseCtx<C> {
+  /** The iMIP message being sent or received. */
   readonly imip: ImipEvent
 }
 
+/** For the iMIP scheduling hooks of haraka-suite. */
 export interface ImipContext extends ContextKind<ImipCtx<unknown>, ImipEvent> {}
 
 /**
