@@ -1,13 +1,13 @@
 ---
-sourceHash: "4eb3edff1164"
+sourceHash: "7f79192748de"
 sections:
   "porting-a-v3-plugin": "9bb5628ac872"
-  "five-silent-traps": "bbb35398bcbd"
+  "five-silent-traps": "c5e55ee7b340"
   "three-more-traps": "8a4c1f776d8f"
-  "the-objects": "60633e3d7b4b"
+  "the-objects": "9f72f02a0bb4"
   "answering": "442e6d403b00"
   "config": "de242e0892f9"
-  "notes-and-results": "e8b1d13cde4b"
+  "notes-and-results": "a40aef72fd87"
   "headers": "735e199180b1"
   "the-envelope": "ffc2bdddd79d"
   "no-native-twin-yet": "400baf387af6"
@@ -68,7 +68,7 @@ export default definePlugin({
 ### 2. Une décision non retournée est perdue {#2-a-decision-that-is-not-returned-is-lost}
 
 Un module v3 qui oubliait `return` devant `next(DENY, …)` fonctionnait quand même : le premier `next` répondait et les
-suivants étaient ignorés. En v4, une décision est une valeur. `reject(…)` sans `return` ne fait rien, le crochet se termine
+suivants étaient ignorés. En v4, une décision est une valeur. [`reject(…)`](../../../reference/generated/objects.md#reject) (en anglais) sans `return` ne fait rien, le crochet se termine
 sans décision et le message est accepté (`250`).
 
 ```js
@@ -166,7 +166,7 @@ Un gestionnaire reçoit `ctx` : un [`TransactionContext`](../../../reference/ge
 (en anglais) après MAIL FROM, sinon un [`SessionContext`](../../../reference/generated/objects.md#sessioncontext)
 (en anglais). Le `connection` de v3 est
 `ctx.session` ([`Session`](../../../reference/generated/objects.md#session), en anglais), `connection.transaction` est
-`ctx.txn`, et `transaction.header` est `ctx.headers`. Dans chaque crochet, les types disent lesquels peuvent être `null`.
+[`ctx.txn`](../../../reference/generated/objects.md#transaction) (en anglais), et `transaction.header` est [`ctx.headers`](../../../reference/generated/objects.md#headereditor) (en anglais). Dans chaque crochet, les types disent lesquels peuvent être `null`.
 
 Les membres les plus utilisés d’abord. Une ligne dont la remarque est vide est identique des deux côtés.
 
@@ -267,7 +267,7 @@ Tout cela, avec `haraka config check` et le mode bibliothèque : [Fichiers de c
 
 Les notes et les résultats écrits par les modules v3 sont ce que lisent les modules natifs, et inversement, comme dans le
 tableau ci-dessus. Les clés de note typées et les chemins à points de `notes.get('a.b')` : [Les notes](writing.md#notes).
-`results.add`, `push`, `incr` et `has` gardent leur sens v3, sans l’argument du module sur `ctx.results`. Les clés
+`results.add`, `push`, `incr` et `has` gardent leur sens v3, sans l’argument du module sur [`ctx.results`](../../../reference/generated/objects.md#pluginresults) (en anglais). Les clés
 qu’écrivent les vérifications intégrées pour les lecteurs v3 : [Résultats des modules](../../reference/plugin-results.md).
 
 ## Les en-têtes {#headers}

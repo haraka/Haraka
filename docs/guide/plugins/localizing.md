@@ -8,7 +8,7 @@ shows the steps for a plugin. The full API, the typing rules and the checks are 
 Localize text that a person reads: the body and subject of a mail the plugin writes, a page it serves, a notice it
 returns. Do not localize:
 
-- SMTP and IMAP reply text (`reject(550, '5.7.1', 'text')`), log lines, `ctx.results` entries and thrown errors.
+- SMTP and IMAP reply text (`reject(550, '5.7.1', 'text')`), log lines, [`ctx.results`](../../reference/generated/objects.md#pluginresults) entries and thrown errors.
 - Config keys, config comments and file names.
 - Text for the webmail or admin UI. Those apps show only their own catalogs, and a plugin cannot add text to them.
 

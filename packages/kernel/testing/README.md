@@ -23,7 +23,7 @@ The test kit, built on the real core and compat layer: `createTestKernel` for na
 - `bounded(promise, what, timeoutMs?)`, `waitFor(check, what, { timeoutMs, intervalMs }?)`,
   `waitForEvent(emitter, event, timeoutMs?)`: waits whose deadline is only the failure bound (default 15 s); a
   timeout rejects naming `what`.
-- `createResultStore(log)`: a haraka-results store logging through a core `Logger`.
+- `createResultStore(log)`: a haraka-results store logging through a core [`Logger`](../../../docs/reference/generated/objects.md#logger).
 - `closedPort()`: a loopback port that refuses connections until the process exits; no OS-chosen listener can
   take it. Not a port to bind: use a released port for that.
 - Types: `TestKernelOptions`, `KitPlugin`, `SessionOptions`, `WaitOptions`.

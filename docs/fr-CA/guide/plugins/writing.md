@@ -1,15 +1,15 @@
 ---
-sourceHash: "fee74271f32e"
+sourceHash: "8f66241dfd95"
 sections:
   "writing-a-plugin": "4301f912654a"
   "set-up-a-project": "d2fc448a0f0a"
-  "the-native-plugin": "37037f013394"
+  "the-native-plugin": "19eb7a707edc"
   "what-to-import": "574e6088e3ac"
-  "notes": "41a7e5f265ae"
+  "notes": "8a390db63291"
   "test-it": "fa5fd71bdbef"
   "install-it": "7d3ae9e7db4d"
   "config-files": "950f8f21ddc8"
-  "redis": "c316541d17eb"
+  "redis": "e7557dbd47e8"
   "a-service-plugin-video-calls-for-bookings": "15982bea7fd5"
   "extension-points": "ab63f3353ee6"
   "backing-up-what-a-plugin-stores": "cb7f959c4409"
@@ -87,10 +87,10 @@ export default definePlugin({
   dernière bonne configuration. Chaque clé peut aussi provenir de l’environnement (`HARAKA_SUBJECT_FILTER__MAIN__WORDS`).
   Le langage des schémas est décrit dans le [README de @haraka/config](https://github.com/haraka/haraka-config#schema-api);
   tout Standard Schema (zod, valibot) fonctionne aussi. Plus de fichiers et des valeurs par défaut livrées : [Fichiers de configuration](#config-files).
-- Un crochet ne renvoie rien pour laisser le message poursuivre son chemin, ou renvoie une décision : `reject(550, '5.7.1', 'text')`,
-  `tempfail()`, `discard()`, tous exportés par `haraka`. Une exception ou un dépassement de délai devient un `451` : le
+- Un crochet ne renvoie rien pour laisser le message poursuivre son chemin, ou renvoie une décision : [`reject(550, '5.7.1', 'text')`](../../../reference/generated/objects.md#reject) (en anglais),
+  [`tempfail()`](../../../reference/generated/objects.md#tempfail) (en anglais), [`discard()`](../../../reference/generated/objects.md#discard) (en anglais), tous exportés par `haraka`. Une exception ou un dépassement de délai devient un `451` : le
   serveur expéditeur réessaie.
-- `ctx.results.add` consigne ce que le module d’extension a trouvé, pour les journaux et pour les modules d’extension
+- [`ctx.results.add`](../../../reference/generated/objects.md#pluginresults) (en anglais) consigne ce que le module d’extension a trouvé, pour les journaux et pour les modules d’extension
   suivants.
 - `envelope.removeRecipient(i)` retire un destinataire de la livraison et laisse les autres; le journal des modifications le
   consigne.
@@ -139,7 +139,7 @@ Un module qui a besoin de Redis importe plutôt `redisServiceRef` depuis `haraka
 
 ## Les notes {#notes}
 
-Les notes transmettent une valeur d’un module d’extension au suivant. `ctx.session.notes` dure autant que la connexion,
+Les notes transmettent une valeur d’un module d’extension au suivant. [`ctx.session.notes`](../../../reference/generated/objects.md#notes) (en anglais) dure autant que la connexion,
 `ctx.txn.notes` autant que la transaction, et un module d’extension v3 voit les mêmes valeurs dans `connection.notes` et
 `transaction.notes`. Une clé typée est la méthode recommandée :
 
@@ -441,7 +441,7 @@ Seules les clés ini sont vérifiées ainsi : les valeurs d’un fichier json o
 
 Un module d’extension qui garde un état entre les connexions et les processus de travail, comme un compteur ou une liste
 d’expéditeurs connus, demande le service Redis. Le serveur le fournit : le module importe `redisServiceRef` depuis `haraka`
-et obtient le client par `env.services` ou `ctx.services`. Valkey convient aussi.
+et obtient le client par `env.services` ou [`ctx.services`](../../../reference/generated/objects.md#services) (en anglais). Valkey convient aussi.
 
 Le module `conn_count` refuse les connexions d’une adresse au-delà de `max` en `window` secondes. `plugins/conn_count.ts` :
 

@@ -65,9 +65,9 @@ export default definePlugin({
   the environment (`HARAKA_SUBJECT_FILTER__MAIN__WORDS`). The schema language is in the
   [@haraka/config README](https://github.com/haraka/haraka-config#schema-api); any Standard Schema (zod, valibot)
   works too. More files and shipped defaults: [Config files](#config-files).
-- A hook returns nothing to let the message go on, or a decision: `reject(550, '5.7.1', 'text')`, `tempfail()`,
-  `discard()`, all exported by `haraka`. A throw or a timeout becomes a `451`, so the sender retries.
-- `ctx.results.add` records what the plugin found, for the logs and later plugins.
+- A hook returns nothing to let the message go on, or a decision: [`reject(550, '5.7.1', 'text')`](../../reference/generated/objects.md#reject), [`tempfail()`](../../reference/generated/objects.md#tempfail),
+  [`discard()`](../../reference/generated/objects.md#discard), all exported by `haraka`. A throw or a timeout becomes a `451`, so the sender retries.
+- [`ctx.results.add`](../../reference/generated/objects.md#pluginresults) records what the plugin found, for the logs and later plugins.
 - `envelope.removeRecipient(i)` takes one recipient out of the delivery and leaves the others; the change log records
   it.
 
@@ -111,7 +111,7 @@ A plugin that needs Redis imports `redisServiceRef` from `haraka` instead: see [
 
 ## Notes
 
-Notes carry a value from one plugin to the next. `ctx.session.notes` lives as long as the connection,
+Notes carry a value from one plugin to the next. [`ctx.session.notes`](../../reference/generated/objects.md#notes) lives as long as the connection,
 `ctx.txn.notes` as long as the transaction, and a v3 plugin sees the same values as `connection.notes` and
 `transaction.notes`. A typed key is the recommended way:
 
@@ -409,7 +409,7 @@ Only ini keys are checked this way; the values of a json or yaml file are checke
 
 A plugin that keeps state across connections and workers, such as a counter or a list of known senders, asks for the
 Redis service. The server provides it, so a plugin imports `redisServiceRef` from `haraka` and gets the client from
-`env.services` or `ctx.services`. Valkey works as well.
+`env.services` or [`ctx.services`](../../reference/generated/objects.md#services). Valkey works as well.
 
 The plugin `conn_count` refuses the connections of an address past `max` in `window` seconds. `plugins/conn_count.ts`:
 
