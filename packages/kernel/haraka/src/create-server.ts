@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { authPolicyRef, directoryServiceRef, saslServiceRef } from '#sasl'
+import type HarakaNotes from '@haraka/notes'
 import { type ConfigLoader, type ConfigSchema, createConfigLoader, schema } from '@haraka/config/schema'
 import type { BlobStore } from '#core/blob'
 import {
@@ -405,7 +406,7 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
   }
   const server: ServerInfo = {
     name: me,
-    notes: createNotes('server', legacyRegistry.server.notes as Record<string, unknown>),
+    notes: createNotes('server', legacyRegistry.server.notes as HarakaNotes),
     listeners: [],
     worker,
   }
