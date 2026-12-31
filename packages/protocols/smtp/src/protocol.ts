@@ -3,12 +3,16 @@
 // re-exports them, and its wire drives every engine (IMAP, POP3 and ManageSieve too) through this contract. This file
 // imports nothing, so a browser build that reaches haraka's core types does not pull in the engines.
 
-/** ESMTP MAIL/RCPT parameters. Keys upper-case; a keyword with no `=value` maps to `true`. */
+/**
+ * ESMTP MAIL/RCPT parameters; keys are upper-case, and a keyword with no `=value` maps to `true`, where v3 gave `null`.
+ */
 export type EsmtpParams = Readonly<Record<string, string | true>>
 
 /** RFC 3461 DSN parameters on one recipient. */
 export interface RecipientDsn {
+  /** The RFC 3461 `NOTIFY` values. */
   readonly notify?: readonly ('NEVER' | 'SUCCESS' | 'FAILURE' | 'DELAY')[]
+  /** The RFC 3461 `ORCPT`: the original recipient. */
   readonly orcpt?: { readonly type: string; readonly address: string }
 }
 
@@ -17,23 +21,50 @@ export type EnhancedStatus = `${2 | 4 | 5}.${number}.${number}`
 
 /** A reply as written to the wire, after the reply table resolved code and default text. */
 export interface Reply {
+  /** The reply code. */
   readonly code: number
+  /** The RFC 3463 enhanced status code. */
   readonly enhanced?: EnhancedStatus
+  /** The text lines, without line endings. */
   readonly lines: readonly string[]
 }
 
-/** The TLS session of a connection, as an engine and the session layer see it. */
+/**
+ * The TLS session of a connection.
+ * @v3 connection.tls
+ */
 export interface TlsInfo {
+  /**
+   * The TLS protocol version, such as `TLSv1.3`.
+   * @v3 connection.tls.cipher.version
+   */
   readonly version: string
+  /**
+   * The cipher suite name.
+   * @v3 connection.tls.cipher.name
+   */
   readonly cipher: string
   /** Key-exchange group, e.g. `X25519MLKEM768` (post-quantum hybrid). Node reports it on client sockets only. */
   readonly group: string | null
+  /** The server name the client asked for. */
   readonly sni: string | null
+  /** The application protocol the client and server agreed on. */
   readonly alpn: string | null
-  /** Client certificate verified against the configured CAs. */
+  /**
+   * True when the client certificate verified against the configured CAs.
+   * @v3 connection.tls.verified
+   */
   readonly verified: boolean
+  /**
+   * Why verification failed; null when it did not.
+   * @v3 connection.tls.verifyError
+   */
   readonly verifyError: string | null
-  /** `subject`: the certificate subject's CN; `emailAddress`: its emailAddress attribute, when it has one. */
+  /**
+   * The client certificate: `subject` is the certificate subject's CN and `emailAddress` its emailAddress attribute,
+   * when it has one.
+   * @v3 connection.tls.peerCertificate
+   */
   readonly peer: {
     readonly subject: string
     readonly fingerprint256: string

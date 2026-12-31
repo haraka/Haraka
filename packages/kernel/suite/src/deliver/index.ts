@@ -116,13 +116,18 @@ export type RecipientOutcome =
   | { readonly outcome: 'deferred'; readonly reply: Reply }
   | { readonly outcome: 'discarded'; readonly reason: string }
 
+/** One message on its way into one local mailbox. */
 export interface LocalDelivery {
+  /** The queue item being delivered. */
   readonly item: QueueItem
+  /** The local recipient this delivery is for. */
   readonly rcpt: LocalRecipient
+  /** The MIME index of the message. */
   readonly index: MessageIndex
 }
 
 export interface LocalDeliveryCtx<C> extends BaseCtx<C> {
+  /** The local delivery. */
   readonly delivery: LocalDelivery
 }
 
@@ -210,6 +215,7 @@ export interface ReportTarget {
 
 export const reportIntakeRef = createServiceRef<ReportIntake>('deliver.report-intake')
 
+/** For the steps that deliver a message into a local mailbox, in haraka-suite. */
 export interface LocalDeliveryContext extends ContextKind<LocalDeliveryCtx<unknown>, LocalDelivery> {}
 
 export interface DeliverHooks {

@@ -31,9 +31,22 @@ export interface MxHost {
   readonly tls?: 'none' | 'opportunistic' | 'required' | 'verify'
 }
 
+/**
+ * One attempt to deliver one queue item.
+ * @v3 hmail
+ */
 export interface DeliveryAttempt {
+  /**
+   * The queue item: its recipients, sender, notes and destination.
+   * @v3 hmail.todo
+   */
   readonly item: QueueItem
+  /**
+   * The attempt number.
+   * @v3 hmail.num_failures
+   */
   readonly attempt: number
+  /** Epoch milliseconds when the attempt began. */
   readonly startedAt: number
 }
 
@@ -86,6 +99,10 @@ export type AttemptEnd =
   | { readonly event: 'delayed'; readonly attempt: number; readonly info: DelayInfo }
 
 export interface DeliveryCtx<C> extends BaseCtx<C> {
+  /**
+   * The delivery attempt.
+   * @v3 hmail
+   */
   readonly delivery: DeliveryAttempt
   /** Bound to queue_id and the original txn_id + trace_id (00 §3.2.14.4). */
   readonly log: Logger
