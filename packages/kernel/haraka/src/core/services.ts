@@ -20,8 +20,8 @@ export interface Services {
 }
 
 /**
- * A typed extension point a plugin publishes so other plugins (modules) can add to it: auth mechanisms, directory
- * backends, queue stores, outbound transports, cert stores, store drivers. T is the API the owner exposes to modules.
+ * A typed extension point a plugin publishes so other plugins (modules) can add to it: admin routes, cert stores,
+ * backup contributors, store drivers. T is the API the owner exposes to modules.
  */
 export interface ExtensionPoint<T> {
   readonly id: string

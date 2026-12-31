@@ -624,8 +624,6 @@ Each file is a 4-byte big-endian header length, a JSON header, then the raw mess
 
 - `queueStoreRef` (`queue.store`): the `ServiceRef` the server provides.
 - `hintQueue(store, target)`, `QUEUE_HINT`, `isQueueHint`, `QueueHintMessage`, `QueueHintTarget`.
-- `queueStoresExtensionPoint` (`queue.stores`): register another queue store driver by name.
-- `outboundTransportsExtensionPoint` (`queue.outboundTransports`): register an `OutboundTransport`.
 - `createFsQueueStore(options)`, `FsQueueStore`, `FsQueueStoreOptions` (`dir`, `host`, `clock`, `log`, `fsync`,
   `onAttemptEnd`, `commitMs` 5 min, `watch`, `exclusive`, `partition`, `admin`, `rescanMs` 30 s, `tmpMaxAgeMs` 1 h);
   `FsQueueStore.applyAdmin`, `QueueAdminOp`; `partitionOf(id, count)`; `makeAddress` (the core `Address` over plain fields, for stores that keep items as data).
@@ -1341,7 +1339,7 @@ without the directory, web sessions or their dependencies. `haraka-suite/auth` r
   `createSaslService`.
 - Passwords: scrypt PHC strings and OpaqueString normalisation; SCRAM keys; CRAM-MD5 contexts.
 - The directory interface (`DirectoryBackend`, `Principal`, …) and the refs `saslServiceRef`, `directoryServiceRef`,
-  `authFailureSinkRef`, `authPolicyRef` (the server's auth.ini policy, which every auth plugin's `Authenticator` takes), with the extension points for mechanisms and directory backends.
+  `authFailureSinkRef`, `authPolicyRef` (the server's auth.ini policy, which every auth plugin's `Authenticator` takes).
 
 The v3 `auth/*` plugins in `haraka/plugin-bundled` build their `Authenticator` from it. `haraka-suite/auth`'s README
 describes the behaviour in full.

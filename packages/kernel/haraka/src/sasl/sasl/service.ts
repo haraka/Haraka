@@ -10,7 +10,7 @@ export interface SaslServiceOptions {
 }
 
 export interface SaslServiceImpl extends SaslService {
-  /** Adds a mechanism (`saslMechanismsExtensionPoint`); a later one with the same name replaces it. */
+  /** Adds a mechanism; a later one with the same name replaces it. */
   add(mechanism: SaslMechanism): void
 }
 

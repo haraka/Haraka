@@ -181,8 +181,8 @@ person without the role gets 403.
 - Routes live under `/api/v1`. A plugin cannot register under another prefix, so there is no `/api/v2`.
 - `:name` matches one segment. There is no wildcard. The case counts. A trailing slash is ignored on the route and on
   the request. The query string is not part of the path: read `new URL(request.url).searchParams`.
-- Use letters, digits, `-`, `_` and `/` in a path. The matcher builds a regular expression from it and does not escape
-  other characters.
+- Every character outside `:name` is literal: `.` and `+` match themselves. The match runs on the path as sent, so a
+  route with a character a URL encodes (space, `?`, `^`, `{`, `}`) is never reached.
 - Pick your own first segment (`/x/…`, or the plugin's name). The core routes are `livez`, `readyz`, `metrics`,
   `explain`, `queue` and `outbound`. Services mount `directory`, `me`, `bans`, `accounts`, `oauth`, `lists`,
   `retention`, `onboard`, `todo`, `inject`, `store` and `suppression`.
