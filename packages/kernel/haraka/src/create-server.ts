@@ -89,6 +89,8 @@ import {
   tlsSchema,
 } from './config.ts'
 import { systemResolver } from './dns.ts'
+import { redisConfigSchema } from '#redis'
+import { createRedisService, redisServiceRef } from './redis/service.ts'
 import type { HarakaExtension } from './extension.ts'
 import { RENAMED_SERVICES, SUITE_HINT, SUITE_SERVICES } from './suite-names.ts'
 import { createHookTable } from './hook-table.ts'
@@ -293,6 +295,11 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
   if (!injected.has(dnsServiceRef.id)) registry.provide(dnsServiceRef, systemResolver())
   if (!injected.has(clockServiceRef.id))
     registry.provide(clockServiceRef, { now: Date.now, monotonic: () => performance.now() })
+  if (!injected.has(redisServiceRef.id)) {
+    const redis = createRedisService(await loader.load('redis.ini', redisConfigSchema), log.child({ origin: 'redis' }))
+    registry.provide(redisServiceRef, redis.client)
+    teardown.push(() => redis.close())
+  }
   if (!injected.has(authPolicyRef.id)) registry.provide(authPolicyRef, await readAuthPolicy(loader))
   const redirectOn = httpOn && (httpCfg.redirect.enabled ?? (httpCfg.static.root !== '' && httpCfg.main.tls))
   if (redirectOn) registry.provide(plainHttpRef, { port: httpCfg.redirect.port })

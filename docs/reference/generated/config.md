@@ -16,6 +16,7 @@ verdict rules over the plugin's findings.
 | [`tls.ini`](#tlsini) | schema |
 | [`http.ini`](#httpini) | schema |
 | [`queue.ini`](#queueini) | schema |
+| [`redis.ini`](#redisini) | schema |
 | [`log.ini`](#logini) | schema |
 | [`me`](#me) | no schema |
 | [`services`](#services) | no schema |
@@ -281,6 +282,29 @@ Keys from [`queueShape`](../../../packages/kernel/haraka/src/config.ts).
 | `[bodies] path_style` | `bool` | `false` | `<endpoint>/<bucket>/<key>` URLs, which most S3-compatible servers other than AWS need. |
 
 Also read without a schema (`haraka`): `[main] store` and `[postgres] url`, the defaults of suppression.ini `store = auto`.
+
+### `redis.ini`
+
+Read by `haraka`.
+
+Keys from [`redisConfigShape`](../../../packages/kernel/haraka/src/redis/config.ts).
+
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `[server] host` | `string` | `127.0.0.1` | Redis or Valkey host. |
+| `[server] port` | `int` | `6379` |  |
+| `[server] db` | `int` | unset | The database to SELECT (v3: `database`, also read). Unset: 0. |
+| `[server] database` | `int` | unset |  |
+| `[server] username` | `string` | unset | Redis ACL user. Unset: the default user. |
+| `[server] password` | `secret` | unset |  |
+| `[opts] username` | `string` | unset | Where v3 puts the password and database; `[server]` wins. |
+| `[opts] password` | `secret` | unset |  |
+| `[opts] db` | `int` | unset |  |
+| `[opts] database` | `int` | unset |  |
+
+v3, not used by v4: `[pubsub] <key>`: v4 has no pub/sub service for plugins.
+
+v3, not used by v4: `[server] path`, `[opts] path`, `[server] tls`, `[opts] tls`, `[server] connectTimeout`, `[opts] connectTimeout`, `[server] noDelay`, `[opts] noDelay`, `[server] keepAlive`, `[opts] keepAlive`, `[server] reconnectStrategy`, `[opts] reconnectStrategy`: the connection is plain TCP to `host` and `port`; it times out after five seconds and reconnects with a growing delay.
 
 ### `log.ini`
 

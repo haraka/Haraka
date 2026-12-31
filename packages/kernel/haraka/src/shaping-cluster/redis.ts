@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { createRedisClient, type RedisClient, type RedisEndpointOptions } from '#redis'
+import { createRedisClient, type RawRedisClient, type RedisEndpointOptions } from '#redis'
 import {
   alreadyFired,
   fireOverride,
@@ -69,7 +69,7 @@ const DAY = 86_400_000
  * warm-up counts are written by compare-and-swap, so two hosts writing at once both count.
  */
 class RedisShapingStore implements ShapingStore {
-  readonly #client: RedisClient
+  readonly #client: RawRedisClient
   readonly #prefix: string
   readonly #overrides: string
 

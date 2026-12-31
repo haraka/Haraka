@@ -1,14 +1,15 @@
 ---
-sourceHash: "77bd0d26277e"
+sourceHash: "4e55f8c60a4f"
 sections:
   "writing-a-plugin": "4301f912654a"
   "set-up-a-project": "d2fc448a0f0a"
   "the-native-plugin": "37037f013394"
-  "what-to-import": "420066b03117"
+  "what-to-import": "574e6088e3ac"
   "notes": "41a7e5f265ae"
   "test-it": "fa5fd71bdbef"
   "install-it": "7d3ae9e7db4d"
   "config-files": "950f8f21ddc8"
+  "redis": "c316541d17eb"
   "a-service-plugin-video-calls-for-bookings": "15982bea7fd5"
   "extension-points": "ab63f3353ee6"
   "backing-up-what-a-plugin-stores": "cb7f959c4409"
@@ -134,6 +135,7 @@ Tout autre sous-chemin du paquet (`haraka/core`, `haraka/queue`, `haraka/redis`,
 modules complémentaires les utilisent, et ils peuvent changer dans n’importe quelle version.
 [La liste](../../../../packages/kernel/haraka/README.md#internal-subpaths) (en anglais) se trouve dans le README du paquet.
 `haraka/redis` est un client brut : un module d’extension qui l’importe doit épingler la version de `haraka`.
+Un module qui a besoin de Redis importe plutôt `redisServiceRef` depuis `haraka` : voir [Redis](#redis).
 
 ## Les notes {#notes}
 
@@ -434,6 +436,108 @@ listeners: mx 127.0.0.1:0
 ```
 
 Seules les clés ini sont vérifiées ainsi : les valeurs d’un fichier json ou yaml le sont, et la vérification précise que ses clés ne le sont pas.
+
+## Redis {#redis}
+
+Un module d’extension qui garde un état entre les connexions et les processus de travail, comme un compteur ou une liste
+d’expéditeurs connus, demande le service Redis. Le serveur le fournit : le module importe `redisServiceRef` depuis `haraka`
+et obtient le client par `env.services` ou `ctx.services`. Valkey convient aussi.
+
+Le module `conn_count` refuse les connexions d’une adresse au-delà de `max` en `window` secondes. `plugins/conn_count.ts` :
+
+```ts
+import { definePlugin, redisServiceRef, tempfail } from 'haraka'
+
+export default definePlugin({
+  name: 'conn_count',
+  config: {
+    file: 'conn_count.ini',
+    schema: { main: { max: 'int=3', window: 'int=60' } },
+  },
+  hooks: {
+    async connect(ctx) {
+      const redis = ctx.services.get(redisServiceRef)
+      const key = `conn_count:${ctx.session.remote.ip}`
+      const [count] = await redis.multi().incr(key).expire(key, ctx.config.main.window).exec()
+      if (count > ctx.config.main.max) return tempfail(421, '4.7.0', 'Too many connections from your address')
+    },
+  },
+})
+```
+
+`conn_count.ini` :
+
+```ini
+[main]
+max = 3
+window = 60
+```
+
+`multi()` envoie les deux commandes en une seule transaction. Chaque nouvelle connexion relance l’expiration : une adresse
+qui continue de se connecter reste comptée.
+
+### Où se trouve le serveur {#where-the-server-is}
+
+Le serveur lit `redis.ini`, le fichier du `haraka-plugin-redis` de v3 : une installation v3 garde son fichier.
+`config/redis.ini` :
+
+```ini
+[server]
+host = 127.0.0.1
+port = 6379
+db = 2
+
+[opts]
+password = secret
+```
+
+- Clés de `[server]` : `host` (`127.0.0.1`), `port` (`6379`), `db` (le `database` de v3 est lu aussi; 0 par défaut),
+  `username`, `password`.
+- `[opts]` accepte `username`, `password`, `db` et `database`, comme en v3. Une clé de `[server]` l’emporte.
+- `[pubsub]` et les options de socket de node-redis (`path`, `tls`, …) ne sont pas lues. La connexion est en TCP simple,
+  vers un seul serveur : ni TLS, ni Cluster, ni Sentinel.
+- Une modification du fichier s’applique sans redémarrage. Un nouvel hôte, un nouveau port ou une nouvelle identité fait
+  que la commande suivante se connecte au nouveau serveur.
+
+### Ce que fait le client {#what-the-client-does}
+
+- Le serveur se connecte quand un module exécute sa première commande. Si aucun module ne demande Redis, le serveur
+  n’ouvre aucune connexion.
+- Chaque processus de travail a sa propre connexion.
+- Les réponses sont des chaînes. Une valeur est stockée telle qu’on la donne : un nombre est stocké en chiffres, et rien
+  n’est converti en JSON ni depuis JSON.
+- Si la connexion tombe, le client se reconnecte avec un délai croissant (de 100 ms à 5 s). Les commandes échouent
+  aussitôt pendant l’attente. Une commande en cours quand la connexion tombe échoue aussi, et Redis a pu l’exécuter.
+- Une commande est rejetée avec une `HarakaError`. `REDIS_COMMAND` signifie que Redis l’a refusée (mauvais type, erreur de
+  syntaxe). `REDIS_UNAVAILABLE` signifie qu’il n’y a pas de réponse (`temporary` est vrai) et nomme l’hôte et le port. Un
+  crochet qui lève une erreur reçoit le [451](#the-native-plugin) habituel, ou 421 depuis `connect`.
+- Le serveur ferme la connexion à l’arrêt, après les commandes en cours.
+
+### Les commandes {#commands}
+
+Des méthodes typées, dont les clés sont des `string`; la valeur de `set` et de `hset` peut être une chaîne ou un nombre :
+
+| Méthode | Redis | Réponse |
+| ------- | ----- | ------- |
+| `get(key)` | GET | `string \| null` |
+| `set(key, value, ttlSeconds?)` | SET [EX] | |
+| `del(...keys)` | DEL | nombre de clés supprimées |
+| `incr(key, by = 1)` | INCRBY | le nouveau `number`; aucune expiration n’est posée |
+| `expire(key, seconds)` | EXPIRE | `boolean` |
+| `ttl(key)` | TTL | secondes; -1 sans expiration, -2 sans clé |
+| `mget(...keys)` | MGET | `(string \| null)[]` |
+| `hget(key, field)` | HGET | `string \| null` |
+| `hset(key, { field: value })` | HSET | nombre de nouveaux champs |
+| `hgetall(key)` | HGETALL | `Record<string, string>`, `{}` sans clé |
+| `hincrby(key, field, by = 1)` | HINCRBY | le nouveau `number` |
+| `hdel(key, ...fields)` | HDEL | nombre de champs supprimés |
+
+`command(['ZADD', key, 1, 'member'])` exécute toute autre commande et renvoie sa réponse brute. `multi()` met en file les
+mêmes méthodes et `command`, et `exec()` renvoie les réponses dans l’ordre, chacune typée comme sa méthode. Une commande
+qui échoue fait rejeter `exec()`, et les autres ont été exécutées : Redis n’annule rien.
+
+Un module d’extension qui a besoin de publication-abonnement ou d’une fonction de Redis hors de ce client garde sa propre
+bibliothèque.
 
 ## Un module d’extension de service : appels vidéo pour les réservations {#a-service-plugin-video-calls-for-bookings}
 
