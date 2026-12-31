@@ -93,6 +93,35 @@ words = lottery, prize
 strict = ann@example.com
 ```
 
+## Notes
+
+Notes carry a value from one plugin to the next. `ctx.session.notes` lives as long as the connection,
+`ctx.txn.notes` as long as the transaction, and a v3 plugin sees the same values as `connection.notes` and
+`transaction.notes`. A typed key is the recommended way:
+
+```ts
+import { defineNote } from "haraka";
+
+const score = defineNote<number>("score", "session", () => 0);
+
+ctx.session.notes.set(score, ctx.session.notes.ensure(score) + 1);
+const now = ctx.session.notes.get(score); // number | undefined
+```
+
+A key is `"session"` or `"transaction"` scoped, and using it on the other scope throws. A name works too, as in v3,
+and shares the store with the typed keys. Read by name, a note is `unknown`:
+
+```ts
+ctx.session.notes.seen_greeting = true;
+const seen = ctx.session.notes.seen_greeting === true;
+delete ctx.session.notes.seen_greeting;
+```
+
+`notes.get("a.b")` and `notes.set("a.b", value)` take a dot path, create the objects on the way and read `undefined`
+from a missing one, as `haraka-notes` does. `get`, `set`, `ensure`, `delete` and `legacy` are the API: assigning or
+deleting one of them as a note name throws (v3 notes cannot hold them either). A transaction note that is not JSON
+(a `Map`, a function, a cycle) is dropped when the message is queued; typed keys only allow JSON values.
+
 ## Test it
 
 Replace `test/subject_filter.test.ts`. The test runs the real SMTP server in-process, with the config as objects
