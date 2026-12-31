@@ -52,7 +52,7 @@ import { Expansion, sameMailbox, type Target, withSkipped } from './expansion.ts
 import { jsonNotes, tryDirectLocal } from '../queue-default.ts'
 import { authservId, forgedOwnArNote, ORIGINAL_AR, sessionAuthResults } from '../mailauth/authserv.ts'
 import { recordSenderAuth, refusalDecision } from './backscatter.ts'
-import { mapReply } from './replies.ts'
+import { legacyVerdictOf, mapReply } from './replies.ts'
 import type { BodyBudget, MessageBody, SpoolSettings } from './body.ts'
 import type { FilterOutcome } from './body-filter.ts'
 import { credentialProbe } from './credentials.ts'
@@ -579,7 +579,8 @@ export class SessionDriver implements CompatHost {
     const out =
       verb === 'HELO' ? await this.#rt.kernel.decide('helo', s, host) : await this.#rt.kernel.decide('ehlo', s, host)
     const hook = verb === 'HELO' ? 'helo' : 'ehlo'
-    if (out.decision && out.decision.action !== 'accept') {
+    // v3 helo_respond/ehlo_respond have no DISCONNECT case: it takes the default, so the hello stands and is answered
+    if (out.decision && out.decision.action !== 'accept' && legacyVerdictOf(out.decision) !== 'DISCONNECT') {
       s.state.hello = { verb: null, host: null }
       s.state.esmtp = false
       this.#answer(hook, out.decision, out.decidedBy)

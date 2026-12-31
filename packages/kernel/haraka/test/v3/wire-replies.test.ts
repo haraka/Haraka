@@ -131,6 +131,30 @@ describe('the code a v3 verdict writes, hook by hook', () => {
   }
 })
 
+describe('a v3 DISCONNECT at helo or ehlo', () => {
+  // connection.js helo_respond/ehlo_respond: only the refusals have a case; DISCONNECT takes the default, the hello
+  for (const [hook, greet] of [
+    ['helo', 'HELO client.test'],
+    ['ehlo', 'EHLO client.test'],
+  ] as const) {
+    it(`${hook}: answers the hello as CONT does and keeps the session`, async () => {
+      const cont = await wire(hook, 'CONT')
+      const out = await wire(hook, 'DISCONNECT')
+      assert.deepEqual(out, cont)
+      assert.match(out.reply, /^250[ -]mx\.test Hello /)
+      if (hook === 'ehlo') assert.match(out.reply, /\n250[ -]PIPELINING/)
+
+      const notes = registry.server.notes as { plan?: unknown }
+      notes.plan = { hook, verdict: 'DISCONNECT' }
+      const c = await Client.connect(port)
+      await c.read()
+      assert.match(await c.send(greet), /^250/)
+      assert.match(await c.send('MAIL FROM:<sender@remote.test>'), /^250/)
+      c.close()
+    })
+  }
+})
+
 describe('replies of the queue hooks', () => {
   // connection.js queue_respond/queue_outbound_respond: every reply ends in the transaction id
   const withId = /^\d{3} .+ \([^()\s]+\)$/
