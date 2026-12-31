@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import * as constants from '@haraka/constants'
+import { legacyReplyTable, type LegacyVerdict, type ReplyRule, type RespondHook } from '@haraka/smtp'
 import type { Action, Decision, HookInfo } from 'haraka/core'
 import { legacyDecision, type LegacyResult } from 'haraka/v3'
 import { suite } from 'haraka-suite'
@@ -185,8 +186,60 @@ const outcome = (d: Decision | object): string => {
   return [r.action, r.code, r.disconnect ? 'and disconnect' : ''].filter(Boolean).join(' ')
 }
 
-/** What each v3 return code does at a hook: the hook's own `<hook>_respond`, else the generic mapping. */
+/** The decision a verdict becomes: a hook that cannot carry it treats the verdict as `CONT`. */
+const VERDICT_ACTION: Partial<Record<LegacyVerdict, Action>> = {
+  OK: 'accept',
+  DENY: 'reject',
+  DENYSOFT: 'tempfail',
+  DENYDISCONNECT: 'reject',
+  DENYSOFTDISCONNECT: 'tempfail',
+  DISCONNECT: 'disconnect',
+}
+
+const isRespondHook = (hook: string): hook is RespondHook => hook in legacyReplyTable
+
+/** One cell of the SMTP reply table: the wire reply, and what happens to the session after it. */
+function replyOutcome(rule: ReplyRule): string {
+  if (rule.code === null) return rule.effects.includes('no-reply') ? 'no reply' : 'next phase'
+  // a refused session cannot stay in the loop at 421 (RFC 5321 §3.1: 421 closes)
+  const loops = rule.effects.includes('loop') && rule.code !== 421
+  const after =
+    rule.effects.includes('close') || (rule.effects.includes('loop') && !loops)
+      ? ' and disconnect'
+      : loops
+        ? ', then 503 until QUIT'
+        : ''
+  return `${rule.code}${after}`
+}
+
+/** The verdicts a hook may carry: its decisions, and `accept` where a verdict provides the value (`queue` OK). */
+export const carried = (info: HookInfo<never>): Action[] => [
+  ...(info.decisions ?? []),
+  ...(info.kind === 'provide' ? (['accept'] as const) : []),
+]
+
+/** The reply-table cell each verdict gets at an SMTP hook, as the session writes it; a verdict without one acts as `CONT`. */
+export function smtpReplies(hook: RespondHook, allowed: readonly Action[]): Partial<Record<LegacyVerdict, ReplyRule>> {
+  const cells = legacyReplyTable[hook] as Partial<Record<LegacyVerdict, ReplyRule>>
+  const out: Partial<Record<LegacyVerdict, ReplyRule>> = {}
+  for (const name of Object.keys(V3_CODES) as LegacyVerdict[]) {
+    const rule = cells[name]
+    const action = VERDICT_ACTION[name]
+    if (rule !== undefined && action !== undefined && allowed.includes(action)) out[name] = rule
+  }
+  return out
+}
+
+const smtpCodes = (hook: RespondHook, allowed: readonly Action[]): string[] => {
+  const out = Object.entries(smtpReplies(hook, allowed)).map(([name, rule]) => `${code(name)} → ${replyOutcome(rule)}`)
+  const { code: cont } = legacyReplyTable[hook].CONT
+  // a refusing default is the surprising one: `rcpt` 550, `queue` 451
+  return cont !== null && cont >= 400 ? [...out, `${code('CONT')} → ${cont}`] : out
+}
+
+/** What each v3 return code does at a hook: the reply the SMTP session writes, else the hook's own `<hook>_respond`, else the generic mapping. */
 export function v3Codes(hook: string, sig: V3Signature, decisions: readonly Action[]): string[] {
+  if (isRespondHook(hook)) return smtpCodes(hook, decisions)
   const out: string[] = []
   // a transform hook's first argument is the value it transforms: route's is a Destination
   const args =
@@ -245,6 +298,7 @@ export async function hooksPage(): Promise<string> {
       'command hooks (`vrfy`, `noop`, `rset`, `quit`) run when the client sends the command.',
       'A native handler is `(ctx, ...arguments)`; returning nothing continues. A v3 plugin registers',
       '`hook_<name>(next, <object>, params)` and answers with `next(<code>, msg)`; `CONT` continues.',
+      'An SMTP hook lists the reply code each v3 verdict writes to the client; a verdict not listed acts as `CONT`.',
       'The maps of IMAP, the store, local delivery and groupware fire only in haraka-suite.',
     ].join('\n'),
     '## Hook kinds',
@@ -263,7 +317,7 @@ export async function hooksPage(): Promise<string> {
       const sig = v3[h.name]
       if (sig) {
         const params = v3Params(sig, h)
-        const codes = v3Codes(h.name, sig, info.decisions ?? [])
+        const codes = v3Codes(h.name, sig, carried(info))
         lines.push(
           `- v3: ${code(`hook_${h.name}(next, ${sig.on}${params ? ', params' : ''})`)}${params ? `, params: ${params}` : ''}${codes.length ? `; ${codes.join(', ')}` : ''}`,
         )

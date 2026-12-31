@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import type { Action } from 'haraka/core'
 import { suite } from 'haraka-suite'
 import { builtinPlugins } from '../packages/kernel/haraka/src/create-server.ts'
 import { createHookTable } from '../packages/kernel/haraka/src/hook-table.ts'
@@ -192,6 +193,25 @@ test('v3 codes follow the hook: the generic mapping where it may decide, its own
   assert.deepEqual(v3Codes('queue_ok', v3.queue_ok as never, []), [])
   assert.deepEqual(v3Codes('send_email', v3.send_email as never, []), ['`DELAY` → tempfail 451'])
   assert.ok(v3Codes('get_mx', v3.get_mx as never, []).includes('`OK` → the value'))
+})
+
+test('v3 codes of an SMTP hook come from the reply table: the reply written, a refusing CONT, no other verdict', () => {
+  const v3 = v3Hooks(new WeakMap())
+  const all: Action[] = ['accept', 'reject', 'tempfail', 'disconnect']
+  assert.deepEqual(v3Codes('queue', v3.queue as never, [...all, 'discard']), [
+    '`OK` → next phase',
+    '`DENY` → 550',
+    '`DENYSOFT` → 450',
+    '`DENYDISCONNECT` → 550 and disconnect',
+    '`DENYSOFTDISCONNECT` → 421 and disconnect',
+    '`CONT` → 451',
+  ])
+  assert.ok(v3Codes('connect', v3.connect as never, all).includes('`DENYSOFT` → 421 and disconnect'))
+  assert.ok(v3Codes('connect', v3.connect as never, all).includes('`DENY` → 554, then 503 until QUIT'))
+  // a hook that cannot carry tempfail ignores DENYSOFT
+  assert.deepEqual(v3Codes('max_data_exceeded', v3.max_data_exceeded as never, ['reject', 'disconnect']), [
+    '`CONT` → 552',
+  ])
 })
 
 test('a v3 hook whose params are neither the first argument nor none needs a doc', async () => {

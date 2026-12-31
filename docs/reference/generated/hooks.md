@@ -6,6 +6,7 @@ Every hook a server fires, by hook map, in the order the map declares them, whic
 command hooks (`vrfy`, `noop`, `rset`, `quit`) run when the client sends the command.
 A native handler is `(ctx, ...arguments)`; returning nothing continues. A v3 plugin registers
 `hook_<name>(next, <object>, params)` and answers with `next(<code>, msg)`; `CONT` continues.
+An SMTP hook lists the reply code each v3 verdict writes to the client; a verdict not listed acts as `CONT`.
 The maps of IMAP, the store, local delivery and groupware fire only in haraka-suite.
 
 ## Hook kinds
@@ -82,14 +83,14 @@ Provides the verified PTR name, or null.
 - Kind: provide; context: `SessionContext`
 - Arguments: none
 - Returns: a `string | null`, `reject`, `tempfail`, `disconnect`
-- v3: `hook_lookup_rdns(next, connection)`; `DENY` → reject 550, `DENYSOFT` → tempfail 450, `DENYDISCONNECT` → reject 550 and disconnect, `DENYSOFTDISCONNECT` → tempfail 421 and disconnect, `DISCONNECT` → disconnect
+- v3: `hook_lookup_rdns(next, connection)`; `OK` → next phase, `DENY` → 554, then 503 until QUIT, `DENYSOFT` → 421 and disconnect, `DENYDISCONNECT` → 554 and disconnect, `DENYSOFTDISCONNECT` → 421 and disconnect, `DISCONNECT` → 554 and disconnect
 
 ### connect
 
 - Kind: decide; context: `SessionContext`
 - Arguments: none
 - Returns: `accept`, `reject`, `tempfail`, `disconnect`
-- v3: `hook_connect(next, connection)`; `OK` → accept, `DENY` → reject 554, `DENYSOFT` → tempfail 450, `DENYDISCONNECT` → reject 554 and disconnect, `DENYSOFTDISCONNECT` → tempfail 421 and disconnect, `DISCONNECT` → disconnect
+- v3: `hook_connect(next, connection)`; `DENY` → 554, then 503 until QUIT, `DENYSOFT` → 421 and disconnect, `DENYDISCONNECT` → 554 and disconnect, `DENYSOFTDISCONNECT` → 421 and disconnect, `DISCONNECT` → 554 and disconnect
 
 ### capabilities
 
@@ -107,21 +108,21 @@ EHLO keywords, e.g. `['PIPELINING', 'SIZE 26214400']`.
 - Kind: decide; context: `SessionContext`
 - Arguments: `verb: string, rest: string`
 - Returns: `reject`, `tempfail`, `disconnect`, `reply`
-- v3: `hook_unrecognized_command(next, connection, params)`, params: `[verb, rest]`; `DENY` → reject 550, `DENYSOFT` → tempfail 450, `DENYDISCONNECT` → reject 550 and disconnect, `DENYSOFTDISCONNECT` → tempfail 421 and disconnect, `DISCONNECT` → disconnect
+- v3: `hook_unrecognized_command(next, connection, params)`, params: `[verb, rest]`; `DENY` → 500, `DENYDISCONNECT` → 521 and disconnect, `DENYSOFTDISCONNECT` → 421 and disconnect, `CONT` → 500
 
 ### helo
 
 - Kind: decide; context: `SessionContext`
 - Arguments: `host: string`
 - Returns: `accept`, `reject`, `tempfail`, `disconnect`
-- v3: `hook_helo(next, connection, params)`, params: `host: string`; `OK` → accept, `DENY` → reject 550, `DENYSOFT` → tempfail 450, `DENYDISCONNECT` → reject 550 and disconnect, `DENYSOFTDISCONNECT` → tempfail 421 and disconnect, `DISCONNECT` → disconnect
+- v3: `hook_helo(next, connection, params)`, params: `host: string`; `DENY` → 550, `DENYSOFT` → 450, `DENYDISCONNECT` → 550 and disconnect, `DENYSOFTDISCONNECT` → 421 and disconnect
 
 ### ehlo
 
 - Kind: decide; context: `SessionContext`
 - Arguments: `host: string`
 - Returns: `accept`, `reject`, `tempfail`, `disconnect`
-- v3: `hook_ehlo(next, connection, params)`, params: `host: string`; `OK` → accept, `DENY` → reject 550, `DENYSOFT` → tempfail 450, `DENYDISCONNECT` → reject 550 and disconnect, `DENYSOFTDISCONNECT` → tempfail 421 and disconnect, `DISCONNECT` → disconnect
+- v3: `hook_ehlo(next, connection, params)`, params: `host: string`; `DENY` → 550, `DENYSOFT` → 450, `DENYDISCONNECT` → 550 and disconnect, `DENYSOFTDISCONNECT` → 421 and disconnect
 
 ### auth
 
@@ -138,7 +139,7 @@ The transaction exists before this hook runs.
 - Kind: decide; context: `TransactionContext<B>`
 - Arguments: `from: Address, params: EsmtpParams`
 - Returns: `accept`, `reject`, `tempfail`, `disconnect`
-- v3: `hook_mail(next, connection, params)`, params: `[from, esmtp_params]`; `OK` → accept, `DENY` → reject 550, `DENYSOFT` → tempfail 450, `DENYDISCONNECT` → reject 550 and disconnect, `DENYSOFTDISCONNECT` → tempfail 421 and disconnect, `DISCONNECT` → disconnect
+- v3: `hook_mail(next, connection, params)`, params: `[from, esmtp_params]`; `DENY` → 550, `DENYSOFT` → 450, `DENYDISCONNECT` → 550 and disconnect, `DENYSOFTDISCONNECT` → 421 and disconnect
 
 ### rcpt
 
@@ -147,21 +148,21 @@ CONT with no relaying and no accept = 550 "I cannot deliver mail for …" (v3 de
 - Kind: decide; context: `TransactionContext<B>`
 - Arguments: `rcpt: Recipient`
 - Returns: `accept`, `reject`, `tempfail`, `disconnect`
-- v3: `hook_rcpt(next, connection, params)`, params: `[rcpt, esmtp_params]`; `OK` → accept, `DENY` → reject 550, `DENYSOFT` → tempfail 450, `DENYDISCONNECT` → reject 550 and disconnect, `DENYSOFTDISCONNECT` → tempfail 421 and disconnect, `DISCONNECT` → disconnect
+- v3: `hook_rcpt(next, connection, params)`, params: `[rcpt, esmtp_params]`; `OK` → next phase, `DENY` → 550, `DENYSOFT` → 450, `DENYDISCONNECT` → 550 and disconnect, `DENYSOFTDISCONNECT` → 421 and disconnect, `CONT` → 550
 
 ### rcpt_ok
 
 - Kind: decide; context: `TransactionContext<B>`
 - Arguments: `rcpt: Recipient`
 - Returns: `accept`, `reject`, `tempfail`, `disconnect`
-- v3: `hook_rcpt_ok(next, connection, params)`, params: the recipient; `OK` → accept, `DENY` → reject 550, `DENYSOFT` → tempfail 450, `DENYDISCONNECT` → reject 550 and disconnect, `DENYSOFTDISCONNECT` → tempfail 421 and disconnect, `DISCONNECT` → disconnect
+- v3: `hook_rcpt_ok(next, connection, params)`, params: the recipient; `DENY` → 550, `DENYSOFT` → 450, `DENYDISCONNECT` → 550 and disconnect, `DENYSOFTDISCONNECT` → 421 and disconnect
 
 ### data
 
 - Kind: decide; context: `TransactionContext<B>`
 - Arguments: none
 - Returns: `accept`, `reject`, `tempfail`, `disconnect`
-- v3: `hook_data(next, connection)`; `OK` → accept, `DENY` → reject 554, `DENYSOFT` → tempfail 451, `DENYDISCONNECT` → reject 554 and disconnect, `DENYSOFTDISCONNECT` → tempfail 421 and disconnect, `DISCONNECT` → disconnect
+- v3: `hook_data(next, connection)`; `DENY` → 554, `DENYSOFT` → 451, `DENYDISCONNECT` → 554 and disconnect, `DENYSOFTDISCONNECT` → 421 and disconnect
 
 ### body_filter
 
@@ -176,14 +177,14 @@ NEW (v3 `add_body_filter`). Rewrites one decoded body part (text/* or message/*,
 - Kind: decide; context: `TransactionContext<B>`
 - Arguments: none
 - Returns: `accept`, `reject`, `tempfail`, `disconnect`, `discard`, `quarantine`
-- v3: `hook_data_post(next, connection)`; `OK` → accept, `DENY` → reject 554, `DENYSOFT` → tempfail 451, `DENYDISCONNECT` → reject 554 and disconnect, `DENYSOFTDISCONNECT` → tempfail 421 and disconnect, `DISCONNECT` → disconnect
+- v3: `hook_data_post(next, connection)`; `DENY` → 550, `DENYSOFT` → 450, `DENYDISCONNECT` → 550 and disconnect, `DENYSOFTDISCONNECT` → 421 and disconnect
 
 ### max_data_exceeded
 
 - Kind: decide; context: `TransactionContext<B>`
 - Arguments: none
 - Returns: `reject`, `disconnect`
-- v3: `hook_max_data_exceeded(next, connection)`; `DENY` → reject 550, `DENYDISCONNECT` → reject 550 and disconnect, `DISCONNECT` → disconnect
+- v3: `hook_max_data_exceeded(next, connection)`; `CONT` → 552
 
 ### queue
 
@@ -192,7 +193,7 @@ First provider takes the message (v3 OK). Nothing provided = 451 "Queuing declin
 - Kind: provide; context: `TransactionContext<B>`
 - Arguments: none
 - Returns: a `QueueReceipt`, `reject`, `tempfail`, `disconnect`, `discard`, `quarantine`
-- v3: `hook_queue(next, connection)`; `DENY` → reject 554, `DENYSOFT` → tempfail 451, `DENYDISCONNECT` → reject 554 and disconnect, `DENYSOFTDISCONNECT` → tempfail 421 and disconnect, `DISCONNECT` → disconnect
+- v3: `hook_queue(next, connection)`; `OK` → next phase, `DENY` → 550, `DENYSOFT` → 450, `DENYDISCONNECT` → 550 and disconnect, `DENYSOFTDISCONNECT` → 421 and disconnect, `CONT` → 451
 
 ### queue_outbound
 
@@ -201,7 +202,7 @@ As `queue`, for relaying transactions; default provider is the v4 outbound queue
 - Kind: provide; context: `TransactionContext<B>`
 - Arguments: none
 - Returns: a `QueueReceipt`, `reject`, `tempfail`, `disconnect`, `discard`, `quarantine`
-- v3: `hook_queue_outbound(next, connection)`; `DENY` → reject 554, `DENYSOFT` → tempfail 451, `DENYDISCONNECT` → reject 554 and disconnect, `DENYSOFTDISCONNECT` → tempfail 421 and disconnect, `DISCONNECT` → disconnect
+- v3: `hook_queue_outbound(next, connection)`; `OK` → next phase, `DENY` → 550, `DENYSOFT` → 450, `DENYDISCONNECT` → 550 and disconnect, `DENYSOFTDISCONNECT` → 421 and disconnect
 
 ### queue_ok
 
@@ -217,14 +218,14 @@ The argument native handlers get; the legacy stage passes none (v3 `vrfy` gets n
 - Kind: decide; context: `SessionContext`
 - Arguments: `argument: string`
 - Returns: `accept`, `reject`, `tempfail`, `disconnect`
-- v3: `hook_vrfy(next, connection, params)`, params: `argument: string`; `OK` → accept, `DENY` → reject 550, `DENYSOFT` → tempfail 450, `DENYDISCONNECT` → reject 550 and disconnect, `DENYSOFTDISCONNECT` → tempfail 421 and disconnect, `DISCONNECT` → disconnect
+- v3: `hook_vrfy(next, connection, params)`, params: `argument: string`; `OK` → 250, `DENY` → 550, `DENYSOFT` → 450, `DENYDISCONNECT` → 550 and disconnect, `DENYSOFTDISCONNECT` → 421 and disconnect
 
 ### noop
 
 - Kind: decide; context: `SessionContext`
 - Arguments: none
 - Returns: `reject`, `tempfail`, `disconnect`
-- v3: `hook_noop(next, connection)`; `DENY` → reject 550, `DENYSOFT` → tempfail 450, `DENYDISCONNECT` → reject 550 and disconnect, `DENYSOFTDISCONNECT` → tempfail 421 and disconnect, `DISCONNECT` → disconnect
+- v3: `hook_noop(next, connection)`; `DENY` → 500, `DENYDISCONNECT` → 500 and disconnect
 
 ### rset
 
