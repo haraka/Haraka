@@ -52,12 +52,33 @@ const spfInput = (ctx: TransactionCtx<AuthConfig>): SpfInput => ({
 type Result = 'pass' | 'fail' | 'softfail' | 'neutral' | 'none' | 'temperror' | 'permerror' | 'policy'
 const norm = (r: string): Result => r as Result
 
+/** The spelling of haraka-plugin-spf's `spf.result()`, which v3 plugins compare against (karma.ini `result_awards`). */
+const V3_SPF_RESULT: Readonly<Record<string, string>> = {
+  none: 'None',
+  pass: 'Pass',
+  fail: 'Fail',
+  softfail: 'SoftFail',
+  neutral: 'Neutral',
+  temperror: 'TempError',
+  permerror: 'PermError',
+}
+
+const v3SpfResult = (result: string): string => V3_SPF_RESULT[result] ?? `Unknown (${result})`
+
 /**
  * SPF (RFC 7208) on MAIL FROM, or on HELO for the null sender. Findings: `mfrom` (the result), `domain`. No verdict by
  * default: DMARC decides on aligned results, and an SPF `fail` alone breaks forwarding. An operator who wants it
  * sets `mfrom=fail = reject 550 5.7.23` in `spf.ini [policy]`.
+ *
+ * `scope`, `result` and `pass` are haraka-plugin-spf's keys, for v3 plugins that read `results.get('spf')` or subscribe
+ * to results (karma, known-senders, headers, rspamd). Deprecated; kept for compatibility, not frozen.
  */
-export const spfCheck = defineCheck<{ mfrom: Result; domain: string }, 'remote.ip', AuthConfig, 'mail'>({
+export const spfCheck = defineCheck<
+  { mfrom: Result; domain: string; scope: 'mfrom' | 'helo'; result: string; pass: string[] },
+  'remote.ip',
+  AuthConfig,
+  'mail'
+>({
   name: 'spf',
   // v3 skipped private clients (an internal host is in no SPF record); DMARC then has DKIM only
   when: (ctx) => !ctx.remote.isPrivate && !skipForRelay(ctx, ctx.config.skip),
@@ -65,8 +86,16 @@ export const spfCheck = defineCheck<{ mfrom: Result; domain: string }, 'remote.i
   needs: ['remote.ip'],
   config: config('spf.ini'),
   async run(ctx) {
-    const r = await verifySpf(ctx.txn, spfInput(ctx), options(ctx))
-    return { mfrom: norm(r.status.result), domain: r.domain }
+    const input = spfInput(ctx)
+    const r = await verifySpf(ctx.txn, input, options(ctx))
+    const result = norm(r.status.result)
+    return {
+      mfrom: result,
+      domain: r.domain,
+      scope: input.sender === '' ? 'helo' : 'mfrom',
+      result: v3SpfResult(result),
+      pass: result === 'pass' ? [r.domain] : [],
+    }
   },
 })
 
