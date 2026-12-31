@@ -152,6 +152,25 @@ describe('redis service against valkey', () => {
     await assert.rejects(sent.exec(), /once/)
   })
 
+  it('multi() hands back the raw reply of a command without a typed method', async () => {
+    const { service } = await live()
+    const k = unique('rawmulti')
+    assert.deepEqual(await service.client.multi().command(['ZADD', k, 1, 'a']).command(['ZRANGE', k, 0, -1]).exec(), [
+      1,
+      ['a'],
+    ])
+  })
+
+  it('multi() rejects when a watched key changed before it ran', async () => {
+    const { valkey, service } = await live()
+    const other = await serviceFor({ server: { port: valkey.port }, opts: { password: valkey.password } })
+    const k = unique('watched')
+    await service.client.command(['WATCH', k])
+    await other.client.set(k, 'changed')
+    await assert.rejects(service.client.multi().incr(`${k}:n`).exec(), { code: 'REDIS_COMMAND', message: /aborted/ })
+    assert.equal(await service.client.get(`${k}:n`), null, 'nothing ran')
+  })
+
   it('reconnects after the server restarts', async () => {
     const { valkey, service } = await live()
     const k = unique('restart')
@@ -295,6 +314,28 @@ describe('redis.ini', () => {
       await loader.close()
       fs.rmSync(dir, { recursive: true })
     }
+  })
+
+  it('a reload before the first command only changes where the first command connects', async () => {
+    const valkey = await container.get()
+    const k = unique('reload-early')
+    const { dir, loader } = reading(`[server]\nport=${valkey.port}\ndb=4\n[opts]\npassword=${valkey.password}\n`)
+    const service = createRedisService(await loader.load('redis.ini', redisConfigSchema), log)
+    services.push(service)
+    fs.writeFileSync(
+      path.join(dir, 'redis.ini'),
+      `[server]\nport=${valkey.port}\ndb=5\n[opts]\npassword=${valkey.password}\n`,
+    )
+    await loader.reload('redis.ini')
+    await service.client.set(k, 'five')
+    fs.writeFileSync(
+      path.join(dir, 'redis.ini'),
+      `[server]\nport=${valkey.port}\ndb=4\n[opts]\npassword=${valkey.password}\n`,
+    )
+    await loader.reload('redis.ini')
+    assert.equal(await service.client.get(k), null, 'database 4 does not have it')
+    await loader.close()
+    fs.rmSync(dir, { recursive: true })
   })
 
   it('a reload to another server drops the connection and the next command connects to the new one', async () => {
