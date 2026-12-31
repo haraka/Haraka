@@ -1,0 +1,5 @@
+{
+  "name": "dnsbl_lite",
+  "type": "module",
+  "main": "index.ts"
+}

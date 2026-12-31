@@ -42,6 +42,7 @@ import {
   pluginLine,
   readFiles,
   unchecked,
+  type UnknownKey,
   unknownKeys,
   v3Notes,
 } from './config-check.ts'
@@ -224,6 +225,8 @@ const noConfig = (dir: string, extensions: readonly HarakaExtension[]) =>
 
 export interface ConfigReport {
   readonly problems: readonly string[]
+  /** Keys of a plugin's own files that its schema does not define: v3 ignored them, so they do not fail the check. */
+  readonly warnings: readonly string[]
   /** What the check could not look at. */
   readonly notes: readonly string[]
   /** What the server would listen on (`listenersOn`). */
@@ -236,10 +239,11 @@ export interface ConfigReport {
  */
 export async function checkConfig(dir: string, extensions: readonly HarakaExtension[] = []): Promise<ConfigReport> {
   if (!fs.statSync(dir, { throwIfNoEntry: false }))
-    return { problems: [noConfig(dir, extensions)], notes: [], listeners: [] }
+    return { problems: [noConfig(dir, extensions)], warnings: [], notes: [], listeners: [] }
   if (!fs.readdirSync(dir, { withFileTypes: true }).some((f) => f.isFile() && !f.name.startsWith('.')))
     return {
       problems: [`config directory ${dir} has no config files ${writesOne(dir, extensions)}`],
+      warnings: [],
       notes: [],
       listeners: [],
     }
@@ -318,13 +322,19 @@ export async function checkConfig(dir: string, extensions: readonly HarakaExtens
   // smtp.ini's values: readSmtpConfig and readListeners above, which first map v3's keys onto v4's
   problems.push(...(await invalidValues(dir, loader, new Map([...read].filter(([file]) => file !== 'smtp.ini')))))
   const found = unknownKeys(dir, read)
-  problems.push(...found.filter((u) => u.v3 === undefined).map((u) => describeUnknown(u)))
+  const unknown = found.filter((u) => u.v3 === undefined)
+  const ownedBy = (u: UnknownKey) => read.get(u.file)?.plugin
+  problems.push(...unknown.filter((u) => ownedBy(u) === undefined).map((u) => describeUnknown(u)))
+  const warnings = unknown
+    .filter((u) => ownedBy(u) !== undefined)
+    .map((u) => describeUnknown(u, ` (plugin ${ownedBy(u)})`))
   problems.push(...(await deniedFiles(dir, loader)))
   // a file these cannot read is a problem above already
   const listeners = await listenersOn(loader, services, extensions).catch(() => [])
   await loader.close()
   return {
     problems: inPlaceOrder(problems),
+    warnings: inPlaceOrder(warnings),
     notes: [...inPlaceOrder([...v3Notes(found), ...notices]), ...unchecked(dir, read, v3Plugins)],
     listeners,
   }
@@ -596,10 +606,11 @@ async function dispatch(
   if (values.qstat) return v3.qstat(dir, io)
   if (values.qunstick) return v3.qunstick(dir, cmd, io)
   if (cmd === 'config' && sub === 'check') {
-    const { problems, notes, listeners } = await checkConfig(dir, extensions)
+    const { problems, warnings, notes, listeners } = await checkConfig(dir, extensions)
     // one stream: stdout and stderr interleave differently in each terminal, pipe and ssh session
     for (const p of problems) io.out(`error: ${p}\n`)
     if (problems.length === 0) io.out(`config OK (${dir})\n`)
+    for (const w of warnings) io.out(`warning: ${w}\n`)
     for (const n of notes) io.out(`note: ${n}\n`)
     if (listeners.length) io.out(`listeners: ${listeners.join(', ')}\n`)
     return problems.length ? 1 : 0

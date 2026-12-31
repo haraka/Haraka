@@ -141,7 +141,7 @@ async function buildDirectory(): Promise<Directory> {
       type: d.kind,
       scope: suitePlugins.has(d.name) ? 'suite' : 'mta',
       hooks: hooksOf(d),
-      config: d.config ? [d.config.file] : [],
+      config: d.config ? [d.config.file, ...Object.values(d.config.files ?? {}).map((e) => e.file)] : [],
     }
   })
   const packages = [...pkgs.values()].map((p) => ({
