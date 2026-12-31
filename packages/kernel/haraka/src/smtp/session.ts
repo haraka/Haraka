@@ -524,8 +524,14 @@ export class SessionDriver implements CompatHost {
   }
 
   /** Sends the mapped reply and applies the effects the caller does not handle itself. */
-  #answer(hook: RespondHook, decision: Decision | undefined, decidedBy: DecidedBy | null, rcpt?: Address) {
-    const m = mapReply(hook, decision, this.#vars(rcpt))
+  #answer(
+    hook: RespondHook,
+    decision: Decision | undefined,
+    decidedBy: DecidedBy | null,
+    rcpt?: Address,
+    queueId?: string,
+  ) {
+    const m = mapReply(hook, decision, this.#vars(rcpt), queueId)
     this.#record(hook, decision, decidedBy, m.reply)
     if (m.effects.includes('errors++')) this.session.state.errors++
     if (m.reply !== null) this.#submit(m.reply, m.close ? 'close' : undefined)
@@ -1107,7 +1113,7 @@ export class SessionDriver implements CompatHost {
       txn.legacy.rcpt_to = rcpts.filter((a) => !txn.dropped.has(a))
       if (txn.legacy.rcpt_to.length === 0) {
         const receipt = { id: txn.id as string }
-        return this.#queued(txn, receipt, queueReply(receipt, txn.id as string))
+        return this.#queued(txn, receipt, queueReply(undefined, txn.id as string))
       }
     }
     const hook = txn.relaying ? 'queue_outbound' : 'queue'
@@ -1120,8 +1126,9 @@ export class SessionDriver implements CompatHost {
         this.#submit(r(250, '2.0.0', queueReply(undefined, txn.id as string)))
         return this.#finish('queued')
       }
-      const m = this.#answer(hook, out.decision, out.decidedBy)
-      return this.#finish(m.reply !== null && m.reply.code < 500 ? 'tempfailed' : 'rejected')
+      const m = this.#answer(hook, out.decision, out.decidedBy, undefined, txn.id as string)
+      // a verdict with no reply of its own (v3 queue_outbound DISCONNECT) leaves the default delivery to run
+      if (m.reply !== null) return this.#finish(m.reply.code < 500 ? 'tempfailed' : 'rejected')
     }
     if (receipt === undefined) {
       let onlyRcpts: readonly Recipient[] | undefined
@@ -1148,7 +1155,7 @@ export class SessionDriver implements CompatHost {
         // inbound mail goes to the delivery step; without one it gets v3's 451, as no queue hook took it
         const enqueue = hook === 'queue' && !this.#rt.rules.localDelivery ? null : this.#rt.rules.enqueue
         if (enqueue === null) {
-          this.#answer('queue', undefined, null)
+          this.#answer('queue', undefined, null, undefined, txn.id as string)
           return this.#finish('tempfailed')
         }
         // v3 ran it in outbound.send_trans_email, which relayed mail reaches
@@ -1169,7 +1176,7 @@ export class SessionDriver implements CompatHost {
         }
       }
     }
-    return this.#queued(txn, receipt, queueReply(receipt, txn.id as string))
+    return this.#queued(txn, receipt, queueReply(receipt.text, txn.id as string))
   }
 
   /** The 250, then the `queue_ok` observers; the transaction ends when they and `reset_transaction` have run. */

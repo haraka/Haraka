@@ -8,6 +8,7 @@ import { type DecideSpec, definePluginFor, type SessionContext, sessionContext, 
 import { Plugin, bindCompat, createConnection, legacyDecision, legacyDefinition } from '#v3'
 import { createTestKernel } from '@haraka/testing'
 import * as constants from '@haraka/constants'
+import { legacyReplyTable } from '@haraka/smtp'
 
 interface Hooks {
   helo: DecideSpec<SessionContext, [host: string], Verdict>
@@ -135,6 +136,40 @@ describe('legacy plugins in the kernel', () => {
     assert.equal((legacyDecision('mail', r(C.DENYSOFTDISCONNECT as number)) as { code: number }).code, 421)
     assert.deepEqual(legacyDecision('mail', r(C.DISCONNECT as number)), { action: 'disconnect' })
     assert.equal(legacyDecision('mail', r(C.CONT as number)), undefined)
+  })
+
+  it('records the code the wire carries', () => {
+    const verdicts = ['DENY', 'DENYSOFT', 'DENYDISCONNECT', 'DENYSOFTDISCONNECT'] as const
+    for (const [hook, cells] of Object.entries(legacyReplyTable)) {
+      for (const verdict of verdicts) {
+        const cell = (cells as Partial<Record<string, { code: number | null }>>)[verdict]
+        if (cell?.code == null) continue
+        const d = legacyDecision(hook, {
+          hook,
+          retval: C[verdict] as number,
+          msg: undefined,
+          plugin: null,
+          method: null,
+        })
+        assert.equal((d as { code: number }).code, cell.code, `${hook} ${verdict}`)
+      }
+    }
+    const code = (hook: string, verdict: string) =>
+      (
+        legacyDecision(hook, { hook, retval: C[verdict] as number, msg: 'm', plugin: null, method: null }) as {
+          code: number
+        }
+      ).code
+    assert.deepEqual(
+      [
+        code('data_post', 'DENY'),
+        code('queue', 'DENYSOFT'),
+        code('connect', 'DENYSOFT'),
+        code('max_data_exceeded', 'DENY'),
+      ],
+      [550, 450, 421, 552],
+    )
+    assert.deepEqual([code('auth', 'DENY'), code('auth', 'DENYSOFT')], [550, 450])
   })
 })
 

@@ -183,8 +183,8 @@ NEW (v3 `add_body_filter`). Rewrites one decoded body part (text/* or message/*,
 
 - Kind: decide; context: `TransactionContext<B>`
 - Arguments: none
-- Returns: `reject`, `disconnect`
-- v3: `hook_max_data_exceeded(next, connection)`; `CONT` → 552
+- Returns: `reject`, `tempfail`, `disconnect`
+- v3: `hook_max_data_exceeded(next, connection)`; `DENYSOFT` → 450, `CONT` → 552
 
 ### queue
 

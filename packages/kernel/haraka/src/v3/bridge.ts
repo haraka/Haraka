@@ -11,6 +11,7 @@ import {
   tempfail,
 } from '#core'
 import * as constants from '@haraka/constants'
+import { legacyReplyTable } from '@haraka/smtp'
 
 import { hookPriority, watchHooks } from './plugin.ts'
 import {
@@ -39,30 +40,43 @@ const textOf = (msg: unknown, fallback: string): string | readonly string[] => {
   return fallback
 }
 
-const DATA_PHASES = new Set(['data', 'data_post', 'queue', 'queue_outbound'])
+type Cell = { readonly code: number | null; readonly enhanced?: EnhancedStatus }
+const cells = legacyReplyTable as Readonly<Record<string, Readonly<Record<string, Cell>> | undefined>>
 
 /**
- * `{retval, msg}` → Decision with v3's default codes: DENY 550 (554 at connect and data), DENYSOFT 450 (451 from DATA
- * on), the DISCONNECT variants closing. The per-phase oddities (01 §2.5) belong to the reply table, which the SMTP
- * stage applies to the legacy verdict itself; this mapping is what the kernel records.
+ * `{retval, msg}` → Decision, with the code the SMTP session writes for that verdict at that hook, from the reply
+ * table: the verdict's cell, else the CONT cell it acts as when that refuses in the same class. A hook without a
+ * `<hook>_respond` records 550/450.
  */
 export function legacyDecision(hook: string, result: LegacyResult): Decision | undefined {
   const { retval, msg } = result
-  const late = DATA_PHASES.has(hook)
-  const hard = hook === 'connect' || late ? 554 : 550
-  const soft = late ? 451 : 450
-  const enh = (code: number): EnhancedStatus => (code >= 500 ? '5.7.1' : '4.7.1')
+  const wire = (verdict: string, hard: boolean): { code: number; enhanced: EnhancedStatus } => {
+    const own = cells[hook]?.[verdict]
+    const cont = cells[hook]?.CONT
+    const c =
+      own?.code != null ? own : cont?.code != null && cont.code >= 400 && cont.code >= 500 === hard ? cont : undefined
+    const code = c?.code ?? (hard ? 550 : 450)
+    return { code, enhanced: c?.enhanced ?? (hard ? '5.7.1' : '4.7.1') }
+  }
   switch (retval) {
     case ok:
       return typeof msg === 'string' && msg !== '' ? accept(msg) : accept()
-    case deny:
-      return reject(hard, enh(hard), textOf(msg, 'denied'))
-    case denysoft:
-      return tempfail(soft, enh(soft), textOf(msg, 'temporarily denied'))
-    case denydisconnect:
-      return reject(hard, enh(hard), textOf(msg, 'denied'), { disconnect: true })
-    case denysoftdisconnect:
-      return tempfail(421, '4.7.1', textOf(msg, 'temporarily denied'), { disconnect: true })
+    case deny: {
+      const { code, enhanced } = wire('DENY', true)
+      return reject(code, enhanced, textOf(msg, 'denied'))
+    }
+    case denysoft: {
+      const { code, enhanced } = wire('DENYSOFT', false)
+      return tempfail(code, enhanced, textOf(msg, 'temporarily denied'))
+    }
+    case denydisconnect: {
+      const { code, enhanced } = wire('DENYDISCONNECT', true)
+      return reject(code, enhanced, textOf(msg, 'denied'), { disconnect: true })
+    }
+    case denysoftdisconnect: {
+      const { code, enhanced } = wire('DENYSOFTDISCONNECT', false)
+      return tempfail(code, enhanced, textOf(msg, 'temporarily denied'), { disconnect: true })
+    }
     case DISCONNECT:
       return disconnect()
     default:

@@ -99,7 +99,7 @@ export function createHookTable(
     data: t('decide', VERDICT),
     body_filter: t('transform', []),
     data_post: t('decide', [...VERDICT, 'discard', 'quarantine']),
-    max_data_exceeded: t('decide', ['reject', 'disconnect']),
+    max_data_exceeded: t('decide', ['reject', 'tempfail', 'disconnect']),
     queue: t('provide', [...REFUSE, 'discard', 'quarantine']),
     queue_outbound: t('provide', [...REFUSE, 'discard', 'quarantine']),
     queue_ok: t('observe'),

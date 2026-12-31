@@ -208,6 +208,10 @@ test('v3 codes of an SMTP hook come from the reply table: the reply written, a r
   ])
   assert.ok(v3Codes('connect', v3.connect as never, all).includes('`DENYSOFT` → 421 and disconnect'))
   assert.ok(v3Codes('connect', v3.connect as never, all).includes('`DENY` → 554, then 503 until QUIT'))
+  assert.deepEqual(v3Codes('max_data_exceeded', v3.max_data_exceeded as never, ['reject', 'tempfail', 'disconnect']), [
+    '`DENYSOFT` → 450',
+    '`CONT` → 552',
+  ])
   // a hook that cannot carry tempfail ignores DENYSOFT
   assert.deepEqual(v3Codes('max_data_exceeded', v3.max_data_exceeded as never, ['reject', 'disconnect']), [
     '`CONT` → 552',

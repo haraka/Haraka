@@ -503,9 +503,9 @@ whenever `config/plugins` names one; it also carries Haraka v3's bundled plugins
 - `HookRunner`: a port of v3's `plugins.js` hook loop: v3 return codes and `next()` arguments (including extra args),
   HOOK_NEXT, the `deny` detour, per-plugin `on_error` (default tempfail; `log` crashes stay CONT) and `<name>.timeout`.
 - Bridge: `legacyDefinition(plugin, onError?, replan?)` turns a v3 plugin into a kernel definition, in the hook order
-  below; pass `replan` (`() => kernel.replan()`) to run a `register_hook` made after the call. `legacyDecision` maps `{retval, msg}` to the decision the kernel records (DENY 550, 554 at
-  connect and data; DENYSOFT 450, 451 from DATA on). The reply on the wire comes from `legacyReplyTable` (`@haraka/smtp`),
-  as `docs/reference/generated/hooks.md` lists.
+  below; pass `replan` (`() => kernel.replan()`) to run a `register_hook` made after the call. `legacyDecision` maps `{retval, msg}` to the decision the kernel records, with the code
+  `legacyReplyTable` (`@haraka/smtp`) gives that verdict at that hook (550 and 450 where the table has no cell), so the
+  recorded decision and the reply on the wire agree, as `docs/reference/generated/hooks.md` lists.
 - Compat surfaces: `Connection` and `Transaction` with v3's fields, `notes`, `results`, `message_stream` (including
   `unpipe`; `get_data` resolves its Buffer and calls a v3 callback; `for await` reads it), v3 address shapes (`LegacyAddress`), and an `outbound` shim whose `send_email` reaches the v4 queue
   (`send_trans_email` keeps the transaction notes). `haraka-email-message` loads with the first transaction, so a

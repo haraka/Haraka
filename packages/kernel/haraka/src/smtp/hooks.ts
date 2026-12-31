@@ -41,11 +41,10 @@ export interface QueueReceipt {
 }
 
 /**
- * The 250 text after DATA, also queue_ok's `reply` (v3's params; connection.js queue_respond): the receipt's text, else
- * `Message Queued`, then the transaction id. The only place the id is added: receipt texts never carry it.
+ * A queue reply (v3's params; connection.js queue_respond): the text, `Message Queued` when unset, then the transaction
+ * id. The only place the id is added: receipt texts never carry it.
  */
-export const queueReply = (receipt: QueueReceipt | undefined, txn: string): string =>
-  `${receipt?.text ?? 'Message Queued'} (${txn})`
+export const queueReply = (text: string | undefined, txn: string): string => `${text ?? 'Message Queued'} (${txn})`
 
 /**
  * One part `body_filter` gets: a text/* or message/* part that is not an attachment, as v3 filtered (haraka-email-message
@@ -96,7 +95,7 @@ export interface SmtpHooks<B extends MessageBody = MessageBody> {
    */
   body_filter: TransformSpec<TransactionContext<B>, Uint8Array, [part: BodyPartInfo]>
   data_post: DecideSpec<TransactionContext<B>, [], Verdict | 'discard' | 'quarantine'>
-  max_data_exceeded: DecideSpec<TransactionContext<B>, [], 'reject' | 'disconnect'>
+  max_data_exceeded: DecideSpec<TransactionContext<B>, [], 'reject' | 'tempfail' | 'disconnect'>
   /** First provider takes the message (v3 OK). Nothing provided = 451 "Queuing declined or disabled, try later". */
   queue: ProvideSpec<TransactionContext<B>, [], QueueReceipt, Refuse | 'discard' | 'quarantine'>
   /** As `queue`, for relaying transactions; default provider is the v4 outbound queue. */
