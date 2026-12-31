@@ -46,6 +46,9 @@ describe('N1: IDNA2008 domain names', () => {
     const res = await put('مثال.1com')
     assert.equal(res.status, 400)
     // Node 26's own UTS 46 check refuses this name before ours, with the generic message
-    assert.match(((await res.json()) as { detail: string }).detail, /RFC 5893|not a valid internationalized domain name/)
+    assert.match(
+      ((await res.json()) as { detail: string }).detail,
+      /RFC 5893|not a valid internationalized domain name/,
+    )
   })
 })
