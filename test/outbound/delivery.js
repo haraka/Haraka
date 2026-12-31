@@ -12,7 +12,7 @@ const BAD = '550 5.1.1 unknown'
 const FULL = '450 4.2.2 full'
 const NO_MX = 'deferred: Tried all MXs example.net'
 
-const upstream = (reply) => `deferred: Upstream error: ${reply}`
+const remote_error = (reply) => `deferred: Remote error: ${reply}`
 const bounced = (status, reply) => `bounced: failed | ${status} | smtp;${reply}`
 const some_deferred = (...users) =>
     `deferred: Some recipients temp failed: ${users.map((user) => `<${user}@example.net>`).join(', ')}`
@@ -69,7 +69,10 @@ describe('outbound delivery', () => {
         ]) {
             const [soft, hard] = ['450 4.7.1 later', '550 5.7.1 blocked']
             // the second server is not tried: the first has given its answer
-            check(`4xx to ${step}`, { servers: [script(soft), {}] }, { a: upstream(soft), b: upstream(soft) }, ['', ''])
+            check(`4xx to ${step}`, { servers: [script(soft), {}] }, { a: remote_error(soft), b: remote_error(soft) }, [
+                '',
+                '',
+            ])
             check(
                 `5xx to ${step}`,
                 { servers: [script(hard), {}] },
@@ -77,7 +80,7 @@ describe('outbound delivery', () => {
                 ['', ''],
             )
         }
-        check('4xx to EHLO', { servers: [{ EHLO: '450 later' }] }, { a: upstream('450 later') }, [''])
+        check('4xx to EHLO', { servers: [{ EHLO: '450 later' }] }, { a: remote_error('450 later') }, [''])
         check(
             'an enhanced status code on the first line only',
             { servers: [{ connect: ['554-5.7.1 go', '554 away'] }] },
@@ -155,7 +158,7 @@ describe('outbound delivery', () => {
             check(
                 `4xx to ${step}`,
                 { servers: [{ [step]: soft }, {}] },
-                { a: upstream(soft), b: upstream(soft) },
+                { a: remote_error(soft), b: remote_error(soft) },
                 taken,
             )
             check(
@@ -180,7 +183,7 @@ describe('outbound delivery', () => {
         check(
             'a deferred recipient is retried when the message is deferred',
             { servers: [{ 'RCPT a': FULL, '.': soft }] },
-            { a: upstream(soft), b: upstream(soft) },
+            { a: remote_error(soft), b: remote_error(soft) },
             ['b'],
         )
         check(
@@ -192,8 +195,8 @@ describe('outbound delivery', () => {
     })
 
     describe('replies out of order', () => {
-        check('250 to DATA', { servers: [{ DATA: '250 odd' }] }, { a: upstream('250 odd') }, [''])
-        check('354 to MAIL', { servers: [{ MAIL: '354 odd' }] }, { a: upstream('354 odd') }, [''])
+        check('250 to DATA', { servers: [{ DATA: '250 odd' }] }, { a: remote_error('250 odd') }, [''])
+        check('354 to MAIL', { servers: [{ MAIL: '354 odd' }] }, { a: remote_error('354 odd') }, [''])
         for (const step of ['connect', 'EHLO', 'MAIL', 'RCPT']) {
             const reply = '250 ok\r\n250 again'.replace(/^250/, step === 'connect' ? '220' : '250')
             check(`two replies to ${step}`, { servers: [{ [step]: reply }, {}] }, { a: 'delivered' }, ['', 'a'])
@@ -215,12 +218,12 @@ describe('outbound delivery', () => {
 
     describe('refused before the end of the message', () => {
         const [soft, hard] = ['451 4.3.0 error', '552 5.3.4 too big']
-        check('4xx', { big: true, servers: [{ mid_body: soft }, {}] }, { a: upstream(soft) }, ['', ''])
+        check('4xx', { big: true, servers: [{ mid_body: soft }, {}] }, { a: remote_error(soft) }, ['', ''])
         check('5xx', { big: true, servers: [{ mid_body: hard }, {}] }, { a: bounced('5.3.4', hard) }, ['', ''])
         for (const [reply, fate] of [
             [hard, bounced('5.3.4', hard)],
-            [soft, upstream(soft)],
-            ['250 odd', upstream('250 odd')],
+            [soft, remote_error(soft)],
+            ['250 odd', remote_error('250 odd')],
         ]) {
             const servers = [{ DATA: `354 go ahead\r\n${reply}` }, {}]
             check(`${reply}, along with the 354`, { servers }, { a: fate }, ['', ''])
@@ -294,7 +297,7 @@ describe('outbound delivery', () => {
         check(
             'an odd first reply',
             lmtp({ '. a': '354 odd' }, {}),
-            { a: upstream('354 odd'), b: upstream('354 odd') },
+            { a: remote_error('354 odd'), b: remote_error('354 odd') },
             ['ab', ''],
         )
         check('lost before the first reply', lmtp({ '.': 'CLOSE' }, {}), all, ['abc', 'abc'])
@@ -319,7 +322,7 @@ describe('outbound delivery', () => {
         check(
             '421 to STARTTLS',
             { servers: [{ EHLO: STARTTLS, STARTTLS: '421 bye' }, {}] },
-            { a: upstream('421 bye') },
+            { a: remote_error('421 bye') },
             ['', ''],
         )
         for (const [what, script] of [
@@ -406,7 +409,7 @@ describe('outbound delivery', () => {
                 servers: [{ EHLO: ehlo_auth('LOGIN'), AUTH: Array(5).fill('334 VXNlcm5hbWU6') }],
                 also: ({ servers }) => assert.equal(servers[0].commands.filter((c) => c === 'dQ==').length, 1),
             },
-            { a: upstream('334 VXNlcm5hbWU6') },
+            { a: remote_error('334 VXNlcm5hbWU6') },
             [''],
         )
         check(
@@ -426,7 +429,7 @@ describe('outbound delivery', () => {
                 servers: [{ EHLO: ehlo_auth('CRAM-MD5'), AUTH: Array(5).fill('334 PHg+') }],
                 also: ({ servers }) => assert.equal(servers[0].commands.filter((c) => /^dSAy/.test(c)).length, 1),
             },
-            { a: upstream('334 PHg+') },
+            { a: remote_error('334 PHg+') },
             [''],
         )
         check(
@@ -438,7 +441,7 @@ describe('outbound delivery', () => {
         check(
             'temporary failure',
             { mx: auth(), servers: [{ EHLO: ehlo_auth('PLAIN'), AUTH: '454 4.7.0 later' }] },
-            { a: upstream('454 4.7.0 later') },
+            { a: remote_error('454 4.7.0 later') },
             [''],
         )
         check(

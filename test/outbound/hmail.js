@@ -777,7 +777,7 @@ describe('outbound/hmail', () => {
         it('required: a 4xx to EHLO temp-fails without also trying the next MX', async () => {
             await converse({}, ['220 hi', '421 busy'], 'required')
             assert.equal(writes.at(-1), 'QUIT\r\n')
-            assert.match(temp_failed, /Upstream error: 421/)
+            assert.match(temp_failed, /Remote error: 421/)
             assert.equal(next_mx, 0)
         })
 
@@ -931,7 +931,7 @@ describe('outbound/hmail', () => {
         it('opportunistic: a 421 to STARTTLS ends the session', async () => {
             await converse({}, ['220 hi', '250-relay', '250 STARTTLS', '421 4.3.2 shutting down'])
             assert.ok(!writes.includes('MAIL FROM:<>\r\n'))
-            assert.match(temp_failed, /Upstream error: 421/)
+            assert.match(temp_failed, /Remote error: 421/)
         })
 
         it('opportunistic: skips an MX with AUTH credentials after a HELO fallback', async () => {
@@ -1382,7 +1382,7 @@ describe('outbound/hmail', () => {
             }
             hmail.temp_fail = (err) => (result.temp_failed = err)
             assert.deepEqual(await deliver(1, [], undefined, { lmtp: false, data_reply: '250 sure' }), {
-                temp_failed: 'Upstream error: 250 sure',
+                temp_failed: 'Remote error: 250 sure',
             })
             assert.equal(body_read, false)
         })
@@ -1417,7 +1417,7 @@ describe('outbound/hmail', () => {
         it('SMTP: a 4xx to DATA defers the whole message when nobody was refused', async () => {
             hmail.temp_fail = (err) => (result.temp_failed = err)
             assert.deepEqual(await deliver(2, [], undefined, { lmtp: false, data_reply: '451 4.3.0 busy' }), {
-                temp_failed: 'Upstream error: 451 4.3.0 busy',
+                temp_failed: 'Remote error: 451 4.3.0 busy',
             })
         })
 
