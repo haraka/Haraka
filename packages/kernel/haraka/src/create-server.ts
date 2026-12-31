@@ -91,7 +91,7 @@ import {
 import { systemResolver } from './dns.ts'
 import { redisConfigSchema } from '#redis'
 import { createRedisService, redisServiceRef } from './redis/service.ts'
-import type { HarakaExtension } from './extension.ts'
+import type { PackageExtension } from './extension.ts'
 import { RENAMED_SERVICES, SUITE_HINT, SUITE_SERVICES } from './suite-names.ts'
 import { createHookTable } from './hook-table.ts'
 import type { HarakaHooks } from './hooks.ts'
@@ -1167,7 +1167,7 @@ const lazyPlugins: Readonly<Record<string, () => Promise<AnyPluginDefinition>>> 
 export const builtinPlugins = async (
   configDir: string | null,
   names?: ReadonlySet<string>,
-  extensions: readonly HarakaExtension[] = [],
+  extensions: readonly PackageExtension[] = [],
 ): Promise<AnyPluginDefinition[]> => [
   // dkim_sign.ini keys_dir and footer.ini text_file, html_file are relative to the config directory (library mode: ./config)
   dkimSignPlugin(configDir === null ? {} : { configDir }),
@@ -1198,7 +1198,7 @@ const httpTimeouts = (main: { request_timeout: number; headers_timeout: number; 
 /** `host:port`, an IPv6 host in brackets (`[::]:25`). */
 export const endpoint = (host: string, port: number) => (host.includes(':') ? `[${host}]:${port}` : `${host}:${port}`)
 
-/** The `config/services` names `haraka` builds itself; an extension adds its own (`HarakaExtension.boot`). */
+/** The `config/services` names `haraka` builds itself; an extension adds its own (`PackageExtension.boot`). */
 export const BUILTIN_SERVICES = ['smtp', 'outbound', 'suppression', 'otel'] as const
 type BuiltinService = (typeof BUILTIN_SERVICES)[number]
 

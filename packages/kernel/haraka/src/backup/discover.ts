@@ -11,7 +11,7 @@ import { renameV3Plugins, v3Fallbacks } from '#v3'
 import { certStoresExtensionPoint } from '#core'
 import { adminRoutesExtensionPoint } from '../server.ts'
 import { builtinPlugins } from '../create-server.ts'
-import type { HarakaExtension } from '../extension.ts'
+import type { PackageExtension } from '../extension.ts'
 import { pluginConfig } from '../plugin-config.ts'
 import { resolveHarakaImports } from '../plugin-imports.ts'
 import { registerCoreBackup } from './contributors.ts'
@@ -34,7 +34,7 @@ export async function discoverBackupContributors(o: {
   readonly loader: ConfigLoader
   readonly configDir: string
   readonly root: string
-  readonly extensions: readonly HarakaExtension[]
+  readonly extensions: readonly PackageExtension[]
   readonly log: Logger
   readonly into: BackupContributors
 }): Promise<{ readonly unavailable: readonly string[]; stop(): Promise<void> }> {

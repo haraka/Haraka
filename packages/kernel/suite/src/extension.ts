@@ -2,7 +2,7 @@ import { createRequire } from 'node:module'
 import { storeDriversExtensionPoint } from '#store'
 import { backupContributorsExtensionPoint } from 'haraka/backup'
 import type { AnyPluginDefinition } from 'haraka/core'
-import type { HarakaExtension, SuitePlugin } from 'haraka/extension'
+import type { PackageExtension, SuitePlugin } from 'haraka/extension'
 import { SUITE_USAGE, suiteCommands } from './commands.ts'
 import { suiteHookTable } from './hooks.ts'
 import { dataFilesBackup } from './backup/data-files.ts'
@@ -29,7 +29,7 @@ const suiteBackupContributors = [
  * The mailbox suite as an extension of `haraka`. Each service and plugin loads its packages when the
  * config names it, so a v3 config dir and the CLI commands load none of them.
  */
-export const suite: HarakaExtension = {
+export const suite: PackageExtension = {
   name: 'haraka-suite',
   version: (createRequire(import.meta.url)('../package.json') as { version: string }).version,
   hooks: suiteHookTable,

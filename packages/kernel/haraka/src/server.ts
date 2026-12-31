@@ -20,7 +20,7 @@ import type { LibraryConfig, ReloadResult } from '@haraka/config/schema'
 import type { SendAs } from '#core/submission'
 import type { QueueStore } from '#queue'
 import type { RunningListener } from '#wire'
-import type { HarakaExtension } from './extension.ts'
+import type { PackageExtension } from './extension.ts'
 import type { HttpClient } from './service.ts'
 
 export interface ServiceProvision<T = unknown> {
@@ -46,7 +46,7 @@ export interface CreateServerOptions {
   readonly log?: { readonly sinks: readonly LogSink[]; readonly level?: LogLevel }
   readonly queue?: QueueStore
   /** Packages that add services, hooks and plugins (haraka-suite); its own `createServer` passes it. */
-  readonly extensions?: readonly HarakaExtension[]
+  readonly extensions?: readonly PackageExtension[]
   /** Library mode always runs in-process; `nodes` is a daemon setting. */
   readonly signal?: Cancellable
 }
