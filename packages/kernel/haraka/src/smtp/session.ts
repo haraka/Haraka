@@ -58,9 +58,15 @@ import type { FilterOutcome } from './body-filter.ts'
 import { credentialProbe } from './credentials.ts'
 import { checkHeaders, checkMailFrom, type Submitter, submitter } from './sender-check.ts'
 import { FilterRefused, runBodyFilters } from './submission-filter.ts'
-import { type RecipientMeta, remoteState, SmtpSession, type SmtpTransaction } from './state.ts'
+import { type RecipientMeta, remoteState, SmtpSession, type SmtpTransaction, tlsView } from './state.ts'
 
 const states = constants.connection.state as Record<string, number>
+
+/** `plugin.name` in the results of a login that no v3 auth plugin checked. */
+const NATIVE_AUTH = 'auth/sasl'
+
+/** The failures v3's auth_base counted: it reached a verdict on the credentials, and the verdict was no. */
+const WRONG_LOGIN: ReadonlySet<string> = new Set(['bad-credentials', 'unknown-user', 'disabled'])
 
 /** Engine events plus the TLS upgrade, which the driver reports only to the engine (see `withTlsEvents`). */
 export type SessionEvent = SmtpServerEvent | { readonly type: 'tls'; readonly tls: TlsInfo }
@@ -1248,12 +1254,8 @@ export class SessionDriver implements CompatHost {
   #tlsUp(tls: TlsInfo): MaybePromise<void> {
     const s = this.session
     s.tls = tls
-    s.state.tls = {
-      enabled: true,
-      advertised: true,
-      verified: tls.verified,
-      cipher: { name: tls.cipher, version: tls.version, standardName: tls.cipher },
-    }
+    s.state.tls = tlsView(tls, true)
+    s.results.add('tls', s.state.tls)
     s.state.hello = { verb: null, host: null }
     return this.#resetTransaction()
   }
@@ -1281,6 +1283,11 @@ export class SessionDriver implements CompatHost {
       this.#rt.services.find(authPolicyRef),
     )
     return this.#legacySasl
+  }
+
+  /** What v3's auth_base wrote as `plugin.name` into the `auth` and `relay` results. */
+  #authPlugin(): string {
+    return this.#rt.sasl === null ? (this.#rt.legacyAuth?.name ?? NATIVE_AUTH) : NATIVE_AUTH
   }
 
   async #auth(mechanism: string, initial: string | null): Promise<void> {
@@ -1327,6 +1334,8 @@ export class SessionDriver implements CompatHost {
     this.#sasl = null
     if (step.type === 'failure') {
       this.#log.notice(`AUTH ${this.#authMechanism} failed: ${step.reason}`)
+      if (WRONG_LOGIN.has(step.reason))
+        this.session.results.add('auth', { fail: `${this.#authPlugin()}/${this.#authMechanism}` })
       if (step.reason === 'temporary') return this.#submit(r(454, '4.7.0', 'Temporary authentication failure'))
       return this.#submit(r(535, '5.7.8', 'Authentication failed'))
     }
@@ -1351,6 +1360,8 @@ export class SessionDriver implements CompatHost {
     s.credentials = credentialProbe(identity.username, this.#authMechanism, this.#authResponses)
     this.#authResponses = []
     s.setRelaying(true)
+    s.results.add('relay', { pass: this.#authPlugin() })
+    s.results.add('auth', { pass: this.#authPlugin(), method: identity.mechanism, user: identity.username })
     s.notes.legacy.auth_user = identity.username
     s.notes.legacy.auth_method = identity.mechanism
     this.#log.notice(`AUTH ${identity.mechanism} user=${identity.username} succeeded`)

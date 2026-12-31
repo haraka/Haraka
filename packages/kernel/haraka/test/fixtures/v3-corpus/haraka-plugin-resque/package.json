@@ -1,0 +1,39 @@
+{
+  "name": "haraka-plugin-resque",
+  "version": "1.1.7",
+  "description": "Haraka plugin that act as a queue and perform REST post to a remote url",
+  "main": "index.js",
+  "scripts": {
+    "lint": "npx eslint *.js test",
+    "lintfix": "npx eslint --fix *.js test",
+    "versions": "npx dependency-version-checker check",
+    "test": "npx mocha"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/niiknow/haraka-plugin-resque.git"
+  },
+  "keywords": [
+    "haraka",
+    "plugin",
+    "resque",
+    "queue",
+    "rest"
+  ],
+  "author": "Welcome Member <harakakaka@example.com>",
+  "license": "MIT",
+  "bugs": {
+    "url": "https://github.com/niiknow/haraka-plugin-resque/issues"
+  },
+  "homepage": "https://github.com/niiknow/haraka-plugin-resque#readme",
+  "devDependencies": {
+    "eslint": "^8.56.0",
+    "eslint-plugin-haraka": "*",
+    "haraka-test-fixtures": "*",
+    "mocha": "^10.2.0",
+    "nock": "^13.5.1"
+  },
+  "dependencies": {
+    "axios": "^1.6.7"
+  }
+}

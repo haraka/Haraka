@@ -79,6 +79,17 @@ function locality(ip: string): { readonly local: boolean; readonly private: bool
 }
 
 /** v3 connection.js: haraka-net-utils decides, and a local address is also private. */
+/** v3's `connection.tls` for an encrypted connection (connection.js setTLS), which its tls plugin also stored as the `tls` result. */
+export function tlsView(tls: TlsInfo, advertised: boolean) {
+  return {
+    enabled: true,
+    advertised,
+    verified: tls.verified,
+    cipher: { name: tls.cipher, version: tls.version, standardName: tls.cipher },
+    ...(tls.verifyError !== null && { verifyError: tls.verifyError }),
+  }
+}
+
 export function remoteState(ip: string, port: number, everyHopLocal?: boolean): RemoteState {
   const r = new RemoteState(ip, port)
   const l = locality(ip)
@@ -177,7 +188,10 @@ export class SmtpSession implements Session {
       ),
       local: { ip: opts.local.ip, port: opts.local.port, host: opts.local.host, info: 'Haraka' },
       hello: { host: null, verb: null },
-      tls: { enabled: opts.tls !== null, advertised: false, verified: opts.tls?.verified ?? false, cipher: {} },
+      tls:
+        opts.tls === null
+          ? { enabled: false, advertised: false, verified: false, cipher: {} }
+          : tlsView(opts.tls, false),
       proxy: { allowed: false, ip: opts.proxy?.proxyIp ?? null, type: opts.proxy ? 'haproxy' : null, timer: null },
       notes,
       results: null,
@@ -204,6 +218,7 @@ export class SmtpSession implements Session {
     this.notes = createNotes('session', notes)
     this.connection = new Connection(this.state, opts.host, opts.server)
     this.state.results = new HarakaResults(this.connection)
+    if (opts.tls !== null) this.state.results.add('tls', this.state.tls)
   }
 
   get id(): SessionId {

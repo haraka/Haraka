@@ -40,6 +40,7 @@ export type RspamdAction =
 
 interface CheckReply {
   readonly action?: string
+  readonly is_spam?: boolean
   readonly score?: number
   readonly required_score?: number
   readonly symbols?: Readonly<Record<string, { readonly score?: number }>>
@@ -100,6 +101,9 @@ const values = (v: string | { readonly value: string } | readonly { readonly val
  * (names, highest score first). Defaults: `action=reject` → 550 5.7.1, `action=soft_reject` and `action=greylist`
  * → 451 4.7.1; `add_header`/`rewrite_subject` go to Junk through the `junk` policy. An unreachable Rspamd gives
  * `action=error` and no verdict, so mail keeps flowing (`action=error = tempfail` makes it strict).
+ *
+ * A scan also writes `is_spam` and `required_score` to the same results entry, the keys karma's result_awards and other
+ * v3 plugins read. They are not findings, so rules and policies cannot match on them.
  */
 export const rspamdCheck = defineCheck<
   { action: RspamdAction; score: number; required: number; symbols: string[] },
@@ -155,12 +159,11 @@ export const rspamdCheck = defineCheck<
     const symbols = Object.entries(reply.symbols ?? {})
       .sort(([, a], [, b]) => (b.score ?? 0) - (a.score ?? 0))
       .map(([name]) => name)
-    return {
-      action: (reply.action ?? 'no action').replaceAll(' ', '_') as RspamdAction,
-      score: reply.score ?? 0,
-      required: reply.required_score ?? 0,
-      symbols,
-    }
+    const action = (reply.action ?? 'no action').replaceAll(' ', '_') as RspamdAction
+    const required = reply.required_score ?? 0
+    // Rspamd 1.x answered is_spam itself; it counts every action but no_action and greylist
+    ctx.results.add({ is_spam: reply.is_spam ?? !['no_action', 'greylist'].includes(action), required_score: required })
+    return { action, score: reply.score ?? 0, required, symbols }
   },
 })
 
