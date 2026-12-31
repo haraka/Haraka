@@ -89,6 +89,17 @@
       "linter": { "domains": { "playwright": "none" } }
     },
     {
+      // The plugins shown in docs/guide/plugins/porting-from-v3.md keep the shape of the guide: v3 ones use `this` and
+      // `function`, and every handler lists the parameters of its hook
+      "includes": ["packages/kernel/haraka/test/docs/porting-from-v3/**"],
+      "linter": {
+        "rules": {
+          "complexity": { "useArrowFunction": "off" },
+          "correctness": { "noUnusedFunctionParameters": "off" }
+        }
+      }
+    },
+    {
       // Biome's Markdown formatter rewrites list items with link definitions; docs keep their authored layout.
       "includes": ["**/*.md"],
       "formatter": { "enabled": false }

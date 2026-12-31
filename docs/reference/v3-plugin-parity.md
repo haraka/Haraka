@@ -8,7 +8,7 @@ What a v3.4.2 operator gets in v4, feature by feature. Each row says one of:
 
 v4 ships v3 master's bundled plugins (15e2522, haraka/Haraka#3755) unmodified (`packages/kernel/haraka/plugins`, less those its README lists as left out), so an unchanged config/plugins finds them.
 Native ports under the same names take precedence over the shipped files; a file in the install's own `plugins/` takes
-precedence over both. Upgrade notes: [the guide](../../packages/kernel/haraka/v3-to-v4.md).
+precedence over both. Upgrade notes: [the guide](../../packages/kernel/haraka/v3-to-v4.md). Moving a plugin to the native API: [Porting a v3 plugin](../guide/plugins/porting-from-v3.md).
 
 Tests: `packages/kernel/haraka/test/v3/parity.test.ts` (bundled plugins, TCP sessions against `createServer` with an install root
 in the OS temp dir), `packages/kernel/haraka/test/v3/plugin-suites.test.ts` (v3 master's own tests of the shipped files, through

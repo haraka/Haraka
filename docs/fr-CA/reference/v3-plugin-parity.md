@@ -1,7 +1,7 @@
 ---
-sourceHash: "57b62907f27f"
+sourceHash: "3807191debbf"
 sections:
-  "haraka-v3--v4-feature-parity": "7ea892a42cfe"
+  "haraka-v3--v4-feature-parity": "00faeeed67a2"
   "plugins-bundled-in-haraka-v3-plugins": "d527956510ab"
   "plugins-installed-with-v3-optionaldependencies-of-haraka-342": "a818f32e8568"
   "third-party-npm-plugins-top-downloads-scratchcompat-surface": "6c51c88ab403"
@@ -20,7 +20,7 @@ Ce que l’exploitant d’une installation v3.4.2 obtient dans v4, fonction par 
 
 v4 livre sans modification les modules d’extension fournis avec la branche master de v3 (15e2522, haraka/Haraka#3755) (`packages/kernel/haraka/plugins`, moins ceux que son README indique comme écartés), de sorte qu’un config/plugins inchangé les trouve.
 Les portages natifs sous les mêmes noms l’emportent sur les fichiers livrés; un fichier du `plugins/` propre à l’installation
-l’emporte sur les deux. Notes de mise à niveau : [le guide](../../../packages/kernel/haraka/v3-to-v4.md) (en anglais).
+l’emporte sur les deux. Notes de mise à niveau : [le guide](../../../packages/kernel/haraka/v3-to-v4.md) (en anglais). Pour passer un module d’extension à l’API native : [Porter un module d’extension v3](../guide/plugins/porting-from-v3.md).
 
 Tests : `packages/kernel/haraka/test/v3/parity.test.ts` (modules d’extension livrés, sessions TCP contre `createServer` avec une racine d’installation
 dans le répertoire temporaire du système), `packages/kernel/haraka/test/v3/plugin-suites.test.ts` (les propres tests de la branche master de v3 sur les fichiers livrés, par
