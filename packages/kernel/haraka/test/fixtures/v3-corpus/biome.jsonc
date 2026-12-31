@@ -1,0 +1,7 @@
+{
+  // Unmodified third-party v3 plugins and one extract (README.md): never edited or formatted.
+  "root": false,
+  "extends": "//",
+  "linter": { "enabled": false },
+  "formatter": { "enabled": false }
+}

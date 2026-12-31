@@ -145,6 +145,24 @@ describe('rspamd check (/checkv2)', () => {
     }
   })
 
+  it('writes is_spam and required_score beside the findings, for the v3 plugins that read them', async () => {
+    for (const [reply, isSpam] of [
+      [{ action: 'add header', score: 8, required_score: 15 }, true],
+      [{ action: 'soft reject', score: 8, required_score: 15 }, true],
+      [{ action: 'no action', score: -1, required_score: 15 }, false],
+      [{ action: 'greylist', score: 4, required_score: 15 }, false],
+      [{ action: 'no action', score: 0, required_score: 15, is_spam: true }, true],
+    ] as const) {
+      const r = await fakeRspamd(() => ({ json: reply }))
+      const k = kit({}, [{ definition: rspamdCheck, config: cfg(r.url) }])
+      const out = await deliver(k, { ip: '198.51.100.7', from: 'a@x.test', raw: MSG })
+      const entry = out.txn.results.get('rspamd')
+      assert.equal(entry?.is_spam, isSpam, JSON.stringify(reply))
+      assert.equal(entry?.required_score, 15)
+      assert.equal(entry?.required, 15)
+    }
+  })
+
   it('an unreachable or failing Rspamd gives action=error and lets mail through; large mail is skipped', async () => {
     const broken = await fakeRspamd(() => ({ status: 500, json: {} }))
     for (const url of [broken.url, 'http://127.0.0.1:1']) {
@@ -164,6 +182,7 @@ describe('rspamd check (/checkv2)', () => {
     const k = kit({}, [{ definition: rspamdCheck, config: cfg(broken.url, { max_size: 10 }) }])
     const out = await deliver(k, { ip: '198.51.100.7', from: '', raw: MSG })
     assert.equal(out.txn.results.get('rspamd')?.action, 'skipped')
+    assert.equal(out.txn.results.get('rspamd')?.is_spam, undefined)
   })
 })
 
