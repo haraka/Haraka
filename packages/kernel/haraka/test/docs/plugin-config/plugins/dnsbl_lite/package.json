@@ -1,5 +1,5 @@
 {
-  "name": "dnsbl_lite",
+  "name": "@haraka/example-dnsbl-lite",
   "type": "module",
   "main": "index.ts"
 }
