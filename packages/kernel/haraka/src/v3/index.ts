@@ -1,3 +1,4 @@
+/** Internal to Haraka's own packages; may change in any release. Plugins import from 'haraka'. */
 export type * from './compat.ts'
 export * from './runner.ts'
 export { Connection, createConnection, projectConfig } from './connection.ts'

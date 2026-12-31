@@ -1,3 +1,4 @@
+/** Internal to Haraka's own packages; may change in any release. Plugins import from 'haraka'. */
 export * from './discover.ts'
 export * from './contributors.ts'
 export * from './names.ts'

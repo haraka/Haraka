@@ -1,3 +1,4 @@
+/** Internal to Haraka's own packages; may change in any release. Plugins import from 'haraka'. */
 import { isUtf8 } from 'node:buffer'
 import { assertHeaderField, type HeaderEditor, type HeaderField } from '#core'
 import { decodeWords } from '@haraka/message-index'

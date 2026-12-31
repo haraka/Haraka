@@ -1,3 +1,4 @@
+/** Internal to Haraka's own packages; may change in any release. Plugins import from 'haraka'. */
 import { HarakaError } from './errors.ts'
 import { createServiceRef } from './services.ts'
 import type { Cancellable } from './signal.ts'

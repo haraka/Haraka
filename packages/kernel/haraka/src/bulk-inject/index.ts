@@ -1,3 +1,4 @@
+/** Internal to Haraka's own packages; may change in any release. Plugins import from 'haraka'. */
 export * from './config.ts'
 export * from './idempotency.ts'
 export * from './inject.ts'

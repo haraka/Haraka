@@ -1,14 +1,15 @@
 ---
-sourceHash: "e105174b352c"
+sourceHash: "77bd0d26277e"
 sections:
   "writing-a-plugin": "4301f912654a"
   "set-up-a-project": "d2fc448a0f0a"
   "the-native-plugin": "37037f013394"
+  "what-to-import": "420066b03117"
   "notes": "41a7e5f265ae"
   "test-it": "fa5fd71bdbef"
   "install-it": "7d3ae9e7db4d"
   "config-files": "950f8f21ddc8"
-  "a-service-plugin-video-calls-for-bookings": "fe4b0b6931c2"
+  "a-service-plugin-video-calls-for-bookings": "15982bea7fd5"
   "extension-points": "ab63f3353ee6"
   "backing-up-what-a-plugin-stores": "cb7f959c4409"
   "the-same-plugin-v3-style": "40da379c6177"
@@ -116,6 +117,23 @@ Ce qu’un module d’extension rédige pour une personne (corps du message d’
 words = lottery, prize
 strict = ann@example.com
 ```
+
+## Quoi importer {#what-to-import}
+
+Importez depuis `haraka` et nulle part ailleurs :
+
+```ts
+import { definePlugin, reject, tempfail, type OutboundHooks } from "haraka";
+```
+
+La racine contient ce qu’un module d’extension utilise : les définitions, les décisions, les contextes, les notes et
+les schémas de configuration, les types de crochets (entrants et sortants), les références de service, les éléments SASL
+d’un module d’ouverture de session, les fonctions de localisation et `publicFetch`.
+
+Tout autre sous-chemin du paquet (`haraka/core`, `haraka/queue`, `haraka/redis`, …) est interne. haraka-suite et les
+modules complémentaires les utilisent, et ils peuvent changer dans n’importe quelle version.
+[La liste](../../../../packages/kernel/haraka/README.md#internal-subpaths) (en anglais) se trouve dans le README du paquet.
+`haraka/redis` est un client brut : un module d’extension qui l’importe doit épingler la version de `haraka`.
 
 ## Les notes {#notes}
 
@@ -421,7 +439,7 @@ Seules les clés ini sont vérifiées ainsi : les valeurs d’un fichier json o
 
 Un module d’extension peut aussi fournir un service que d’autres parties du serveur demandent par une référence typée. Les
 appels vidéo des pages de réservation en sont un : le moteur demande au service `video.provider` une salle par
-réservation, et l’URL pour la rejoindre. Le contrat se trouve dans `haraka/core` :
+réservation, et l’URL pour la rejoindre. Le contrat se trouve dans `haraka` :
 
 <!-- prettier-ignore -->
 ```ts
@@ -458,8 +476,7 @@ Un fournisseur qui n’a besoin d’aucun service de salles (les salles de Jitsi
 lignes :
 
 ```ts
-import { definePlugin } from "haraka";
-import { joinPaths, videoProviderRef } from "haraka/core";
+import { definePlugin, joinPaths, videoProviderRef } from "haraka";
 
 export default definePlugin({
   name: "jitsi",

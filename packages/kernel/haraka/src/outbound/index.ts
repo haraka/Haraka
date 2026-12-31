@@ -1,3 +1,4 @@
+/** Internal to Haraka's own packages; may change in any release. Plugins import from 'haraka'. */
 export * from './address.ts'
 export * from './bounce.ts'
 export * from './classify.ts'

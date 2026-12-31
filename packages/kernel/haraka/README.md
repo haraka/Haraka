@@ -116,17 +116,14 @@ haraka command (npx haraka), not src/cli.ts`. So do a suite plugin in `config/pl
 
 ## Public API
 
-- Subpaths for the packages built on this one (haraka-suite, `@haraka/smtp`, `haraka/mailauth`, `@haraka/postgres`,
-  …): `haraka/core` (with `/blob`, `/events`, `/public-net`, `/rights`, `/spool`, `/submission`), `haraka/wire`,
-  `haraka/v3`, `haraka/queue`, `haraka/outbound`, `haraka/sasl`, `haraka/ban`, `haraka/redis`, `haraka/rspamd`,
-  `haraka/blob-fs`, `haraka/blob-s3`, `haraka/bulk-events`, `haraka/bulk-inject`, `haraka/mailauth`,
-  `haraka/shaping-cluster`, `haraka/suppression`, `haraka/i18n`. In this README `haraka/<module>` names the module in `src/<module>/`; a module not listed here
-  is internal.
+- The one import for plugin authors is `haraka`. Its other `exports` subpaths serve haraka-suite, `@haraka/smtp`,
+  `@haraka/postgres`, `@haraka/testing` and `@haraka/otel`, may change in any release, and are listed under
+  [Internal subpaths](#internal-subpaths). In this README `haraka/<module>` names the module in `src/<module>/`.
 - `createServer(options)` → `Server` (`listen`, `listeners`, `http`, `services`, `inject`, `reload`, `health`,
   `explain`, `drain`, `close`). Options: `config`, `plugins`, `external`, `services`, `env`, `log`, `queue`,
   `extensions`, `signal` (haraka-suite's `createServer` adds `store`).
 - Plugin authoring: `definePlugin`, `defineCheck`, `definePolicy` bound to `HarakaHooks`/`HarakaNeeds` (config as a
-  bare shape or any Standard Schema), `schema`, and everything from `haraka/core` re-exported. A plugin file in the install's
+  bare shape or any Standard Schema), `schema`, everything from `haraka/core`, and the names below, re-exported. A plugin file in the install's
   `plugins/` imports them from `haraka`; without a `haraka` of its own in `node_modules` (a global install) that import
   resolves to the running server's package.
 - Envelope addresses for `setMailFrom`, `addRecipient` and `replaceRecipient`: `parseAddress(text)` and
@@ -150,6 +147,17 @@ haraka command (npx haraka), not src/cli.ts`. So do a suite plugin in `config/pl
   `defineNamespace`, `registerCatalog`, `loadCatalogs`, `t`/`parts`, `negotiate`, `languageForPerson`, `Intl` helpers and the
   `en-XA` pseudo-locale. A leaf module with no `node:` imports. Core pages call `negotiate()` themselves (the one-click
   unsubscribe page). Plugin guide: `docs/guide/plugins/localizing.md`; contributors: `docs/dev/localization.md`.
+- Also re-exported from the root, for plugins that use them:
+  - Outbound hooks: `OutboundHooks` and the types its hooks pass (`DeliveryAttempt`, `MxHost`, `DeliveryReport`, `DeferInfo`,
+    `DelayInfo`, `AttemptEnd`, `Destination`, `Relay`, `TlsPolicy`, `TlsAttempt`, `DeliveryCtx`, `DeliveryContext`,
+    `SendTransCtx`, `SendTransContext`), `QueueItem`, `QueueRecipient`, `QueueRecipientStatus`; `queueStoreRef`,
+    `QueueStore`, `EnqueueRequest`.
+  - Login plugins: `saslServiceRef`, `authPolicyRef`, `createSaslService`, `Authenticator`, `plainMechanism`,
+    `loginMechanism`, `cramMd5Mechanism`, `DirectoryBackend`, `Principal`, `SaslService`, `SaslMechanism`.
+  - Text for a person: the `haraka/i18n` helpers of the localizing guide (`defineNamespace`, `registerCatalog`,
+    `loadCatalogs`, `negotiate`, `languageForPerson`, `markup`, `escapeHtml`, the `format*` functions, `Translation`,
+    `Locale`).
+  - Requests to URLs others chose: `publicFetch`, `readLimitedText`, `PublicFetchOptions`.
 - `adminRoutesExtensionPoint`, `AdminRoute`; `systemResolver`, and the types `CreateServerOptions`, `Server`,
   `HealthReport`, `Explanation`, `InjectedConnection`, `HarakaHooks`, `HarakaNeeds`.
 - CLI (`src/cli.ts`; bin `haraka` is `src/bin.ts`, which runs haraka-suite's CLI when installed):
@@ -168,6 +176,46 @@ haraka-suite adds `haraka mcp`, `auth`, `roles ensure`, `blob`, `store verify` a
 A command's stdout carries only what it prints, so JSON output (`--qstat`, `explain`, `-t --json`, `auth`, `mcp`)
 parses: the bins send `console` output of libraries (`@haraka/tld`, `@haraka/email-message` log at import) to stderr.
 The server (`-c <dir>` alone) keeps `console.log` on stdout, as v3 did.
+
+### Internal subpaths
+
+Every `exports` key except `.`. Used by haraka-suite and the add-ons; a plugin imports the root. `redis` is the raw
+client and unstable.
+
+- `haraka/backup`: backup contributors and file helpers
+- `haraka/ban`: the ban service
+- `haraka/blob-fs`: the blob store on files
+- `haraka/blob-s3`: the blob store on S3
+- `haraka/bulk-events`: bulk event export sinks
+- `haraka/bulk-inject`: bulk injection
+- `haraka/cli-console`: console routing of CLI commands
+- `haraka/config`: the shapes and schemas of the core config files
+- `haraka/core`: the kernel, definitions and contexts; the root re-exports all of it
+- `haraka/core/blob`: the blob store contract
+- `haraka/core/events`: delivery event types, for browser bundles
+- `haraka/core/lru`: a bounded least-recently-used map
+- `haraka/core/public-net`: requests to public addresses only
+- `haraka/core/rights`: rights, for browser bundles
+- `haraka/core/spool`: the encrypted body spool
+- `haraka/core/submission`: the submission sender check
+- `haraka/core/video`: the video provider contract
+- `haraka/extension`: `HarakaExtension` and the CLI it extends
+- `haraka/i18n`: message catalogs and language choice
+- `haraka/idna`: internationalized domain names and addresses
+- `haraka/idna/display`: the display form of a domain, for browser bundles
+- `haraka/mailauth`: the SPF, DKIM, DMARC and ARC checks
+- `haraka/mailauth/authserv`: Authentication-Results helpers, for browser bundles
+- `haraka/outbound`: delivery, TLS policy, DKIM signing, shaping and bounce rules
+- `haraka/outbound/header-text`: splitting and encoding of header text
+- `haraka/queue`: the `QueueStore` contract and the file queue
+- `haraka/redis`: the raw Redis client
+- `haraka/rspamd`: the rspamd check and client
+- `haraka/sasl`: SASL, directory and password contracts
+- `haraka/shaping-cluster`: cluster-wide traffic shaping
+- `haraka/smtp/headers`: header editing for a message
+- `haraka/suppression`: suppression lists, ARF and unsubscribe handling
+- `haraka/v3`: the v3 plugin runner and compat API
+- `haraka/wire`: protocol engines on sockets
 
 ## Configuration
 

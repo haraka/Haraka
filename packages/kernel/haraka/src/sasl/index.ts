@@ -1,3 +1,4 @@
+/** Internal to Haraka's own packages; may change in any release. Plugins import from 'haraka'. */
 export type * from './sasl.ts'
 export type * from './directory.ts'
 export * from './refs.ts'

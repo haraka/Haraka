@@ -1,3 +1,4 @@
+/** Internal to Haraka's own packages; may change in any release. Plugins import from 'haraka'. */
 import type { Infer } from '@haraka/config/schema'
 // the state module alone: the webmail bundle loads this file, and '#core' needs Node
 import { defineNote } from '#core/state'

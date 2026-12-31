@@ -1,6 +1,6 @@
 # Localizing a plugin
 
-A plugin that writes text for a person can write it in English and Canadian French. The API is `haraka/i18n`. This page
+A plugin that writes text for a person can write it in English and Canadian French. The API is exported by `haraka`. This page
 shows the steps for a plugin. The full API, the typing rules and the checks are in [Localization](../../dev/localization.md).
 
 ## When to localize
@@ -22,7 +22,7 @@ French in `<name>.fr-CA.ts` beside it. The catalog test finds namespaces by the 
 
 ```ts
 // spf_report.i18n.ts
-import { defineNamespace, registerCatalog } from "haraka/i18n";
+import { defineNamespace, registerCatalog } from "haraka";
 
 export const text = defineNamespace("plugin.spf-report", {
   subject: "SPF report for {domain}",
@@ -42,7 +42,7 @@ registerCatalog(
 
 ```ts
 // spf_report.fr-CA.ts
-import type { Translation } from "haraka/i18n";
+import type { Translation } from "haraka";
 import type { text } from "./spf_report.i18n.ts";
 
 const fr: Translation<typeof text.en> = {
@@ -68,7 +68,7 @@ export default fr;
 Pick the language, load its catalog, then write the text with `in(locale)`.
 
 ```ts
-import { loadCatalogs, negotiate } from "haraka/i18n";
+import { loadCatalogs, negotiate } from "haraka";
 import { text } from "./spf_report.i18n.ts";
 
 const locale = negotiate({
@@ -87,7 +87,7 @@ say.t("summary.failures", { count: 2 }); // 2 messages ont échoué à la vérif
 - To put an element in a sentence, leave its placeholder empty and use `say.parts('footer.help')`. For HTML, pass the
   parts to `markup(parts, { guide: '<a href="…">guide</a>' })` with each value made safe by `escapeHtml`. Messages never
   hold HTML.
-- Format dates, numbers, sizes and lists with the helpers of `haraka/i18n` (`formatDate`, `formatBytes`, `formatList`, …)
+- Format dates, numbers, sizes and lists with the helpers of `haraka` (`formatDate`, `formatBytes`, `formatList`, …)
   and pass the result in as a value.
 
 ## Pick the language of the text

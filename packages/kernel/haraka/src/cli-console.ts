@@ -1,3 +1,4 @@
+/** Internal to Haraka's own packages; may change in any release. Plugins import from 'haraka'. */
 import { Console } from 'node:console'
 import { parseArgs } from 'node:util'
 

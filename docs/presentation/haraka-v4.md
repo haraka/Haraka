@@ -247,7 +247,7 @@ Through v3 master #3724: the domain table and `route` hook, HELO and rDNS rules,
 ## A new plugin system, alongside
 
 ```ts
-import { tempfail } from "haraka/core";
+import { tempfail } from "haraka";
 import { definePlugin, valueFile } from "./define.ts";
 
 // v3's toobusy, as a native v4 plugin (the real one, slightly trimmed)

@@ -431,7 +431,7 @@ and the visitor's `.ics` carry the link to join it, and the owner joins as host 
 
 - **The provider is a plugin** ([`haraka-plugin-jitsi`](https://github.com/haraka/haraka-plugin-jitsi#readme) for Jitsi as a
   Service or your own Jitsi Meet, which also has the setup steps; others later): it provides the `video.provider` service
-  through `videoProviderRef` from `haraka/core` ([writing a plugin](plugins/writing.md#a-service-plugin-video-calls-for-bookings)).
+  through `videoProviderRef` from `haraka` ([writing a plugin](plugins/writing.md#a-service-plugin-video-calls-for-bookings)).
   At most one is loaded per server: a second fails the start, naming both. With none loaded, a page may still be saved
   with video on — the operator may add the plugin later — but its bookings go on without a call, the log says so once
   per page, each such booking counts in `haraka_booking_video_fallbacks_total`, and the admin dashboard counts the
