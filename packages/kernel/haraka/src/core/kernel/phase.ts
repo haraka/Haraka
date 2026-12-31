@@ -21,7 +21,7 @@ import type { FindingValue, Findings, FindingsView } from '../plugin.ts'
 import type { Services } from '../services.ts'
 import { type ContextPhase, type ContextView, HookContext } from './context.ts'
 import type { Entry, HookInfo, Plan } from './plan.ts'
-import { matchRule } from './policy.ts'
+import { findingRef, matchRule } from './policy.ts'
 
 /** What a phase needs from the kernel that runs it. */
 export interface PhaseHost {
@@ -561,7 +561,7 @@ export class DecidePhase extends Phase<DecidedOutcome & { readonly findings: Fin
     const findings = v as Findings
     this.view.results?.add(entry.name, findings)
     this.findings().map.set(entry.name, findings)
-    const refs = Object.entries(findings).map(([key, value]) => ({ check: entry.name, key, value }))
+    const refs = Object.entries(findings).map(([key, value]) => findingRef(entry.name, key, value))
     const matched = matchRule(entry.rules, findings)
     if (matched !== undefined) {
       if (matched.rule === null) return NEXT

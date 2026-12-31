@@ -260,7 +260,10 @@ plugins: the server process (SMTP, IMAP, the other protocols) and any embedder o
 - Applies `on_error` (binding > definition > default `tempfail`): a throw, rejection, timeout or invalid return becomes
   451 4.3.0 (421 4.3.0 and a disconnect where the hook closes), logged at crit, counted in `plugin_errors_total`, and
   published on the `haraka:plugin:error` diagnostics channel. `continue` logs and moves on.
-- Records `decidedBy` (plugin, hook, kind, scope, reason, rule, findings) on every decision.
+- Records `decidedBy` (plugin, hook, kind, scope, reason, rule, findings) on every decision. A map finding is recorded as
+  its first 64 keys.
+- Matches `[policy]` rules (`finding=value`) against a scalar finding, each element of a list finding and each key of a
+  map finding (`FindingMap`; Rspamd's `symbols`). The `junk` policy's rules match the same way.
 - Publishes `haraka:hook` timings, `haraka:decision`, `haraka:plugin:error` and, for checks, `haraka:check` (the findings,
   or why the check was skipped); `DiagnosticChannels` types the messages and `publishDiagnostic(name, message)` is the
   publisher every package shares (docs/METRICS.md).
@@ -1619,7 +1622,10 @@ runs on the store's `message_moved` observe hook, through `learn` here.
 
 - `rspamd` check: POSTs the message to `/checkv2` with the SMTP facts as request headers (IP, HELO, sender,
   recipients, queue ID, authenticated user). Findings `action` (`no_action`, `greylist`, `add_header`,
-  `rewrite_subject`, `soft_reject`, `reject`, `skipped`, `error`), `score`, `required`, `symbols` (by score).
+  `rewrite_subject`, `soft_reject`, `reject`, `skipped`, `error`), `score`, `required`, `symbols` (the reply's map of
+  symbol name to `{ name, score, metric_score, description, options }`, as haraka-plugin-rspamd stored it; `{}` when
+  nothing was scanned). Rules match the names: `symbols=R_DKIM_ALLOW = quarantine` under `[policy]`. The results entry
+  also gets `required_score` for v3 plugins.
 - Defaults: `action=reject` → 550 5.7.1, `action=soft_reject` and `action=greylist` → 451 4.7.1. When Rspamd is
   unreachable the finding is `action=error` with no verdict (`action=error = tempfail` under `[policy]` makes it
   strict).

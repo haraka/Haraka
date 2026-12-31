@@ -98,7 +98,11 @@ export const definePluginFor =
     kind: 'plugin',
   })
 
-export type FindingValue = string | number | boolean | null | readonly string[]
+/** A map finding (Rspamd's `symbols`): rules and policies see its keys, not its values. */
+export interface FindingMap {
+  readonly [key: string]: unknown
+}
+export type FindingValue = string | number | boolean | null | readonly string[] | FindingMap
 export type Findings = Readonly<Record<string, FindingValue>>
 
 /**

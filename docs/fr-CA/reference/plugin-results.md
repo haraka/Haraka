@@ -1,9 +1,9 @@
 ---
-sourceHash: "fe8ae5be7ac7"
+sourceHash: "789ffe8c4acd"
 sections:
   "plugin-results": "61a15cf3099c"
   "mail-authentication": "4a8bacdf2cc7"
-  "content-filters-authentication-and-tls": "6bb51a1d7cd0"
+  "content-filters-authentication-and-tls": "63cdab3cc49b"
   "queue-status-and-other-built-ins": "fb5e680d363e"
 status: machine
 translatedBy: agent
@@ -48,23 +48,20 @@ modules v3 : dépréciées, conservées pour la compatibilité, non figées. Le
 
 ### rspamd {#rspamd}
 
-Entrée `rspamd`, portée transaction, écrite dès que l’analyse répond. Un Rspamd injoignable donne `action=error` et aucune des
-clés de compatibilité.
+Entrée `rspamd`, portée transaction, écrite dès que l’analyse répond. Un Rspamd injoignable donne `action=error`, un
+`symbols` vide et aucun `required_score`.
 
 | Clé | Valeur | Depuis | État | Lue par |
 | --- | --- | --- | --- | --- |
 | `action` | l’action de Rspamd, espaces remplacées par des tirets bas (`no_action`, `add_header`, `reject`, `skipped`, `error`) | natif | courante | karma (`action`), famille wildduck et zilter (`action`) |
 | `score` | le pointage du message | natif | courante | karma (232 à 236), famille wildduck, zilter |
 | `required` | le pointage auquel Rspamd rejette | natif | courante | |
-| `symbols` | liste de noms de symboles, du pointage le plus haut au plus bas | natif | courante | karma (`symbols`, comparée aux noms) |
-| `is_spam` | `true` pour toute action sauf `no_action` et `greylist`; la réponse même de Rspamd quand il en donne une | compat. v3 | dépréciée : conservée pour les modules v3, non figée | karma (`is_spam`) |
+| `symbols` | la table de Rspamd, du nom de symbole vers `{ name, score, metric_score, description, options }`, telle que la réponse la donne; `{}` quand rien n’a été analysé | compat. v3 (remplace la liste native de noms) | dépréciée : conservée pour les modules v3, non figée | karma (`symbols`, comparée aux valeurs : aucun prix ne se déclenche, comme en v3), `haraka-plugin-dmarc-perl` (`symbols.R_DKIM_ALLOW`), la famille wildduck (`key in symbols`, `blacklist`, `softlist`), zilter |
 | `required_score` | le même nombre que `required` | compat. v3 | dépréciée : conservée pour les modules v3, non figée | |
 
-`is_spam` et `required_score` ne sont pas des constats : les règles et les politiques ne comparent que les clés natives.
+`required_score` n’est pas un constat : les règles et les politiques ne comparent que les clés natives. Une règle compare un constat de type table par ses clés : `symbols=R_DKIM_ALLOW = quarantine` sous `[policy]` dans `rspamd.ini` vise un message qui a obtenu ce symbole.
 
-Deux formes v3 ne sont pas reproduites. v3 écrivait `action` avec des espaces (`add header`) et `symbols` comme une table de nom vers
-pointage. La famille wildduck, `haraka-plugin-dmarc-perl` et zilter lisent `symbols` comme cette table : ils ne voient aucun symbole
-venant de la vérification native. Les prix de karma sur `symbols` comparent des noms, ce que la table de v3 ne lui donnait jamais.
+haraka-plugin-rspamd 1.6.2 n’écrit pas `is_spam`; la vérification native non plus, et les prix 237 et 238 de karma (`is_spam`) ne se déclenchent avec aucun des deux. v3 écrivait `action` avec des espaces (`add header`); la clé native garde ses tirets bas (`add_header`), si bien que la famille wildduck consigne `_spam_action` autrement.
 
 ### auth et relay {#auth-and-relay}
 

@@ -41,13 +41,14 @@ import {
   planChain,
   toChainPlan,
 } from './plan.ts'
+import { findingRef } from './policy.ts'
 import { bindingApplies, resolveScope, SERVER_SCOPE } from './scope.ts'
 
 export type { ContextSpec, ContextView } from './context.ts'
 export { HookContext, serverContext, sessionContext, transactionContext } from './context.ts'
 export type { HookInfo, KernelPlugin, NeedResolver } from './plan.ts'
 export { scopeProblem } from './plan.ts'
-export { compileRule } from './policy.ts'
+export { compileRule, findingMembers } from './policy.ts'
 export { resolveScope, SERVER_SCOPE, type ScopeParts } from './scope.ts'
 
 /** The runtime half of a hook map: kind, context and allowed decisions of every hook (the types carry the rest). */
@@ -104,7 +105,8 @@ function findingsStore(): FindingsStore {
         | Partial<F>
         | undefined,
     all: () => map,
-    refs: () => [...map].flatMap(([check, f]) => Object.entries(f).map(([key, value]) => ({ check, key, value }))),
+    refs: () =>
+      [...map].flatMap(([check, f]) => Object.entries(f).map(([key, value]) => findingRef(check, key, value))),
   }
   return { map, view }
 }

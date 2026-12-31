@@ -4,11 +4,13 @@ import {
   discard,
   disconnect,
   type EnhancedStatus,
+  type FindingRef,
   quarantine,
   reject,
   tempfail,
 } from '../decision.ts'
 import { HarakaError } from '../errors.ts'
+import type { PluginName } from '../ids.ts'
 import type { FindingValue, PolicyVerb } from '../plugin.ts'
 
 const VERBS = new Set<PolicyVerb>(['accept', 'reject', 'tempfail', 'disconnect', 'discard', 'quarantine', 'ignore'])
@@ -70,15 +72,30 @@ export function compileRules(
   return out
 }
 
-/** The first rule matching a finding, in finding order; an array finding matches on any element. */
+/** What a rule is compared with: the value, each element of an array, each key of a map. */
+export function findingMembers(value: FindingValue): readonly unknown[] {
+  if (Array.isArray(value)) return value
+  if (value !== null && typeof value === 'object') return Object.keys(value)
+  return [value]
+}
+
+/** Most map keys a recorded decision keeps; the findings store keeps the whole map. */
+const MAX_REF_KEYS = 64
+
+/** A finding as `decidedBy` records it: a map becomes its first keys, so the record stays small and serialisable. */
+export function findingRef(check: PluginName, key: string, value: FindingValue): FindingRef {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return { check, key, value }
+  return { check, key, value: Object.keys(value).slice(0, MAX_REF_KEYS) }
+}
+
+/** The first rule matching a finding, in finding order; an array finding matches on any element, a map on any key. */
 export function matchRule(
   rules: ReadonlyMap<string, CompiledRule>,
   findings: Readonly<Record<string, FindingValue>>,
 ): { readonly key: string; readonly value: FindingValue; readonly rule: CompiledRule } | undefined {
   if (rules.size === 0) return undefined
   for (const [name, value] of Object.entries(findings)) {
-    const values = Array.isArray(value) ? value : [value]
-    for (const v of values) {
+    for (const v of findingMembers(value)) {
       const key = `${name}=${String(v)}`
       const rule = rules.get(key)
       if (rule !== undefined) return { key, value, rule }

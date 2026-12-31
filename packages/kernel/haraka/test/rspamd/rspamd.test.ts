@@ -55,6 +55,18 @@ const cfg = (url: string, over = {}) => ({
     ...over,
   },
 })
+/** The `symbols` of a real `/checkv2` reply: name to `{ name, score, metric_score, description, options }`. */
+const SYMBOLS = {
+  R_DKIM_ALLOW: {
+    name: 'R_DKIM_ALLOW',
+    score: -0.2,
+    metric_score: -0.2,
+    description: 'DKIM verification succeed',
+    options: ['example.org:s=selector'],
+  },
+  BAYES_SPAM: { name: 'BAYES_SPAM', score: 5.1, metric_score: 5.1, description: 'Bayes spam probability is 100%' },
+  MIME_GOOD: { name: 'MIME_GOOD', score: -0.1, metric_score: -0.1, options: ['text/plain'] },
+}
 const MSG = 'From: <a@x.test>\r\nTo: <b@y.test>\r\nSubject: offer\r\n\r\nbuy now\r\n'
 
 describe('rspamd check (/checkv2)', () => {
@@ -64,7 +76,7 @@ describe('rspamd check (/checkv2)', () => {
         action: 'reject',
         score: 20,
         required_score: 15,
-        symbols: { LOW: { score: 1 }, HIGH: { score: 10 }, NONE: {} },
+        symbols: SYMBOLS,
         milter: {
           add_headers: {
             'X-Spam': 'Yes',
@@ -85,7 +97,7 @@ describe('rspamd check (/checkv2)', () => {
       user: 'alice',
     })
     assert.equal(out.dataPost.decision?.action, 'reject')
-    assert.deepEqual(out.txn.results.get('rspamd')?.symbols, ['HIGH', 'LOW', 'NONE'])
+    assert.deepEqual(out.txn.results.get('rspamd')?.symbols, SYMBOLS)
     assert.equal(out.txn.results.get('rspamd')?.score, 20)
     const req = r.seen[0] as Seen
     assert.equal(req.path, '/checkv2')
@@ -145,22 +157,69 @@ describe('rspamd check (/checkv2)', () => {
     }
   })
 
-  it('writes is_spam and required_score beside the findings, for the v3 plugins that read them', async () => {
-    for (const [reply, isSpam] of [
-      [{ action: 'add header', score: 8, required_score: 15 }, true],
-      [{ action: 'soft reject', score: 8, required_score: 15 }, true],
-      [{ action: 'no action', score: -1, required_score: 15 }, false],
-      [{ action: 'greylist', score: 4, required_score: 15 }, false],
-      [{ action: 'no action', score: 0, required_score: 15, is_spam: true }, true],
-    ] as const) {
-      const r = await fakeRspamd(() => ({ json: reply }))
-      const k = kit({}, [{ definition: rspamdCheck, config: cfg(r.url) }])
-      const out = await deliver(k, { ip: '198.51.100.7', from: 'a@x.test', raw: MSG })
-      const entry = out.txn.results.get('rspamd')
-      assert.equal(entry?.is_spam, isSpam, JSON.stringify(reply))
-      assert.equal(entry?.required_score, 15)
-      assert.equal(entry?.required, 15)
-    }
+  it('writes required_score beside the findings and no is_spam, for the v3 plugins that read them', async () => {
+    const r = await fakeRspamd(() => ({ json: { action: 'add header', score: 8, required_score: 15, is_spam: true } }))
+    const k = kit({}, [{ definition: rspamdCheck, config: cfg(r.url) }])
+    const out = await deliver(k, { ip: '198.51.100.7', from: 'a@x.test', raw: MSG })
+    const entry = out.txn.results.get('rspamd')
+    assert.equal(entry?.required_score, 15)
+    assert.equal(entry?.required, 15)
+    assert.equal('is_spam' in (entry ?? {}), false)
+  })
+
+  it('stores the reply symbols map as v3 did, and matches it with a rule on a symbol name', async () => {
+    const r = await fakeRspamd(() => ({
+      json: { action: 'no action', score: 5, required_score: 15, symbols: SYMBOLS },
+    }))
+    const k = kit({}, [
+      {
+        definition: rspamdCheck,
+        config: cfg(r.url),
+        rules: { 'symbols=R_DKIM_ALLOW': 'quarantine 250 2.0.0 dkim aligned' },
+      },
+    ])
+    const out = await deliver(k, { ip: '198.51.100.7', from: 'a@x.test', raw: MSG })
+    assert.deepEqual(out.txn.results.get('rspamd')?.symbols, SYMBOLS)
+    assert.equal(out.dataPost.decision?.action, 'quarantine')
+    assert.equal(out.dataPost.decidedBy?.rule, 'symbols=R_DKIM_ALLOW')
+    const ref = out.dataPost.decidedBy?.findings?.find((f) => f.key === 'symbols')
+    assert.deepEqual(ref?.value, ['R_DKIM_ALLOW', 'BAYES_SPAM', 'MIME_GOOD'])
+    assert.doesNotThrow(() => JSON.stringify(out.dataPost.decidedBy))
+  })
+
+  it('a rule on a symbol the reply lacks does not match; no symbols is an empty map', async () => {
+    const r = await fakeRspamd(() => ({ json: { action: 'no action', score: 1, required_score: 15 } }))
+    const k = kit({}, [
+      { definition: rspamdCheck, config: cfg(r.url), rules: { 'symbols=R_DKIM_ALLOW': 'reject 550 5.7.1 no' } },
+    ])
+    const out = await deliver(k, { ip: '198.51.100.7', from: 'a@x.test', raw: MSG })
+    assert.equal(out.dataPost.decision, undefined)
+    assert.deepEqual(out.txn.results.get('rspamd')?.symbols, {})
+  })
+
+  it('files in Junk on a junk rule naming a symbol', async () => {
+    const r = await fakeRspamd(() => ({
+      json: { action: 'no action', score: 5, required_score: 15, symbols: SYMBOLS },
+    }))
+    const k = kit({}, [
+      { definition: rspamdCheck, config: cfg(r.url) },
+      { definition: junkPolicy, config: { main: { rules: ['rspamd.symbols=BAYES_SPAM'], mailbox: 'Junk' } } },
+    ])
+    const out = await deliver(k, { ip: '198.51.100.7', from: 'a@x.test', raw: MSG })
+    assert.deepEqual(out.txn.notes.get(junkNote)?.reasons, ['rspamd.symbols=BAYES_SPAM'])
+  })
+
+  it('bounds the decision record of a reply with hundreds of symbols, and keeps the whole map in the results', async () => {
+    const many = Object.fromEntries(
+      Array.from({ length: 500 }, (_, i) => [`SYM_${i}`, { name: `SYM_${i}`, score: 1, description: 'd'.repeat(50) }]),
+    )
+    const r = await fakeRspamd(() => ({ json: { action: 'reject', score: 20, required_score: 15, symbols: many } }))
+    const k = kit({}, [{ definition: rspamdCheck, config: cfg(r.url) }])
+    const out = await deliver(k, { ip: '198.51.100.7', from: 'a@x.test', raw: MSG })
+    assert.equal(Object.keys(out.txn.results.get('rspamd')?.symbols as object).length, 500)
+    const ref = out.dataPost.decidedBy?.findings?.find((f) => f.key === 'symbols')
+    assert.equal(Array.isArray(ref?.value) && ref.value.length, 64)
+    assert.ok(JSON.stringify(out.dataPost.decidedBy).length < 4000)
   })
 
   it('an unreachable or failing Rspamd gives action=error and lets mail through; large mail is skipped', async () => {
@@ -169,6 +228,7 @@ describe('rspamd check (/checkv2)', () => {
       const k = kit({}, [{ definition: rspamdCheck, config: cfg(url) }])
       const out = await deliver(k, { ip: '198.51.100.7', from: 'a@x.test', raw: MSG })
       assert.equal(out.txn.results.get('rspamd')?.action, 'error')
+      assert.deepEqual(out.txn.results.get('rspamd')?.symbols, {})
       assert.equal(out.dataPost.decision, undefined)
       assert.ok(k.lines.some((l) => l.includes('rspamd unavailable')))
     }
@@ -182,7 +242,8 @@ describe('rspamd check (/checkv2)', () => {
     const k = kit({}, [{ definition: rspamdCheck, config: cfg(broken.url, { max_size: 10 }) }])
     const out = await deliver(k, { ip: '198.51.100.7', from: '', raw: MSG })
     assert.equal(out.txn.results.get('rspamd')?.action, 'skipped')
-    assert.equal(out.txn.results.get('rspamd')?.is_spam, undefined)
+    assert.deepEqual(out.txn.results.get('rspamd')?.symbols, {})
+    assert.equal('required_score' in (out.txn.results.get('rspamd') ?? {}), false)
   })
 })
 

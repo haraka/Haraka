@@ -144,11 +144,12 @@ export async function sendMessage(
   c: Pick<Client, 'send'>,
   from = 'a@sender.test',
   to = 'b@example.com',
+  data = 'Subject: results\r\n\r\nbody',
 ): Promise<string> {
   await c.send(`MAIL FROM:<${from}>`)
   await c.send(`RCPT TO:<${to}>`)
   await c.send('DATA')
-  return c.send('Subject: results\r\n\r\nbody\r\n.')
+  return c.send(`${data}\r\n.`)
 }
 
 /** Connects, reads the banner and says EHLO; with `starttls` upgrades first (the greeting is sent again). */

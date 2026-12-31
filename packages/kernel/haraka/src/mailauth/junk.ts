@@ -1,4 +1,4 @@
-import { definePolicyFor, type MessageBody } from '#core'
+import { definePolicyFor, findingMembers, type MessageBody } from '#core'
 import { type Infer, schema } from '@haraka/config/schema'
 import { junkNote } from '#queue'
 import type { SmtpHooks } from 'haraka'
@@ -30,8 +30,7 @@ export const junkPolicy = definePolicyFor<SmtpHooks<MessageBody>>()<JunkConfig, 
       if (!m) continue
       const [, check, key, want] = m as unknown as [string, string, string, string]
       const got = findings.of(check)?.[key]
-      const values = Array.isArray(got) ? got : [got]
-      if (values.some((x) => String(x) === want)) reasons.push(rule)
+      if (got !== undefined && findingMembers(got).some((x) => String(x) === want)) reasons.push(rule)
     }
     if (reasons.length) ctx.txn.notes.set(junkNote, { reasons, mailbox: ctx.config.main.mailbox })
   },
