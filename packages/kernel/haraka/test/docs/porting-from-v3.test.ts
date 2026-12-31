@@ -254,7 +254,8 @@ describe('the decisions', () => {
       { plugins: ['deny_at'], v3Source: { deny_at: `exports.hook_${hook} = (next) => next(${verdict}, 'No')\n` } },
       at === 5 ? [...script, body] : script,
     )
-    return (replies[at] ?? '').replace(/ No$/, '')
+    // the queue hooks end their reply in the transaction id
+    return (replies[at] ?? '').replace(/ No( \(\S+\))?$/, '')
   }
 
   it('v3 DENY is 550 5.7.1; connect and DATA answer 554', async () => {
