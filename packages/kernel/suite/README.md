@@ -1563,7 +1563,6 @@ principals/:id` first deletes its store data (`SharingService.deletePrincipal`: 
   `[kv] backend = auto` and the server has one. HTTP mounts: `/auth`, `/api/v1/directory`, `/api/v1/me`,
   `/api/v1/bans`, and with OAuth `/oauth`, `/.well-known/oauth-authorization-server`, `/api/v1/me/oauth`,
   `/api/v1/oauth`. Health: `auth.directory`.
-- Extension points: `saslMechanismsExtensionPoint`, `directoryBackendsExtensionPoint`.
 - SASL: `createSaslService`, `Authenticator`, the mechanism constructors (`plainMechanism`, `loginMechanism`,
   `scramMechanism`, `oauthBearerMechanism`, `xoauth2Mechanism`, `cramMd5Mechanism`, `externalMechanism`),
   `channelBindings`, the SCRAM and CRAM-MD5 helpers.

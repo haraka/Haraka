@@ -10,8 +10,7 @@ export interface DirectoryRouteSpec {
 }
 
 /**
- * Several directories behind one (`directoryBackendsExtensionPoint`: "several register only when routing by
- * domain"): a domain's addresses and `user@domain` logins go to its backend, everything else to `fallback`, which also
+ * Several directories behind one: a domain's addresses and `user@domain` logins go to its backend, everything else to `fallback`, which also
  * answers the admin API. A principal belongs to the backend that returned it, so credential calls go back there.
  */
 export function routedDirectory(routes: readonly DirectoryRouteSpec[], fallback: DirectoryBackend): DirectoryBackend {

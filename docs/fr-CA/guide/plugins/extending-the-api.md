@@ -1,10 +1,10 @@
 ---
-sourceHash: "c345b4cadd52"
+sourceHash: "5ba90e5870a0"
 sections:
   "extending-the-api": "ffa35b7f41f1"
   "what-you-can-add": "64f71a21de31"
   "a-route-for-operators": "3dbdc72a06a8"
-  "rules-of-admin-routes": "1dac6e0679cb"
+  "rules-of-admin-routes": "5475d43a3448"
   "a-public-route-or-a-prefix-of-your-own": "73fc39218fe1"
   "what-is-not-possible": "9bcd4d924501"
 status: machine
@@ -199,8 +199,9 @@ jeton. Une personne connectée sans ce rôle reçoit 403.
 - `:name` correspond à un segment. Il n’y a pas de caractère générique. La casse compte. Une barre oblique finale est
   ignorée dans la route et dans la requête. La chaîne de requête ne fait pas partie du chemin : lisez
   `new URL(request.url).searchParams`.
-- Dans un chemin, n’utilisez que des lettres, des chiffres, `-`, `_` et `/`. Le moteur en tire une expression régulière et
-  n’échappe pas les autres caractères.
+- Tout caractère hors de `:name` est littéral : `.` et `+` ne correspondent qu’à eux-mêmes. La comparaison porte sur le
+  chemin tel qu’il est envoyé : une route qui contient un caractère qu’une URL encode (espace, `?`, `^`, `{`, `}`) n’est
+  jamais atteinte.
 - Choisissez votre propre premier segment (`/x/…`, ou le nom du module d’extension). Les routes du noyau sont `livez`,
   `readyz`, `metrics`, `explain`, `queue` et `outbound`. Les services montent `directory`, `me`, `bans`, `accounts`,
   `oauth`, `lists`, `retention`, `onboard`, `todo`, `inject`, `store` et `suppression`.

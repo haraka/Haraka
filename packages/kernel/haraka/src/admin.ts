@@ -37,12 +37,16 @@ async function body(req: Request): Promise<unknown> {
 /** Compiles `/queue/:id` into a matcher of path params. */
 function compile(path: string): (p: string) => Record<string, string> | null {
   const names: string[] = []
-  const re = new RegExp(
-    `^${path.replace(/\/+$/, '').replace(/:(\w+)/g, (_m, n: string) => {
-      names.push(n)
+  const pattern = path
+    .replace(/\/+$/, '')
+    .split(/:(\w+)/)
+    .map((part, i) => {
+      if (i % 2 === 0) return part.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')
+      names.push(part)
       return '([^/]+)'
-    })}/?$`,
-  )
+    })
+    .join('')
+  const re = new RegExp(`^${pattern}/?$`)
   return (p) => {
     const m = re.exec(p)
     if (m === null) return null
