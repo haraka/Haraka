@@ -1,3 +1,4 @@
+/** Internal to Haraka's own packages; may change in any release. Plugins import from 'haraka'. */
 import type { AuthIdentity } from './context.ts'
 import type { Address } from './envelope.ts'
 import type { AccountId } from './ids.ts'

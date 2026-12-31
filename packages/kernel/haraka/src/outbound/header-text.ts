@@ -1,3 +1,4 @@
+/** Internal to Haraka's own packages; may change in any release. Plugins import from 'haraka'. */
 import { isAscii } from 'node:buffer'
 import { encodePhrase, encodeText } from '../bulk-inject/mime.ts'
 

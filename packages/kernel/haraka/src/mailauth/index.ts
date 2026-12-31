@@ -1,3 +1,4 @@
+/** Internal to Haraka's own packages; may change in any release. Plugins import from 'haraka'. */
 export * from './arc-relay-seal.ts'
 export * from './auth-results.ts'
 export * from './checks.ts'

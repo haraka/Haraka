@@ -1,3 +1,4 @@
+/** Internal to Haraka's own packages; may change in any release. Plugins import from 'haraka'. */
 import type { ConfigLoader } from '@haraka/config/schema'
 import type { AnyPluginDefinition, HookInfo, Logger, ServiceRegistry } from '#core'
 import type { CliIo } from './cli.ts'

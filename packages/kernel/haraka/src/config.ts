@@ -1,3 +1,4 @@
+/** Internal to Haraka's own packages; may change in any release. Plugins import from 'haraka'. */
 import { statSync } from 'node:fs'
 import { isIPv6 } from 'node:net'
 import os from 'node:os'

@@ -1,3 +1,5 @@
+/** Internal to Haraka's own packages; may change in any release. Plugins import from 'haraka'. */
+
 /**
  * A Map that keeps its `max` most recently used entries: a cache keyed by anything a client controls (a TLS server
  * name, a label value) stays bounded. A miss is never kept, so `set` with null or undefined drops the key and a

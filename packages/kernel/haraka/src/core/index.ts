@@ -1,3 +1,4 @@
+/** Internal to Haraka's own packages; may change in any release. 'haraka' re-exports all of it. */
 export type * from './ids.ts'
 export * from './errors.ts'
 export * from './line-safe.ts'

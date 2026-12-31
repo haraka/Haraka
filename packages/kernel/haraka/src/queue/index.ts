@@ -1,3 +1,4 @@
+/** Internal to Haraka's own packages; may change in any release. Plugins import from 'haraka'. */
 import { createServiceRef } from '#core'
 import type { QueueStore } from './store.ts'
 

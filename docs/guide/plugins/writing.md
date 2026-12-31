@@ -93,6 +93,21 @@ words = lottery, prize
 strict = ann@example.com
 ```
 
+## What to import
+
+Import from `haraka` and nothing else:
+
+```ts
+import { definePlugin, reject, tempfail, type OutboundHooks } from "haraka";
+```
+
+The root has what a plugin uses: the definitions, decisions, contexts, notes and config schemas, the hook types
+(inbound and outbound), service refs, the SASL pieces of a login plugin, the localizing helpers and `publicFetch`.
+
+Every other subpath of the package (`haraka/core`, `haraka/queue`, `haraka/redis`, …) is internal. haraka-suite and
+the add-ons use them, and they may change in any release. [The list](../../../packages/kernel/haraka/README.md#internal-subpaths)
+is in the package README. `haraka/redis` is a raw client: a plugin that imports it must pin the `haraka` version.
+
 ## Notes
 
 Notes carry a value from one plugin to the next. `ctx.session.notes` lives as long as the connection,
@@ -393,7 +408,7 @@ Only ini keys are checked this way; the values of a json or yaml file are checke
 
 A plugin can also provide a service other parts of the server ask for by a typed ref. Video calls for booking pages
 are one: the engine asks the `video.provider` service for a room per booking, and for the URL to join it with. The
-contract is in `haraka/core`:
+contract is in `haraka`:
 
 ```ts
 export interface VideoBooking {
@@ -427,8 +442,7 @@ is asked for the same way, with the page address `ev` and the event's title, tim
 A provider that needs no room service (Jitsi's rooms are named, not made) is a few lines:
 
 ```ts
-import { definePlugin } from "haraka";
-import { joinPaths, videoProviderRef } from "haraka/core";
+import { definePlugin, joinPaths, videoProviderRef } from "haraka";
 
 export default definePlugin({
   name: "jitsi",

@@ -1,3 +1,4 @@
+/** Internal to Haraka's own packages; may change in any release. Plugins import from 'haraka'. */
 import dns from 'node:dns'
 import http from 'node:http'
 import https from 'node:https'

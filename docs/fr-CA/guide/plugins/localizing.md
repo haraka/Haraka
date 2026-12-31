@@ -1,10 +1,10 @@
 ---
-sourceHash: "cea0ac2f4fb8"
+sourceHash: "af53adf89cd2"
 sections:
-  "localizing-a-plugin": "b46d9cef4577"
+  "localizing-a-plugin": "105c52a26fba"
   "when-to-localize": "6f2317041dac"
-  "write-the-catalog": "c12ddd250429"
-  "use-it": "b002fec7fbef"
+  "write-the-catalog": "3bf88385fcbe"
+  "use-it": "79b8ebd2c737"
   "pick-the-language-of-the-text": "cd3f924bbe4a"
   "what-the-checks-enforce": "cbb9a73e0d82"
 status: reviewed
@@ -15,7 +15,7 @@ reviewedBy: agent-rd4
 # Localiser un module d’extension {#localizing-a-plugin}
 
 Un module d’extension qui rédige du texte pour une personne peut l’écrire en anglais et en français canadien. L’API est
-`haraka/i18n`. Cette page présente les étapes pour un module d’extension. L’API complète, les règles de typage et les
+exportée par `haraka`. Cette page présente les étapes pour un module d’extension. L’API complète, les règles de typage et les
 vérifications se trouvent dans [Localisation](../../../dev/localization.md) (en anglais).
 
 ## Quand localiser {#when-to-localize}
@@ -39,7 +39,7 @@ Nommez l’espace de noms `plugin.<plugin-name>`, avec des mots en minuscules re
 
 ```ts
 // spf_report.i18n.ts
-import { defineNamespace, registerCatalog } from "haraka/i18n";
+import { defineNamespace, registerCatalog } from "haraka";
 
 export const text = defineNamespace("plugin.spf-report", {
   subject: "SPF report for {domain}",
@@ -59,7 +59,7 @@ registerCatalog(
 
 ```ts
 // spf_report.fr-CA.ts
-import type { Translation } from "haraka/i18n";
+import type { Translation } from "haraka";
 import type { text } from "./spf_report.i18n.ts";
 
 const fr: Translation<typeof text.en> = {
@@ -87,7 +87,7 @@ export default fr;
 Choisissez la langue, chargez son catalogue, puis rédigez le texte avec `in(locale)`.
 
 ```ts
-import { loadCatalogs, negotiate } from "haraka/i18n";
+import { loadCatalogs, negotiate } from "haraka";
 import { text } from "./spf_report.i18n.ts";
 
 const locale = negotiate({
@@ -106,7 +106,7 @@ say.t("summary.failures", { count: 2 }); // 2 messages ont échoué à la vérif
 - Pour placer un élément dans une phrase, laissez son espace réservé vide et utilisez `say.parts('footer.help')`. Pour du
   HTML, passez les parties à `markup(parts, { guide: '<a href="…">guide</a>' })`, chaque valeur étant d’abord échappée avec
   `escapeHtml`. Les messages ne contiennent jamais de HTML.
-- Formatez les dates, les nombres, les tailles et les listes avec les fonctions utilitaires de `haraka/i18n` (`formatDate`,
+- Formatez les dates, les nombres, les tailles et les listes avec les fonctions utilitaires de `haraka` (`formatDate`,
   `formatBytes`, `formatList`, …) et passez le résultat comme valeur.
 
 ## Choisir la langue du texte {#pick-the-language-of-the-text}

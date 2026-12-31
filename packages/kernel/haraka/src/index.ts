@@ -1,4 +1,4 @@
-/** The plugin-author entry: `import { definePlugin, defineCheck, accept, reject } from 'haraka'` (00 §4.2). */
+/** The one import for plugin authors: `import { definePlugin, defineCheck, accept, reject } from 'haraka'` (00 §4.2). Every other `haraka/<subpath>` is internal. */
 export * from '#core'
 export { schema, type Infer, type Shape } from '@haraka/config/schema'
 export type * from './hooks.ts'
@@ -28,3 +28,60 @@ export { type AddressOptions, buildAddress, parseAddress } from './address.ts'
 export { v3HeadersDecoded } from './legacy/headers-decoded.ts'
 export { systemResolver, systemServers } from './dns.ts'
 export { parseRequestUrl } from './http.ts'
+export { queueStoreRef } from '#queue'
+export type {
+  AttemptEnd,
+  DelayInfo,
+  DeferInfo,
+  DeliveryAttempt,
+  DeliveryContext,
+  DeliveryCtx,
+  DeliveryReport,
+  Destination,
+  EnqueueRequest,
+  MxHost,
+  OutboundHooks,
+  QueueItem,
+  QueueRecipient,
+  QueueRecipientStatus,
+  QueueStore,
+  Relay,
+  SendTransContext,
+  SendTransCtx,
+  TlsAttempt,
+  TlsPolicy,
+} from '#queue'
+export {
+  Authenticator,
+  authPolicyRef,
+  cramMd5Mechanism,
+  createSaslService,
+  loginMechanism,
+  plainMechanism,
+  saslServiceRef,
+  type DirectoryBackend,
+  type Principal,
+  type SaslMechanism,
+  type SaslService,
+} from '#sasl'
+export {
+  defineNamespace,
+  escapeHtml,
+  formatBytes,
+  formatDate,
+  formatDateTime,
+  formatDuration,
+  formatList,
+  formatNumber,
+  formatPercent,
+  formatRelative,
+  formatTime,
+  languageForPerson,
+  loadCatalogs,
+  markup,
+  negotiate,
+  registerCatalog,
+  type Locale,
+  type Translation,
+} from '#i18n'
+export { publicFetch, readLimitedText, type PublicFetchOptions } from '#core/public-net'

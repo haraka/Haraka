@@ -1,3 +1,4 @@
+/** Internal to Haraka's own packages; may change in any release. Plugins import from 'haraka'. */
 import { decodeALabel } from './display.ts'
 import { bidiProblem, codePoint, uLabelProblem } from './protocol.ts'
 

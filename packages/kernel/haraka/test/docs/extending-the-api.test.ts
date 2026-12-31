@@ -7,16 +7,18 @@ import { after, before, describe, it } from 'node:test'
 import {
   type AdminRoute,
   adminRoutesExtensionPoint,
+  createExtensionPoint,
   createServer,
   definePlugin,
   type HttpMount,
   httpDispatchRef,
+  type LogRecord,
+  type LogSink,
   type OperatorAuth,
   operatorAuthRef,
   type Server,
 } from 'haraka'
 import type { HarakaExtension } from 'haraka/extension'
-import { createExtensionPoint, type LogRecord, type LogSink } from 'haraka/core'
 
 /** Verifies docs/guide/plugins/extending-the-api.md: the example install runs, and every rule the page states holds. */
 

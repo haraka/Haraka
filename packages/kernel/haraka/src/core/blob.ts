@@ -1,3 +1,4 @@
+/** Internal to Haraka's own packages; may change in any release. Plugins import from 'haraka'. */
 import type { AccountId, BlobId } from './ids.ts'
 import type { Cancellable } from './signal.ts'
 

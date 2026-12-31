@@ -1,3 +1,5 @@
+/** Internal to Haraka's own packages; may change in any release. Plugins import from 'haraka'. */
+
 /**
  * Domain names for people: the U-label of an A-label, and a key that makes both forms of a name compare equal. No
  * `node:` imports, so the web apps bundle it.
