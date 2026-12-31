@@ -1,10 +1,10 @@
 ---
-sourceHash: "c053da2fedda"
+sourceHash: "0234ea5a4da6"
 sections:
   "haraka-v4-guides": "53cd5a24cd70"
   "start": "d50a7328f3d1"
   "running-a-server": "776512a4dde9"
-  "plugins": "c13dd8c77f0f"
+  "plugins": "a3621cf68891"
 status: reviewed
 translatedBy: agent
 reviewedBy: agent-rd1
@@ -43,6 +43,7 @@ Les [guides](guides.md) couvrent chaque sujet :
 ## Modules d’extension {#plugins}
 
 - [Écrire un module d’extension](plugins/writing.md) : natif et de style v3, avec tests.
+- [Porter un module d’extension v3](plugins/porting-from-v3.md) : passer un module d’extension v3 à l’API native, et les pièges du chemin.
 - [Étendre l’API](plugins/extending-the-api.md) : des routes HTTP depuis un module d’extension ou un service, avec tests.
 - [Localiser un module d’extension](plugins/localizing.md) : un catalogue en anglais et en français
   canadien pour le texte qu’écrit un module d’extension.

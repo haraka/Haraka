@@ -25,6 +25,7 @@ The [guides](guides.md) cover each topic:
 ## Plugins
 
 - [Writing a plugin](plugins/writing.md): native and v3-style, with tests.
+- [Porting a v3 plugin](plugins/porting-from-v3.md): moving a v3 plugin to the native API, and the traps on the way.
 - [Extending the API](plugins/extending-the-api.md): HTTP routes from a plugin or a service, with tests.
 - [Localizing a plugin](plugins/localizing.md): a catalog in English and Canadian French for the text a plugin writes.
 - [The test kit](../../packages/kernel/testing/README.md)

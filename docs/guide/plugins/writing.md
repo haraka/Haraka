@@ -684,3 +684,4 @@ The same test passes once it stops importing the plugin and passes only `capture
   ([testing README](../../../packages/kernel/testing/README.md)).
 
 What changes for v3 plugins on v4, such as a crash becoming a `451`: [v3-to-v4.md](../../../packages/kernel/haraka/v3-to-v4.md#plugins).
+To move one to the native API: [Porting a v3 plugin](porting-from-v3.md).

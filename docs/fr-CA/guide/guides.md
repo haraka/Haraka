@@ -1,7 +1,7 @@
 ---
-sourceHash: "1e27e7fed850"
+sourceHash: "3141a39df3e3"
 sections:
-  "guides": "1e27e7fed850"
+  "guides": "3141a39df3e3"
 status: reviewed
 translatedBy: agent
 reviewedBy: agent-rd1
@@ -42,3 +42,4 @@ Exploiter un serveur Haraka v4, un sujet par page.
 - [Servir un site Web](README.md#serve-a-website-from-haraka) : un site statique sur le point d’écoute
   HTTPS.
 - [Étendre l’API](plugins/extending-the-api.md) : les routes qu’un module d’extension ou un service ajoute au point d’écoute HTTP.
+- [Porter un module d’extension v3](plugins/porting-from-v3.md) : passer un module d’extension v3 à l’API native, et les pièges du chemin.
