@@ -1894,6 +1894,47 @@ describe('connection', () => {
             assert.equal(rcpt('Postmaster'), 452)
         })
 
+        it('refuses at DATA when a data hook adds recipients past the limit', () => {
+            connection.cfg.max.rcpts = 2
+            assert.equal(rcpt('a@example.com'), 250)
+            const p = new plugins.Plugin('test_aliases')
+            p.hook_data = (next, _conn) => {
+                _conn.transaction.rcpt_to.push(new Address('<b@example.com>'), new Address('<c@example.com>'))
+                next(constants.ok)
+            }
+            plugins.registered_plugins.test_aliases = p
+            plugins.registered_hooks.data = [{ plugin: 'test_aliases', method: 'hook_data' }]
+            conn().cmd_data()
+            assert.equal(replies.at(-1).code, 451)
+            assert.equal(
+                replies.some((r) => r.code === 354),
+                false,
+            )
+        })
+
+        it('refuses before queue when a data_post hook adds recipients past the limit', () => {
+            connection.cfg.max.rcpts = 1
+            assert.equal(rcpt('a@example.com'), 250)
+            conn().transaction.rcpt_to.push(new Address('<b@example.com>'))
+            conn().data_post_respond(constants.ok, 'Message Queued')
+            assert.equal(replies.at(-1).code, 451)
+        })
+
+        it('allows DATA when a data hook adds recipients up to the limit', () => {
+            connection.cfg.max.rcpts = 2
+            assert.equal(rcpt('a@example.com'), 250)
+            const p = new plugins.Plugin('test_aliases')
+            p.hook_data = (next, _conn) => {
+                _conn.transaction.rcpt_to.push(new Address('<b@example.com>'))
+                next(constants.ok)
+            }
+            plugins.registered_plugins.test_aliases = p
+            plugins.registered_hooks.data = [{ plugin: 'test_aliases', method: 'hook_data' }]
+            conn().cmd_data()
+            assert.equal(replies.at(-1).code, 354)
+            assert.deepEqual(rcpt_to(), ['a@example.com', 'b@example.com'])
+        })
+
         it('0 disables the limit', () => {
             connection.cfg.max.rcpts = 0
             for (const n of [1, 2, 3]) assert.equal(rcpt(`r${n}@example.com`), 250)

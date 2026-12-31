@@ -1782,6 +1782,19 @@ class Connection {
         }
         plugins.run_hooks('data', this)
     }
+    // A data or data_post hook (aliases) can append recipients after RCPT,
+    // where cmd_rcpt enforced max.rcpts. The cap is on what is retained.
+    #refuse_over_rcpt_limit(message = false) {
+        const max = max_rcpts()
+        if (!max || !this.transaction?.rcpt_to || this.transaction.rcpt_to.length <= max) return false
+        this.lognotice('too many recipients', {
+            code: 451,
+            msg: `${this.transaction.rcpt_to.length} recipients, max.rcpts is ${max}`,
+        })
+        if (message) return this.#refuse_message(constants.denysoft, '4.5.3 Too many recipients', { soft: 451 })
+        this.respond(451, '4.5.3 Too many recipients', () => this.reset_transaction())
+        return true
+    }
     data_respond(retval, msg) {
         const refused = this.#refuse(
             retval,
@@ -1792,6 +1805,7 @@ class Connection {
             },
         )
         if (refused) return
+        if (this.#refuse_over_rcpt_limit()) return
 
         // We already checked for MAIL/RCPT in cmd_data
         this.respond(354, 'go ahead, make my day', () => {
@@ -1938,6 +1952,7 @@ class Connection {
             this.transaction.add_leading_header('Authentication-Results', ar_field)
         }
         if (this.#refuse_message(retval, msg || this.queue_msg(retval))) return
+        if (this.#refuse_over_rcpt_limit(true)) return
         plugins.run_hooks(this.relaying ? 'queue_outbound' : 'queue', this)
     }
     #refuse_message(retval, msg, codes) {
