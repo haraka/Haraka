@@ -148,9 +148,9 @@ haraka command (npx haraka), not src/cli.ts`. So do a suite plugin in `config/pl
   `en-XA` pseudo-locale. A leaf module with no `node:` imports. Core pages call `negotiate()` themselves (the one-click
   unsubscribe page). Plugin guide: `docs/guide/plugins/localizing.md`; contributors: `docs/dev/localization.md`.
 - Also re-exported from the root, for plugins that use them:
-  - Outbound hooks: `OutboundHooks` and the types its hooks pass (`DeliveryAttempt`, `MxHost`, `DeliveryReport`, `DeferInfo`,
-    `DelayInfo`, `AttemptEnd`, `Destination`, `Relay`, `TlsPolicy`, `TlsAttempt`, `DeliveryCtx`, `DeliveryContext`,
-    `SendTransCtx`, `SendTransContext`), `QueueItem`, `QueueRecipient`, `QueueRecipientStatus`; `queueStoreRef`,
+  - Outbound hooks: `OutboundHooks` and the types its hooks pass ([`DeliveryAttempt`](../../../docs/reference/generated/objects.md#deliveryattempt), `MxHost`, `DeliveryReport`, `DeferInfo`,
+    `DelayInfo`, `AttemptEnd`, `Destination`, `Relay`, `TlsPolicy`, `TlsAttempt`, `DeliveryCtx`, [`DeliveryContext`](../../../docs/reference/generated/objects.md#deliverycontext),
+    `SendTransCtx`, [`SendTransContext`](../../../docs/reference/generated/objects.md#sendtranscontext)), `QueueItem`, `QueueRecipient`, `QueueRecipientStatus`; `queueStoreRef`,
     `QueueStore`, `EnqueueRequest`.
   - Login plugins: `saslServiceRef`, `authPolicyRef`, `createSaslService`, `Authenticator`, `plainMechanism`,
     `loginMechanism`, `cramMd5Mechanism`, `DirectoryBackend`, `Principal`, `SaslService`, `SaslMechanism`.
@@ -331,13 +331,13 @@ plugins: the server process (SMTP, IMAP, the other protocols) and any embedder o
 - `createKernel(options)`, `Kernel`, `HookTable`, `coreNeeds`, `defaultCrashReply`, `HookContext`,
   `serverContext`/`sessionContext`/`transactionContext`, `resolveScope`, `compileRule`.
 - Decisions: `accept`, `reject`, `tempfail`, `disconnect`, `discard`, `quarantine`, `cont`, `reply`, `isDecision`;
-  types `Decision`, `DecidedBy`, `RecordedDecision`.
+  types [`Decision`](../../../docs/reference/generated/objects.md#decision), [`DecidedBy`](../../../docs/reference/generated/objects.md#decidedby), [`RecordedDecision`](../../../docs/reference/generated/objects.md#recordeddecision).
 - Definitions: `definePluginFor<H>()`, `defineCheckFor<H, Needs>()`, `definePolicyFor<H>()`. Plugin authors use the
   bound `definePlugin`/`defineCheck`/`definePolicy` from `haraka`.
 - Hook map types: `CoreHooks` (`init_*`, `log`), `DecideSpec`, `ProvideSpec`, `TransformSpec`, `LifecycleSpec`,
   `ObserveSpec`, `ContextKind`.
-- Session model types: `Session`, `Transaction`, `Envelope`, `MessageBody`, `ChangeLogEntry`, and the branded IDs
-  (`SessionId`, `TransactionId`, `AccountId`, `MailboxId`, `BlobId`, ...).
+- Session model types: [`Session`](../../../docs/reference/generated/objects.md#session), [`Transaction`](../../../docs/reference/generated/objects.md#transaction), `Envelope`, [`MessageBody`](../../../docs/reference/generated/objects.md#messagebody), [`ChangeLogEntry`](../../../docs/reference/generated/objects.md#changelogentry), and the branded IDs
+  ([`SessionId`](../../../docs/reference/generated/objects.md#sessionid), [`TransactionId`](../../../docs/reference/generated/objects.md#transactionid), [`AccountId`](../../../docs/reference/generated/objects.md#accountid), `MailboxId`, `BlobId`, ...).
 - Services: `createServiceRef`, `createExtensionPoint`, `provideExtensionPoint`, `ServiceRegistry`, and the refs
   `dnsServiceRef`, `kvServiceRef`, `pubsubServiceRef`, `metricsServiceRef`, `rateLimiterServiceRef`,
   `clockServiceRef`, `certStoresExtensionPoint`. A `KeyValueStore` write takes a TTL in seconds or `KvWriteOptions`
@@ -350,7 +350,7 @@ plugins: the server process (SMTP, IMAP, the other protocols) and any embedder o
   `BOUNCE_CATEGORIES`. Also exported alone as `haraka/core/events` for browser bundles (the admin UI).
 - Plugin loading: `parsePluginsFile`, `resolvePlugin`, `loadPlugins`.
 - Runtime: `createLogger`, `createScopedLogger`, `logScope`, `textSink`, `jsonSink`, `logfmtSink`, `createNotes`,
-  `defineNote`, `bindResults` (a store with the calling plugin bound; the store is haraka-results, `createResultStore` in
+  [`defineNote`](../../../docs/reference/generated/objects.md#definenote), `bindResults` (a store with the calling plugin bound; the store is haraka-results, `createResultStore` in
   `@haraka/testing` for tests).
 - Errors: `HarakaError`, `AbortError`, `PluginError`, `DEFAULT_ON_ERROR`. `instanceof HarakaError` is also true for
   any Error with a string `code` and a boolean `temporary` (`@haraka/config/schema`'s
@@ -674,11 +674,11 @@ Each file is a 4-byte big-endian header length, a JSON header, then the raw mess
 
 ### Public API
 
-- `queueStoreRef` (`queue.store`): the `ServiceRef` the server provides.
+- `queueStoreRef` (`queue.store`): the [`ServiceRef`](../../../docs/reference/generated/objects.md#serviceref) the server provides.
 - `hintQueue(store, target)`, `QUEUE_HINT`, `isQueueHint`, `QueueHintMessage`, `QueueHintTarget`.
 - `createFsQueueStore(options)`, `FsQueueStore`, `FsQueueStoreOptions` (`dir`, `host`, `clock`, `log`, `fsync`,
   `onAttemptEnd`, `commitMs` 5 min, `watch`, `exclusive`, `partition`, `admin`, `rescanMs` 30 s, `tmpMaxAgeMs` 1 h);
-  `FsQueueStore.applyAdmin`, `QueueAdminOp`; `partitionOf(id, count)`; `makeAddress` (the core `Address` over plain fields, for stores that keep items as data).
+  `FsQueueStore.applyAdmin`, `QueueAdminOp`; `partitionOf(id, count)`; `makeAddress` (the core [`Address`](../../../docs/reference/generated/objects.md#address) over plain fields, for stores that keep items as data).
 - Campaign and pool helpers: `queuedDestination`, `withPool`, `bounceDestination`, `checkBounceReason`,
   `suspendKey`, `suspendKeysOf`; for `summary`: `summarize`, `groupKey`, `groupMatches`, `groupCursor`, `afterGroup`,
   `compareKeys`, `GROUP_BY`; `campaignOf(item)` and `poolOf(item)` also read the `bulk_inject` notes of items

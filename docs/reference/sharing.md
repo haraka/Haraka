@@ -55,7 +55,7 @@ objects and DAV privileges are computed from them; nothing else is stored.
 - Presets (`PRESETS`): mailbox read `lrs`, write `lrswipkte`, manage everything; calendar free/busy `0`, read `lrs0`,
   write `lrswite012`; address book read `lr`, write `lrwite`.
 
-**Identifiers.** ACL entries store a `Grantee`: a `PrincipalId` (individual or group) or `anyone`. Logins
+**Identifiers.** ACL entries store a `Grantee`: a [`PrincipalId`](generated/objects.md#principalid) (individual or group) or `anyone`. Logins
 change; ids do not. Protocols translate (`SharingService.resolveGrantee` / `granteeName`): IMAP shows the login, `$name`
 for a group and `anyone`; `authenticated` is read as `anyone`; DAV uses principal hrefs (`mailto:` accepted); JMAP uses
 `jmapPrincipalId` (`P` + base64url, because LDAP ids are not JMAP Ids) and the pseudo-principal `anyone` ("Everyone",

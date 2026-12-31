@@ -48,7 +48,7 @@ export default definePlugin({
 ### 2. A decision that is not returned is lost
 
 A v3 plugin that forgot `return` before `next(DENY, …)` still worked: the first `next` answered and the later ones were
-ignored. A decision in v4 is a value. `reject(…)` without `return` does nothing, the hook ends with no decision, and the
+ignored. A decision in v4 is a value. [`reject(…)`](../../reference/generated/objects.md#reject) without `return` does nothing, the hook ends with no decision, and the
 mail is accepted (`250`).
 
 ```js
@@ -137,8 +137,8 @@ More on notes: [Notes](writing.md#notes).
 
 A handler gets `ctx` ([`TransactionContext`](../../reference/generated/objects.md#transactioncontext) after MAIL, otherwise
 [`SessionContext`](../../reference/generated/objects.md#sessioncontext)). The v3 `connection` is `ctx.session`
-([`Session`](../../reference/generated/objects.md#session)), `connection.transaction` is `ctx.txn`, and `transaction.header` is
-`ctx.headers`. In each hook the types say which of them can be `null`.
+([`Session`](../../reference/generated/objects.md#session)), `connection.transaction` is [`ctx.txn`](../../reference/generated/objects.md#transaction), and `transaction.header` is
+[`ctx.headers`](../../reference/generated/objects.md#headereditor). In each hook the types say which of them can be `null`.
 
 The most used members first. A row with an empty Note is the same on both sides.
 
@@ -235,7 +235,7 @@ All of it, with `haraka config check` and library mode: [Config files](writing.m
 
 Notes and results written by v3 plugins are what native plugins read, and the other way round, as in the table above.
 Typed note keys and the dot paths of `notes.get('a.b')`: [Notes](writing.md#notes). `results.add`, `push`, `incr` and
-`has` keep their v3 meaning, with the plugin argument dropped on `ctx.results`. The keys the built-in checks write for
+`has` keep their v3 meaning, with the plugin argument dropped on [`ctx.results`](../../reference/generated/objects.md#pluginresults). The keys the built-in checks write for
 v3 readers: [Plugin results](../../reference/plugin-results.md).
 
 ## Headers

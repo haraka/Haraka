@@ -1,8 +1,8 @@
 ---
-sourceHash: "af53adf89cd2"
+sourceHash: "b9a77ecf7019"
 sections:
   "localizing-a-plugin": "105c52a26fba"
-  "when-to-localize": "6f2317041dac"
+  "when-to-localize": "94abeba88acc"
   "write-the-catalog": "3bf88385fcbe"
   "use-it": "79b8ebd2c737"
   "pick-the-language-of-the-text": "cd3f924bbe4a"
@@ -23,7 +23,7 @@ vérifications se trouvent dans [Localisation](../../../dev/localization.md) (en
 Localisez ce qu’une personne lit : le corps du message et l’objet d’un courriel que le module d’extension rédige, une page qu’il
 sert, un avis qu’il renvoie. Ne localisez pas :
 
-- Le libellé des réponses SMTP et IMAP (`reject(550, '5.7.1', 'text')`), les lignes de journal, les entrées de `ctx.results`
+- Le libellé des réponses SMTP et IMAP (`reject(550, '5.7.1', 'text')`), les lignes de journal, les entrées de [`ctx.results`](../../../reference/generated/objects.md#pluginresults) (en anglais)
   et les erreurs levées.
 - Les clés de configuration, les commentaires de configuration et les noms de fichiers.
 - Le texte de la messagerie Web ou de l’interface d’administration. Ces applications n’affichent que leurs propres

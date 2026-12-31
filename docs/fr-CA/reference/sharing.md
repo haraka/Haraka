@@ -1,8 +1,8 @@
 ---
-sourceHash: "8969ad8fa11a"
+sourceHash: "f2b02528501b"
 sections:
   "sharing": "557a26497a88"
-  "1-one-rights-model": "36b9e8974116"
+  "1-one-rights-model": "e2d3b7b54dce"
   "2-principals-and-groups": "63e570ea29df"
   "3-store-the-single-access-check-layer": "176064b194fd"
   "4-per-user-and-shared-state": "1d5f16322634"
@@ -71,7 +71,7 @@ JMAP et les privilèges DAV en sont calculés; rien d’autre n’est stocké.
 - Préréglages (`PRESETS`) : dossier de courriel, lecture `lrs`, écriture `lrswipkte`, gestion de tout; calendrier, disponibilités `0`, lecture `lrs0`,
   écriture `lrswite012`; carnet d’adresses, lecture `lr`, écriture `lrwite`.
 
-**Identifiants.** Les entrées d’ACL stockent un `Grantee` : un `PrincipalId` (individu ou groupe) ou `anyone`. Les identifiants de connexion
+**Identifiants.** Les entrées d’ACL stockent un `Grantee` : un [`PrincipalId`](../../reference/generated/objects.md#principalid) (en anglais) (individu ou groupe) ou `anyone`. Les identifiants de connexion
 changent; les identifiants d’entité, non. Les protocoles traduisent (`SharingService.resolveGrantee` / `granteeName`) : IMAP affiche l’identifiant de connexion, `$name`
 pour un groupe et `anyone`; `authenticated` est lu comme `anyone`; DAV utilise des href d’entité (`mailto:` accepté); JMAP utilise
 `jmapPrincipalId` (`P` + base64url, parce que les identifiants LDAP ne sont pas des Id JMAP) et la pseudo-entité `anyone` (« Tout le monde »,
