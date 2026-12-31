@@ -14,7 +14,7 @@ image (`bundle`).
 
 ## What it does
 
-- `suite` (`HarakaExtension`): the services `store`, `deliver`, `lists`, `bulk-events` and `bulk-inject` and the `haraka-suite/dav` factory (with the recurrence
+- `suite` (`PackageExtension`): the services `store`, `deliver`, `lists`, `bulk-events` and `bulk-inject` and the `haraka-suite/dav` factory (with the recurrence
   expander), the hook-table entries of IMAP, the store, local delivery and iMIP (`SuiteHooks`), the built-in plugins
   `junk_classify`, `imip` and `rspamd_learn`, the CLI commands below, and the shared store processes a supervisor
   (`smtp.ini nodes` > 0) starts before its workers. Each service and plugin loads its packages when the config names it.

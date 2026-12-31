@@ -11,7 +11,7 @@ export type CliCommand = (args: readonly string[], io: CliIo) => Promise<number>
  * What a package adds to `haraka`: haraka-suite adds the store, local delivery, IMAP, DAV and their
  * commands. `haraka` imports no extension; the extension's package passes itself to `createServer` and `main`.
  */
-export interface HarakaExtension {
+export interface PackageExtension {
   readonly name: string
   /** Printed by `haraka --version` after haraka's own. */
   readonly version?: string
