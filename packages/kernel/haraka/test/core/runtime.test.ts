@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
+import { inspect } from 'node:util'
+import HarakaNotes from '@haraka/notes'
 
 import {
   bindResults,
@@ -169,7 +171,7 @@ describe('logger', () => {
 
 describe('notes', () => {
   it('typed keys over one plain object shared with legacy code', () => {
-    const legacy: Record<string, unknown> = { old: 1 }
+    const legacy = new HarakaNotes({ old: 1 })
     const notes = createNotes('session', legacy)
     const count = defineNote<number>('count', 'session', () => 0)
     const bare = defineNote<string>('bare', 'session')
@@ -183,7 +185,75 @@ describe('notes', () => {
     assert.equal(notes.delete(count), false)
     assert.throws(() => notes.get(defineNote('t', 'transaction')), /transaction-scoped/)
     assert.equal(notes.legacy, legacy)
-    assert.equal(createNotes('server').legacy.constructor, Object)
+    assert.equal(createNotes('server').legacy.constructor, HarakaNotes)
+  })
+
+  it('property access reads and writes the legacy store', () => {
+    const legacy = new HarakaNotes({ old: 1 })
+    const notes = createNotes('session', legacy)
+    assert.equal(notes.old, 1)
+    notes.foo = 'x'
+    assert.equal(legacy.foo, 'x')
+    assert.equal(notes.foo, 'x')
+    legacy.bar = 2
+    assert.equal(notes.bar, 2)
+    assert.equal(notes.missing, undefined)
+    assert.ok('foo' in notes)
+    assert.ok(!('missing' in notes))
+    assert.deepEqual(Object.keys(notes), ['old', 'foo', 'bar'])
+    assert.deepEqual({ ...notes }, { old: 1, foo: 'x', bar: 2 })
+    assert.equal(JSON.stringify(notes), '{"old":1,"foo":"x","bar":2}')
+    assert.ok(delete notes.foo)
+    assert.ok(!('foo' in legacy))
+    assert.deepEqual(Object.keys(legacy), ['old', 'bar'])
+  })
+
+  it('typed keys and property access share the store', () => {
+    const notes = createNotes('transaction')
+    const tag = defineNote<string>('tag', 'transaction')
+    notes.tag = 'plain'
+    assert.equal(notes.get(tag), 'plain')
+    notes.set(tag, 'typed')
+    assert.equal(notes.tag, 'typed')
+    assert.ok(notes.delete(tag))
+    assert.equal(notes.tag, undefined)
+  })
+
+  it('string paths behave as haraka-notes does', () => {
+    const notes = createNotes('session')
+    notes.set('a.b.c', 1)
+    assert.deepEqual(notes.a, { b: { c: 1 } })
+    assert.equal(notes.get('a.b.c'), 1)
+    assert.equal(notes.get(['a', 'b']), notes.get('a.b'))
+    assert.equal(notes.get('a.x.y'), undefined)
+    assert.equal(notes.get(''), undefined)
+    notes.set('a.b.c', 2, true)
+    assert.equal(notes.get('a.b.c'), 1)
+    notes.set('a.b.d', undefined)
+    assert.ok(!('d' in (notes.get('a.b') as object)))
+    assert.throws(() => notes.set('a.__proto__.x', 1), /not allowed/)
+    assert.throws(() => notes.get('constructor.name'), /not allowed/)
+  })
+
+  it('method names are reserved as plain keys', () => {
+    const notes = createNotes('session')
+    for (const name of ['get', 'set', 'ensure', 'delete', 'legacy']) {
+      assert.throws(
+        () => {
+          notes[name] = 1
+        },
+        new RegExp(`"${name}" is reserved`),
+      )
+      assert.throws(() => delete notes[name], /reserved/)
+      assert.ok(name in notes)
+      assert.ok(!Object.keys(notes).includes(name))
+    }
+    assert.equal(typeof notes.get, 'function')
+  })
+
+  it('prints as its store', () => {
+    const notes = createNotes('session', new HarakaNotes({ a: 1 }))
+    assert.equal(inspect(notes), inspect(notes.legacy))
   })
 })
 

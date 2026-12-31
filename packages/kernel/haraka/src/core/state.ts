@@ -15,16 +15,24 @@ export interface NoteKey<T extends JsonValue> {
 export const defineNote = <T extends JsonValue>(name: string, scope: NoteScope, init?: () => T): NoteKey<T> =>
   init === undefined ? { name, scope } : { name, scope, init }
 
+/**
+ * Notes of one scope. `notes.name` reads and writes the same store as `notes.legacy` and the v3 plugins' `notes.name`;
+ * typed keys keep their value in it under `key.name`. Values read by name are `unknown`: a typed key is the way to
+ * get and set one with a type. `get`, `set`, `ensure`, `delete` and `legacy` are the API: assigning or deleting one as
+ * a note name throws. Transaction notes are queued as JSON, so a value that is not JSON is dropped there.
+ */
 export interface Notes {
+  [name: string]: unknown
   get<T extends JsonValue>(key: NoteKey<T>): T | undefined
+  /** The value at a dot path (`'a.b'`) or an array of segments, as haraka-notes reads it: `undefined` when absent. */
+  get(path: string | readonly string[]): unknown
   /** Returns the value, creating it with `key.init` first when absent. */
   ensure<T extends JsonValue>(key: NoteKey<T>): T
   set<T extends JsonValue>(key: NoteKey<T>, value: T): void
+  /** Sets the value at a dot path, creating the objects on the way; `undefined` is ignored. */
+  set(path: string | readonly string[], value: unknown, onlyWhenUndefined?: boolean): void
   delete(key: NoteKey<JsonValue>): boolean
-  /**
-   * The `haraka-notes` object v3 plugins read and write. Typed keys live in it under `key.name`, so native and legacy
-   * plugins share one store. Untyped access is the legacy path only.
-   */
+  /** The `haraka-notes` object v3 plugins read and write. */
   readonly legacy: Record<string, unknown>
 }
 

@@ -1,9 +1,10 @@
 ---
-sourceHash: "0269fcf97f1b"
+sourceHash: "e105174b352c"
 sections:
   "writing-a-plugin": "4301f912654a"
   "set-up-a-project": "d2fc448a0f0a"
   "the-native-plugin": "37037f013394"
+  "notes": "41a7e5f265ae"
   "test-it": "fa5fd71bdbef"
   "install-it": "7d3ae9e7db4d"
   "config-files": "950f8f21ddc8"
@@ -115,6 +116,36 @@ Ce qu’un module d’extension rédige pour une personne (corps du message d’
 words = lottery, prize
 strict = ann@example.com
 ```
+
+## Les notes {#notes}
+
+Les notes transmettent une valeur d’un module d’extension au suivant. `ctx.session.notes` dure autant que la connexion,
+`ctx.txn.notes` autant que la transaction, et un module d’extension v3 voit les mêmes valeurs dans `connection.notes` et
+`transaction.notes`. Une clé typée est la méthode recommandée :
+
+```ts
+import { defineNote } from "haraka";
+
+const score = defineNote<number>("score", "session", () => 0);
+
+ctx.session.notes.set(score, ctx.session.notes.ensure(score) + 1);
+const now = ctx.session.notes.get(score); // number | undefined
+```
+
+Une clé a la portée `"session"` ou `"transaction"`; l’employer sur l’autre portée lève une erreur. Un nom fonctionne
+aussi, comme en v3, et partage le même stockage que les clés typées. Lue par son nom, une note est de type `unknown` :
+
+```ts
+ctx.session.notes.seen_greeting = true;
+const seen = ctx.session.notes.seen_greeting === true;
+delete ctx.session.notes.seen_greeting;
+```
+
+`notes.get("a.b")` et `notes.set("a.b", value)` prennent un chemin à points, créent les objets en chemin et lisent
+`undefined` devant un chemin absent, comme `haraka-notes`. `get`, `set`, `ensure`, `delete` et `legacy` forment l’API :
+les affecter ou les supprimer comme nom de note lève une erreur (les notes v3 ne peuvent pas les contenir non plus).
+Une note de transaction qui n’est pas du JSON (un `Map`, une fonction, un cycle) est abandonnée quand le message est
+mis en file d’attente; les clés typées n’acceptent que des valeurs JSON.
 
 ## Le tester {#test-it}
 
