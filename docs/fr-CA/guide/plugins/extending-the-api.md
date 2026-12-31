@@ -199,8 +199,8 @@ jeton. Une personne connectée sans ce rôle reçoit 403.
 - `:name` correspond à un segment. Il n’y a pas de caractère générique. La casse compte. Une barre oblique finale est
   ignorée dans la route et dans la requête. La chaîne de requête ne fait pas partie du chemin : lisez
   `new URL(request.url).searchParams`.
-- Tout caractère hors de `:name` est littéral : `.` et `+` ne correspondent qu’à eux-mêmes. La comparaison porte sur le
-  chemin tel qu’il est envoyé : une route qui contient un caractère qu’une URL encode (espace, `?`, `^`, `{`, `}`) n’est
+- Tout caractère hors de `:name` est littéral : `.` et `+` ne correspondent qu’à eux-mêmes. La comparaison porte sur le
+  chemin tel qu’il est envoyé : une route qui contient un caractère qu’une URL encode (espace, `?`, `^`, `{`, `}`) n’est
   jamais atteinte.
 - Choisissez votre propre premier segment (`/x/…`, ou le nom du module d’extension). Les routes du noyau sont `livez`,
   `readyz`, `metrics`, `explain`, `queue` et `outbound`. Les services montent `directory`, `me`, `bans`, `accounts`,
