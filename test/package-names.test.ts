@@ -18,7 +18,7 @@ test('every package under packages/ has a v4-owned npm name', () => {
     encoding: 'utf8',
   })
     .split('\n')
-    .filter(Boolean)
+    .filter((file) => file !== '' && !file.includes('/test/fixtures/'))
   const names = manifests
     .map((file) => ({ file, name: JSON.parse(fs.readFileSync(path.join(ROOT, file), 'utf8')).name }))
     .filter(({ name }) => name !== undefined)
