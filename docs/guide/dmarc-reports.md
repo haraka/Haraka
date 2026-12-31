@@ -52,7 +52,8 @@ Reports and failures older than `keep_days` (400 by default), counted from the e
 removed by the daily storage housekeeping job (`store.ini [gc] interval`). `haraka store gc` runs it now. Only the 1000
 newest failures are kept.
 
-Reports are kept in the SQL directory database. A directory that is LDAP only keeps none.
+Reports are kept in the SQL directory database. A directory that is LDAP only keeps none. Deleting a domain deletes its
+reports, failures and alerts; turning its reports switch off keeps them.
 
 ## Read the data
 

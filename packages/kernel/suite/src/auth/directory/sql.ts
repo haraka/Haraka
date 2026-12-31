@@ -439,6 +439,29 @@ async function readPrincipals(db: SqlDb, rows: readonly SqlRow[], signal?: Cance
   })
 }
 
+const likeEscape = (s: string): string => s.replace(/[\\%_]/g, '\\$&')
+
+/**
+ * A deleted domain takes its DMARC data with it (children go by cascade). Reports name the domain they describe, so
+ * a subdomain's reports go too unless that subdomain is a domain of its own. Failures and alerts name the receiving domain.
+ */
+async function deleteDmarcData(tx: SqlDb, key: string, signal?: Cancellable): Promise<void> {
+  const subdomains = await tx.all(
+    "SELECT name FROM domains WHERE name LIKE $1 ESCAPE '\\'",
+    [`%.${likeEscape(key)}`],
+    signal,
+  )
+  const params: SqlValue[] = [key, `%.${likeEscape(key)}`]
+  let keep = ''
+  for (const { name } of subdomains) {
+    params.push(str(name), `%.${likeEscape(str(name))}`)
+    keep += ` AND domain <> $${params.length - 1} AND domain NOT LIKE $${params.length} ESCAPE '\\'`
+  }
+  await tx.run(`DELETE FROM dmarc_reports WHERE (domain = $1 OR domain LIKE $2 ESCAPE '\\')${keep}`, params, signal)
+  for (const table of ['dmarc_failures', 'dmarc_alerts'])
+    await tx.run(`DELETE FROM ${table} WHERE domain = $1`, [key], signal)
+}
+
 function domainFrom(row: SqlRow): DomainInfo {
   return {
     name: str(row.name) as DomainName,
@@ -727,6 +750,7 @@ class SqlDirectoryAdmin implements DirectoryAdmin {
       if ((await tx.run('DELETE FROM domains WHERE name = $1', [key], signal)) === 0) {
         throw new DirectoryError('DIRECTORY_NOT_FOUND', `no domain ${key}`)
       }
+      await deleteDmarcData(tx, key, signal)
     }, signal)
   }
 
