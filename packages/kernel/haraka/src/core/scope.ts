@@ -8,6 +8,7 @@ import type { OnError } from './error-policy.ts'
  */
 export type ScopeKind = 'server' | 'listener' | 'tenant' | 'domain' | 'sender' | 'account'
 
+/** One scope of the config: a kind and its name. */
 export interface ScopeRef {
   readonly kind: ScopeKind
   /** `*` for server; listener name; tenant id; domain; account id. */

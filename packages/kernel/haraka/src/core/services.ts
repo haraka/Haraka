@@ -5,6 +5,7 @@ import type { Cancellable } from './signal.ts'
  * `plugin` services are created per plugin binding (its logger, config, results).
  */
 export interface ServiceRef<T> {
+  /** The service id, such as `core.dns`. */
   readonly id: string
   readonly scope: 'root' | 'plugin'
   /** Phantom field carrying T; never set. */
@@ -13,9 +14,14 @@ export interface ServiceRef<T> {
 
 export const createServiceRef = <T>(id: string, scope: 'root' | 'plugin' = 'root'): ServiceRef<T> => ({ id, scope })
 
+/**
+ * Looks up the services the server and plugins provide, by `ServiceRef`.
+ * @v3 server.notes
+ */
 export interface Services {
-  /** Throws HarakaError `SERVICE_MISSING` when nothing provides the ref. */
+  /** Returns the service; throws an error with the code `SERVICE_MISSING` when nothing provides the ref. */
   get<T>(ref: ServiceRef<T>): T
+  /** Returns the service, or undefined when nothing provides the ref. */
   find<T>(ref: ServiceRef<T>): T | undefined
 }
 
@@ -37,13 +43,16 @@ export interface ExtensionPointBinding<T = unknown> {
 
 export const provideExtensionPoint = <T>(point: ExtensionPoint<T>, api: T): ExtensionPointBinding<T> => ({ point, api })
 
+/** The record types the resolver answers. */
 export type DnsRecordType = 'A' | 'AAAA' | 'MX' | 'TXT' | 'PTR' | 'CNAME' | 'NS' | 'SRV' | 'TLSA' | 'SOA'
 
+/** An MX record. */
 export interface MxRecord {
   readonly exchange: string
   readonly priority: number
 }
 
+/** A TLSA record (RFC 6698). */
 export interface TlsaRecord {
   readonly usage: number
   readonly selector: number
@@ -51,6 +60,7 @@ export interface TlsaRecord {
   readonly data: Uint8Array
 }
 
+/** The record type each `DnsRecordType` returns. */
 export interface DnsRecordMap {
   A: string
   AAAA: string
@@ -64,7 +74,9 @@ export interface DnsRecordMap {
   SOA: { readonly nsname: string; readonly hostmaster: string; readonly serial: number; readonly minttl: number }
 }
 
+/** The answer to one DNS query. */
 export interface DnsAnswer<T> {
+  /** The records, typed by record type. */
   readonly records: readonly T[]
   /** DNSSEC authenticated-data bit; DANE needs it (00 §7 v4.x). False when the resolver cannot tell. */
   readonly authenticated: boolean
@@ -74,8 +86,15 @@ export interface DnsAnswer<T> {
   readonly nxdomain: boolean
 }
 
-/** Injected, never a module singleton, so tests run without mocks (00 §3.2.13). Errors are HarakaError `DNS_*`, temporary for SERVFAIL/timeout. */
+/**
+ * Resolves DNS records. Errors carry a `DNS_*` code, temporary for SERVFAIL and timeouts; it is injected, never a
+ * module singleton.
+ */
 export interface DnsResolver {
+  /**
+   * Resolves the records of one type; NXDOMAIN is an answer with `nxdomain` set, where node:dns threw `ENOTFOUND`.
+   * @v3 dns.resolve
+   */
   resolve<K extends DnsRecordType>(name: string, type: K, signal?: Cancellable): Promise<DnsAnswer<DnsRecordMap[K]>>
 }
 

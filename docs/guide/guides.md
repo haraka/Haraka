@@ -22,3 +22,4 @@ Running a Haraka v4 server, one topic per page.
 - [Upgrades](upgrading.md): moving to a newer v4 release.
 - [Serve a website](README.md#serve-a-website-from-haraka): a static site on the HTTPS listener.
 - [Extending the API](plugins/extending-the-api.md): routes a plugin or a service adds to the HTTP listener.
+- [Porting a v3 plugin](plugins/porting-from-v3.md): moving a v3 plugin to the native API, and the traps on the way.

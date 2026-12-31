@@ -1,5 +1,5 @@
 ---
-sourceHash: "4e55f8c60a4f"
+sourceHash: "fee74271f32e"
 sections:
   "writing-a-plugin": "4301f912654a"
   "set-up-a-project": "d2fc448a0f0a"
@@ -13,7 +13,7 @@ sections:
   "a-service-plugin-video-calls-for-bookings": "15982bea7fd5"
   "extension-points": "ab63f3353ee6"
   "backing-up-what-a-plugin-stores": "cb7f959c4409"
-  "the-same-plugin-v3-style": "40da379c6177"
+  "the-same-plugin-v3-style": "373cd10a5eb9"
 status: reviewed
 translatedBy: agent
 reviewedBy: agent-rd4
@@ -730,3 +730,4 @@ trouve `subject_filter` dans `plugins/` par son nom, comme en production.
 
 Ce qui change pour les modules d’extension v3 sur v4, comme un plantage qui devient un `451` :
 [v3-to-v4.md](../../../../packages/kernel/haraka/v3-to-v4.md#plugins) (en anglais).
+Pour en passer un à l’API native : [Porter un module d’extension v3](porting-from-v3.md).

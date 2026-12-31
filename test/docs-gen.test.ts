@@ -10,10 +10,20 @@ import { v3FirstArg, v3Hooks } from '../packages/kernel/haraka/src/legacy/hooks.
 import { COMMANDS, helpText } from '../tools/docs-gen/cli.ts'
 import { CONFIG_FILES } from '../packages/kernel/haraka/src/config-files.ts'
 import { bound, configReads, fieldInfo, packageOf, rowsOf, sourceFiles, sourceOf } from '../tools/docs-gen/config.ts'
-import { hookDoc, hookMaps, interfaceOf, typeArgs, v3Codes } from '../tools/docs-gen/hooks.ts'
+import { hookDoc, hookMaps, interfaceOf, splitTop, typeArgs, v3Codes } from '../tools/docs-gen/hooks.ts'
 import { localesPage, namespaceRows } from '../tools/docs-gen/locales.ts'
 import { main, OUT, PAGES } from '../tools/docs-gen/index.ts'
 import { cell, code, jsdoc, slug } from '../tools/docs-gen/markdown.ts'
+import {
+  contexts,
+  declaration,
+  firstSentence,
+  linkProse,
+  linker,
+  objectsPage,
+  splitDoc,
+  typeCell,
+} from '../tools/docs-gen/objects.ts'
 import { closure, directory, readmeLine, readmeSection } from '../tools/docs-gen/plugins.ts'
 import { literalComments } from '../tools/docs-gen/shape-source.ts'
 import { tmpDir } from './support/tmp.ts'
@@ -330,4 +340,129 @@ test('a module that names a namespace nothing registered is an error', async () 
   fs.mkdirSync(path.dirname(file), { recursive: true })
   fs.writeFileSync(file, 'export const x = "defineNamespace(\'ghost\', {})"\n')
   await assert.rejects(namespaceRows(dir, {}), /x\.i18n\.ts names ghost, which is not registered/)
+})
+
+test('reads methods, overloads, optional members, index signatures and object types over several lines', () => {
+  const text = `export interface Box extends Base<X>, Omit<Other<C>, 'a' | 'b'> {
+  [name: string]: unknown
+  /** One. */
+  get<T extends Json>(key: Key<T>): T | undefined
+  get(path: string | readonly string[]): unknown
+  readonly peer?: {
+    readonly subject: string
+    readonly emailAddress?: string
+  } | null
+  close(
+    signal?: Signal,
+  ): Promise<void>
+}`
+  const { members, heritage, extends: parents } = interfaceOf(text, 'Box')
+  assert.deepEqual(heritage, ['Base<X>', "Omit<Other<C>, 'a' | 'b'>"])
+  assert.deepEqual(parents, ['Base', 'Omit'])
+  assert.deepEqual(
+    members.map((m) => [m.name, m.method ?? false, m.optional ?? false]),
+    [
+      ['[name: string]', false, false],
+      ['get', true, false],
+      ['get', true, false],
+      ['peer', false, true],
+      ['close', true, false],
+    ],
+  )
+  assert.equal(members[1]?.type, '<T extends Json>(key: Key<T>): T | undefined')
+  assert.equal(members[1]?.doc, 'One.')
+  assert.equal(members[3]?.type, '{ readonly subject: string; readonly emailAddress?: string } | null')
+  assert.equal(members[4]?.type, '(signal?: Signal): Promise<void>')
+  assert.deepEqual(splitTop("A<B, C>, 'x, y'"), ['A<B, C>', "'x", "y'"])
+})
+
+test('reads an exported interface, type alias or arrow function with its JSDoc', () => {
+  const text = `/** An alias. */
+export type Mode =
+  | 'a'
+  | 'b'
+
+/** Makes one (@v3 x). */
+export const make = <T extends J>(
+  name: string,
+  init?: () => T,
+): Key<T> =>
+  init === undefined ? { name } : { name, init }
+
+export interface Empty {}`
+  assert.deepEqual(declaration(text, 'Mode'), { kind: 'type', doc: 'An alias.', source: "type Mode = | 'a' | 'b'" })
+  assert.deepEqual(declaration(text, 'make'), {
+    kind: 'function',
+    doc: 'Makes one (@v3 x).',
+    source: 'make<T extends J>(name: string, init?: () => T): Key<T>',
+  })
+  assert.equal(declaration(text, 'Empty').kind, 'interface')
+  assert.throws(() => declaration(text, 'Missing'), /no exported interface, type or const Missing/)
+})
+
+test('splits @v3 tags from a JSDoc and takes its first sentence', () => {
+  assert.deepEqual(splitDoc('Gets it, e.g. `x`. More. @v3 a.b @v3 c(d)'), {
+    text: 'Gets it, e.g. `x`. More.',
+    v3: ['a.b', 'c(d)'],
+  })
+  assert.equal(firstSentence('Gets it, e.g. `x`, or v3 `a.b` as `a`. More.'), 'Gets it, e.g. `x`, or v3 `a.b` as `a`.')
+  assert.equal(firstSentence('No end'), 'No end')
+})
+
+test('a type cell links the names of documented and standard types, whole words only', () => {
+  const link = linker(
+    new Map([
+      ['Session', 'Session'],
+      ['SessionContext', 'SessionContext'],
+      ['Accept', 'accept'],
+    ]),
+  )
+  assert.equal(typeCell('Session | null', link), '[`Session`](#session) `| null`')
+  assert.equal(
+    typeCell('Promise<SessionContext>', link),
+    '[`Promise`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise)`<`[`SessionContext`](#sessioncontext)`>`',
+  )
+  assert.equal(typeCell('readonly Sessions[]', link), '`readonly Sessions[]`')
+  assert.equal(typeCell('Accept', link), '[`Accept`](#accept)')
+  assert.equal(typeCell('Unknown<X>', link), '`Unknown<X>`')
+})
+
+test('prose links a type before and after its section, in code and out, and skips a standard type that opens a sentence', () => {
+  const link = linker(
+    new Map([
+      ['Session', 'Session'],
+      ['reject', 'reject'],
+    ]),
+  )
+  const url = 'https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/'
+  assert.equal(
+    linkProse('The Session holds `Session.proxy`; call `reject()` or `accept`, not `{ reject: 1 }`.', link),
+    'The [Session](#session) holds [`Session`](#session)`.proxy`; call [`reject()`](#reject) or `accept`, not `{ reject: 1 }`.',
+  )
+  assert.equal(
+    linkProse('Set when a Set is empty. SessionContext stays.', link),
+    `Set when a [Set](${url}Set) is empty. SessionContext stays.`,
+  )
+})
+
+test('the objects page documents every context the hook maps name, and every link in it lands on a heading', async () => {
+  const page = await objectsPage()
+  for (const { name } of contexts())
+    assert.match(page, new RegExp(`^### ${name} \\{#${name.toLowerCase()}\\}$`, 'm'), name)
+  const ids = new Set([...page.matchAll(/^### \S+ \{#([^}]+)\}$/gm)].map((m) => m[1] as string))
+  const links = [...page.matchAll(/\]\(#([^)]+)\)/g)].map((m) => m[1] as string)
+  assert.ok(links.length > 100)
+  assert.deepEqual(
+    links.filter((l) => !ids.has(l)),
+    [],
+  )
+  assert.equal(page, await objectsPage(), 'deterministic')
+})
+
+test('the objects page gives the v3 spelling beside the member that replaces it, and says where behaviour differs', async () => {
+  const page = await objectsPage()
+  const row = (name: string) => page.split('\n').find((l) => l.startsWith(`| \`${name}\``)) as string
+  assert.match(row('get()'), /`transaction\.header\.get_all`.*joined them into one string/)
+  assert.match(row('isPrivate'), /`connection\.remote\.is_private`/)
+  assert.match(row('ctx.results'), /`connection\.results`.*per message/)
 })

@@ -14,36 +14,45 @@ const ROOT = path.resolve(import.meta.dirname, '../..')
 
 export interface Member {
   readonly name: string
+  /** A property's type; a method's signature from its parameters on. */
   readonly type: string
   readonly doc: string
+  readonly method?: boolean
+  readonly optional?: boolean
 }
 
+/** What opens a member: `readonly name?:`, `name?(`/`name<T>(` for a method, or an index signature `[key: string]:`. */
+const MEMBER = /^(?:readonly\s+)?(?:\[(\w+: \w+)\]\??:\s*|(\w+)(\??)(?:(:)\s*|(?=[(<])))/
+
 /** The `extends` list and the members of `export interface <name>`, read from source (no compiler API for tooling). */
-export function interfaceOf(text: string, name: string): { extends: string[]; members: Member[] } {
+export function interfaceOf(text: string, name: string): { extends: string[]; heritage: string[]; members: Member[] } {
   const head = new RegExp(`export interface ${name}\\b(?:<[^{]*?>)?\\s*(?:extends\\s+([^{]*))?\\{`).exec(text)
   if (head === null) throw new Error(`no interface ${name}`)
-  const parents = (head[1] ?? '')
-    .split(',')
-    .map((p) => p.trim().replace(/<.*$/, ''))
-    .filter(Boolean)
+  const heritage = splitTop(head[1] ?? '')
   const members: Member[] = []
   let doc = ''
   let depth = 0
-  let current: { name: string; start: number } | null = null
+  let current: { name: string; start: number; method: boolean; optional: boolean } | null = null
   for (let i = head.index + head[0].length; i < text.length; i++) {
     const ch = text[i] as string
+    if (text.startsWith('/*', i)) {
+      const end = text.indexOf('*/', i)
+      if (end < 0) throw new Error(`${name}: unterminated comment`)
+      if (depth === 0 && current === null && text.startsWith('/**', i)) doc = jsdoc(text.slice(i + 3, end))
+      i = end + 1
+      continue
+    }
     if (depth === 0 && current === null) {
-      if (text.startsWith('/**', i)) {
-        const end = text.indexOf('*/', i)
-        if (end < 0) throw new Error(`${name}: unterminated comment`)
-        doc = jsdoc(text.slice(i + 3, end))
-        i = end + 1
-        continue
-      }
       if (ch === '}') break
-      const m = /^(\w+)\??:\s*/.exec(text.slice(i, i + 100))
+      const m = MEMBER.exec(text.slice(i, i + 100))
       if (m) {
-        current = { name: m[1] as string, start: i + m[0].length }
+        const key = m[1] === undefined ? (m[2] as string) : `[${m[1]}]`
+        current = {
+          name: key,
+          start: i + m[0].length,
+          method: m[2] !== undefined && m[4] === undefined,
+          optional: m[3] === '?',
+        }
         i += m[0].length - 1
       }
       continue
@@ -52,12 +61,53 @@ export function interfaceOf(text: string, name: string): { extends: string[]; me
     else if ('<([{'.includes(ch)) depth++
     else if ('>)]}'.includes(ch)) depth--
     else if (depth === 0 && (ch === '\n' || ch === ';') && current !== null) {
-      members.push({ name: current.name, type: text.slice(current.start, i).replace(/\s+/g, ' ').trim(), doc })
+      const { name: memberName, method, optional } = current
+      members.push({
+        name: memberName,
+        type: oneLine(text.slice(current.start, i)),
+        doc,
+        ...(method && { method }),
+        ...(optional && { optional }),
+      })
       current = null
       doc = ''
     }
   }
-  return { extends: parents, members }
+  return {
+    extends: heritage.map((p) => p.replace(/<.*$/, '')),
+    heritage,
+    members,
+  }
+}
+
+/** A type on one line; the line breaks between the members of an object type become `; `. */
+export function oneLine(type: string): string {
+  return type
+    .trim()
+    .replace(/(\S)[^\S\n]*\n\s*(\S)/g, (_all, before: string, after: string) =>
+      /[{(<,;|&:]/.test(before) || /[})>|&,;.:]/.test(after) ? `${before} ${after}` : `${before}; ${after}`,
+    )
+    .replace(/\s+/g, ' ')
+    .replace(/\( /g, '(')
+    .replace(/,? \)/g, ')')
+}
+
+/** A comma list split at its top level: `A<B, C>, D` → `['A<B, C>', 'D']`. */
+export function splitTop(text: string): string[] {
+  const out: string[] = []
+  let depth = 0
+  let start = 0
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i] as string
+    if ('<([{'.includes(ch)) depth++
+    else if ('>)]}'.includes(ch) && text[i - 1] !== '=') depth--
+    else if (ch === ',' && depth === 0) {
+      out.push(text.slice(start, i).trim())
+      start = i + 1
+    }
+  }
+  out.push(text.slice(start).trim())
+  return out.filter(Boolean)
 }
 
 /** A generic's top-level arguments: `A<B, C<D, E>>` → `['B', 'C<D, E>']`. */
@@ -105,7 +155,7 @@ export function hookDoc(member: Member): HookDoc {
 }
 
 /** Every `export interface` in package source, by name. */
-function interfaces(): Map<string, string> {
+export function interfaces(): Map<string, string> {
   const out = new Map<string, string>()
   for (const file of sourceFiles())
     for (const m of sourceText(file).matchAll(/export interface (\w+)/g)) out.set(m[1] as string, file)

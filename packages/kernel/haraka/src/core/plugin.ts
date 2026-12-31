@@ -37,19 +37,38 @@ export interface PluginConfigSpec<C> {
 /** What the main file's schema returns: `C` without the `files` the plugin's other files add. */
 export type MainConfig<C> = C extends { readonly files: unknown } ? unknown : C
 
+/**
+ * What `setup(env)` receives, once in each process that hosts the plugin.
+ * @v3 exports.register
+ */
 export interface SetupEnv<C> {
-  /** Scope marker `boot`, origin = the plugin. */
+  /**
+   * The logger of the plugin, with scope `boot`.
+   * @v3 this.loginfo
+   */
   readonly log: Logger
+  /**
+   * The config snapshot at startup.
+   * @v3 this.cfg
+   */
   readonly config: Readonly<C>
+  /** The services the server provides, by reference. */
   readonly services: Services
   /** Aborts on shutdown. */
   readonly signal: AbortSignal
+  /** Publishes a service for other plugins to look up with `ctx.services`. */
   provideService<T>(ref: ServiceRef<T>, impl: T): void
   /** The API another plugin published; only for plugins listed in `extends`. */
   extensionPoint<T>(point: ExtensionPoint<T>): T
-  /** Runs on shutdown after drain, in reverse setup order. */
+  /**
+   * Runs on shutdown after drain, in reverse setup order.
+   * @v3 exports.shutdown
+   */
   onShutdown(step: () => MaybePromise<void>): void
-  /** Runs after each successful config reload with the new snapshot. */
+  /**
+   * Runs after each successful config reload with the new snapshot.
+   * @v3 this.config.get
+   */
   onReload(step: (config: Readonly<C>) => MaybePromise<void>): void
 }
 
