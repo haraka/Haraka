@@ -1,8 +1,8 @@
 ---
-sourceHash: "9f40702fd0cb"
+sourceHash: "cbb91d9783aa"
 sections:
   "plugin-results": "61a15cf3099c"
-  "mail-authentication": "9f08748cc0d4"
+  "mail-authentication": "4a8bacdf2cc7"
   "content-filters-authentication-and-tls": "a98e4c05ba22"
   "queue-status-and-other-built-ins": "fb5e680d363e"
 status: machine
@@ -28,12 +28,12 @@ Les deux premières clés sont natives. Les autres sont les clés de haraka-plug
 | `mfrom`  | `pass`, `fail`, `softfail`, `neutral`, `none`, `temperror` ou `permerror`                                                    | natif          | courant                                                   | les règles `[policy]` comme `mfrom=fail` dans `spf.ini`                                                       |
 | `domain` | le domaine vérifié : celui de MAIL FROM, ou le nom HELO pour l’expéditeur nul                                              | natif          | courant                                                   | known-senders                                                                                                 |
 | `scope`  | `mfrom`, ou `helo` pour l’expéditeur nul                                                                                     | compat. v3     | déconseillé : conservé pour les modules v3, non figé    | haraka-plugin-watch                                                                                           |
-| `result` | `Pass`, `Fail`, `SoftFail`, `Neutral`, `None`, `TempError` ou `PermError` ; tout autre résultat natif devient `Unknown (<résultat>)` | compat. v3     | déconseillé : conservé pour les modules v3, non figé    | karma (`result_awards` 150 à 154), known-senders, haraka-plugin-rspamd, zone-eu-rspamd, haraka-plugin-watch |
+| `result` | `Pass`, `Fail`, `SoftFail`, `Neutral`, `None`, `TempError` ou `PermError` | compat. v3     | déconseillé : conservé pour les modules v3, non figé    | karma (`result_awards` 150 à 154), known-senders, haraka-plugin-rspamd, zone-eu-rspamd, haraka-plugin-watch |
 | `pass`   | `[domain]` quand le résultat est `Pass`, sinon `[]`                                                                          | compat. v3     | déconseillé : conservé pour les modules v3, non figé    | haraka-plugin-headers (`from_phish`)                                                                          |
 
 Toutes les clés se trouvent dans les résultats de la transaction, où haraka-plugin-spf 2.x écrivait les résultats `mfrom` et `pass`. La version 1.x écrivait `pass` dans les résultats de la connexion, où headers ne le lisait jamais.
 
-Pour l’expéditeur nul, la vérification porte sur le nom HELO et l’entrée contient `scope: 'helo'`. haraka-plugin-spf gardait cette entrée dans les résultats de la connexion ; v4 la garde dans ceux de la transaction, que known-senders, rspamd et zone-eu-rspamd lisent en premier. v4 ne vérifie pas le SPF du nom HELO pour les autres expéditeurs.
+Pour l’expéditeur nul, la vérification porte sur le nom HELO et l’entrée contient `scope: 'helo'`. haraka-plugin-spf gardait cette entrée dans les résultats de la connexion; v4 la garde dans ceux de la transaction, que known-senders, rspamd et zone-eu-rspamd lisent en premier. v4 ne vérifie pas le SPF du nom HELO pour les autres expéditeurs.
 
 Karma s’abonne aux résultats à mesure qu’ils sont écrits. Les valeurs d’un même `results.add` lui arrivent en un seul message : une entrée native lui parvient donc sous la forme `{ plugin: 'spf', result: { mfrom, domain, scope, result, pass } }`.
 

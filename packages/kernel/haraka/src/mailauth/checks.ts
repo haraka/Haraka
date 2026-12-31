@@ -52,8 +52,11 @@ const spfInput = (ctx: TransactionCtx<AuthConfig>): SpfInput => ({
 type Result = 'pass' | 'fail' | 'softfail' | 'neutral' | 'none' | 'temperror' | 'permerror' | 'policy'
 const norm = (r: string): Result => r as Result
 
-/** The spelling of haraka-plugin-spf's `spf.result()`, which v3 plugins compare against (karma.ini `result_awards`). */
-const V3_SPF_RESULT: Readonly<Record<string, string>> = {
+/**
+ * The spelling of haraka-plugin-spf's `spf.result()`, which v3 plugins compare against (karma.ini `result_awards`).
+ * `policy` is DKIM's: SPF never returns it, and v3's default branch would have written it as shown.
+ */
+const V3_SPF_RESULT: Readonly<Record<Result, string>> = {
   none: 'None',
   pass: 'Pass',
   fail: 'Fail',
@@ -61,9 +64,8 @@ const V3_SPF_RESULT: Readonly<Record<string, string>> = {
   neutral: 'Neutral',
   temperror: 'TempError',
   permerror: 'PermError',
+  policy: 'Unknown (policy)',
 }
-
-const v3SpfResult = (result: string): string => V3_SPF_RESULT[result] ?? `Unknown (${result})`
 
 /**
  * SPF (RFC 7208) on MAIL FROM, or on HELO for the null sender. Findings: `mfrom` (the result), `domain`. No verdict by
@@ -93,7 +95,7 @@ export const spfCheck = defineCheck<
       mfrom: result,
       domain: r.domain,
       scope: input.sender === '' ? 'helo' : 'mfrom',
-      result: v3SpfResult(result),
+      result: V3_SPF_RESULT[result],
       pass: result === 'pass' ? [r.domain] : [],
     }
   },
