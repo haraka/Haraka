@@ -1,10 +1,10 @@
 ---
-sourceHash: "0c1f926602e5"
+sourceHash: "1eb27b78fab9"
 sections:
   "dmarc-reports": "8ede8acf7e40"
   "turn-it-on": "0d221a025f20"
   "what-happens-to-a-message": "c5c9d16edf8c"
-  "what-is-kept": "ddfe96134fce"
+  "what-is-kept": "68de59e8141e"
   "read-the-data": "363cfb02ec24"
   "alerts": "dd088442c6c1"
   "in-the-admin-app": "fb9cf30b31b3"
@@ -72,7 +72,8 @@ Les rapports et les échecs plus anciens que `keep_days` (400 par défaut), à c
 couvre, sont supprimés par la tâche quotidienne d’entretien du stockage (`store.ini [gc] interval`). `haraka store gc` la
 lance immédiatement. Seuls les 1000 échecs les plus récents sont conservés.
 
-Les rapports sont conservés dans la base de données d’annuaire SQL. Un annuaire uniquement LDAP n’en conserve aucun.
+Les rapports sont conservés dans la base de données d’annuaire SQL. Un annuaire uniquement LDAP n’en conserve aucun. La suppression d’un domaine supprime
+ses rapports, ses échecs et ses alertes; désactiver son commutateur de rapports les conserve.
 
 ## Lire les données {#read-the-data}
 

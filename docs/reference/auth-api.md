@@ -68,7 +68,7 @@ Scopes are protocol names: `smtp`, `imap`, `pop3`, `sieve`, `http`, and the serv
 | `GET /domains/:name/dmarc/alerts` | tenant | `?open=1` | `{ items }`: the domain's [DMARC alerts](#dmarc-reports), newest first; only the open ones with `open=1` |
 | `POST /domains/:name/dmarc/alerts/:id/ack` | tenant | — | the alert, acknowledged; `404` for another alert |
 | `GET /dmarc/alerts` | tenant | `?open=1` | `{ items }` of the domains the caller manages, each with its `domain` |
-| `DELETE /domains/:name` | operator | — | `204`, the domain's role addresses with it; `409 in-use` while other addresses use it |
+| `DELETE /domains/:name` | operator | — | `204`, the domain's role addresses and DMARC data with it; `409 in-use` while other addresses use it |
 | `GET /principals` | tenant | `?tenant=&kind=&search=&limit=&after=` | `{ items: Principal[], next }` (pass `next` as `after`) |
 | `POST /principals` | tenant | `{ name, kind?, emails?, displayName?, disabled?, quota?: { storage, messages, mailboxes }, members?, roles?, tenant?, password? }` | `201 Principal` |
 | `GET /principals/:id` | tenant | — | `Principal` |
