@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
 import { messageIndexer } from '@haraka/message-index'
-import { backupAccount, restoreAccount } from '#store'
+import { backupAccount, restoreAccount, uidSet } from '#store'
 import { JmapAccount } from '../../src/jmap/account.ts'
 import { AccountView } from '../../src/jmap/view.ts'
 import { returnTarget, snoozes } from '../../src/jmap/mail/snooze.ts'
@@ -97,6 +97,28 @@ describe('snooze', () => {
     })
     assert.equal(both.notUpdated[other].type, 'invalidProperties')
     assert.deepEqual((await get(other)).list[0].mailboxIds, { [box.inbox as string]: true }, 'nothing moved')
+  })
+
+  it('takes a folder the user named Snoozed as the snoozed mailbox', async () => {
+    const other = await harness({ now: () => clock })
+    try {
+      await other.call([['Mailbox/set', { accountId: A, create: { s: { name: 'Snoozed' } } }, 'm']])
+      await other.deliver(message({ subject: 'adopt' }), { date: clock })
+      const id = only(await other.call([['Email/query', { accountId: A }, 'q']])).ids[0]
+      const r = only(
+        await other.call([
+          ['Email/set', { accountId: A, update: { [id]: { snoozed: { until: iso(clock + HOUR) } } } }, 's'],
+        ]),
+      )
+      assert.deepEqual(r.updated, { [id]: null })
+      const list = only(await other.call([['Mailbox/get', { accountId: A, ids: null }, 'g']])).list as Json[]
+      const snoozed = list.filter((m) => m.name === 'Snoozed')
+      assert.equal(snoozed.length, 1)
+      assert.equal(snoozed[0].role, 'snoozed')
+      assert.equal(snoozed[0].isSubscribed, true)
+    } finally {
+      await other.close()
+    }
   })
 
   it('puts nothing into the Snoozed mailbox except through the property', async () => {
@@ -233,6 +255,28 @@ describe('snooze', () => {
       await Promise.all([h.jmap.resumeSnooze([ALICE]), h.jmap.wakeSnoozed()])
       const found = only(await h.call([['Email/query', { accountId: A, filter: { text: 'raced' } }, 'q']]))
       assert.equal(found.ids.length, 1)
+    })
+
+    it('drops the record of a message moved out by an IMAP client, and leaves the message alone', async () => {
+      const id = await deliver('moved by imap')
+      await snooze(id, clock + HOUR)
+      await boxes()
+      const store = await h.account()
+      const view = new AccountView(store)
+      await view.sync()
+      const copy = view.emails.get(id as never)?.copies[0]
+      assert.ok(copy)
+      await store.copy(copy.mailbox, uidSet([copy.uid]), box.archive as never, true, {
+        protocol: 'imap',
+        session: null,
+      })
+      clock += 2 * HOUR
+      await h.jmap.wakeSnoozed()
+      const account = new JmapAccount(store, ALICE, () => clock)
+      assert.equal((await snoozes(account)).has(id as never), false)
+      const found = only(await h.call([['Email/query', { accountId: A, filter: { text: 'moved by imap' } }, 'q']]))
+      assert.equal(found.ids.length, 1)
+      assert.deepEqual((await get(found.ids[0])).list[0].mailboxIds, { [box.archive as string]: true })
     })
 
     it('leaves a message in the Snoozed mailbox until its time', async () => {
