@@ -17,6 +17,7 @@ export interface ServerState {
   outbox: { from: string; rcpt: string[]; subject: string }[]
   pushStreams: number
   vacation: Record<string, unknown>
+  webmailSettings: { appearance: Record<string, unknown> }
   identities: Record<string, unknown>[]
   emails: {
     id: string

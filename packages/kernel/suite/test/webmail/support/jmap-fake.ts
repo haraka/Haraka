@@ -58,7 +58,7 @@ export class FakeAccount {
   readonly blobs = new Map<string, { type: string; data: Uint8Array }>()
   /** The account's files (the filenode capability); undefined when the fake runs without them. */
   readonly files: FileTree | undefined
-  webmail: Obj = { id: 'singleton', remoteImages: 'ask', remoteImageSenders: [], language: '' }
+  webmail: Obj = { id: 'singleton', remoteImages: 'ask', remoteImageSenders: [], language: '', appearance: {} }
   webmailState = 0
   vacation: Obj = {
     id: 'singleton',
@@ -402,8 +402,16 @@ export class JmapFake {
     const oldState = String(a.webmailState)
     if (name === 'WebmailSettings/get') return { accountId: a.id, state: oldState, list: [a.webmail], notFound: [] }
     const patch = (args.update as Record<string, Obj> | undefined)?.singleton ?? {}
-    a.webmail = { ...a.webmail, ...patch }
+    const next: Obj = { ...a.webmail }
+    for (const [path, value] of Object.entries(patch)) {
+      // the one nested property: `appearance/<key>`, as a JMAP patch writes it (RFC 8620 §5.3)
+      const [head, key] = path.split('/')
+      if (key === undefined) next[head as string] = value
+      else next[head as string] = { ...(next[head as string] as Obj), [key]: value }
+    }
+    a.webmail = next
     a.webmailState += 1
+    this.#push(a, { WebmailSettings: String(a.webmailState) })
     return { accountId: a.id, oldState, newState: String(a.webmailState), updated: { singleton: null } }
   }
 
@@ -542,6 +550,10 @@ export class JmapFake {
     // file usage is part of the Quota state (RFC 9425 §5)
     if (changed.FileNode !== undefined) changed.Quota = changed.FileNode
     if (Object.keys(changed).length === 0) return
+    this.#push(account, changed)
+  }
+
+  #push(account: FakeAccount, changed: Record<string, string>): void {
     for (const s of this.#streams) {
       if (s.account !== account.id) continue
       const types = s.types.has('*')

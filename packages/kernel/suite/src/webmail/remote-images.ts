@@ -1,5 +1,6 @@
 import type { Locale } from 'haraka/i18n'
 import { authenticates, resinfos } from '../dav/scheduling/auth-results.ts'
+import type { Appearance } from './appearance.ts'
 import { trustedAuthResults } from './cal/invite.ts'
 import type { Email } from './jmap/types.ts'
 
@@ -13,9 +14,16 @@ export interface WebmailSettings {
   readonly remoteImageSenders: readonly string[]
   /** `''` follows the browser; else the locale of every device of this user. */
   readonly language: '' | Locale
+  /** The display preferences the user has chosen; a key they have not chosen is absent. */
+  readonly appearance: Readonly<Partial<Appearance>>
 }
 
-export const DEFAULT_SETTINGS: WebmailSettings = { remoteImages: 'ask', remoteImageSenders: [], language: '' }
+export const DEFAULT_SETTINGS: WebmailSettings = {
+  remoteImages: 'ask',
+  remoteImageSenders: [],
+  language: '',
+  appearance: {},
+}
 
 /** A message's From address, lower case, and whether this server's checks show it is not forged. */
 export interface Sender {

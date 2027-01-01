@@ -26,7 +26,7 @@ test('WM-APR-001: the Appearance tab has the language select with its help, and 
   await expect(
     page.getByText('Automatic follows your browser’s language. Your choice applies on every device you sign in on.'),
   ).toBeVisible()
-  await expect(page.getByRole('radio')).toHaveCount(3)
+  await expect(page.locator('input[name=theme]')).toHaveCount(3)
   for (const name of ['Match the system', 'Light', 'Dark'])
     await expect(page.getByRole('radio', { name, exact: true })).toBeVisible()
   await expect(page.getByRole('radio', { name: 'Match the system' })).toBeChecked()

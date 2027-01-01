@@ -144,6 +144,7 @@ export async function devServer(opts: DevServerOptions = {}): Promise<DevServer>
         outbox: fake.outbox,
         pushStreams: fake.openStreams,
         vacation: a.vacation,
+        webmailSettings: a.webmail,
         identities: [...a.identities.values()],
         emails: [...a.emails.values()].map((e) => ({
           id: e.id,

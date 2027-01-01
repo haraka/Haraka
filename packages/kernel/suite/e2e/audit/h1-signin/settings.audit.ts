@@ -14,17 +14,18 @@ async function withoutAdminUrl(page: import('@playwright/test').Page): Promise<v
 const HINT = /ask the operator of this server/
 const FRENCH_HINT = /adressez-vous à la personne qui exploite ce serveur/
 
-test('D15: Appearance says the theme stays on this device and the language follows the account', async ({
-  page,
-  signIn,
-}) => {
+test('D15: Appearance says the theme and the language follow the account', async ({ page, signIn }) => {
   await signIn(await newUser('h1d15'), '#/settings/appearance')
-  await expect(page.getByText('The theme is kept on this device; the language follows your account.')).toBeVisible()
+  await expect(
+    page.getByText('Your appearance choices and your language follow your account to every device.'),
+  ).toBeVisible()
 })
 
 test('D15: the hint is in French', async ({ page, signIn }) => {
   await signIn(await newUser('h1d15f'), '?lang=fr-CA#/settings/appearance')
-  await expect(page.getByText('Le thème est conservé sur cet appareil; la langue suit votre compte.')).toBeVisible()
+  await expect(
+    page.getByText('Vos choix d’apparence et votre langue suivent votre compte sur tous vos appareils.'),
+  ).toBeVisible()
 })
 
 test('D19: with the admin UI reachable, Settings shows no hint and the menu links to the account page', async ({
