@@ -1130,7 +1130,10 @@ class HMailItem extends events.EventEmitter {
         const { force_tls_hosts = [], no_tls_hosts = [] } = obtls.cfg ?? {}
         const listed = (list, names) => names.some((name) => name && net_utils.ip_in_list(list, name))
 
-        let mode = listed(no_tls_hosts, [host, mx.from_dns, this.todo.domain])
+        // A login is for a relay. The recipient domain says nothing about that server, and `none` would send the login
+        // in plaintext.
+        const has_login = mx.auth_user && mx.auth_pass
+        let mode = listed(no_tls_hosts, [host, mx.from_dns, !has_login && this.todo.domain])
             ? 'none'
             : tls_socket.get_tls_mode(mx, obc.cfg.tls)
 

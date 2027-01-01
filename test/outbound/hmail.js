@@ -1062,6 +1062,18 @@ describe('outbound/hmail', () => {
             assert.equal(hmail.get_tls_mode({ exchange: '1.2.3.5', from_dns: 'plain.example.com' }), 'none')
         })
 
+        it('no_tls_hosts matches the recipient domain, but not for a server that gets a login', () => {
+            hmail.obtls.cfg.no_tls_hosts.push('miss.example.com', 'relay.example.net')
+            const login = { auth_user: 'u', auth_pass: 'p' }
+            assert.equal(hmail.get_tls_mode({ exchange: '1.2.3.5' }), 'none')
+            assert.equal(hmail.get_tls_mode({ exchange: '1.2.3.5', auth_user: 'u' }), 'none')
+            assert.equal(hmail.get_tls_mode({ exchange: '1.2.3.5', ...login }), 'opportunistic')
+            assert.equal(hmail.get_tls_mode({ exchange: '1.2.3.5', ...login, tls: 'verified' }), 'verified')
+            // the server itself is listed
+            assert.equal(hmail.get_tls_mode({ exchange: '10.0.0.5', ...login }), 'none')
+            assert.equal(hmail.get_tls_mode({ exchange: '1.2.3.5', from_dns: 'relay.example.net', ...login }), 'none')
+        })
+
         it('todo.force_tls raises to required', () => {
             hmail.todo = { domain: 'miss.example.com', force_tls: true }
             assert.equal(hmail.get_tls_mode({ exchange: '10.0.0.5' }), 'required')

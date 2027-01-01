@@ -41,6 +41,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix(outbound): report a refusal that comes before the end of the message as it was sent
 - fix(outbound): answer a repeated AUTH prompt once
 - fix(outbound): AUTH LOGIN with an all-digit user or password
+- fix(outbound): keep relay login off plaintext
 - fix(smtp_client): two replies at once no longer shift the replies after them
 - fix(smtp_client): an acceptance sent before the end of the message doesn't count as delivery
 - fix(smtp_client): on Node 26, STARTTLS with a backend at an IP address no longer crashes
