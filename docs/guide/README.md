@@ -302,6 +302,15 @@ On a phone the open message has one top bar: Back, Archive, Delete, the previous
 (Move to, Mark read or unread, Flag, Spam). **Reply**, **Reply all** and **Forward** stay at the bottom of the screen. A message's header shows the sender and
 the date; **Details** adds the recipients, the folder and the full header, and each message's own menu (⋯) holds its source and the rest.
 
+An open message has a shield icon in the row under the sender. Click or tap it, or press Enter or Space on it, to open a
+card with the SPF, DKIM and DMARC results and whether the last connection your server saw used TLS; Esc closes it.
+**Details** in the card shows the message source. The four states are verified (a DMARC pass, or a DKIM or SPF pass for
+the domain in the From address), partly verified, failed (a DMARC failure) and no result recorded. Your server
+wrote these results when the message arrived. The icon reads only the top `Authentication-Results` field, and only when
+this server or its front MTA wrote it, and only the top `Received` field for TLS; a field a sender wrote proves nothing.
+The results say whether the sender domain is genuine. They do not say the message is safe or trustworthy, and they do not
+mean the message is encrypted or private. The TLS line covers only the last server-to-server hop your server saw.
+
 The webmail and the admin UI are named after the host you open them on (`<host> mail`, `<host> admin`), so a server
 with several domains shows each of them its own name. `webmail.ini` and `admin.ini` `[main] title` are shown only on a
 host the server does not serve.

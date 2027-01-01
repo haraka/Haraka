@@ -4,6 +4,7 @@ import { alignedFrom } from '../../src/dav/scheduling/inbound.ts'
 import { inviteSender } from '../../src/webmail/cal/invite.ts'
 import type { Email } from '../../src/webmail/jmap/types.ts'
 import { senderOf } from '../../src/webmail/remote-images.ts'
+import { RECEIVED, securityOf } from '../../src/webmail/security.ts'
 import { WEBMAIL_CAPABILITY } from '../../src/jmap/webmail.ts'
 import { ALICE, BOB, type Harness, harness, type Json, only, USING } from './support.ts'
 
@@ -143,6 +144,34 @@ describe('Authentication-Results between local users', () => {
     assert.deepEqual(senderOf(email, trusted), { address: 'carol@example.org', verified: true })
     assert.equal(inviteSender(email, trusted).authenticated, true)
     assert.equal(alignedFrom(genuine, 'example.org', trusted), true)
+  })
+
+  it('the sender checks read Received and Authentication-Results through the generic header properties', async () => {
+    const top = [
+      'Authentication-Results: mx.example.com;',
+      '\tspf=pass smtp.mailfrom=carol@example.org;',
+      '\tdmarc=pass header.from=example.org',
+      'Received: from mta.example.org (mta.example.org [192.0.2.7])',
+      '\tby mx.example.com (Haraka) with ESMTPS id 1',
+      '\t(envelope-from <carol@example.org>)',
+      '\ttls TLS_AES_256_GCM_SHA384;',
+      '\tThu, 31 Dec 2026 09:00:00 +0000',
+      'Received: from carol by mx.example.com with ESMTP id 2; Thu, 31 Dec 2026 08:59:00 +0000',
+    ].join('\r\n')
+    const raw = `${top}\r\n${['From: Carol <carol@example.org>', 'To: Bob <bob@example.com>', 'Subject: checks', 'Message-ID: <checks@example.org>', '', 'hi', ''].join('\r\n')}`
+    await h.deliver(raw, { account: B })
+    const q = only(
+      await h.call([['Email/query', { accountId: B, filter: { subject: 'checks' } }, 'q']], { token: 'bob-token' }),
+    )
+    const email = only(
+      await h.call([['Email/get', { accountId: B, ids: q.ids, properties: ['from', AR, RECEIVED] }, 'g']], {
+        token: 'bob-token',
+      }),
+    ).list[0] as Email
+    const s = securityOf(email, trusted)
+    assert.equal(s.level, 'verified')
+    assert.equal(s.tls, 'tls')
+    assert.deepEqual(s.spf, { result: 'pass', domain: 'example.org' })
   })
 })
 

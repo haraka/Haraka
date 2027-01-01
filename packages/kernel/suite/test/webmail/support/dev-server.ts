@@ -104,20 +104,22 @@ export async function devServer(opts: DevServerOptions = {}): Promise<DevServer>
       return Response.json({ ok: true })
     }
     if (path === '/__test/deliver') {
-      const { subject, from, fromEmail, html, text, read, at, authResults, inReplyTo } = (await req.json()) as {
-        subject: string
-        text?: string
-        /** Arrives with `$seen`. */
-        read?: boolean
-        /** The receivedAt and sentAt, an ISO time; messages of a conversation show in this order. */
-        at?: string
-        /** The Message-ID of a message this one answers: it joins that message's conversation. */
-        inReplyTo?: string
-        from?: string
-        fromEmail?: string
-        html?: string
-        authResults?: string[]
-      }
+      const { subject, from, fromEmail, html, text, read, at, authResults, received, inReplyTo } =
+        (await req.json()) as {
+          subject: string
+          text?: string
+          /** Arrives with `$seen`. */
+          read?: boolean
+          /** The receivedAt and sentAt, an ISO time; messages of a conversation show in this order. */
+          at?: string
+          /** The Message-ID of a message this one answers: it joins that message's conversation. */
+          inReplyTo?: string
+          from?: string
+          fromEmail?: string
+          html?: string
+          authResults?: string[]
+          received?: string[]
+        }
       const when = at ?? new Date().toISOString()
       const e = fake.deliver('alice@example.com', {
         keywords: read ? { $seen: true } : {},
@@ -137,6 +139,7 @@ export async function devServer(opts: DevServerOptions = {}): Promise<DevServer>
         html: html ?? null,
         attachments: [],
         ...(authResults ? { authResults } : {}),
+        ...(received ? { received } : {}),
       })
       return Response.json({ id: e.id })
     }
