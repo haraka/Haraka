@@ -87,6 +87,31 @@ export function knownLabels(value: Labels): Labels {
   )
 }
 
+export interface LabelRef {
+  readonly slug: string
+  readonly def: LabelDef
+}
+
+/** Ignoring case and accents, so "été" sorts with "ete"; ties keep a fixed order. */
+const compareNames = (a: string, b: string): number => {
+  const [x, y] = [fold(a), fold(b)]
+  return x < y ? -1 : x > y ? 1 : a < b ? -1 : a > b ? 1 : 0
+}
+
+/** Every label, by name. */
+export const sortedLabels = (labels: Labels): LabelRef[] =>
+  Object.entries(labels)
+    .map(([slug, def]) => ({ slug, def }))
+    .toSorted((a, b) => compareNames(a.def.name, b.def.name))
+
+/** The labels of `labels` that a message's keywords carry, by name; a `$label.` keyword with no definition is left out. */
+export const labelsOn = (keywords: Readonly<Record<string, true>>, labels: Labels): LabelRef[] =>
+  sortedLabels(labels).filter((l) => keywords[labelKeyword(l.slug)] === true)
+
+/** The slug a `label:` search value means: a slug, else a name (ignoring case and accents). */
+export const slugFor = (labels: Labels, value: string): string | undefined =>
+  Object.hasOwn(labels, value) ? value : Object.entries(labels).find(([, d]) => sameName(d.name, value))?.[0]
+
 export const labelKeyword = (slug: string): string => `${LABEL_PREFIX}${slug}`
 
 /** The slug of a label keyword, or null for any other keyword. */

@@ -1,6 +1,7 @@
 import type { Locale } from 'haraka/i18n'
 import { authenticates, resinfos } from '../dav/scheduling/auth-results.ts'
 import type { Appearance } from './appearance.ts'
+import type { Labels } from './labels.ts'
 import { trustedAuthResults } from './cal/invite.ts'
 import type { Email } from './jmap/types.ts'
 
@@ -16,6 +17,8 @@ export interface WebmailSettings {
   readonly language: '' | Locale
   /** The display preferences the user has chosen; a key they have not chosen is absent. */
   readonly appearance: Readonly<Partial<Appearance>>
+  /** The labels' names, colours and icons by slug. */
+  readonly labels: Labels
 }
 
 export const DEFAULT_SETTINGS: WebmailSettings = {
@@ -23,6 +26,7 @@ export const DEFAULT_SETTINGS: WebmailSettings = {
   remoteImageSenders: [],
   language: '',
   appearance: {},
+  labels: {},
 }
 
 /** A message's From address, lower case, and whether this server's checks show it is not forged. */

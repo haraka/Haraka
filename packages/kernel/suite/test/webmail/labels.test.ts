@@ -6,13 +6,16 @@ import {
   LABEL_COLORS,
   LABEL_ICONS,
   labelKeyword,
+  labelsOn,
   MAX_LABELS,
   newSlug,
+  slugFor,
   slugOfKeyword,
+  sortedLabels,
 } from '../../src/webmail/labels.ts'
 
 const none = () => false
-const def = (name: string) => ({ name, color: 'red', icon: 'tag' })
+const def = (name: string) => ({ name, color: 'red' as const, icon: 'tag' as const })
 
 describe('label slugs', () => {
   it('fold a name to lower case ASCII words joined by hyphens', () => {
@@ -112,5 +115,33 @@ describe('label definitions', () => {
   it('store the three known properties and the trimmed name', () => {
     const stored = knownLabels({ a: { ...def('  A '), sortOrder: 3, extra: true } as never })
     assert.deepEqual(stored, { a: { name: 'A', color: 'red', icon: 'tag' } })
+  })
+})
+
+describe('label lookups', () => {
+  const labels = { a: def('Été'), b: def('Zèbre'), c: def('alpha'), d: def('Beta') }
+
+  it('sort by name ignoring case and accents', () => {
+    assert.deepEqual(
+      sortedLabels(labels).map((l) => l.slug),
+      ['c', 'd', 'a', 'b'],
+    )
+  })
+
+  it('list the labels a message carries, and ignore a keyword with no definition', () => {
+    const keywords = { $seen: true, '$label.b': true, '$label.a': true, '$label.gone': true } as const
+    assert.deepEqual(
+      labelsOn(keywords, labels).map((l) => l.slug),
+      ['a', 'b'],
+    )
+    assert.deepEqual(labelsOn({}, labels), [])
+  })
+
+  it('answer a search value: a slug first, then a name ignoring case and accents', () => {
+    assert.equal(slugFor(labels, 'a'), 'a')
+    assert.equal(slugFor(labels, 'ETE'), 'a')
+    assert.equal(slugFor(labels, 'zebre'), 'b')
+    assert.equal(slugFor(labels, 'nope'), undefined)
+    assert.equal(slugFor({ x: def('y'), y: def('x') }, 'x'), 'x', 'a slug wins over another label’s name')
   })
 })

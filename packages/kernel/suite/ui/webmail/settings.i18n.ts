@@ -6,6 +6,7 @@ export const settingsText = defineNamespace('webmail-settings', {
   'tab.booking': 'Booking pages',
   'tab.vacation': 'Vacation response',
   'tab.appearance': 'Appearance',
+  'tab.labels': 'Labels',
   'tab.images': 'Remote images',
   'tab.notifications': 'Notifications',
   'tab.apps': 'Connected apps',

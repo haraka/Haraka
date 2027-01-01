@@ -7,6 +7,14 @@ export const mailModel = defineNamespace('webmail-mail-model', {
   'toast.flagged': { one: 'Flagged {count} conversation', other: 'Flagged {count} conversations' },
   'toast.unflagged': { one: 'Unflagged {count} conversation', other: 'Unflagged {count} conversations' },
   'toast.updated': { one: 'Updated {count} conversation', other: 'Updated {count} conversations' },
+  'toast.labelAdded': {
+    one: 'Added label {name} to {count} conversation',
+    other: 'Added label {name} to {count} conversations',
+  },
+  'toast.labelRemoved': {
+    one: 'Removed label {name} from {count} conversation',
+    other: 'Removed label {name} from {count} conversations',
+  },
   'toast.archived': { one: 'Archived {count} conversation', other: 'Archived {count} conversations' },
   'toast.deleted': { one: 'Deleted {count} conversation', other: 'Deleted {count} conversations' },
   'toast.destroyed': {
@@ -55,6 +63,7 @@ export const mailModel = defineNamespace('webmail-mail-model', {
   'search.missingClose': 'missing )',
   'search.tooDeep': 'too deeply nested',
   'search.noFolder': 'no folder "{name}"',
+  'search.noLabel': 'no label "{name}"',
   'search.unreadable': 'cannot read {term}',
 } as const)
 

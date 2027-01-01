@@ -62,6 +62,16 @@ const paths: Record<string, string> = {
   chevronUp: 'M7 14l5-5 5 5',
   expand: 'M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7',
   newfolder: 'M3 6h6l2 2h10v11H3zM12 11v6M9 14h6',
+  tag: 'M3 12V4h8l10 10-8 8zM7.5 8.5h.5',
+  bookmark: 'M6 3h12v18l-6-4-6 4z',
+  heart: 'M12 20S4 15 4 9a4.5 4.5 0 018-2.8A4.5 4.5 0 0120 9c0 6-8 11-8 11z',
+  briefcase: 'M3 8h18v12H3zM9 8V5h6v3M3 13h18',
+  home: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z',
+  receipt: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6',
+  cart: 'M3 4h3l2 11h10l2-8H7M9 20h.5M17 20h.5',
+  plane: 'M21 3L3 11l7 3 3 7zM10 14l11-11',
+  people: 'M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM2 20a7 7 0 0114 0M16 5a3.5 3.5 0 010 7M18 20a7 7 0 00-3-5.7',
+  gift: 'M4 9h16v4H4zM5 13v8h14v-8M12 9v12M12 9C9 9 8 5 10 5s2 4 2 4zM12 9c3 0 4-4 2-4s-2 4-2 4z',
 }
 
 export function Icon({ name, label }: { name: string; label?: string }): JSX.Element {
