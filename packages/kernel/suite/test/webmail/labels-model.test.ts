@@ -87,6 +87,13 @@ describe('LabelsModel', () => {
     assert.deepEqual(mail.state.list.errors, ['no label "nope"'])
   })
 
+  it('does nothing for a label it does not know, and finds no filter rules on a server without Sieve', async () => {
+    await labels.update('nope', { name: 'X' })
+    await labels.apply(['whatever'], 'nope', true)
+    assert.deepEqual(labels.labels, {})
+    assert.deepEqual(await labels.usedBy('nope'), [])
+  })
+
   it('counts a label’s messages and deletes it with its keyword on every message', async () => {
     const slug = await labels.create('Work', 'red', 'tag')
     await mail.setView({ mailboxId: mail.mailbox('inbox')?.id as string, search: '' })

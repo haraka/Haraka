@@ -96,7 +96,7 @@ export class LabelsModel {
         position: ids.length,
         limit: PAGE,
       })
-      ids.push(...page.ids)
+      for (const id of page.ids) ids.push(id)
       if (page.ids.length < PAGE) return ids
     }
   }
@@ -116,9 +116,8 @@ export class LabelsModel {
       const rules = parse(source)
       if (rules === null) out.push(script.name ?? script.id)
       else
-        out.push(
-          ...rules.filter((r) => r.actions.some((a) => a.kind === 'label' && a.slug === slug)).map((r) => r.name),
-        )
+        for (const rule of rules)
+          if (rule.actions.some((a) => a.kind === 'label' && a.slug === slug)) out.push(rule.name)
     }
     return out
   }
