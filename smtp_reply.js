@@ -66,6 +66,11 @@ export class ReplyReader {
         const [, code, separator = ' ', text = ''] = matches
         // nothing may ever end a stray reply, and the answer to the command must not be lost in it
         if (this.#unasked && !this.#just_sent) this.#drop_lines()
+        // RFC 5321 §4.2: every line of a multi-line reply carries its code
+        if (this.#lines.length && code !== this.#code) {
+            this.#failed = true
+            throw new UnrecognizedReply(line)
+        }
         if (!this.#lines.length) this.#unasked = this.#just_sent
         this.#code = code
         this.#lines.push(text)
