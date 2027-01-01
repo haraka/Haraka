@@ -13,7 +13,7 @@ import { directoryServiceRef } from '#auth'
 import { filesServiceRef } from '#files'
 import { groupwareServiceRef } from '#groupware'
 import { selfSignedCertificate } from '#onboard'
-import { storeServiceRef } from '#store'
+import { storeServiceRef, uidSet } from '#store'
 import type { Server } from 'haraka'
 import { type AccountId, dnsServiceRef, type PrincipalId, type TenantId } from 'haraka/core'
 import { main } from 'haraka/extension'
@@ -96,8 +96,18 @@ export async function cli(args: string[]) {
 const FILE_ORIGIN = { protocol: 'system', principal: null, session: null } as const
 const MAIL_ORIGIN = { protocol: 'admin', session: null } as const
 
-/** What the accounts hold, as digests of bytes read back through the services. */
+/** What the accounts hold, as digests of bytes read back through the services, and the flags and settings as text. */
 export type Snapshot = Record<string, string>
+
+const LABELS_ENTRY = '/private/vendor/haraka/jmap/webmailsettings/singleton'
+const labelSettings = (name: string) =>
+  JSON.stringify({
+    id: 'singleton',
+    labels: { [name]: { name: `Label of ${name}`, color: 'teal', icon: 'tag' } },
+    createdAt: 1,
+    updatedAt: 1,
+    at: 1,
+  })
 
 /** Accounts `alice` and `bob` with mail (one message 150 KiB), a calendar event, a contact and files. */
 export async function populate(server: Server): Promise<void> {
@@ -120,6 +130,9 @@ export async function populate(server: Server): Promise<void> {
     const bodies = ['first', 'second', big.toString('latin1')]
     for (const [i, body] of bodies.entries())
       await mail.append(inbox, [await input(mail, message(`${name}-${i}`, {}, `${body}\r\n`))], MAIL_ORIGIN)
+    // a label: its definition in the webmail settings (account metadata) and its keyword on a message
+    await mail.setMetadata(null, [{ name: LABELS_ENTRY, value: Buffer.from(labelSettings(name)) }])
+    await mail.store(inbox, uidSet([1]), { op: 'add', flags: [`$label.${name}`] }, null, MAIL_ORIGIN)
     await mail.close()
     const gw = await server.services.get(groupwareServiceRef).open(account)
     const book = await gw.collectionByName('addressbook', 'default')
@@ -162,8 +175,11 @@ export async function snapshot(server: Server): Promise<Snapshot> {
       for (const m of metas) {
         const bytes = await readAll(await mail.openPart({ blob: m.blob as never, start: 0, end: m.size as number }))
         out[`${name} mail ${mb.name} ${m.uid}`] = sha(bytes)
+        out[`${name} flags ${mb.name} ${m.uid}`] = (m.flags as string[]).join(' ')
       }
     }
+    for (const e of await mail.getMetadata(null, [LABELS_ENTRY], { depth: 0 }))
+      out[`${name} settings ${e.name}`] = Buffer.from(e.value as Uint8Array).toString('utf8')
     await mail.close()
     const gw = await server.services.get(groupwareServiceRef).open(account)
     for (const kind of ['calendar', 'addressbook'] as const)
