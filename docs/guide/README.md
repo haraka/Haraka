@@ -291,6 +291,13 @@ each message, the sender's initials). These choices follow your account to every
 also keeps a copy so the page opens in the right theme. The *Theme and layout* button in the top bar changes the theme,
 the density and the reading pane without leaving the mail.
 
+Press `Ctrl+K` (`⌘K` on a Mac) for the command palette. Type to find a command and press `Enter`: go to a folder,
+Calendar, Contacts or Files, compose, search, open Settings or one of its pages, change the theme, accent colour, density
+or reading pane, show the shortcuts, or sign out. The arrows move through the list, `Esc` closes it, and with no text
+typed it lists the commands you used last. In the rich-text editor `Ctrl+K` is left to the editor; the palette opens from
+the other fields. The storage meter under the folders shows how much of the account's storage is used. It turns to a
+warning colour from 80 % and to an error colour from 95 %, and is absent when the account has no storage limit.
+
 The webmail and the admin UI are named after the host you open them on (`<host> mail`, `<host> admin`), so a server
 with several domains shows each of them its own name. `webmail.ini` and `admin.ini` `[main] title` are shown only on a
 host the server does not serve.

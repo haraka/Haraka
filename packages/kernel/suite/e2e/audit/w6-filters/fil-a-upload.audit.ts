@@ -443,7 +443,7 @@ test('WM-FIL-039: with little storage left, a batch where some files do not fit 
   await a.put(box.id, 'filler.bin', Api.bytes(1_572_864))
   await openFiles(page, browserName, box.hash, user)
   const requests = uploadRequests(page)
-  await expect(page.locator('.quota meter')).toBeAttached()
+  await expect(page.locator('.quota [role=meter]')).toBeAttached()
   await pick(
     page,
     { name: 'small-1.txt', buffer: Buffer.alloc(100_000, 1) },

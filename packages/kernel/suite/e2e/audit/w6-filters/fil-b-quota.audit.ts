@@ -20,8 +20,8 @@ test('WM-FIL-057: the sidebar meter names used and limit, says mail shares the p
   await expect(quota).toHaveText('0 B of 2.0 MB used (mail and files)')
   await expect(quota).toHaveAttribute('title', '0 B of 2.0 MB')
   const meter = page.getByRole('meter', { name: 'Storage used by mail and files' })
-  await expect(meter).toHaveAttribute('max', String(LIMIT))
-  await expect.poll(() => meter.evaluate((m: HTMLMeterElement) => m.value)).toBe(0)
+  await expect(meter).toHaveAttribute('aria-valuemax', String(LIMIT))
+  await expect(meter).toHaveAttribute('aria-valuenow', '0')
 
   await page
     .locator('.files-list input[type=file]')
@@ -30,7 +30,7 @@ test('WM-FIL-057: the sidebar meter names used and limit, says mail shares the p
   // the meter follows the change on its own, a moment after the burst of changes
   await expect(quota).toHaveText('100 KB of 2.0 MB used (mail and files)')
   await expect(quota).toHaveAttribute('title', '100 KB of 2.0 MB')
-  await expect.poll(() => meter.evaluate((m: HTMLMeterElement) => m.value)).toBe(102_400)
+  await expect(meter).toHaveAttribute('aria-valuenow', '102400')
   expect(found.problems).toEqual([])
 })
 

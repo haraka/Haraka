@@ -11,6 +11,7 @@ import { AddressBookList } from './contacts.tsx'
 import { FilesSidebar } from './files-sidebar.tsx'
 import { askConfirm, askText } from './dialogs.tsx'
 import { Icon, roleIcon } from './icons.tsx'
+import { StorageMeter } from './storage-meter.tsx'
 import { useApp, useStore } from './hooks.ts'
 import { useT } from './i18n.tsx'
 import { folderMenu } from './mail-menus.tsx'
@@ -247,10 +248,12 @@ function MailSidebar({ route, onPick }: { route: Route; onPick: () => void }): J
         <Icon name="plus" /> {t('new.folder')}
       </button>
       {quota !== null ? (
-        <div class="quota" title={t('quota.title', { used: formatSize(quota.used), limit: formatSize(quota.limit) })}>
-          <meter min={0} max={quota.limit} value={quota.used} high={quota.limit * 0.9} />
-          <span class="muted">{t('quota.used', { used: formatSize(quota.used), limit: formatSize(quota.limit) })}</span>
-        </div>
+        <StorageMeter
+          used={quota.used}
+          limit={quota.limit}
+          label={t('quota.meter')}
+          text={t('quota.used', { used: formatSize(quota.used), limit: formatSize(quota.limit) })}
+        />
       ) : null}
     </nav>
   )

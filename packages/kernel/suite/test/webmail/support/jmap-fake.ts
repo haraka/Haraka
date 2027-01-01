@@ -289,9 +289,12 @@ export class JmapFake {
   readonly held = new Map<string, () => void>()
   /** Fails the next N API or upload requests with 500. */
   failNext = 0
+  /** The mail storage limit now (see {@link FakeOptions.quota}); a test may change it before a session starts. */
+  quota: number | false | undefined
 
   constructor(options: FakeOptions = {}) {
     this.#options = options
+    this.quota = options.quota
     for (const u of options.users ?? [
       { username: 'alice@example.com', password: 'alice-password', name: 'Alice Example' },
     ])
@@ -313,9 +316,9 @@ export class JmapFake {
       limit: () => {
         if (own !== undefined) return own
         if (files?.pool === 'separate') return files.limit ?? 2 ** 30
-        if (this.#options.quota === false) return null
+        if (this.quota === false) return null
         const mail = [...(this.accounts.get(username)?.emails.values() ?? [])].reduce((n, e) => n + e.size, 0)
-        return (this.#options.quota || 2 ** 30) - mail
+        return (this.quota || 2 ** 30) - mail
       },
     }
   }
@@ -435,7 +438,7 @@ export class JmapFake {
       'urn:ietf:params:jmap:mail': {},
       'urn:ietf:params:jmap:submission': {},
       ...(this.#options.vacation === false ? {} : { 'urn:ietf:params:jmap:vacationresponse': {} }),
-      ...(this.#options.quota === false ? {} : { 'urn:ietf:params:jmap:quota': {} }),
+      ...(this.quota === false ? {} : { 'urn:ietf:params:jmap:quota': {} }),
       'urn:ietf:params:jmap:contacts': {},
       ...(this.#options.calendar ? { 'urn:ietf:params:jmap:calendars': {} } : {}),
       ...(account.files === undefined ? {} : { 'urn:ietf:params:jmap:filenode': {} }),
@@ -693,7 +696,7 @@ export class JmapFake {
           id: 'q1',
           resourceType: 'octets',
           used: mail + (shared ? (a.files?.used ?? 0) : 0),
-          hardLimit: this.#options.quota || 2 ** 30,
+          hardLimit: this.quota || 2 ** 30,
           scope: 'account',
           name: shared ? 'Storage' : 'Mail storage',
           types: shared ? ['Email', 'FileNode'] : ['Email'],

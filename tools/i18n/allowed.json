@@ -761,7 +761,7 @@
   },
   {
     "file": "packages/kernel/suite/src/webmail/keys.ts",
-    "text": "const KEY_NAMES: Readonly<Record<string, string>> = { ctrl: 'Ctrl', f2: 'F2' }",
+    "text": "const KEY_NAMES: Readonly<Record<string, string>> = { ctrl: 'Ctrl', meta: '⌘', f2: 'F2' }",
     "why": "key names that read the same in every language (Ctrl, F2)"
   },
   {
