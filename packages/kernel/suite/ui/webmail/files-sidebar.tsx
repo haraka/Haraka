@@ -1,6 +1,6 @@
 import type { JSX } from 'preact'
 import { useState } from 'preact/hooks'
-import { canAddHere, quotaLevel } from '../../src/webmail/files.ts'
+import { canAddHere } from '../../src/webmail/files.ts'
 import { filesText } from '../../src/webmail/files.i18n.ts'
 import { formatSize } from '../../src/webmail/format.ts'
 import type { Route } from '../../src/webmail/routes.ts'
@@ -11,6 +11,7 @@ import { Icon } from './icons.tsx'
 import { dropdown } from './shell.tsx'
 import { useT } from './i18n.tsx'
 import { SharedFiles } from './sharing.tsx'
+import { StorageMeter } from './storage-meter.tsx'
 
 /** The places of the Files app, the folders others share, and the storage meter. */
 export function FilesSidebar({ route, onPick }: { route: Route; onPick: () => void }): JSX.Element {
@@ -103,24 +104,15 @@ export function FilesSidebar({ route, onPick }: { route: Route; onPick: () => vo
       </ul>
       <SharedFiles route={route} />
       {quota !== null ? (
-        <div
-          class={`quota${quotaLevel(quota) === 'ok' ? '' : ' warn'}`}
-          title={t('quota.title', { used: formatSize(quota.used), limit: formatSize(quota.limit) })}
-        >
-          <meter
-            min={0}
-            max={quota.limit}
-            value={quota.used}
-            high={quota.limit * 0.9}
-            aria-label={quota.shared ? t('quota.meter.shared') : t('quota.meter.files')}
-          />
-          <span class="muted">
-            {t(quota.shared ? 'quota.used.shared' : 'quota.used', {
-              used: formatSize(quota.used),
-              limit: formatSize(quota.limit),
-            })}
-          </span>
-        </div>
+        <StorageMeter
+          used={quota.used}
+          limit={quota.limit}
+          label={quota.shared ? t('quota.meter.shared') : t('quota.meter.files')}
+          text={t(quota.shared ? 'quota.used.shared' : 'quota.used', {
+            used: formatSize(quota.used),
+            limit: formatSize(quota.limit),
+          })}
+        />
       ) : null}
     </nav>
   )

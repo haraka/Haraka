@@ -52,6 +52,10 @@ const TABS = [
   ['shortcuts', 'tab.shortcuts'],
 ] as const
 
+/** The pages of Settings; the one for S/MIME only where the server offers it. */
+export const settingsTabs = (smime: unknown): readonly (typeof TABS)[number][] =>
+  TABS.filter(([id]) => id !== 'smime' || smime !== null)
+
 /** What a form's status line shows: a message of the catalog, or the text of an error. */
 type Status = '' | 'saving' | 'saved' | { readonly error: string }
 
@@ -65,7 +69,7 @@ function statusText(t: Translator<typeof settingsText.en>['t'], status: Status):
 export function Settings({ tab }: { tab: string }): JSX.Element {
   const { navigate, smime } = useApp()
   const t = useT(settingsText)
-  const tabs = TABS.filter(([id]) => id !== 'smime' || smime !== null)
+  const tabs = settingsTabs(smime)
   const current = tabs.find(([id]) => id === tab)?.[0] ?? 'identities'
   return (
     <section class="settings" aria-label={t('settings')}>

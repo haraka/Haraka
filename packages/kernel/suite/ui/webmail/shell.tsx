@@ -18,6 +18,7 @@ import { contextMenu, copyText, linkTo, type MenuEntry, openInNewTab, openMenu }
 import { useT } from './i18n.tsx'
 import { ShareNotifications } from './sharing.tsx'
 import { tabKeys } from './roving.ts'
+import { palette } from './palette.i18n.ts'
 import { shell } from './shell.i18n.ts'
 
 export type Section = 'mail' | 'calendar' | 'contacts' | 'files'
@@ -222,6 +223,7 @@ export function TopBar({
   section,
   search,
   onHelp,
+  onPalette,
   onSignOut,
   onNav,
   contactsStore,
@@ -230,6 +232,7 @@ export function TopBar({
   section: Section
   search: RefObject<HTMLInputElement | null>
   onHelp: () => void
+  onPalette: () => void
   onSignOut: () => void
   onNav: () => void
   /** The contacts on screen (the user's, or a shared account's). */
@@ -237,6 +240,7 @@ export function TopBar({
 }): JSX.Element {
   const { navigate, auth, config } = useApp()
   const t = useT(shell)
+  const tp = useT(palette)
   const apps = useApps()
   const mail = useMailIndicator(section)
   const name = apps.find((a) => a.section === section)?.label ?? t('app.mail')
@@ -314,6 +318,7 @@ export function TopBar({
               { label: user, icon: 'contacts', disabled: true },
               '-',
               { label: t('settings.label'), icon: 'settings', run: () => navigate('#/settings') },
+              { label: tp('title'), icon: 'search', hint: 'Ctrl+K', run: onPalette },
               { label: t('help.label'), icon: 'help', hint: '?', run: onHelp },
               {
                 label: t('menu.appearance'),
