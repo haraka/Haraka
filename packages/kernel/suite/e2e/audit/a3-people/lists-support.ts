@@ -8,6 +8,10 @@ import { ServerApi } from '../../../src/admin-ui/server-api.ts'
 import { cookieFetch } from '../../../test/admin-ui/support/http.ts'
 import { type Mailbox, OPERATOR, type Received, url } from './support.ts'
 
+/** The archive's name for the month a post made now lands in; the server runs on the real clock, in UTC. */
+export const archiveMonth = () =>
+  new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+
 type Call = [string, Record<string, unknown>, string]
 
 /** The raw header values of the messages of `box` (JMAP `asRaw` reads headers `Mailbox.messages` cannot, e.g. Return-Path). */
