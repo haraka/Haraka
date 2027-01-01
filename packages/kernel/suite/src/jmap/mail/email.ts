@@ -95,6 +95,9 @@ export function flagOf(keyword: string): string {
 /** RFC 8621 §4.1.1 keyword syntax: 1-255 chars of `%x21-7E` except `( ) { ] % * " \`. */
 export const isKeyword = (k: string) => /^[\x21-\x7e]{1,255}$/.test(k) && !/[(){\]%*"\\]/.test(k)
 
+/** RFC 8621 §5.3 lets a server cap the keywords of one email. */
+export const MAX_KEYWORDS = 64
+
 export function keywordsObject(account: JmapAccount, rec: EmailRec): Record<string, true> {
   const out: Record<string, true> = {}
   for (const f of account.view.keywordsOf(rec)) {

@@ -25,6 +25,7 @@ import { MaskedSettings } from './masked.tsx'
 import { BookingSettings } from './booking.tsx'
 import { ConnectedApps } from './connected-apps.tsx'
 import { Filters } from './filters.tsx'
+import { LabelsSettings } from './labels-settings.tsx'
 import { cleanSignature } from './html-clean.ts'
 import { LanguageRow } from './language-row.tsx'
 import { useApp, useStore } from './hooks.ts'
@@ -43,6 +44,7 @@ const TABS = [
   ['booking', 'tab.booking'],
   ['vacation', 'tab.vacation'],
   ['appearance', 'tab.appearance'],
+  ['labels', 'tab.labels'],
   ['images', 'tab.images'],
   ['notifications', 'tab.notifications'],
   ['apps', 'tab.apps'],
@@ -96,6 +98,7 @@ export function Settings({ tab }: { tab: string }): JSX.Element {
         {current === 'booking' ? <BookingSettings /> : null}
         {current === 'vacation' ? <Vacation /> : null}
         {current === 'appearance' ? <Appearance /> : null}
+        {current === 'labels' ? <LabelsSettings /> : null}
         {current === 'images' ? <RemoteImagesSettings /> : null}
         {current === 'notifications' ? <Notifications /> : null}
         {current === 'apps' ? <ConnectedApps /> : null}

@@ -7,6 +7,7 @@ const fr: Translation<typeof settingsText.en> = {
   'tab.booking': 'Pages de réservation',
   'tab.vacation': 'Réponse d’absence',
   'tab.appearance': 'Apparence',
+  'tab.labels': 'Étiquettes',
   'tab.images': 'Images distantes',
   'tab.notifications': 'Notifications',
   'tab.apps': 'Applications connectées',

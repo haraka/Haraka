@@ -3,11 +3,13 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preac
 import { ROW_HEIGHT } from '../../src/webmail/appearance.ts'
 import { displayName, hue, initials, listDate, snippetSegments } from '../../src/webmail/format.ts'
 import { formatRoute } from '../../src/webmail/routes.ts'
+import { labelsOn } from '../../src/webmail/labels.ts'
 import { errorText, PAGE, type Row, type Sort, type Tab } from '../../src/webmail/state/mail.ts'
 import { appearance, togglePane } from './appearance.ts'
 import { useApp, useStore } from './hooks.ts'
 import { useT } from './i18n.tsx'
 import { Icon } from './icons.tsx'
+import { LabelChips, LabelViewNote } from './labels.tsx'
 import { tabKeys } from './roving.ts'
 import { mail } from './mail.i18n.ts'
 import { emlName, rowMenu } from './mail-menus.tsx'
@@ -18,6 +20,8 @@ import { DRAG_TYPE } from './sidebar.tsx'
 import { useSource } from './source.tsx'
 
 const OVERSCAN = 8
+
+const NO_LABELS = {}
 
 const FOLDER_EMPTY = {
   inbox: ['done', 'list.empty.inbox'],
@@ -70,6 +74,8 @@ export function MessageList(): JSX.Element {
   const role = useStore(model.store, (s) =>
     s.view.search === '' ? (s.mailboxes.find((m) => m.id === s.view.mailboxId)?.role ?? null) : null,
   )
+  // a shared account has no labels: they are keywords of the user's own mailbox
+  const labelDefs = useStore(ctx.images.store, (s) => (ctx.account === null ? s.settings.labels : NO_LABELS))
   const frame = useRef(0)
   // Selection mode on a phone: entered by a long press, it lasts while anything is selected, and a tap toggles.
   const touchSelecting = useRef(false)
@@ -197,7 +203,7 @@ export function MessageList(): JSX.Element {
         onDragStart={(e) => {
           const ids = isSel ? [...selected] : [id]
           e.dataTransfer?.setData(DRAG_TYPE, JSON.stringify(ids))
-          if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'
+          if (e.dataTransfer) e.dataTransfer.effectAllowed = 'copyMove'
         }}
         onClick={(e) => click(row, e)}
       >
@@ -229,6 +235,7 @@ export function MessageList(): JSX.Element {
             <time dateTime={row.email.receivedAt}>{listDate(row.email.receivedAt)}</time>
           </div>
           <div class="row-bottom">
+            <LabelChips refs={labelsOn(row.email.keywords, labelDefs)} />
             <span class="subject">
               {row.snippet?.subject ? <Marked snippet={row.snippet.subject} /> : row.email.subject || t('subject.none')}
             </span>
@@ -311,6 +318,7 @@ export function MessageList(): JSX.Element {
   return (
     <section class="list-pane" aria-label={options.threads ? t('list.conversations') : t('list.messages')}>
       <ListHeader />
+      <LabelViewNote />
       {errors.length ? (
         <>
           <div class="search-errors">{errors.join('; ')}</div>

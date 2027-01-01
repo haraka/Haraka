@@ -1,5 +1,5 @@
 ---
-sourceHash: "fcdcfff1315c"
+sourceHash: "52aabeb706d7"
 sections:
   "haraka-v4-user-guide": "232c0773e51c"
   "install": "7fff35a86a31"
@@ -9,7 +9,7 @@ sections:
   "mail-clients": "fe921737e3f4"
   "calendars-and-contacts": "c6dd2e824a0a"
   "files": "358e8ff5575d"
-  "webmail": "d3c12b26ab40"
+  "webmail": "512663cefd5f"
   "masked-addresses": "515d9b33e39a"
   "booking-pages": "fbc17bb098f1"
   "video-calls-in-bookings-and-meetings": "98a24f88f890"
@@ -206,6 +206,8 @@ Chaque compte a des dossiers et des fichiers, accessibles par WebDAV à `https:/
 **Paramètres → Apparence → Fenêtre de rédaction** choisit où s’ouvre un nouveau message, une réponse ou un transfert : _Volet complet_ (par défaut) ou _Ancrée_. Ce choix reste sur l’appareil et ne suit pas votre compte, parce qu’il dépend de l’écran. Une fenêtre ancrée flotte en bas à droite et mesure 520 px de large. Plusieurs peuvent être ouvertes en même temps : celles qui ne tiennent pas côte à côte se replient en barre de titre, et six fenêtres au plus sont ouvertes. Chaque fenêtre a les boutons _Réduire_, _Ouvrir dans le volet complet_ et _Fermer_. `Esc` ferme une fenêtre et enregistre son brouillon dans Brouillons, et `Ctrl+Enter` l’envoie. Les brouillons enregistrés automatiquement, les pièces jointes, le texte enrichi, _Programmer l’envoi_ et _Annuler_ fonctionnent comme dans le volet complet. Sur un téléphone, ou dans une fenêtre de moins de 701 pixels, un message s’ouvre toujours dans le volet complet, et un deuxième message ferme et enregistre le premier. La palette de commandes offre _Fenêtre de rédaction : Ancrée_ et _Fenêtre de rédaction : Volet complet_.
 
 Appuyez sur `Ctrl+K` (`⌘K` sur un Mac) pour ouvrir la palette de commandes. Tapez pour trouver une commande, puis appuyez sur `Enter` : aller à un dossier, au Calendrier, aux Contacts ou aux Fichiers, rédiger, rechercher, ouvrir les paramètres ou l’une de leurs pages, changer le thème, la couleur d’accent, la densité ou le volet de lecture, afficher les raccourcis ou se déconnecter. Les flèches parcourent la liste, `Esc` la ferme et, sans texte saisi, elle présente les dernières commandes utilisées. Dans l’éditeur de texte enrichi, `Ctrl+K` reste à l’éditeur; la palette s’ouvre depuis les autres champs. L’indicateur de stockage sous les dossiers montre la part du stockage du compte qui est utilisée. Il prend une couleur d’avertissement à partir de 80 % et une couleur d’erreur à partir de 95 %, et il est absent quand le compte n’a pas de limite de stockage.
+
+Les **étiquettes** sont des pastilles de couleur posées sur les messages. **Paramètres → Étiquettes** en crée une avec un nom, l’une des 12 couleurs et l’une des 12 icônes, la renomme, la recolore et la supprime. La barre latérale des dossiers les liste sous **Étiquettes**, et un clic sur l’une montre ses messages. Une étiquette ne déplace pas un message : il reste dans son dossier, et la liste d’une étiquette cherche dans tous les dossiers, sauf Corbeille et Pourriels. Posez une étiquette sur les conversations sélectionnées avec le bouton **Étiquette**, la touche `l`, le menu de la ligne, la palette de commandes (_Étiqueter comme : …_) ou en les glissant sur une étiquette de la barre latérale; sur un téléphone, **Autres actions** offre **Étiquettes**. Une pastille portant le nom de l’étiquette s’affiche dans la liste et au-dessus du message ouvert. **Paramètres → Filtres** offre l’action _Appliquer une étiquette_. Supprimer une étiquette la retire de tous les messages; la boîte de dialogue indique combien et nomme les règles de filtre qui l’utilisent. Les étiquettes suivent votre compte sur tous vos appareils et figurent dans sa sauvegarde. Elles appartiennent à votre propre boîte : un compte partagé n’en montre aucune. Un message porte au plus 64 mots-clés qui ne sont pas des drapeaux système, et un compte au plus 100 étiquettes. Les clients IMAP et les scripts Sieve voient une étiquette comme le mot-clé `$label.<name>` : [Mots-clés d’étiquettes](../reference/label-keywords.md).
 
 Sur un téléphone, le message ouvert a une seule barre du haut : Retour, Archiver, Supprimer, la conversation précédente et la suivante avec votre position dans la liste, et **Autres actions** (Déplacer vers, Marquer comme lu ou non lu, Ajouter un drapeau, Pourriel). **Répondre**, **Répondre à tous** et **Transférer** restent au bas de l’écran. L’en-tête d’un message montre l’expéditeur et la date; **Détails** ajoute les destinataires, le dossier et l’en-tête complet, et le menu propre à chaque message (⋯) contient sa source et le reste.
 

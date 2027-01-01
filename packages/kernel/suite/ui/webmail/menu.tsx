@@ -10,6 +10,8 @@ export interface MenuItem {
   readonly icon?: string
   /** A colour square in place of the icon (a calendar's colour). */
   readonly swatch?: string
+  /** A colour square that stays beside the label; `checked` then adds a ✓ at the end. */
+  readonly dot?: string
   readonly hint?: string
   /** A count in a red badge at the end of the item; screen readers get `label` (the count and what it counts). */
   readonly badge?: { readonly count: number | string; readonly label: string }
@@ -335,7 +337,7 @@ function MenuList({
             'aria-expanded': item.items ? sub?.index === i : undefined,
             'aria-keyshortcuts': item.hint,
             'data-index': i,
-            class: `ctx-item${item.danger ? ' danger' : ''}${sub?.index === i ? ' active' : ''}`,
+            class: `ctx-item${item.danger ? ' danger' : ''}${item.dot ? ' has-dot' : ''}${sub?.index === i ? ' active' : ''}`,
             onClick: (e: MouseEvent) => activate(item, i, e.currentTarget as HTMLElement, false),
             onPointerEnter: (e: PointerEvent) => {
               if (item.disabled) return
@@ -348,7 +350,9 @@ function MenuList({
           const body = (
             <>
               <span class="ctx-icon" aria-hidden="true">
-                {item.checked ? (
+                {item.dot ? (
+                  <span class="swatch-dot" style={{ background: item.dot }} />
+                ) : item.checked ? (
                   '✓'
                 ) : item.swatch ? (
                   <span class="swatch-dot" style={{ background: item.swatch }} />
@@ -357,6 +361,11 @@ function MenuList({
                 ) : null}
               </span>
               <span class="ctx-label">{item.label}</span>
+              {item.dot && item.checked ? (
+                <span class="ctx-check" aria-hidden="true">
+                  ✓
+                </span>
+              ) : null}
               {item.hint ? (
                 <span class="ctx-hint" aria-hidden="true">
                   {item.hint}

@@ -1,7 +1,7 @@
 ---
-sourceHash: "3141a39df3e3"
+sourceHash: "24b508286fb2"
 sections:
-  "guides": "3141a39df3e3"
+  "guides": "24b508286fb2"
 status: reviewed
 translatedBy: agent
 reviewedBy: agent-rd1
@@ -18,6 +18,7 @@ Exploiter un serveur Haraka v4, un sujet par page.
   messagerie Web.
 - [Essais avec de vrais clients](real-clients.md) : quels clients sont vérifiés, et une liste de
   contrôle pour les autres.
+- [Mots-clés d’étiquettes](../reference/label-keywords.md) : comment une étiquette de la messagerie Web se lit en IMAP, en Sieve et en JMAP; limites et suppression.
 - [Fichiers](files.md) : dossiers et fichiers de chaque compte par WebDAV, JMAP et la messagerie Web;
   montage, partage, corbeille et quota.
 - [Assistants d’IA (MCP)](ai-assistants.md) : connecter Claude et d’autres assistants au courriel et

@@ -1,16 +1,19 @@
 import type { Filter, FilterCondition, Id } from './jmap/types.ts'
+import { labelKeyword } from './labels.ts'
 import { mailModel } from './state/mail-model.i18n.ts'
 
 /**
  * The search box language, modelled on Fastmail's: free text, `field:value` operators, `"quoted phrases"`,
  * `-` to negate, `OR` between terms, and parentheses.
  *
- * Operators: from: to: cc: bcc: subject: body: in: has:attachment|star is:unread|read|flagged|starred|draft|answered
+ * Operators: from: to: cc: bcc: subject: body: in: label: has:attachment|star is:unread|read|flagged|starred|draft|answered
  * before: after: (YYYY-MM-DD, YYYY/MM/DD, today, yesterday, or Nd/Nw/Nm/Ny ago) larger: smaller: (bytes, k, M, G).
  */
 export interface SearchOptions {
   /** Maps an `in:` value (a folder name, path `a/b`, or role such as `sent`) to a mailbox id. */
   readonly mailbox?: (name: string) => Id | undefined
+  /** Maps a `label:` value (a label's slug or name) to its slug. */
+  readonly label?: (name: string) => string | undefined
   readonly now?: Date
   /** Minutes to add to local time to get UTC (`Date#getTimezoneOffset`); default the host zone's offset on each date. */
   readonly tzOffsetMinutes?: number
@@ -40,6 +43,7 @@ const FIELDS = new Set([
   'in',
   'has',
   'is',
+  'label',
   'before',
   'after',
   'larger',
@@ -280,6 +284,12 @@ class Parser {
           return { inMailbox: id }
         }
         this.errors.push(mailModel.t('search.noFolder', { name: value }))
+        return null
+      }
+      case 'label': {
+        const slug = opts.label?.(value)
+        if (slug !== undefined) return { hasKeyword: labelKeyword(slug) }
+        this.errors.push(mailModel.t('search.noLabel', { name: value }))
         return null
       }
       case 'before':

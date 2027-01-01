@@ -13,6 +13,14 @@ const fr: Translation<typeof mailModel.en> = {
     other: 'Drapeau retiré de {count} conversations',
   },
   'toast.updated': { one: '{count} conversation mise à jour', other: '{count} conversations mises à jour' },
+  'toast.labelAdded': {
+    one: 'Étiquette « {name} » ajoutée à {count} conversation',
+    other: 'Étiquette « {name} » ajoutée à {count} conversations',
+  },
+  'toast.labelRemoved': {
+    one: 'Étiquette « {name} » retirée de {count} conversation',
+    other: 'Étiquette « {name} » retirée de {count} conversations',
+  },
   'toast.archived': { one: '{count} conversation archivée', other: '{count} conversations archivées' },
   'toast.deleted': {
     one: '{count} conversation mise à la corbeille',
@@ -70,6 +78,7 @@ const fr: Translation<typeof mailModel.en> = {
   'search.missingClose': 'parenthèse fermante manquante',
   'search.tooDeep': 'imbrication trop profonde',
   'search.noFolder': 'aucun dossier « {name} »',
+  'search.noLabel': 'aucune étiquette « {name} »',
   'search.unreadable': 'impossible de lire {term}',
 }
 export default fr

@@ -11,6 +11,7 @@ import { AddressBookList } from './contacts.tsx'
 import { FilesSidebar } from './files-sidebar.tsx'
 import { askConfirm, askText } from './dialogs.tsx'
 import { Icon, roleIcon } from './icons.tsx'
+import { LabelsSidebar } from './labels.tsx'
 import { StorageMeter } from './storage-meter.tsx'
 import { useApp, useStore } from './hooks.ts'
 import { useT } from './i18n.tsx'
@@ -231,6 +232,7 @@ function MailSidebar({ route, onPick }: { route: Route; onPick: () => void }): J
           </li>
         ))}
       </ul>
+      <LabelsSidebar route={route} onPick={onPick} />
       <SharedFolders route={route} />
       {maxDelayedSend(model) > 0 ? (
         <button

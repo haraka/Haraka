@@ -7,6 +7,7 @@ Running a Haraka v4 server, one topic per page.
 - [Ports and TLS](README.md#ports): the listeners, their security and post-quantum TLS.
 - [Mail clients](README.md#mail-clients): client settings, calendars and contacts, webmail.
 - [Testing with real clients](real-clients.md): which clients are checked, and a checklist for the rest.
+- [Label keywords](../reference/label-keywords.md): how a webmail label reads in IMAP, Sieve and JMAP; limits and deletion.
 - [Files](files.md): per-account folders and files over WebDAV, JMAP and the webmail; mounting, sharing, Trash and quota.
 - [AI assistants (MCP)](ai-assistants.md): connecting Claude and other assistants to mail and the server.
 - [Languages](languages.md): English and Canadian French; the setting for a person, a server, a domain, a list and a booking page.

@@ -27,6 +27,8 @@ for (const blob of ['pack', 'fs'] as const) {
     it('backs up a running server, restores into empty directories and verifies', async () => {
       const before = await snapshot(box.server)
       assert.ok(Object.keys(before).length >= 14, JSON.stringify(Object.keys(before)))
+      assert.match(before['alice flags INBOX 1'] as string, /\$label\.alice/)
+      assert.match(before['alice settings /private/vendor/haraka/jmap/webmailsettings/singleton'] as string, /"teal"/)
       const run = await cli(['backup', dest, '-c', box.root])
       assert.equal(run.code, 0, run.err)
       assert.match(run.out, /^backup \d{4}-\d{2}-\d{2} to /m)

@@ -7,6 +7,8 @@ import { errorText, type Row } from '../../src/webmail/state/mail.ts'
 import { newEventFor } from './calendar.tsx'
 import { askConfirm } from './dialogs.tsx'
 import { type AppContext, saveBlob } from './hooks.ts'
+import { labelItems } from './labels.tsx'
+import { labelsText } from './labels.i18n.ts'
 import { mail } from './mail.i18n.ts'
 import { copyText, linkTo, type MenuEntry, openInNewTab } from './menu.tsx'
 import { shell } from './shell.i18n.ts'
@@ -74,6 +76,7 @@ export function rowMenu(ctx: AppContext, row: Row, showSource: () => void): Menu
     account: ctx.account ?? undefined,
   })
   const isDraft = email.keywords.$draft === true
+  const canLabel = ctx.account === null && ctx.labels.supported && rights.maySetKeywords
   const act = (p: Promise<unknown>): void => {
     p.catch((err) => model.notify(errorText(err), true))
   }
@@ -140,6 +143,7 @@ export function rowMenu(ctx: AppContext, row: Row, showSource: () => void): Menu
       hint: 's',
       run: () => act(model.toggleFlag(targets)),
     },
+    canLabel && { label: labelsText.t('section'), icon: 'tag', hint: 'l', items: labelItems(ctx, targets) },
     rights.mayRemoveItems &&
       role !== 'junk' && {
         label: mail.t('action.reportSpam'),
