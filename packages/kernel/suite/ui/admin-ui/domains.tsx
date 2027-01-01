@@ -5,6 +5,7 @@ import { ApiError } from '../../src/admin-ui/api.ts'
 import { domainSeverity } from '../../src/admin-ui/dns-status.ts'
 import type { Domain } from '../../src/admin-ui/directory.ts'
 import { formatTime } from '../../src/admin-ui/format.ts'
+import { domainPage, domainTabs } from '../../src/admin-ui/domain-tabs.ts'
 import { canManageDomains } from '../../src/admin-ui/nav.ts'
 import { type DkimAlgorithm, type DkimKey, type DoctorReport, sortKeys } from '../../src/admin-ui/onboard.ts'
 import { formatRoute } from '../../src/admin-ui/routes.ts'
@@ -12,10 +13,10 @@ import { domainName } from '../../src/admin-ui/validate.ts'
 import { OnboardingWizard, STEPS, type Step } from '../../src/admin-ui/wizard.ts'
 import { adminDns } from '../../src/admin-ui/dns.i18n.ts'
 import { BlocklistsCard } from './blocklists.tsx'
-import { DmarcCard } from './dmarc.tsx'
+import { DomainDmarc } from './dmarc.tsx'
 import { DoctorTable, RecordsTable } from './dns.tsx'
 import { adminDomains } from './domains.i18n.ts'
-import { formValues, useAction, useApp, useLoad, useStore } from './hooks.ts'
+import { formValues, useAction, useApp, useLoad, useOnboardRunning, useStore } from './hooks.ts'
 import { Trans, useT } from './i18n.tsx'
 import { PublishCard } from './publish.tsx'
 import {
@@ -29,6 +30,8 @@ import {
   Loading,
   Page,
   Table,
+  tabPanelId,
+  Tabs,
 } from './widgets.tsx'
 
 const KIND = { local: 'kind.local', relay: 'kind.relay', alias: 'kind.alias' } as const
@@ -62,6 +65,7 @@ export function Domains(): JSX.Element {
   const list = useLoad(() => session.directory.domains(), [])
   const action = useAction()
   const manage = canManageDomains(access)
+  const onboardRuns = useOnboardRunning()
   return (
     <Page
       title={t('list.title')}
@@ -102,9 +106,11 @@ export function Domains(): JSX.Element {
                   <div class="actions">
                     {manage ? (
                       <>
-                        <a class="button small" href={formatRoute({ view: 'domains', id: d.name, sub: 'setup' })}>
-                          {t('row.setup')}
-                        </a>
+                        {onboardRuns === false ? null : (
+                          <a class="button small" href={formatRoute({ view: 'domains', id: d.name, sub: 'setup' })}>
+                            {t('row.setup')}
+                          </a>
+                        )}
                         <ConfirmButton
                           label={t('action.delete')}
                           confirm={t('delete.confirm', { name: d.name })}
@@ -131,51 +137,58 @@ export function Domains(): JSX.Element {
   )
 }
 
+const TAB_LABEL = { overview: 'tab.overview', dns: 'tab.dns', dmarc: 'tab.dmarc' } as const
+
+/** The onboard service serves the DNS check, DKIM keys, publishing and records; without it none of them has a place here. */
+function NoOnboard(): JSX.Element {
+  const t = useT(adminDomains)
+  return (
+    <Card title={t('noOnboard.title')}>
+      <p class="muted">
+        <Trans ns={adminDomains} k="noOnboard.detail" slots={{ service: <code>onboard</code> }} />
+      </p>
+    </Card>
+  )
+}
+
 /**
- * A domain's page. `section` `dns` or `publish` scrolls to that card; `focus` names the check to highlight (the
- * warnings link here).
+ * A domain's page, in tabs: the overview's settings, the DNS cards, the DMARC reports. `sub` and `item` are the route's
+ * (`domainPage`); the warnings link to `dns` with the check to highlight.
  */
 export function DomainDetail({
   name,
-  section = null,
-  focus = null,
+  sub = null,
+  item = null,
 }: {
   name: string
-  section?: string | null
-  focus?: string | null
+  sub?: string | null
+  item?: string | null
 }): JSX.Element {
   const t = useT(adminDomains)
-  const dns = useT(adminDns)
-  const { session, access, reloadStatus } = useApp()
+  const { session, access } = useApp()
   const domain = useLoad(() => session.directory.domain(name), [name])
-  const records = useLoad(() => session.onboard.records(name), [name])
-  const latest = useLoad(() => session.onboard.latestReport(name), [name])
   const catchAllId = domain.data?.catchAll
   const catchAll = useLoad(
     () => (catchAllId ? session.directory.principal(catchAllId) : Promise.resolve(null)),
     [catchAllId],
   )
-  const [checked, setReport] = useState<DoctorReport | null>(null)
-  const report = checked ?? latest.data ?? null
-  const check = useAction()
+  const onboardRuns = useOnboardRunning()
   const manage = canManageDomains(access)
-  const showReport = (r: DoctorReport) => {
-    setReport(r)
-    reloadStatus()
-  }
+  const page = domainPage(sub, item)
+  const local = domain.data ? domain.data.kind === 'local' : page.tab === 'dmarc'
+  const tab = page.tab === 'dmarc' && !local ? 'overview' : page.tab
+  // a link to /dns lands on its first card, as before the tabs; a tab click keeps the page where it is
+  const [tabbed, setTabbed] = useState<string | null>(null)
+  const card =
+    page.card ??
+    (sub === 'dns' && item === null && tabbed !== formatRoute({ view: 'domains', id: name, sub })
+      ? 'card-dns-check'
+      : null)
   useEffect(() => {
-    const target =
-      section === 'publish'
-        ? 'card-publish-dns-records'
-        : section === 'dns'
-          ? 'card-dns-check'
-          : section === 'dmarc-setting'
-            ? 'card-dmarc'
-            : null
     const main = document.getElementById('main')
-    if (!target || focus || !main) return
+    if (!card || !main) return
     // the cards above load on their own, so the page keeps growing until the person takes over
-    const scroll = () => document.getElementById(target)?.scrollIntoView({ block: 'start' })
+    const scroll = () => document.getElementById(card)?.scrollIntoView({ block: 'start' })
     scroll()
     const growth = new ResizeObserver(scroll)
     growth.observe(main)
@@ -186,12 +199,12 @@ export function DomainDetail({
       growth.disconnect()
       for (const type of takeOver) window.removeEventListener(type, stop)
     }
-  }, [section, focus])
+  }, [card])
   return (
     <Page
       title={displayDomain(canonicalDomain(name) ?? name)}
       actions={
-        manage ? (
+        manage && onboardRuns !== false ? (
           <a class="button" href={formatRoute({ view: 'domains', id: name, sub: 'setup' })}>
             {t('detail.wizard')}
           </a>
@@ -235,6 +248,97 @@ export function DomainDetail({
         ) : null}
       </div>
       <ErrorText error={domain.error} />
+      <Tabs
+        label={t('tabs.label')}
+        tabs={domainTabs(name, local).map(({ tab: id, href }) => ({ id, href, label: t(TAB_LABEL[id]) }))}
+        selected={tab}
+        onSelect={setTabbed}
+      />
+      <div role="tabpanel" id={tabPanelId} aria-labelledby={`tab-${tab}`}>
+        {tab === 'overview' ? (
+          <OverviewCards
+            domain={domain.data}
+            catchAll={catchAll.data?.emails[0] ?? catchAll.data?.name ?? domain.data?.catchAll ?? ''}
+            onSaved={domain.reload}
+          />
+        ) : null}
+        {tab === 'dns' ? <DnsCards name={name} focus={page.focus} running={onboardRuns} manage={manage} /> : null}
+        {tab === 'dmarc' ? (
+          domain.data ? (
+            <DomainDmarc domain={domain.data} reportId={page.report} onSaved={domain.reload} />
+          ) : domain.error ? null : (
+            <Loading message={t('detail.loading')} />
+          )
+        ) : null}
+      </div>
+    </Page>
+  )
+}
+
+/** Every card of the domain that is not about DNS or DMARC; what a person may change is as before. */
+function OverviewCards({
+  domain,
+  catchAll,
+  onSaved,
+}: {
+  domain: Domain | undefined
+  catchAll: string
+  onSaved: () => void
+}): JSX.Element | null {
+  const t = useT(adminDomains)
+  const { access } = useApp()
+  const manage = canManageDomains(access)
+  if (domain === undefined) return null
+  const local = domain.kind === 'local'
+  if (!access.operator && !local) return <p class="muted">{t('overview.empty')}</p>
+  return (
+    <>
+      {access.operator ? <TenantCard domain={domain} onSaved={onSaved} /> : null}
+      {access.operator ? <RoutingCard domain={domain} onSaved={onSaved} /> : null}
+      {local ? <CatchAllCard domain={domain} current={catchAll} manage={manage} onSaved={onSaved} /> : null}
+      {local ? <SubaddressCard domain={domain} manage={manage} onSaved={onSaved} /> : null}
+      {local ? <LanguageCard domain={domain} manage={manage} onSaved={onSaved} /> : null}
+      {local ? <MaskedEmailCard domain={domain} manage={manage} onSaved={onSaved} /> : null}
+      {local ? <BookingPagesCard domain={domain} manage={manage} onSaved={onSaved} /> : null}
+      {local ? <SwitchCard domain={domain} manage={manage} onSaved={onSaved} field="videoCalls" /> : null}
+      {local ? <SwitchCard domain={domain} manage={manage} onSaved={onSaved} field="files" /> : null}
+    </>
+  )
+}
+
+/** The DNS check, DKIM keys, publishing and records: all served by the onboard service. `focus` is the check to highlight. */
+function DnsCards({
+  name,
+  focus,
+  running,
+  manage,
+}: {
+  name: string
+  focus: string | null
+  running: boolean | undefined
+  manage: boolean
+}): JSX.Element {
+  const t = useT(adminDomains)
+  if (running === undefined) return <Loading message={t('detail.loading')} />
+  if (!running) return <NoOnboard />
+  return <OnboardCards name={name} focus={focus} manage={manage} />
+}
+
+function OnboardCards({ name, focus, manage }: { name: string; focus: string | null; manage: boolean }): JSX.Element {
+  const t = useT(adminDomains)
+  const dns = useT(adminDns)
+  const { session, reloadStatus } = useApp()
+  const records = useLoad(() => session.onboard.records(name), [name])
+  const latest = useLoad(() => session.onboard.latestReport(name), [name])
+  const [checked, setReport] = useState<DoctorReport | null>(null)
+  const report = checked ?? latest.data ?? null
+  const check = useAction()
+  const showReport = (r: DoctorReport) => {
+    setReport(r)
+    reloadStatus()
+  }
+  return (
+    <>
       <Card id="card-dns-check" title={dns('doctor.title')}>
         <p>
           <button
@@ -248,42 +352,13 @@ export function DomainDetail({
         <ErrorText error={check.error ?? latest.error} />
         {report ? <DoctorTable report={report} highlight={focus} /> : null}
       </Card>
-      {domain.data && access.operator ? <TenantCard domain={domain.data} onSaved={domain.reload} /> : null}
-      {domain.data && access.operator ? <RoutingCard domain={domain.data} onSaved={domain.reload} /> : null}
-      {domain.data?.kind === 'local' ? (
-        <CatchAllCard
-          domain={domain.data}
-          current={catchAll.data?.emails[0] ?? catchAll.data?.name ?? domain.data.catchAll ?? ''}
-          manage={manage}
-          onSaved={domain.reload}
-        />
-      ) : null}
-      {domain.data?.kind === 'local' ? (
-        <SubaddressCard domain={domain.data} manage={manage} onSaved={domain.reload} />
-      ) : null}
-      {domain.data?.kind === 'local' ? (
-        <LanguageCard domain={domain.data} manage={manage} onSaved={domain.reload} />
-      ) : null}
-      {domain.data?.kind === 'local' ? (
-        <MaskedEmailCard domain={domain.data} manage={manage} onSaved={domain.reload} />
-      ) : null}
-      {domain.data?.kind === 'local' ? (
-        <BookingPagesCard domain={domain.data} manage={manage} onSaved={domain.reload} />
-      ) : null}
-      {domain.data?.kind === 'local' ? (
-        <SwitchCard domain={domain.data} manage={manage} onSaved={domain.reload} field="videoCalls" />
-      ) : null}
-      {domain.data?.kind === 'local' ? (
-        <SwitchCard domain={domain.data} manage={manage} onSaved={domain.reload} field="files" />
-      ) : null}
-      {domain.data?.kind === 'local' ? <DmarcCard domain={domain.data} onSaved={domain.reload} /> : null}
       <DkimCard domain={name} manage={manage} onChange={records.reload} />
       <PublishCard domain={name} onPublished={showReport} />
       <Card title={t('step.records')}>
         <ErrorText error={records.error} />
         {records.data ? <RecordsTable records={records.data} /> : <Loading message={t('records.loading')} />}
       </Card>
-    </Page>
+    </>
   )
 }
 
@@ -905,14 +980,16 @@ export function DomainWizard({ domain }: { domain: string | null }): JSX.Element
   const { session, access, notify, navigate } = useApp()
   const [kind, setKind] = useState<Domain['kind']>('local')
   const wizard = useMemo(() => new OnboardingWizard(session.directory, session.onboard), [session])
+  const onboardRuns = useOnboardRunning()
   useEffect(() => {
-    if (domain !== null) void wizard.resume(domain)
-  }, [wizard, domain])
+    if (domain !== null && onboardRuns) void wizard.resume(domain)
+  }, [wizard, domain, onboardRuns])
   const state = useStore(wizard.store, (s) => s)
   const tenants = useLoad(() => (access.operator ? session.directory.tenants() : Promise.resolve([])), [])
   const create = async (e: Event) => {
     const f = formValues(e)
-    if (kind !== 'local') {
+    // a local domain has the DKIM and DNS steps only where the onboard service serves them
+    if (kind !== 'local' || onboardRuns === false) {
       const made = await wizard.createRouted({
         name: f.name ?? '',
         tenant: f.tenant || null,
@@ -930,15 +1007,16 @@ export function DomainWizard({ domain }: { domain: string | null }): JSX.Element
     }
   }
   const current = STEPS.indexOf(state.step)
+  const named = state.domain ?? domain
   return (
-    <Page title={state.domain ? t('wizard.title', { domain: state.domain }) : t('wizard.titleNew')}>
+    <Page title={named ? t('wizard.title', { domain: named }) : t('wizard.titleNew')}>
       <div class="subbar">
         <Breadcrumb
           parent={t('list.title')}
           href={formatRoute({ view: 'domains' })}
           label={t('detail.all')}
-          current={state.domain ? t('wizard.crumb', { domain: state.domain }) : t('wizard.crumbNew')}
-          mono={state.domain !== null}
+          current={named ? t('wizard.crumb', { domain: named }) : t('wizard.crumbNew')}
+          mono={named !== null}
         />
       </div>
       <ol class="steps" aria-label={t('wizard.steps')}>
@@ -953,9 +1031,10 @@ export function DomainWizard({ domain }: { domain: string | null }): JSX.Element
         ))}
       </ol>
       <ErrorText error={state.error} />
+      {domain !== null && onboardRuns === false ? <NoOnboard /> : null}
       {state.step === 'domain' ? (
         domain !== null ? (
-          state.error === null ? (
+          state.error === null && onboardRuns !== false ? (
             <Loading message={t('wizard.loading', { domain })} />
           ) : null
         ) : (

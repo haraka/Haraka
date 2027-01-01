@@ -45,7 +45,7 @@ test('AD-DNS-001: the records table: counts, label, optional badge, purpose, typ
   await operator.onboard.generateDkim(domain, 'rsa-sha256', 2048)
   const records = await operator.onboard.records(domain)
   await operatorPage(page)
-  await page.goto(`/admin/#/domains/${domain}`)
+  await page.goto(`/admin/#/domains/${domain}/dns`)
   const card = page.getByRole('region', { name: 'DNS records', exact: true })
   const required = records.filter((r) => r.required).length
   await expect(card.getByText(`${required} required`, { exact: true })).toBeVisible()
@@ -88,7 +88,7 @@ test('AD-DNS-001: a tenant admin sees the same records table for its own domain'
   const context = await browser.newContext({ baseURL: suite.url })
   const tenant = await context.newPage()
   await signIn(tenant, TENANT_ADMIN.username, TENANT_ADMIN.password)
-  await tenant.goto(`/admin/#/domains/${TENANT.domain}`)
+  await tenant.goto(`/admin/#/domains/${TENANT.domain}/dns`)
   const records = await operator.onboard.records(TENANT.domain)
   const table = tenant.getByRole('table', { name: 'DNS records to publish' })
   await expect(table.locator('tbody tr')).toHaveCount(records.length)
@@ -107,7 +107,7 @@ test('AD-DNS-002: Copy all records and Download zone file give RFC 1035 lines: d
   await operator.onboard.generateDkim(domain, 'rsa-sha256', 4096)
   const records = await operator.onboard.records(domain)
   await operatorPage(page)
-  await page.goto(`/admin/#/domains/${domain}`)
+  await page.goto(`/admin/#/domains/${domain}/dns`)
   const card = page.getByRole('region', { name: 'DNS records', exact: true })
   await card.getByRole('button', { name: 'Copy all records as a zone file' }).click()
   const copied = await page.evaluate(() => navigator.clipboard.readText())
@@ -188,7 +188,7 @@ test.describe('the DNS host sentence of the Publish card', () => {
       await operator.directory.putDomain({ name: domain, tenant: null, kind: 'local' })
       await publish(suite, zoneRecords(domain, c.ns))
       await operatorPage(page)
-      await page.goto(`/admin/#/domains/${domain}`)
+      await page.goto(`/admin/#/domains/${domain}/dns`)
       const card = page.getByRole('region', { name: 'Publish DNS records' })
       await expect(card.locator('.dns-host')).toHaveText(c.text)
       if (c.name === 'a host we do not know') {
@@ -206,7 +206,7 @@ test.describe('the DNS host sentence of the Publish card', () => {
     const domain = `${unique('nozone')}.test`
     await operator.directory.putDomain({ name: domain, tenant: null, kind: 'local' })
     await operatorPage(page)
-    await page.goto(`/admin/#/domains/${domain}`)
+    await page.goto(`/admin/#/domains/${domain}/dns`)
     const card = page.getByRole('region', { name: 'Publish DNS records' })
     await expect(card.locator('.dns-host')).toHaveText(
       `No DNS zone answers for ${domain}: check that the domain is registered and has name servers.`,

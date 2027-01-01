@@ -1,5 +1,5 @@
 import { currentLocale, formatDate, type Translator } from 'haraka/i18n'
-import { type ApiClient, seg } from './api.ts'
+import { ApiError, type ApiClient, seg } from './api.ts'
 import type { DomainStatus } from './dns-status.ts'
 import { adminDns } from './dns.i18n.ts'
 import { onboard } from './onboard.i18n.ts'
@@ -225,6 +225,23 @@ export class OnboardApi {
   }
 
   #domain = (d: string) => `/onboard/domains/${seg(d)}`
+  #running: Promise<boolean> | undefined
+
+  /**
+   * Without the service nothing serves `/api/v1/onboard`, so every route is a 404. `dns-status` answers every caller who
+   * manages domains; `/readyz` names its checks to operators only. One probe per session: a failed one is asked again.
+   */
+  running = (): Promise<boolean> => {
+    this.#running ??= this.dnsStatus().then(
+      () => true,
+      (err: unknown) => {
+        if (err instanceof ApiError && err.status > 0) return err.status !== 404
+        this.#running = undefined
+        throw err
+      },
+    )
+    return this.#running
+  }
 
   records = async (domain: string): Promise<readonly DnsRecord[]> =>
     (await this.#api.get<{ records: DnsRecord[] }>(`${this.#domain(domain)}/records`)).records

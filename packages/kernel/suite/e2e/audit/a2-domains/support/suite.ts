@@ -66,6 +66,8 @@ export interface AuditOptions {
   /** Never read: a different label gives a file or group its own server. */
   readonly label?: string
   readonly extraServices?: readonly string[]
+  /** `false`: the server runs without the onboard service, so every `/api/v1/onboard` route is a 404. Default true. */
+  readonly onboard?: boolean
 }
 
 export interface AuditSuite {
@@ -200,7 +202,7 @@ export async function startAuditSuite(opts: AuditOptions = {}): Promise<AuditSui
           'store',
           'auth',
           'autoconfig',
-          here('./onboard-service.ts'),
+          ...(opts.onboard === false ? [] : [here('./onboard-service.ts')]),
           'smtp',
           'deliver',
           'lists',

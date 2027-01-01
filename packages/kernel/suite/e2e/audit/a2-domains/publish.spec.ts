@@ -66,7 +66,7 @@ test("AD-DNS-010: the operator may publish with the server's own AWS role; its s
 }) => {
   const domain = await route53Domain(suite, operator)
   await signIn(page, OPERATOR.username, OPERATOR.password)
-  await page.goto(`/admin/#/domains/${domain}`)
+  await page.goto(`/admin/#/domains/${domain}/dns`)
   await card(page).getByLabel("This server's AWS role (EC2 instance profile)").check()
   await expect(card(page).getByLabel('Access key ID')).toHaveCount(0)
   await expect(card(page).getByLabel('Secret access key')).toHaveCount(0)
@@ -84,7 +84,7 @@ test('AD-DNS-010: a tenant admin is offered the AWS role, and the server refuses
   const context = await browser.newContext({ baseURL: suite.url })
   const page = await context.newPage()
   await signIn(page, TENANT_ADMIN.username, TENANT_ADMIN.password)
-  await page.goto(`/admin/#/domains/${domain}`)
+  await page.goto(`/admin/#/domains/${domain}/dns`)
   await card(page).getByLabel("This server's AWS role (EC2 instance profile)").check()
   await card(page).getByRole('button', { name: 'Save credentials' }).click()
   await expect(card(page).getByRole('alert')).toContainText("the server's own AWS identity is the operator's")
@@ -99,7 +99,7 @@ test('AD-DNS-011: Cloudflare: a wrong token is refused, the right one is stored 
 }) => {
   const domain = await cloudflareDomain(suite, operator)
   await signIn(page, OPERATOR.username, OPERATOR.password)
-  await page.goto(`/admin/#/domains/${domain}`)
+  await page.goto(`/admin/#/domains/${domain}/dns`)
   await expect(card(page).locator('.dns-host')).toHaveText(
     new RegExp(`Your DNS is hosted at Cloudflare \\(zone ${domain}\\)\\.`),
   )
@@ -138,7 +138,7 @@ test('AD-DNS-012: Change reopens the form (Cancel closes it); Forget asks, Cance
 }) => {
   const domain = await route53Domain(suite, operator)
   await signIn(page, OPERATOR.username, OPERATOR.password)
-  await page.goto(`/admin/#/domains/${domain}`)
+  await page.goto(`/admin/#/domains/${domain}/dns`)
   await saveKeys(page)
   await card(page).getByRole('button', { name: 'Preview changes' }).click()
   await expect(card(page).getByRole('table', { name: 'DNS changes' })).toBeVisible()
@@ -188,7 +188,7 @@ test('AD-DNS-013: the preview names each change: create, conflict with what is t
     ],
   })
   await signIn(page, OPERATOR.username, OPERATOR.password)
-  await page.goto(`/admin/#/domains/${domain}`)
+  await page.goto(`/admin/#/domains/${domain}/dns`)
   await saveKeys(page)
   const button = card(page).getByRole('button', { name: /Preview/ })
   await expect(button).toHaveText('Preview changes')
@@ -242,7 +242,7 @@ test('AD-DNS-014: with nothing to write the button reads "Nothing to apply" and 
 }) => {
   const domain = await route53Domain(suite, operator)
   await signIn(page, OPERATOR.username, OPERATOR.password)
-  await page.goto(`/admin/#/domains/${domain}`)
+  await page.goto(`/admin/#/domains/${domain}/dns`)
   await saveKeys(page)
   await card(page).getByRole('button', { name: 'Preview changes' }).click()
   await card(page)
@@ -262,7 +262,7 @@ test('AD-DNS-017: Escape closes the publishing dialog like Close; the DNS check 
 }) => {
   const domain = await route53Domain(suite, operator)
   await signIn(page, OPERATOR.username, OPERATOR.password)
-  await page.goto(`/admin/#/domains/${domain}`)
+  await page.goto(`/admin/#/domains/${domain}/dns`)
   await saveKeys(page)
   await card(page).getByRole('button', { name: 'Preview changes' }).click()
   await card(page)
@@ -289,7 +289,7 @@ test('AD-DNS-018: a tenant admin publishes its own domain: credentials, preview,
   const context = await browser.newContext({ baseURL: suite.url })
   const page = await context.newPage()
   await signIn(page, TENANT_ADMIN.username, TENANT_ADMIN.password)
-  await page.goto(`/admin/#/domains/${TENANT.domain}`)
+  await page.goto(`/admin/#/domains/${TENANT.domain}/dns`)
   await expect(card(page)).toContainText(`Your DNS is hosted at Amazon Route 53 (zone ${TENANT.domain})`)
   await saveKeys(page)
   await card(page).getByRole('button', { name: 'Preview changes' }).click()

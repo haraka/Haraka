@@ -48,6 +48,7 @@ test('tenant admin sees its tenant: no dashboard, queue, bans; read-only domains
   await expect(page.getByRole('link', { name: 'Add domain' })).toHaveCount(0)
   await domains.getByRole('link', { name: TENANT.domain }).click()
   await expect(page.getByRole('heading', { level: 1, name: TENANT.domain })).toBeVisible()
+  await page.getByRole('tab', { name: 'DNS', exact: true }).click()
   await expect(page.getByRole('table', { name: 'DNS records to publish' })).toBeVisible()
   await expect(page.getByRole('button', { name: /Generate/ })).toHaveCount(0)
   await page.getByRole('link', { name: 'Accounts', exact: true }).click()

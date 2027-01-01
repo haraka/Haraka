@@ -85,7 +85,7 @@ test("AD-I18N-005: a DNS advice with a message code is written in French; one wi
       await route.fulfill({ response: res, json: body })
     })
     await signIn(page, OPERATOR.username, OPERATOR.password)
-    await page.goto(`/admin/?lang=fr-CA#/domains/${domain}`)
+    await page.goto(`/admin/?lang=fr-CA#/domains/${domain}/dns`)
     const row = (check: string) =>
       page.getByRole('table', { name: 'Vérification DNS' }).locator(`tr[data-check="${check}"]`)
     await expect(row('mx')).toBeVisible()

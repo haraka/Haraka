@@ -1,10 +1,10 @@
 ---
-sourceHash: "a0bf0471cc1b"
+sourceHash: "2cd847562ddd"
 sections:
   "haraka-v4-user-guide": "232c0773e51c"
   "install": "7fff35a86a31"
   "ports": "8700220df758"
-  "setting-up-dns": "352089cf06c0"
+  "setting-up-dns": "e7348cd3b942"
   "domains-and-users": "71b4378d2dce"
   "mail-clients": "fe921737e3f4"
   "calendars-and-contacts": "c6dd2e824a0a"
@@ -113,7 +113,7 @@ Chaque point d’écoute et le client SMTP sortant offrent l’échange de clés
 
 ## Configurer le DNS {#setting-up-dns}
 
-Ouvrez le domaine dans l’interface d’administration (**Domaines** → le domaine, ou l’étape des enregistrements de l’assistant de configuration). L’interface indique d’abord où le DNS est hébergé : « Votre DNS est hébergé chez Amazon Route 53 (zone example.com) », ce qu’elle trouve à partir des enregistrements SOA et NS de la zone.
+Ouvrez le domaine dans l’interface d’administration (**Domaines** → le domaine → l’onglet **DNS**, ou l’étape des enregistrements de l’assistant de configuration). L’onglet indique d’abord où le DNS est hébergé : « Votre DNS est hébergé chez Amazon Route 53 (zone example.com) », ce qu’elle trouve à partir des enregistrements SOA et NS de la zone.
 
 ### Route 53 ou Cloudflare : un seul bouton {#route-53-or-cloudflare-one-button}
 

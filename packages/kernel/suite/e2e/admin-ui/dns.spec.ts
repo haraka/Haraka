@@ -107,7 +107,7 @@ test('publish to Route 53: credentials, preview with a conflict, replace it, app
   expect((await fetch(`${url()}/__test/route53`, { method: 'POST', body: JSON.stringify(zone) })).ok).toBe(true)
 
   await signIn(page, OPERATOR.username, OPERATOR.password)
-  await page.goto(`/admin/#/domains/${domain}`)
+  await page.goto(`/admin/#/domains/${domain}/dns`)
   const card = page.getByRole('region', { name: 'Publish DNS records' })
   await expect(card).toContainText(`Your DNS is hosted at Amazon Route 53 (zone ${domain})`)
   await card.getByText('IAM policy for these credentials').click()

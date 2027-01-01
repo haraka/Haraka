@@ -38,8 +38,10 @@ for (const lang of ['en', 'fr-CA'] as const) {
     await expect(page.locator('[data-state=off]')).toBeVisible()
     await fits(page, 'off')
     await page.goto(`/admin/?lang=${lang}#/domains/${domain}`)
+    await expect(page.getByRole('tab', { name: 'DMARC', exact: true })).toBeVisible()
+    await fits(page, 'domain tabs')
+    await page.getByRole('tab', { name: 'DMARC', exact: true }).tap()
     await expect(page.locator('#card-dmarc')).toBeVisible()
-    await page.locator('#card-dmarc').scrollIntoViewIfNeeded()
     await fits(page, 'domain card')
   })
 }

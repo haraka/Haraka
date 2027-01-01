@@ -16,7 +16,6 @@ import { BulkQueue } from './bulk.tsx'
 import { Certificates } from './certificates.tsx'
 import { Dashboard } from './dashboard.tsx'
 import { DnsBanner } from './dns-banner.tsx'
-import { DomainDmarc } from './dmarc.tsx'
 import { DomainDetail, Domains, DomainWizard } from './domains.tsx'
 import { Egress, Shaping } from './egress.tsx'
 import { GroupDetail, Groups } from './groups.tsx'
@@ -199,10 +198,12 @@ function Shell({
     [session, access, dns, todo],
   )
   const view = route?.view
+  // the tabs of a domain page are one page: moving between them keeps the focus on the tab
+  const page = view === 'domains' && route?.id && route.sub !== 'setup' ? null : route?.sub
   useEffect(() => {
     setMenu(false)
     document.getElementById('page-title')?.focus()
-  }, [view, route?.id, route?.sub])
+  }, [view, route?.id, page])
   useEffect(() => {
     if (!menu) return
     const onKey = (e: KeyboardEvent) => {
@@ -377,13 +378,7 @@ function View({ route }: { route: Route }): JSX.Element {
     case 'domains':
       if (route.id && route.sub === 'setup') return <DomainWizard key={route.id} domain={route.id} />
       if (route.id === 'new') return <DomainWizard key="new" domain={null} />
-      if (route.id && route.sub === 'dmarc')
-        return <DomainDmarc key={`${route.id}/${route.item}`} name={route.id} reportId={route.item} />
-      return route.id ? (
-        <DomainDetail key={route.id} name={route.id} section={route.sub} focus={route.item} />
-      ) : (
-        <Domains />
-      )
+      return route.id ? <DomainDetail key={route.id} name={route.id} sub={route.sub} item={route.item} /> : <Domains />
     case 'accounts':
       return route.id ? <AccountDetail key={route.id} id={route.id} /> : <Accounts />
     case 'groups':

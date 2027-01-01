@@ -1,5 +1,4 @@
 import { currentLocale, formatNumber } from 'haraka/i18n'
-import { canonicalDomain, displayDomain } from 'haraka/idna'
 import type { JSX } from 'preact'
 import { useState } from 'preact/hooks'
 import type { Domain } from '../../src/admin-ui/directory.ts'
@@ -25,19 +24,26 @@ import { formatRoute } from '../../src/admin-ui/routes.ts'
 import { adminDomains } from './domains.i18n.ts'
 import { useAction, useApp, useLoad, usePaged } from './hooks.ts'
 import { useT } from './i18n.tsx'
-import { Badge, Breadcrumb, Card, EmptyState, ErrorText, Loading, Page, Table } from './widgets.tsx'
+import { Badge, Card, EmptyState, ErrorText, Loading, Table } from './widgets.tsx'
 
 const count = (v: number): string => formatNumber(currentLocale(), v)
 const percent = (v: number | null): string =>
   v === null ? '—' : formatNumber(currentLocale(), v / 100, { style: 'percent', maximumFractionDigits: 1 })
 
-/** The domain page's switch for reading the domain's aggregate DMARC reports, and the way to the reports. */
-export function DmarcCard({ domain, onSaved }: { domain: Domain; onSaved: () => void }): JSX.Element {
+/** The switch for reading the domain's aggregate DMARC reports; `server` is whether the server reads them at all. */
+function DmarcCard({
+  domain,
+  server,
+  onSaved,
+}: {
+  domain: Domain
+  server: boolean | null
+  onSaved: () => void
+}): JSX.Element {
   const t = useT(adminDmarc)
   const domains = useT(adminDomains)
   const { session, notify } = useApp()
   const action = useAction()
-  const server = useLoad(() => session.dmarc.enabled(), [])
   const [on, setOn] = useState(domain.dmarcReports === true)
   const save = (e: Event) => {
     e.preventDefault()
@@ -49,8 +55,8 @@ export function DmarcCard({ domain, onSaved }: { domain: Domain; onSaved: () => 
   }
   return (
     <Card id="card-dmarc" title={t('card.title')}>
-      <ErrorText error={action.error ?? server.error} />
-      {server.data === null ? (
+      <ErrorText error={action.error} />
+      {server === null ? (
         <p class="muted">{t('unavailable')}</p>
       ) : (
         <form class="form" onSubmit={save}>
@@ -58,17 +64,11 @@ export function DmarcCard({ domain, onSaved }: { domain: Domain; onSaved: () => 
             <input type="checkbox" name="dmarcReports" checked={on} onChange={(e) => setOn(e.currentTarget.checked)} />{' '}
             {t('switch.label')}
           </label>
-          {server.data === false ? <p class="muted">{t('serverOff.detail')}</p> : null}
           <button class="primary" type="submit" disabled={action.busy}>
             {domains('save')}
           </button>
         </form>
       )}
-      <p class="card-foot">
-        <a class="card-link" href={formatRoute({ view: 'domains', id: domain.name, sub: 'dmarc' })}>
-          {t('card.open')}
-        </a>
-      </p>
     </Card>
   )
 }
@@ -456,20 +456,16 @@ function ReportDetail({ domain, id }: { domain: string; id: string }): JSX.Eleme
         .join('; ')
     : ''
   return (
-    <Page title={r ? t('report.title', { org: r.org }) : t('crumb.current')}>
-      <div class="subbar">
-        <Breadcrumb
-          parent={t('crumb.current')}
-          href={formatRoute({ view: 'domains', id: domain, sub: 'dmarc' })}
-          label={t('report.back')}
-          current={r?.reportId ?? id}
-          mono
-        />
-      </div>
+    <>
+      <p>
+        <a class="back-link" href={formatRoute({ view: 'domains', id: domain, sub: 'dmarc' })}>
+          {t('report.back')}
+        </a>
+      </p>
       {gone ? <ErrorText error={t('report.notFound')} /> : <ErrorText error={report.error} />}
       {r ? (
         <>
-          <Card title={t('reports.title')}>
+          <Card title={t('report.title', { org: r.org })}>
             <dl class="fields">
               <dt>{t('report.id')}</dt>
               <dd class="mono break">{r.reportId}</dd>
@@ -534,7 +530,7 @@ function ReportDetail({ domain, id }: { domain: string; id: string }): JSX.Eleme
       ) : report.loading ? (
         <Loading message={t('loading')} />
       ) : null}
-    </Page>
+    </>
   )
 }
 
@@ -562,64 +558,79 @@ function Periods({ days, onChange }: { days: Period; onChange: (days: Period) =>
   )
 }
 
-/** A domain's aggregate DMARC reports: the summary, the days, the sources and the reports of a period. */
-export function DomainDmarc({ name, reportId }: { name: string; reportId: string | null }): JSX.Element {
-  return reportId ? <ReportDetail domain={name} id={reportId} /> : <Overview name={name} />
+/**
+ * The DMARC tab of a domain: the switch, then its aggregate reports (the summary, the days, the sources and the reports
+ * of a period), or one report.
+ */
+export function DomainDmarc({
+  domain,
+  reportId,
+  onSaved,
+}: {
+  domain: Domain
+  reportId: string | null
+  onSaved: () => void
+}): JSX.Element {
+  const t = useT(adminDmarc)
+  const { session } = useApp()
+  const server = useLoad(() => session.dmarc.enabled(), [])
+  if (reportId) return <ReportDetail domain={domain.name} id={reportId} />
+  return (
+    <>
+      <ErrorText error={server.error} />
+      {server.data === undefined ? (
+        server.error ? null : (
+          <Loading message={t('loading')} />
+        )
+      ) : (
+        <>
+          <DmarcCard domain={domain} server={server.data} onSaved={onSaved} />
+          {server.data === null ? null : <DmarcOverview domain={domain} server={server.data} />}
+        </>
+      )}
+    </>
+  )
 }
 
-function Overview({ name }: { name: string }): JSX.Element {
+function DmarcOverview({
+  domain: { name, dmarcReports },
+  server: kept,
+}: {
+  domain: Domain
+  server: boolean
+}): JSX.Element {
   const t = useT(adminDmarc)
   const { session, now } = useApp()
-  const shown = displayDomain(canonicalDomain(name) ?? name)
   const [days, setDays] = useState<Period>(30)
-  const domain = useLoad(() => session.directory.domain(name), [name])
-  const server = useLoad(() => session.dmarc.enabled(), [])
   const summary = useLoad(() => session.dmarc.summary(name, days), [name, days])
   const sources = useLoad(() => session.dmarc.sources(name, days, SOURCE_LIMIT), [name, days])
   const list = usePaged((before) => session.dmarc.reports(name, before), [name])
   const hint = useRuaHint(name)
-  const kept = server.data
   const stored = list.data === undefined ? undefined : list.data.length > 0
-  const loaded = domain.data !== undefined && server.data !== undefined && (kept === null || stored !== undefined)
-  const error = domain.error ?? server.error ?? (kept === null ? null : (summary.error ?? sources.error ?? list.error))
-  const on = domain.data?.dmarcReports === true
-  const notice =
-    kept === null ? (
-      <EmptyState icon="bans" title={t('unavailable')} />
-    ) : !on ? (
-      <div class="notice" data-state="off">
-        <p class="notice-line">
-          <strong>{t('off.title')}</strong>
-        </p>
-        <p class="notice-line">{t('off.detail')}</p>
-        <p class="notice-line">
-          <a class="button" href={formatRoute({ view: 'domains', id: name, sub: 'dmarc-setting' })}>
-            {t('off.link')}
-          </a>
-        </p>
-      </div>
-    ) : kept === false ? (
-      <div class="notice" data-state="server-off">
-        <p class="notice-line">
-          <strong>{t('serverOff.title')}</strong>
-        </p>
-        <p class="notice-line">{t('serverOff.detail')}</p>
-      </div>
-    ) : null
+  const loaded = stored !== undefined
+  const error = summary.error ?? sources.error ?? list.error
+  const on = dmarcReports === true
+  const notice = !kept ? (
+    <div class="notice" data-state="server-off">
+      <p class="notice-line">
+        <strong>{t('serverOff.title')}</strong>
+      </p>
+      <p class="notice-line">{t('serverOff.detail')}</p>
+    </div>
+  ) : !on ? (
+    <div class="notice" data-state="off">
+      <p class="notice-line">
+        <strong>{t('off.title')}</strong>
+      </p>
+      <p class="notice-line">{t('off.detail')}</p>
+    </div>
+  ) : null
   return (
-    <Page title={t('page.title', { domain: shown })}>
-      <div class="subbar">
-        <Breadcrumb
-          parent={shown}
-          href={formatRoute({ view: 'domains', id: name })}
-          label={t('crumb.back', { domain: shown })}
-          current={t('crumb.current')}
-        />
-      </div>
+    <>
       <ErrorText error={error} />
       {loaded ? notice : error ? null : <Loading message={t('loading')} />}
-      {loaded && kept !== null && (on || stored) ? <Alerts domain={name} /> : null}
-      {loaded && stored === false && on && kept === true ? (
+      {loaded && (on || stored) ? <Alerts domain={name} /> : null}
+      {loaded && stored === false && on && kept ? (
         <EmptyState
           icon="mail"
           title={t('empty.title')}
@@ -632,7 +643,7 @@ function Overview({ name }: { name: string }): JSX.Element {
           }
         />
       ) : null}
-      {loaded && kept !== null && stored ? (
+      {loaded && stored ? (
         <>
           <Periods days={days} onChange={setDays} />
           {summary.data === undefined ? (
@@ -653,6 +664,6 @@ function Overview({ name }: { name: string }): JSX.Element {
           <Reports domain={name} list={list} />
         </>
       ) : null}
-    </Page>
+    </>
   )
 }

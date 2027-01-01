@@ -68,7 +68,7 @@ test('DKIM rotation: generate pending, activation refused until published, activ
   await page.getByRole('button', { name: 'Create domain' }).click()
   await page.getByRole('button', { name: 'Generate DKIM key' }).click()
   await expect(page.getByRole('list', { name: 'DKIM keys' })).toContainText('active')
-  await page.goto(`/admin/#/domains/${domain}`)
+  await page.goto(`/admin/#/domains/${domain}/dns`)
   const keys = page.getByRole('table', { name: 'DKIM keys' })
   await expect(keys.locator('tbody tr')).toHaveCount(1)
   const first = (await keys.locator('tbody tr').getAttribute('data-selector')) as string

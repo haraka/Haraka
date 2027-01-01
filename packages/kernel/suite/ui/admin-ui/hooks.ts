@@ -84,6 +84,13 @@ export function useLoad<T>(load: () => Promise<T>, deps: readonly unknown[]): Lo
   return { ...state, reload }
 }
 
+/** Whether the onboard service runs: `undefined` while the probe is out. A probe that failed leaves each card to show its own error. */
+export function useOnboardRunning(): boolean | undefined {
+  const { session } = useApp()
+  const probe = useLoad(() => session.onboard.running(), [session])
+  return probe.data ?? (probe.error === null ? undefined : true)
+}
+
 /**
  * `useLoad` over a paged list: the first page when `deps` change, then `more()` appends the next one. A reload of the
  * first page drops the appended pages.

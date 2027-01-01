@@ -13,7 +13,7 @@ test.beforeEach(async ({ page, suite }) => {
 
 /** Opens the domain's page and runs its DNS check; the table of the result. */
 async function runCheck(page: Page, domain: string) {
-  await page.goto(`/admin/#/domains/${domain}`)
+  await page.goto(`/admin/#/domains/${domain}/dns`)
   await page.getByRole('button', { name: /^(Re-check DNS|Check DNS)$/ }).click()
   const table = page.getByRole('table', { name: 'DNS check' })
   await expect(table).toBeVisible()

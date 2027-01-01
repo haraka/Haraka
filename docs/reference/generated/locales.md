@@ -32,7 +32,7 @@ The locales with a catalog. Any `fr` or `fr-*` tag resolves to `fr-CA`; any othe
 
 ## Namespaces
 
-64 namespaces and 3,191 keys in English. A namespace is `agent` until people of the community review its French and record it in `docs/l10n/fr-CA/review.json` ([how to review](../../dev/localization.md#review-a-translation)).
+64 namespaces and 3,194 keys in English. A namespace is `agent` until people of the community review its French and record it in `docs/l10n/fr-CA/review.json` ([how to review](../../dev/localization.md#review-a-translation)).
 
 | Namespace | Keys | fr-CA review | Module |
 | --- | --- | --- | --- |
@@ -45,9 +45,9 @@ The locales with a catalog. Any `fr` or `fr-*` tag resolves to `fr-CA`; any othe
 | `admin-core` | 44 | agent | [suite/ui/admin-ui/core.i18n.ts](../../../packages/kernel/suite/ui/admin-ui/core.i18n.ts) |
 | `admin-dashboard` | 44 | agent | [suite/ui/admin-ui/dashboard.i18n.ts](../../../packages/kernel/suite/ui/admin-ui/dashboard.i18n.ts) |
 | `admin-directory` | 72 | agent | [suite/ui/admin-ui/directory.i18n.ts](../../../packages/kernel/suite/ui/admin-ui/directory.i18n.ts) |
-| `admin-dmarc` | 104 | agent | [suite/src/admin-ui/dmarc.i18n.ts](../../../packages/kernel/suite/src/admin-ui/dmarc.i18n.ts) |
+| `admin-dmarc` | 99 | agent | [suite/src/admin-ui/dmarc.i18n.ts](../../../packages/kernel/suite/src/admin-ui/dmarc.i18n.ts) |
 | `admin-dns` | 84 | agent | [suite/src/admin-ui/dns.i18n.ts](../../../packages/kernel/suite/src/admin-ui/dns.i18n.ts) |
-| `admin-domains` | 128 | agent | [suite/ui/admin-ui/domains.i18n.ts](../../../packages/kernel/suite/ui/admin-ui/domains.i18n.ts) |
+| `admin-domains` | 136 | agent | [suite/ui/admin-ui/domains.i18n.ts](../../../packages/kernel/suite/ui/admin-ui/domains.i18n.ts) |
 | `admin-egress` | 79 | agent | [suite/src/admin-ui/outbound.i18n.ts](../../../packages/kernel/suite/src/admin-ui/outbound.i18n.ts) |
 | `admin-errors` | 43 | agent | [suite/src/admin-ui/errors.i18n.ts](../../../packages/kernel/suite/src/admin-ui/errors.i18n.ts) |
 | `admin-format` | 18 | agent | [suite/src/admin-ui/format.i18n.ts](../../../packages/kernel/suite/src/admin-ui/format.i18n.ts) |

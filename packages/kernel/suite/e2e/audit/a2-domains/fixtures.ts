@@ -236,7 +236,7 @@ const card = (page: Page) => page.getByRole('region', { name: 'Publish DNS recor
 
 export async function publishAll(page: Page, domain: string) {
   await signIn(page, OPERATOR.username, OPERATOR.password)
-  await page.goto(`/admin/#/domains/${domain}`)
+  await page.goto(`/admin/#/domains/${domain}/dns`)
   await card(page).getByLabel('Access key ID').fill(ROUTE53_KEY.accessKeyId)
   await card(page).getByLabel('Secret access key').fill(ROUTE53_KEY.secretAccessKey)
   await card(page).getByRole('button', { name: 'Save credentials' }).click()
