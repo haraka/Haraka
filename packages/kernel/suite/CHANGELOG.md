@@ -1,5 +1,22 @@
 # haraka-suite
 
+## 4.0.0-alpha.33
+
+### Patch Changes
+
+- 845a848: fix(sieve): keep filed mail out of Snoozed
+- 0b041a8: feat(webmail): appearance settings
+- 45fd8fa: feat(webmail): sender authentication badge
+- 61e79c1: feat(jmap): snooze mail until a time
+- 1c8976b: feat(admin-ui): domain page tabs
+- 2fda29c: feat(webmail): command palette and quota meter
+- 730a206: fix(webmail): address suggestions race
+- 0ee979d: feat(webmail): docked composer
+- 264724a: feat(webmail): calmer phone reader
+- 7c443b4: feat(webmail): snooze
+- 7f1efd3: feat(webmail): labels
+- haraka@4.0.0-alpha.33
+
 ## 4.0.0-alpha.32
 
 ### Patch Changes
