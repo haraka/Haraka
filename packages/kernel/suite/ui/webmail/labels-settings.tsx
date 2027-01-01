@@ -1,3 +1,4 @@
+import { formatList } from 'haraka/i18n'
 import type { JSX } from 'preact'
 import { useState } from 'preact/hooks'
 import {
@@ -14,7 +15,7 @@ import { errorText } from '../../src/webmail/state/mail.ts'
 import { LabelError } from '../../src/webmail/state/labels.ts'
 import { askConfirm } from './dialogs.tsx'
 import { useApp, useStore } from './hooks.ts'
-import { useT } from './i18n.tsx'
+import { useLocale, useT } from './i18n.tsx'
 import { Icon } from './icons.tsx'
 import { labelsText } from './labels.i18n.ts'
 import { LabelChip, labelColorName, labelIconName, labelStyle } from './labels.tsx'
@@ -27,15 +28,19 @@ export function LabelsSettings(): JSX.Element {
   const { labels, images, model } = useApp()
   const t = useT(labelsText)
   const st = useT(settingsText)
+  const locale = useLocale()
   const defs = useStore(images.store, (s) => s.settings.labels)
   const [editing, setEditing] = useState<string | null>(null)
   const list = sortedLabels(defs)
   const remove = async (slug: string, def: LabelDef): Promise<void> => {
     try {
-      const count = await labels.count(slug)
+      const [count, rules] = await Promise.all([labels.count(slug), labels.usedBy(slug).catch(() => [])])
       const sure = await askConfirm({
         title: t('delete.title', { name: def.name }),
-        message: count === 0 ? t('delete.none') : t('delete.messages', { count }),
+        message: [
+          count === 0 ? t('delete.none') : t('delete.messages', { count }),
+          ...(rules.length > 0 ? [t('delete.rules', { rules: formatList(locale, rules) })] : []),
+        ].join(' '),
         confirm: t('delete.confirm'),
         danger: true,
       })

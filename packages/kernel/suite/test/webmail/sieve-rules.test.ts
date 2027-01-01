@@ -175,3 +175,54 @@ test('the script reads the same in every app language, so a language change neve
     setLocale('en')
   }
 })
+
+test('an existing rule keeps the script it always made', () => {
+  const [invoices] = RULES as [Rule]
+  assert.ok(
+    generate([invoices]).includes('  fileinto :create :flags "\\\\Seen \\\\Flagged" "Finance/Invoices";\n'),
+    'flags of a rule that moves are the flags of its fileinto',
+  )
+  assert.ok(generate([{ ...invoices, actions: [{ kind: 'read' }] }]).includes('  addflag "\\\\Seen";\n'))
+})
+
+test('Apply label adds the label keyword: to the keep, with the other flags, and to the file it moves to', async () => {
+  const label = { kind: 'label', slug: 'factures' } as const
+  const base = { ...emptyRule('Label'), conditions: [], stop: true }
+  const alone = generate([{ ...base, actions: [label] }])
+  assert.match(alone, /require \["imap4flags"\];/)
+  assert.match(alone, /addflag "\$label\.factures";/)
+  assert.deepEqual(await actions(alone, message('From: x@y.example', '', '')), ['keep[$label.factures]'])
+
+  const two = generate([
+    { ...base, actions: [label, { kind: 'read' }, { kind: 'label', slug: 'b-2' }, { kind: 'flag' }] },
+  ])
+  assert.deepEqual(await actions(two, message('From: x@y.example', '', '')), [
+    'keep[\\Seen \\Flagged $label.factures $label.b-2]',
+  ])
+
+  const moved = generate([{ ...base, actions: [{ kind: 'move', mailbox: 'Finance' }, label, { kind: 'read' }] }])
+  assert.match(moved, /require \["fileinto", "mailbox", "imap4flags"\];/)
+  assert.deepEqual(await actions(moved, message('From: x@y.example', '', '')), [
+    'fileinto:Finance[\\Seen $label.factures]',
+  ])
+  const rulesets: Rule[][] = [
+    [{ ...base, actions: [label] }],
+    [{ ...base, actions: [{ kind: 'move', mailbox: 'X' }, label] }],
+  ]
+  for (const rules of rulesets) assert.deepEqual(parse(generate(rules)), rules)
+})
+
+test('a disabled rule with a label needs no extension and adds nothing', async () => {
+  const rule: Rule = { ...emptyRule('Off'), enabled: false, actions: [{ kind: 'label', slug: 'x' }] }
+  const script = generate([rule])
+  assert.doesNotMatch(script, /require/)
+  assert.deepEqual(parse(script), [rule])
+  assert.deepEqual(await actions(script, message('From: x@y.example', '', '')), ['keep[]'])
+})
+
+test('a label action with a slug that is no slug opens in the raw editor', () => {
+  for (const slug of ['', 'Bad', 'a b', '-a', 'a"b', `a${'b'.repeat(40)}`, 5, null]) {
+    const rule = { ...emptyRule('x'), actions: [{ kind: 'label', slug }] }
+    assert.equal(parse(`${MARKER}\n# rule ${JSON.stringify(rule)}\n`), null, String(slug))
+  }
+})

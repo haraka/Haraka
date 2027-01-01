@@ -42,6 +42,8 @@ const fr: Translation<typeof labelsText.en> = {
     one: 'L’étiquette est retirée de {count} message. Le message reste dans son dossier.',
     other: 'L’étiquette est retirée de {count} messages. Les messages restent dans leurs dossiers.',
   },
+  'delete.rules':
+    'Ces règles de filtre ajoutent l’étiquette : {rules}. Modifiez-les ou supprimez-les, sinon elles continueront de l’ajouter.',
   'delete.none': 'Aucun message n’a cette étiquette.',
   'delete.confirm': 'Supprimer l’étiquette',
   'delete.done': 'Étiquette « {name} » supprimée',

@@ -11,6 +11,8 @@ import {
   sameName,
   sortedLabels,
 } from '../labels.ts'
+import { parse } from '../sieve-rules.ts'
+import { listScripts, scriptSource, supportsFilters } from './filters.ts'
 import type { RemoteImagesModel } from './images.ts'
 import type { MailModel } from './mail.ts'
 
@@ -97,6 +99,28 @@ export class LabelsModel {
       ids.push(...page.ids)
       if (page.ids.length < PAGE) return ids
     }
+  }
+
+  /**
+   * The names of the filter rules that add the label, and of the scripts written by hand that name its keyword, for the
+   * delete confirmation. A server without Sieve has none.
+   */
+  async usedBy(slug: string): Promise<string[]> {
+    const client = this.#mail.client
+    if (!supportsFilters(client)) return []
+    const keyword = labelKeyword(slug)
+    const out: string[] = []
+    for (const script of await listScripts(client)) {
+      const source = await scriptSource(client, script)
+      if (!source.includes(keyword)) continue
+      const rules = parse(source)
+      if (rules === null) out.push(script.name ?? script.id)
+      else
+        out.push(
+          ...rules.filter((r) => r.actions.some((a) => a.kind === 'label' && a.slug === slug)).map((r) => r.name),
+        )
+    }
+    return out
   }
 
   /** How many messages carry the label, Trash and Junk included, for the delete confirmation. */

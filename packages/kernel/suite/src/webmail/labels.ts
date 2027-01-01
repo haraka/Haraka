@@ -112,6 +112,8 @@ export const labelsOn = (keywords: Readonly<Record<string, true>>, labels: Label
 export const slugFor = (labels: Labels, value: string): string | undefined =>
   Object.hasOwn(labels, value) ? value : Object.entries(labels).find(([, d]) => sameName(d.name, value))?.[0]
 
+export const isSlug = (value: string): boolean => SLUG.test(value)
+
 export const labelKeyword = (slug: string): string => `${LABEL_PREFIX}${slug}`
 
 /** The slug of a label keyword, or null for any other keyword. */

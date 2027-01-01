@@ -39,6 +39,7 @@ export const labelsText = defineNamespace('webmail-labels', {
     one: 'The label comes off {count} message. The message stays in its folder.',
     other: 'The label comes off {count} messages. The messages stay in their folders.',
   },
+  'delete.rules': 'These filter rules add the label: {rules}. Change or delete them, or they keep adding it.',
   'delete.none': 'No message has this label.',
   'delete.confirm': 'Delete label',
   'delete.done': 'Deleted the label {name}',
