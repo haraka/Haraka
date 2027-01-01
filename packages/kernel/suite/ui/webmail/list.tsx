@@ -203,7 +203,7 @@ export function MessageList(): JSX.Element {
         onDragStart={(e) => {
           const ids = isSel ? [...selected] : [id]
           e.dataTransfer?.setData(DRAG_TYPE, JSON.stringify(ids))
-          if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'
+          if (e.dataTransfer) e.dataTransfer.effectAllowed = 'copyMove'
         }}
         onClick={(e) => click(row, e)}
       >

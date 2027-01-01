@@ -234,3 +234,46 @@ test('in French: the sidebar, the picker, the chips and the page', async ({ page
   await expect(form.getByRole('radio', { name: 'Sarcelle' })).toBeAttached()
   await expect(page.getByText('voient une étiquette comme le mot-clé $label.name.')).toBeVisible()
 })
+
+test('dragging a conversation, or the selection, onto a label in the sidebar labels it and leaves it in its folder', async ({
+  page,
+  request,
+}) => {
+  await login(page)
+  const inbox = page.getByRole('navigation', { name: 'Folders' }).locator('[data-role=inbox]')
+  const target = page.locator('.label-item[data-label=travel]')
+  const first = await subjectOf(rows(page).first())
+  await rows(page).first().dragTo(target)
+  await expect(rows(page).first().locator('.label-chip')).toHaveText('Travel')
+  await expect(page.getByRole('status')).toContainText('Added label Travel to 1 conversation')
+  await expect.poll(async () => (await keywordsOf(request, first))['$label.travel']).toBe(true)
+  const state = await serverState(request)
+  expect(state.emails.find((e) => e.subject === first)?.mailboxes).toEqual(['Inbox'])
+  await expect(inbox).toHaveClass(/current/)
+  // the selection goes along
+  await rows(page).nth(1).getByRole('button', { name: 'Select' }).click()
+  await rows(page).nth(2).getByRole('button', { name: 'Select' }).click()
+  await rows(page).nth(2).dragTo(page.locator('.label-item[data-label=invoices]'))
+  await expect(page.locator('.row .label-chip', { hasText: 'Invoices' })).toHaveCount(2)
+  await expect(page.getByRole('status')).toContainText('Added label Invoices to 2 conversations')
+  // the toast's Undo takes it off again
+  await page.getByRole('status').getByRole('button', { name: 'Undo' }).click()
+  await expect(page.locator('.row .label-chip', { hasText: 'Invoices' })).toHaveCount(0)
+})
+
+test('a drag over a label shows where it would land, and leaving clears it', async ({ page }) => {
+  await login(page)
+  const target = page.locator('.label-item[data-label=travel]')
+  const dataTransfer = await page.evaluateHandle(() => {
+    const d = new DataTransfer()
+    d.setData('application/x-webmail-emails', '[]')
+    return d
+  })
+  await target.dispatchEvent('dragover', { dataTransfer })
+  await expect(target).toHaveClass(/drop/)
+  await target.dispatchEvent('dragleave', { dataTransfer })
+  await expect(target).not.toHaveClass(/drop/)
+  const other = await page.evaluateHandle(() => new DataTransfer())
+  await target.dispatchEvent('dragover', { dataTransfer: other })
+  await expect(target).not.toHaveClass(/drop/)
+})

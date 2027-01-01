@@ -1,4 +1,5 @@
 import type { JSX } from 'preact'
+import { useState } from 'preact/hooks'
 import {
   type LabelColor,
   type LabelDef,
@@ -16,6 +17,7 @@ import { type AppContext, useApp, useStore } from './hooks.ts'
 import { Icon } from './icons.tsx'
 import { useT } from './i18n.tsx'
 import { labelsText } from './labels.i18n.ts'
+import { DRAG_TYPE } from './sidebar.tsx'
 import { type MenuEntry, openMenu } from './menu.tsx'
 
 /** The custom properties a label's colour sets for `.label-chip` and the sidebar entries (see styles.css). */
@@ -219,6 +221,7 @@ export function LabelsSidebar({
   const t = useT(labelsText)
   const defs = useStore(ctx.images.store, (s) => s.settings.labels)
   const search = useStore(model.store, (s) => s.view.search)
+  const [over, setOver] = useState<string | null>(null)
   if (route.account !== undefined || !labels.supported) return null
   const list = sortedLabels(defs)
   return (
@@ -232,9 +235,24 @@ export function LabelsSidebar({
           return (
             <li
               key={slug}
-              class={`folder label-item${current ? ' current' : ''}`}
+              class={`folder label-item${current ? ' current' : ''}${over === slug ? ' drop' : ''}`}
               data-label={slug}
               style={labelStyle(def.color)}
+              onDragOver={(e) => {
+                if (e.dataTransfer?.types.includes(DRAG_TYPE)) {
+                  e.preventDefault()
+                  // the message stays where it is
+                  e.dataTransfer.dropEffect = 'copy'
+                  setOver(slug)
+                }
+              }}
+              onDragLeave={() => setOver((o) => (o === slug ? null : o))}
+              onDrop={(e) => {
+                e.preventDefault()
+                setOver(null)
+                const emails = e.dataTransfer?.getData(DRAG_TYPE)
+                if (emails) labels.apply(JSON.parse(emails) as string[], slug, true).catch(() => {})
+              }}
             >
               <button
                 type="button"
