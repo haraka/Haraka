@@ -226,6 +226,28 @@ test('the toast is readable in the light and the dark theme', async ({ page }) =
   }
 })
 
+test('keys typed before the new message is painted are kept', async ({ page }) => {
+  await login(page)
+  await page.evaluate(() => {
+    const typed = new Promise<string>((resolve) => {
+      new MutationObserver((_, observer) => {
+        const to = document.querySelector<HTMLInputElement>('input[name=to]')
+        if (to === null) return
+        observer.disconnect()
+        to.focus()
+        document.execCommand('insertText', false, 'c')
+        setTimeout(() => {
+          document.execCommand('insertText', false, 'a')
+          setTimeout(() => resolve(to.value), 500)
+        }, 0)
+      }).observe(document.body, { childList: true, subtree: true })
+    })
+    Object.assign(window, { typed })
+  })
+  await page.keyboard.press('c')
+  expect(await page.evaluate(() => (window as unknown as { typed: Promise<string> }).typed)).toBe('ca')
+})
+
 test('address suggestions from known correspondents', async ({ page }) => {
   await login(page)
   await page.keyboard.press('c')
