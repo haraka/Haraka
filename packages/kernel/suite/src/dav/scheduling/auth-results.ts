@@ -12,20 +12,28 @@ interface Token {
   text: string
   /** Where the first `=` outside a quoted string is; -1 when none. */
   eq: number
+  /** Ends with an `=` outside a quoted string: the value follows, after any CFWS. */
+  open: boolean
 }
 
 /**
  * The resinfos of an Authentication-Results value, after the authserv-id. Comments are dropped and a quoted string is
  * only ever part of a value: text a sender controls (a DKIM selector or identity, a reason) never reads as a result.
- * Spaces around `=` and `.` (CFWS) are not read; this parses fields this server writes.
+ * Spaces and comments around `=` are read (RFC 8601 §2.2); those around `.` are not.
  */
 export function resinfos(value: string): ResInfo[] {
   const segments: Token[][] = [[]]
-  let token: Token = { text: '', eq: -1 }
+  let token: Token = { text: '', eq: -1, open: false }
   let started = false
   const end = () => {
-    if (started) (segments.at(-1) as Token[]).push(token)
-    token = { text: '', eq: -1 }
+    const segment = segments.at(-1) as Token[]
+    const prev = segment.at(-1)
+    if (started && prev !== undefined && (prev.open || token.eq === 0)) {
+      if (prev.eq < 0) prev.eq = prev.text.length
+      prev.text += token.text
+      prev.open = token.open
+    } else if (started) segment.push(token)
+    token = { text: '', eq: -1, open: false }
     started = false
   }
   for (let i = 0; i < value.length; i++) {
@@ -40,6 +48,7 @@ export function resinfos(value: string): ResInfo[] {
       }
     } else if (c === '"') {
       started = true
+      token.open = false
       for (i++; i < value.length && value[i] !== '"'; i++)
         token.text += value[i] === '\\' ? (value[++i] ?? '') : value[i]
     } else if (c === ';') {
@@ -49,6 +58,7 @@ export function resinfos(value: string): ResInfo[] {
     else {
       if (c === '=' && token.eq < 0) token.eq = token.text.length
       token.text += c
+      token.open = c === '='
       started = true
     }
   }

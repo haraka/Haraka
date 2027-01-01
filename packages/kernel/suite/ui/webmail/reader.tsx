@@ -33,6 +33,7 @@ import { isSmimePart } from '../../src/webmail/state/smime.ts'
 import { DecryptedBody, SmimeBanner, useSmime } from './smime.tsx'
 import { dropdown } from './shell.tsx'
 import { contextMenu, type MenuEntry, openInNewTab } from './menu.tsx'
+import { SecurityBadge, SecurityCard } from './security.tsx'
 import { useSource } from './source.tsx'
 
 export function Toolbar({ onMove }: { onMove: () => void }): JSX.Element {
@@ -582,6 +583,7 @@ function MessageView({
       </div>
       {expanded ? (
         <div class="recipients">
+          {isDraft ? null : <SecurityBadge email={email} />}
           {phone ? null : email.cc?.length ? (
             <Trans
               ns={mail}
@@ -623,6 +625,9 @@ function MessageView({
             </>
           )}
         </div>
+      ) : null}
+      {expanded && !isDraft ? (
+        <SecurityCard email={email} onDetails={() => showSource(email.blobId, emlName(email.subject))} />
       ) : null}
       {expanded && details ? (
         <dl class="details">

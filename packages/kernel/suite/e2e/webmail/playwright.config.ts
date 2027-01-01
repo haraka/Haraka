@@ -33,6 +33,7 @@ export default defineConfig({
         'mail-indicator.spec.ts',
         'mail-fr-phone.spec.ts',
         'reader-phone.spec.ts',
+        'sender-checks.spec.ts',
       ],
     })),
   ],

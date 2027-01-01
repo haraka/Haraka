@@ -31,6 +31,8 @@ export interface FakeEmail {
   attachments: { blobId: string; type: string; name: string; size: number; cid: string | null; disposition: string }[]
   /** Authentication-Results fields, topmost first. */
   authResults?: string[]
+  /** Received fields, topmost first. */
+  received?: string[]
 }
 
 export interface FakeMailbox {
@@ -1207,6 +1209,7 @@ function emailGet(a: FakeAccount, args: Obj): Obj {
       hasAttachment: e.attachments.some((x) => x.disposition !== 'inline'),
       preview: preview(e),
       'header:Authentication-Results:all': e.authResults ?? [],
+      'header:Received:all': e.received ?? [],
       bodyValues,
       textBody: p.text.map((x) => pick(x, ['id', ...bodyProps])).map(stripId),
       htmlBody: p.html.map((x) => pick(x, ['id', ...bodyProps])).map(stripId),
