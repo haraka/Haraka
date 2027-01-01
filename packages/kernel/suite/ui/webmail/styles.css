@@ -1865,6 +1865,155 @@ time,
   padding: 0 14px;
 }
 
+/* Opening a conversation in a tab of its own is a desktop window's feature. */
+@media (max-width: 700px), (pointer: coarse) {
+  .reader-head .icon-btn {
+    display: none;
+  }
+}
+
+/*
+ * A phone's reader is one column edge to edge: the bar, the subject, the messages between hairlines, and the reply bar
+ * at the bottom of the screen. The app's bottom padding already clears the home indicator.
+ */
+@media (max-width: 700px) {
+  .reader {
+    display: flex;
+    flex-direction: column;
+    min-height: 100%;
+    padding: 0;
+  }
+
+  .reader > * {
+    flex: none;
+  }
+
+  .reader-bar {
+    flex-wrap: nowrap;
+    gap: 0;
+    margin: 0;
+    padding: 0 4px;
+  }
+
+  .reader-bar .tool-more {
+    display: inline-flex;
+  }
+
+  .thread-nav {
+    gap: 0;
+  }
+
+  .reader-head {
+    padding: 12px 16px 10px;
+  }
+
+  .thread-subject {
+    overflow-wrap: anywhere;
+  }
+
+  .message {
+    max-width: none;
+    margin: 0;
+    border: 0;
+    border-top: 1px solid var(--line);
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .message-top {
+    flex-wrap: nowrap;
+  }
+
+  .message-head {
+    min-height: 48px;
+    padding: 10px 4px 10px 16px;
+  }
+
+  .message-head .addr,
+  .message-head .age {
+    display: none;
+  }
+
+  .flag-mark {
+    display: inline-flex;
+    flex: none;
+    color: var(--warn);
+  }
+
+  .card-tools {
+    padding-right: 4px;
+  }
+
+  .card-tools .icon-btn,
+  .reader-bar .tool-more .icon {
+    color: var(--fg-secondary);
+  }
+
+  /* Details sits under the sender's name; its 44px target reaches over the gaps around the row */
+  .message > .recipients {
+    margin-top: -12px;
+    padding: 0 16px 0 60px;
+  }
+
+  .recipients .link.small {
+    height: 44px;
+    margin: -8px 0;
+  }
+
+  .details {
+    margin: 0 16px 12px;
+  }
+
+  .plain-body {
+    padding: 4px 16px 20px;
+  }
+
+  .html-body {
+    border-top: 0;
+    padding: 0;
+  }
+
+  .html-body iframe {
+    border: 0;
+    border-radius: 0;
+  }
+
+  .remote-bar {
+    margin: 0 12px 8px;
+  }
+
+  .reply-bar {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    margin-top: auto;
+    padding: 0;
+    max-width: none;
+    background: var(--bg);
+    border-top: 1px solid var(--line);
+  }
+
+  .reply-bar button {
+    flex-direction: column;
+    gap: 2px;
+    height: auto;
+    min-height: 56px;
+    padding: 6px 2px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    color: var(--fg-secondary);
+    font-size: 12px;
+  }
+
+  .reply-bar button:first-child {
+    color: var(--accent-ink);
+  }
+}
+
 /* Invitation card */
 
 .invite {
@@ -4259,24 +4408,9 @@ a.button.join-call {
     display: none;
   }
 
-  .reader {
-    padding: 0 12px 24px;
-  }
-
-  .reader-bar {
-    margin: 0 -12px;
-  }
-
   .contact-back {
     display: inline-flex;
     min-height: 44px;
-  }
-
-  .plain-body,
-  .message > .recipients,
-  .details {
-    padding-left: 16px;
-    margin-left: 0;
   }
 
   .settings {
@@ -4435,23 +4569,6 @@ a.button.join-call {
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
-  }
-
-  .thread-subject {
-    overflow-wrap: anywhere;
-  }
-
-  /* the sender keeps the card's width; Flag, Reply and Actions go below */
-  .message-top {
-    flex-wrap: wrap;
-  }
-
-  .message-head {
-    flex-basis: 100%;
-  }
-
-  .card-tools {
-    margin-left: auto;
   }
 
   .compose {

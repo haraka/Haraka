@@ -1,5 +1,5 @@
 ---
-sourceHash: "6a2b2e2447be"
+sourceHash: "aba687ab770e"
 sections:
   "haraka-v4-user-guide": "232c0773e51c"
   "install": "7fff35a86a31"
@@ -9,7 +9,7 @@ sections:
   "mail-clients": "fe921737e3f4"
   "calendars-and-contacts": "c6dd2e824a0a"
   "files": "358e8ff5575d"
-  "webmail": "6ff3aec1396a"
+  "webmail": "1ddb7ca17bdc"
   "masked-addresses": "515d9b33e39a"
   "booking-pages": "fbc17bb098f1"
   "video-calls-in-bookings-and-meetings": "98a24f88f890"
@@ -204,6 +204,8 @@ Chaque compte a des dossiers et des fichiers, accessibles par WebDAV à `https:/
 **Paramètres → Apparence** contient le thème, la couleur d’accent (bleu, violet, sarcelle, vert, rose ou orange), la densité (_Confortable_ ou _Compact_), le volet de lecture (_Désactivé_, _À droite_ ou _En bas_) et ce que la liste des messages affiche (un aperçu de chaque message, les initiales de l’expéditeur). Ces choix suivent votre compte sur chaque appareil, comme la langue; l’appareil en garde aussi une copie pour que la page s’ouvre dans le bon thème. Le bouton _Thème et mise en page_ de la barre du haut change le thème, la densité et le volet de lecture sans quitter le courrier.
 
 Appuyez sur `Ctrl+K` (`⌘K` sur un Mac) pour ouvrir la palette de commandes. Tapez pour trouver une commande, puis appuyez sur `Enter` : aller à un dossier, au Calendrier, aux Contacts ou aux Fichiers, rédiger, rechercher, ouvrir les paramètres ou l’une de leurs pages, changer le thème, la couleur d’accent, la densité ou le volet de lecture, afficher les raccourcis ou se déconnecter. Les flèches parcourent la liste, `Esc` la ferme et, sans texte saisi, elle présente les dernières commandes utilisées. Dans l’éditeur de texte enrichi, `Ctrl+K` reste à l’éditeur; la palette s’ouvre depuis les autres champs. L’indicateur de stockage sous les dossiers montre la part du stockage du compte qui est utilisée. Il prend une couleur d’avertissement à partir de 80 % et une couleur d’erreur à partir de 95 %, et il est absent quand le compte n’a pas de limite de stockage.
+
+Sur un téléphone, le message ouvert a une seule barre du haut : Retour, Archiver, Supprimer, la conversation précédente et la suivante avec votre position dans la liste, et **Autres actions** (Déplacer vers, Marquer comme lu ou non lu, Ajouter un drapeau, Pourriel). **Répondre**, **Répondre à tous** et **Transférer** restent au bas de l’écran. L’en-tête d’un message montre l’expéditeur et la date; **Détails** ajoute les destinataires, le dossier et l’en-tête complet, et le menu propre à chaque message (⋯) contient sa source et le reste.
 
 La messagerie Web et l’interface d’administration portent le nom de l’hôte sur lequel vous les ouvrez (`<host> mail`, `<host> admin`) : un serveur qui dessert plusieurs domaines montre donc à chacun son propre nom. Les clés `[main] title` de `webmail.ini` et `admin.ini` ne s’affichent que sur un hôte que le serveur ne dessert pas.
 

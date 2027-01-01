@@ -15,7 +15,7 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      testIgnore: ['phone.spec.ts', 'swipe.spec.ts'],
+      testIgnore: ['phone.spec.ts', 'swipe.spec.ts', 'reader-phone.spec.ts'],
       use: { ...devices['Desktop Chrome'], locale: 'en-US', viewport: { width: 1400, height: 900 } },
     },
     ...PHONES.map((p) => ({
@@ -32,6 +32,7 @@ export default defineConfig({
         'open-read.spec.ts',
         'mail-indicator.spec.ts',
         'mail-fr-phone.spec.ts',
+        'reader-phone.spec.ts',
       ],
     })),
   ],
