@@ -149,8 +149,8 @@ export function get_plain_passwd(user, connection, cb) {
 
     const socket = this.get_vpopmaild_socket(user)
 
-    // only the first colon separates, the password may hold others
-    const [, sys_user, sys_pass] = /^([^:]*):?(.*)$/.exec(sysadmin)
+    const [sys_user, ...rest] = sysadmin.split(':')
+    const sys_pass = rest.join(':')
     let plain_pass = null
     let chunk_count = 0
     let user_info = ''
