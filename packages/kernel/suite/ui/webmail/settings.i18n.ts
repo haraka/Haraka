@@ -46,6 +46,11 @@ export const settingsText = defineNamespace('webmail-settings', {
   'theme.hint': 'Your appearance choices and your language follow your account to every device.',
   'appearance.density.help': 'Compact fits more messages on the screen.',
   'appearance.pane.help': 'Off opens a conversation in place of the list, as a phone always does.',
+  'appearance.composeWindow': 'Compose window',
+  'composeWindow.full': 'Full pane',
+  'composeWindow.docked': 'Docked',
+  'appearance.composeWindow.help':
+    'This device only. Docked windows float at the bottom right of wide screens; a phone always uses the full pane.',
   'appearance.list': 'Message list',
   'appearance.preview': 'Show a preview of each message',
   'appearance.avatars': 'Show the sender’s initials',

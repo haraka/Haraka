@@ -21,6 +21,7 @@ const fr: Translation<typeof palette.en> = {
   'kw.search': 'trouver chercher',
   'kw.settings': 'ouvrir préférences options',
   'kw.appearance': 'apparence couleur mode',
+  'kw.composeWindow': 'fenêtre rédaction ancrée volet complet flottante écrire',
   'kw.shortcuts': 'touches aide raccourcis',
   'kw.signOut': 'déconnexion quitter',
 }

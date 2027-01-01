@@ -3,6 +3,7 @@ import { addressKey } from 'haraka/idna/display'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { AuthClient } from '../../src/webmail/auth.ts'
 import { inboxUnread as inboxUnreadEmails } from '../../src/webmail/badge.ts'
+import { compose as composeText } from '../../src/webmail/compose.i18n.ts'
 import { type Draft, draftFromEmail, emptyDraft, recipients, richDraft } from '../../src/webmail/compose.ts'
 import type { RuntimeConfig } from '../../src/webmail/runtime-config.ts'
 import { type Command, KeyMap } from '../../src/webmail/keys.ts'
@@ -17,6 +18,7 @@ import { useAccountLanguage, useLocale, useT } from './i18n.tsx'
 import { MaskedModel } from '../../src/webmail/state/masked.ts'
 import { BookingModel } from '../../src/webmail/state/booking.ts'
 import { ComposeController } from '../../src/webmail/state/compose.ts'
+import { type ComposeWindow, ComposeWindows, dockCapacity } from '../../src/webmail/state/compose-windows.ts'
 import { MailModel } from '../../src/webmail/state/mail.ts'
 import { PendingSends } from '../../src/webmail/state/pending-sends.ts'
 import { ownerLabel, SharingModel } from '../../src/webmail/state/sharing.ts'
@@ -31,7 +33,8 @@ import { indexedDbStorage } from './smime-db.ts'
 import { sealWithUnlock, UnlockHost } from './smime.tsx'
 import { CalendarAlerts } from './calendar-alerts.tsx'
 import { CalendarScreen } from './calendar.tsx'
-import { ComposePane } from './compose.tsx'
+import { ComposePane, type DockProps } from './compose.tsx'
+import { ComposeDock } from './compose-dock.tsx'
 import { ContactsScreen } from './contacts.tsx'
 import { AskHost, HelpDialog, MoveDialog, ToastView } from './dialogs.tsx'
 import { Palette } from './palette.tsx'
@@ -53,15 +56,12 @@ import { ShareHost } from './sharing.tsx'
 import { Rail, sectionOf, TopBar } from './shell.tsx'
 import { shell } from './shell.i18n.ts'
 import { Sidebar } from './sidebar.tsx'
-import { SwipeNav } from './swipe-nav.ts'
+import { PHONE, SwipeNav } from './swipe-nav.ts'
 import { inboxOnScreen, tabCount, viewingInbox } from './tab-badge.ts'
-import { composeMode, firstDayOfWeek, setSidebarHidden, sidebarHidden } from './theme.ts'
+import { composeMode, composeWindow, firstDayOfWeek, setSidebarHidden, sidebarHidden } from './theme.ts'
 
-const composeKeys = new WeakMap<ComposeController, number>()
 /** The class of `.app` for each reading pane: `off` shows a conversation in place of the list. */
 const PANE_CLASS = { off: ' mail-full', right: '', bottom: ' mail-bottom' } as const
-
-let composeSeq = 0
 
 /** Commands every screen understands; the rest belong to the screen's own key mode. */
 const GLOBAL_COMMANDS: readonly Command[] = [
@@ -95,7 +95,9 @@ export function App({
   const t = useT(shell)
   const locale = useLocale()
   const [route, setRoute] = useState<Route>(() => parseRoute(location.hash))
-  const [compose, setCompose] = useState<ComposeController | null>(null)
+  const windows = useMemo(() => new ComposeWindows(), [])
+  const { items: composes } = useStore(windows.store, (s) => s)
+  const fullCompose = composes.find((w) => w.mode === 'full')
   const [dialog, setDialog] = useState<'help' | 'move' | 'palette' | null>(null)
   // a palette command runs once the palette is gone: the dialog would take back a focus it set
   const afterPalette = useRef<(() => unknown) | null>(null)
@@ -132,8 +134,8 @@ export function App({
     return () => removeEventListener('popstate', onPop)
   }, [])
   const status = useStore(model.store, (s) => s.status)
-  const screen = useRef({ drawer: navOpen, composing: compose !== null })
-  screen.current = { drawer: navOpen, composing: compose !== null }
+  const screen = useRef({ drawer: navOpen, composing: fullCompose !== undefined })
+  screen.current = { drawer: navOpen, composing: fullCompose !== undefined }
   const swipe = useMemo(
     () => new SwipeNav({ screen: () => screen.current, openFolders, closeFolders }),
     [openFolders, closeFolders],
@@ -226,9 +228,27 @@ export function App({
     [closeFolders],
   )
 
+  /** Where the element that had the focus is when a docked window opens; closing the window gives the focus back. */
+  const openers = useRef(new Map<number, Element | null>())
+  const openWindow = useCallback(
+    (c: ComposeController, openedFrom: string | null) => {
+      const opener = document.activeElement
+      const res = windows.open(c, composeWindow(), openedFrom)
+      if (res.kind === 'full') {
+        model.notify(composeText.t('dock.too-many'))
+        return
+      }
+      if (res.kind === 'existing') return
+      openers.current.set(res.window.id, opener)
+      // Only the mail screens render the full pane.
+      if (res.window.mode === 'full' && parseRoute(location.hash).kind !== 'mail')
+        navigate(formatRoute({ kind: 'mail', mailboxId: model.state.view.mailboxId, search: '', thread: null }))
+    },
+    [windows, model, navigate],
+  )
+
   const openCompose = useCallback(
     (draft: Draft, savedId: string | null = null) => {
-      compose?.close().catch(() => {})
       // A new message follows the remembered mode; a saved draft keeps its own.
       const start =
         savedId === null && draft.html === undefined && composeMode() === 'rich'
@@ -255,27 +275,31 @@ export function App({
                 }),
             }),
       })
-      composeSeq += 1
-      composeKeys.set(c, composeSeq)
-      setCompose(c)
-      // Only the mail screens render the compose pane.
-      if (parseRoute(location.hash).kind !== 'mail')
-        navigate(formatRoute({ kind: 'mail', mailboxId: model.state.view.mailboxId, search: '', thread: null }))
+      openWindow(c, savedId)
     },
-    [compose, model, config, smime, navigate],
+    [model, config, smime, openWindow],
   )
 
-  // The pane closes at once; the toast of the pending send carries the undo window and any failure.
+  // The window closes at once; the toast of the pending send carries the undo window and any failure.
   const sendCompose = useCallback(
     (c: ComposeController) => {
       if (c.problem() !== null) {
         c.send().catch(() => {})
         return
       }
+      windows.remove(c)
       pending.start(c)
-      setCompose((current) => (current === c ? null : current))
     },
-    [pending],
+    [pending, windows],
+  )
+
+  /** A close while an attachment uploads would drop it without a word. */
+  const closeWindow = useCallback(
+    (w: ComposeWindow) => {
+      if (w.mode !== 'full' && w.c.state.uploads > 0) model.notify(composeText.t('problem.uploading'))
+      else windows.close(w.id)
+    },
+    [windows, model],
   )
 
   const editDraft = useCallback(
@@ -520,14 +544,7 @@ export function App({
     navigate(formatRoute({ kind: 'mail', mailboxId: view.mailboxId, search: view.search, thread: null }))
   }, [navigate, view])
 
-  // Only the mail screens show the pane: an undo from Contacts, Settings or Scheduled goes back to the mail list.
-  reopen.current = (c) => {
-    compose?.close().catch(() => {})
-    composeSeq += 1
-    composeKeys.set(c, composeSeq)
-    setCompose(c)
-    if (route.kind !== 'mail') backToList()
-  }
+  reopen.current = (c) => openWindow(c, null)
 
   const reply = useCallback(
     async (mode: ReplyMode) => {
@@ -592,13 +609,21 @@ export function App({
       if (command === null) return
       // the rich editor's own Ctrl+K is its link shortcut
       if (command === 'palette' && e.target instanceof HTMLElement && e.target.isContentEditable) return
+      // Esc and Ctrl+Enter act on the window the keyboard is in; the full pane owns them wherever they are pressed
+      const inWindow = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-window]') : null
+      const active = windows.window(Number(inWindow?.dataset.window)) ?? windows.full
+      if (active !== undefined && (command === 'back' || command === 'send')) {
+        e.preventDefault()
+        if (command === 'back') closeWindow(active)
+        else sendCompose(active.c)
+        return
+      }
       // in another account the mail commands would act on the user's own selection; Shift+C names the account's folder
       if (
         route.account !== undefined &&
         mode === 'mail' &&
         !GLOBAL_COMMANDS.includes(command) &&
-        command !== 'markAllRead' &&
-        !(compose !== null && (command === 'back' || command === 'send'))
+        command !== 'markAllRead'
       )
         return
       if (mode !== 'mail') {
@@ -608,7 +633,7 @@ export function App({
         }
         if (!GLOBAL_COMMANDS.includes(command)) return
       }
-      if (compose !== null && !['back', 'send', 'undo', 'palette'].includes(command)) return
+      if (active !== undefined && !['undo', 'palette'].includes(command)) return
       const s = model.state
       const goto = (role: string): void => {
         const m = model.mailbox(role)
@@ -624,8 +649,7 @@ export function App({
             )
         },
         back: () => {
-          if (compose !== null) compose.close().catch(() => {})
-          else if (s.open !== null) backToList()
+          if (s.open !== null) backToList()
           else if (s.selected.size) model.clearSelection()
           else if (document.activeElement === search.current) search.current?.blur()
         },
@@ -659,7 +683,6 @@ export function App({
           if (model.state.toast?.undo === undefined && (await pending.undoLatest())) return
           return model.undo()
         },
-        send: () => compose && sendCompose(compose),
         goInbox: () => goto('inbox'),
         goDrafts: () => goto('drafts'),
         goSent: () => goto('sent'),
@@ -678,7 +701,8 @@ export function App({
     dialog,
     navOpen,
     closeFolders,
-    compose,
+    windows,
+    closeWindow,
     keys,
     model,
     navigate,
@@ -694,7 +718,64 @@ export function App({
     scopedFor,
   ])
 
-  const closeCompose = useCallback(() => setCompose(null), [])
+  useEffect(() => {
+    const narrow = matchMedia(PHONE)
+    const fit = (): void => windows.setViewport({ narrow: narrow.matches, capacity: dockCapacity(innerWidth) })
+    fit()
+    narrow.addEventListener('change', fit)
+    addEventListener('resize', fit)
+    return () => {
+      narrow.removeEventListener('change', fit)
+      removeEventListener('resize', fit)
+    }
+  }, [windows])
+
+  // A closed docked window leaves the focus on nothing: it goes to the window used last, else back to where it was.
+  const placed = useRef(new Map<number, ComposeWindow['mode']>())
+  useEffect(() => {
+    const gone = [...placed.current].filter(([id, mode]) => mode !== 'full' && windows.window(id) === undefined)
+    placed.current = new Map(composes.map((w) => [w.id, w.mode]))
+    if (gone.length === 0) return
+    const openerOf = openers.current.get(gone[0]?.[0] as number)
+    for (const [id] of gone) openers.current.delete(id)
+    const held = document.activeElement
+    if (held !== null && held !== document.body) return
+    const next = windows.focused
+    if (next !== undefined) return windows.focus(next.id)
+    const back = openerOf instanceof HTMLElement && openerOf !== document.body && openerOf.isConnected ? openerOf : null
+    ;(back ?? document.querySelector<HTMLElement>('.list'))?.focus()
+  }, [composes, windows])
+
+  // Drafts are saved on a timer; a page that is going away has no time left for it.
+  useEffect(() => {
+    const save = (): void => windows.saveAll()
+    const hidden = (): void => {
+      if (document.visibilityState === 'hidden') save()
+    }
+    const warn = (e: BeforeUnloadEvent): void => {
+      if (windows.uploading) e.preventDefault()
+    }
+    document.addEventListener('visibilitychange', hidden)
+    addEventListener('pagehide', save)
+    addEventListener('beforeunload', warn)
+    return () => {
+      document.removeEventListener('visibilitychange', hidden)
+      removeEventListener('pagehide', save)
+      removeEventListener('beforeunload', warn)
+    }
+  }, [windows])
+
+  const paneFor = (w: ComposeWindow, dock?: DockProps): JSX.Element => (
+    <ComposePane
+      key={w.id}
+      c={w.c}
+      id={w.id}
+      {...(dock === undefined ? {} : { dock })}
+      onClose={() => closeWindow(w)}
+      onSend={() => sendCompose(w.c)}
+      onFollow={() => windows.follow(w.id)}
+    />
+  )
   const section = sectionOf(route)
   const shownContacts = route.account === undefined ? contacts : scopedFor(route.account).contacts
   const contactsSearch = useStore(shownContacts.store, (s) => s.search)
@@ -705,7 +786,7 @@ export function App({
   return (
     <Ctx.Provider value={ctx}>
       <div
-        class={`app${(route.kind === 'contacts' ? route.card !== null : route.kind === 'files' ? route.node !== null : reading || compose) ? ' has-open' : ''}${navOpen ? ' nav-open' : ''}${collapsed ? ' side-hidden' : ''}${inMail ? PANE_CLASS[pane] : ''}`}
+        class={`app${(route.kind === 'contacts' ? route.card !== null : route.kind === 'files' ? route.node !== null : reading || fullCompose !== undefined) ? ' has-open' : ''}${navOpen ? ' nav-open' : ''}${collapsed ? ' side-hidden' : ''}${inMail ? PANE_CLASS[pane] : ''}`}
         data-status={status}
       >
         <Rail
@@ -739,16 +820,7 @@ export function App({
             route={route}
             scoped={scopedFor(route.account)}
             outer={ctx}
-            compose={
-              compose !== null ? (
-                <ComposePane
-                  key={composeKeys.get(compose)}
-                  c={compose}
-                  onClose={closeCompose}
-                  onSend={() => sendCompose(compose)}
-                />
-              ) : null
-            }
+            compose={fullCompose === undefined ? null : paneFor(fullCompose)}
           />
         ) : route.kind === 'settings' ? (
           <Settings tab={route.tab} />
@@ -767,13 +839,8 @@ export function App({
               <MessageList />
             </div>
             <div class="reader-col">
-              {compose !== null ? (
-                <ComposePane
-                  key={composeKeys.get(compose)}
-                  c={compose}
-                  onClose={closeCompose}
-                  onSend={() => sendCompose(compose)}
-                />
+              {fullCompose !== undefined ? (
+                paneFor(fullCompose)
               ) : (
                 <Reader onBack={backToList} onMove={() => model.targets().length && setDialog('move')} />
               )}
@@ -799,6 +866,7 @@ export function App({
         <UploadTray />
         <ToastView />
         <PendingSendToasts pending={pending} />
+        <ComposeDock windows={windows} pending={pending} pane={paneFor} />
         {smime !== null ? <UnlockHost smime={smime} /> : null}
       </div>
     </Ctx.Provider>

@@ -1,4 +1,5 @@
 import { localeTag, localeWeek } from '../../src/webmail/format.ts'
+import { Store } from '../../src/webmail/state/store.ts'
 
 /** Whether new messages start in rich text; the compose window's toggle remembers the last choice. */
 const COMPOSE_KEY = 'webmail.compose'
@@ -9,6 +10,33 @@ export function composeMode(): 'rich' | 'plain' {
 
 export function setComposeMode(mode: 'rich' | 'plain'): void {
   localStorage.setItem(COMPOSE_KEY, mode)
+}
+
+/** Where the composer opens: in the reading pane (`full`) or docked at the bottom right. */
+export type ComposeWindowChoice = 'full' | 'docked'
+
+export const COMPOSE_WINDOWS: readonly ComposeWindowChoice[] = ['full', 'docked']
+
+/** The keys of the settings catalog that name each choice. */
+export const COMPOSE_WINDOW_LABEL = {
+  full: 'composeWindow.full',
+  docked: 'composeWindow.docked',
+} as const satisfies Record<ComposeWindowChoice, string>
+
+/** Kept per device and outside the synced appearance: the right choice depends on the screen. */
+const COMPOSE_WINDOW_KEY = 'webmail.composeWindow'
+
+/** The choice on screen: Settings and the command palette both change it. */
+export const composeWindowChoice = new Store<{ readonly choice: ComposeWindowChoice }>({
+  choice: localStorage.getItem(COMPOSE_WINDOW_KEY) === 'docked' ? 'docked' : 'full',
+})
+
+export const composeWindow = (): ComposeWindowChoice => composeWindowChoice.get().choice
+
+export function setComposeWindow(choice: ComposeWindowChoice): void {
+  if (choice === 'docked') localStorage.setItem(COMPOSE_WINDOW_KEY, choice)
+  else localStorage.removeItem(COMPOSE_WINDOW_KEY)
+  composeWindowChoice.set({ choice })
 }
 
 /** Whether the sidebar is hidden (the rail's toggle); kept only once the user hides it. */
