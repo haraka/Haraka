@@ -1,5 +1,5 @@
 ---
-sourceHash: "fcdcfff1315c"
+sourceHash: "3c094629bf79"
 sections:
   "haraka-v4-user-guide": "232c0773e51c"
   "install": "7fff35a86a31"
@@ -9,7 +9,7 @@ sections:
   "mail-clients": "fe921737e3f4"
   "calendars-and-contacts": "c6dd2e824a0a"
   "files": "358e8ff5575d"
-  "webmail": "d3c12b26ab40"
+  "webmail": "1717907f4bad"
   "masked-addresses": "515d9b33e39a"
   "booking-pages": "fbc17bb098f1"
   "video-calls-in-bookings-and-meetings": "98a24f88f890"
@@ -216,6 +216,31 @@ La messagerie Web et l’interface d’administration portent le nom de l’hôt
 Paramètres → Notifications → _Activer les notifications_ donne au navigateur ou à l’application de l’écran d’accueil le service Web Push, qui fonctionne même quand la page est fermée. Il envoie les nouveaux messages de la boîte de réception et les alertes de vos événements (votre propre compte et les calendriers partagés auxquels vous êtes abonné), chacun dans sa propre notification, avec le titre et l’heure de début de l’événement. Sont omis : les brouillons, les alertes acquittées, les événements annulés et les événements que vous avez refusés. Le serveur envoie les alertes échues jusqu’à 10 minutes avant le démarrage du serveur. Le même interrupteur commande les deux. _Désactiver les notifications_, au même endroit, met fin à l’abonnement poussé sur le serveur et dans le navigateur; le navigateur continue d’accepter les notifications du site, de sorte qu’une nouvelle activation ne redemande rien.
 
 Paramètres → Notifications → _Afficher le nombre de messages non lus sur l’icône de l’application_ (activé par défaut) place le nombre de courriels non lus de votre boîte de réception sur l’icône d’une application installée ou de l’écran d’accueil. Les autres dossiers et les comptes partagés ne comptent pas. L’absence de courriel non lu, le paramètre désactivé et la déconnexion effacent tous ce nombre. iPhone et iPad exigent iOS 16.4, la messagerie Web ajoutée à l’écran d’accueil et les notifications autorisées pour elle. Certains lanceurs Android affichent un point au lieu du nombre. Une notification pour un nouveau courriel définit le nombre, et l’ouverture de la messagerie Web le met à jour. Lire des courriels sur un autre appareil n’envoie aucune notification : tant que vous n’ouvrez pas la messagerie Web, le nombre peut donc être trop élevé.
+
+### Report de messages {#snooze}
+
+**Reporter** masque une conversation jusqu’à l’heure que vous choisissez. Appuyez sur `b`, utilisez le bouton en forme
+d’horloge d’une ligne, le bouton **Reporter** de la barre d’outils, le menu de la conversation (sur un téléphone : **Autres
+actions**) ou la palette de commandes (*Reporter jusqu’à…*), ou déposez des conversations sur le dossier **Reportés**.
+Choisissez *Plus tard aujourd’hui* (dans trois heures), *Ce soir* (18 h), *Demain*, *Cette fin de semaine* (samedi) ou
+*La semaine prochaine* (lundi), tous à 8 h sauf les deux premiers, ou une date et une heure. Les heures suivent le fuseau horaire de votre appareil. Le report le
+plus long est d’un an. **Annuler** dans le message du bas le retire.
+
+Une conversation reportée passe dans le dossier **Reportés**, que le serveur crée au premier report et garde abonné. Chaque
+ligne y montre l’heure du retour, et la conversation ouverte la montre aussi, avec **Annuler le report**, qui la remet
+en place tout de suite. Reporter une conversation déjà reportée change son heure. Sortir un message reporté du dossier à la
+main, ou le supprimer, annule son report.
+
+C’est le serveur qui réveille le message : il revient même avec tous les onglets fermés et vous déconnecté. Il retourne dans le dossier d’où il a été reporté (la boîte de
+réception si ce dossier n’existe plus), marqué comme non lu et daté de ce moment, donc en haut de la liste. Il compte
+comme un nouveau message : le nombre de messages non lus augmente, et une notification est envoyée lorsqu’il revient dans la boîte de réception. Après un redémarrage, le serveur réveille tout de suite ce qui est arrivé à échéance pendant l’arrêt.
+
+**IMAP et autres clients.** Le dossier Reportés est un dossier ordinaire et abonné, avec l’attribut `\Snoozed` : un message
+reporté reste visible et consultable dans tous les clients, et n’est jamais perdu. Un client IMAP ne peut pas reporter de message, ni copier,
+déplacer ou ajouter du courrier dans ce dossier (le serveur répond `NO [CANNOT]`). Au réveil, le client voit le message
+quitter le dossier Reportés et un nouveau message arriver, avec un nouvel UID. Avec JMAP, la capacité est
+`urn:ietf:params:jmap:mail:snooze` : donnez à la propriété `snoozed` du message la valeur `{ "until": "<UTCDate>", "moveToMailboxId": "<id>" }` pour
+le reporter, ou `null` pour le ramener. Le report fonctionne dans votre propre compte seulement, pas dans un compte partagé.
 
 ### Rester connecté {#staying-signed-in}
 
