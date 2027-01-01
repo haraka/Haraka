@@ -351,6 +351,31 @@ describe('auth_base', () => {
             assert.deepEqual(await auth_with_backend(tc, false, { answer_after: 3, timeout: 4 }), [DENYSOFT])
         })
 
+        it('grants nothing when the plugin wraps next', async (tc) => {
+            const { plugin } = t
+            const { check_user } = plugin
+            plugin.check_user = (next, ...args) => check_user.call(plugin, (...rc) => next(...rc), ...args)
+            assert.deepEqual(await auth_with_backend(tc, true, { answer_after: 3, timeout: 2 }), [DENYSOFT])
+            assert.ok(!t.connection.relaying)
+            assert.equal(t.connection.notes.auth_user, undefined)
+        })
+
+        it('grants nothing when the plugin threw before the backend answered', () => {
+            const { connection: conn, plugin } = t
+            let answer
+            plugin.check_plain_passwd = (c, user, passwd, cb) => {
+                answer = cb
+                throw new Error('oops')
+            }
+            conn.notes.allowed_auth_methods = ['PLAIN']
+            conn.unrecognized_command_respond = () => {}
+            conn.hooks_to_run = [[plugin, 'hook_unrecognized_command']]
+            plugins.run_next_hook('unrecognized_command', conn, ['AUTH', `PLAIN ${utils.base64('\0test\0testpass')}`])
+            answer(true)
+            assert.ok(!conn.relaying)
+            assert.equal(conn.notes.auth_user, undefined)
+        })
+
         it('still accepts an answer in time', async (tc) => {
             assert.deepEqual(await auth_with_backend(tc, true, { answer_after: 1, timeout: 2 }), [235, OK])
             assert.ok(t.connection.relaying)

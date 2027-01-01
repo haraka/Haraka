@@ -139,6 +139,29 @@ need to define them:
 
   HOOK_NEXT is only available on the `unrecognized_command` hook. It instructs Haraka to run a different plugin hook. The `msg` argument must be set to the name of the hook to be run. Ex: `next(HOOK_NEXT, 'rcpt_ok');`
 
+#### When Haraka Stops Waiting
+
+Haraka stops waiting for `next()` when the plugin's timeout expires, when the client disconnects, when the transaction is reset, and when the plugin throws. (An `async` function must catch its own errors: Haraka doesn't see its rejected promise.) A plugin that does slow work can find out:
+
+- `next.signal` is an [AbortSignal](https://nodejs.org/api/globals.html#class-abortsignal) that aborts when Haraka stops waiting. It does not abort after the plugin calls `next()`.
+- `next.deadline` is when the hook will time out, in milliseconds since the epoch. It is undefined when the plugin has no timeout.
+
+```js
+export async function hook_mail(next, connection, params) {
+  const { signal } = next
+  try {
+    const res = await fetch(`https://example.com/check/${connection.remote.ip}`, { signal })
+    next(res.ok ? undefined : DENYSOFT)
+  } catch (err) {
+    if (signal.aborted) return // too late to answer
+    connection.logerror(this, err.message)
+    next()
+  }
+}
+```
+
+A plugin that calls `connection.respond()` itself must check `next.signal.aborted` first: after a timeout, the client already has its reply. A function that wraps `next` does not carry these properties, so read them before wrapping it.
+
 ## Available Hooks
 
 These are the hook and their parameters (next excluded):

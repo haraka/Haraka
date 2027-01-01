@@ -4,6 +4,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+#### Added
+
+- feat(plugins): next.signal and next.deadline tell a plugin when Haraka stops waiting
+
 #### Changed
 
 - change(outbound): a split message no longer keeps its parent in memory
@@ -54,8 +58,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix(connection): an overlong line no longer crashes a session that a plugin paused before MAIL
 
 ### [3.6.1] - 2026-12-28
-
-#### Fixed
 
 - fix(auth): AUTH exchanges start, cancel and end per RFC 4954 #3767, #3783
 - fix(auth): 504 to an unknown AUTH mechanism #3784
