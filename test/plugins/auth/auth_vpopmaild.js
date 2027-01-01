@@ -151,13 +151,13 @@ describe('check_cram_md5_passwd via vpopmaild sysadmin', () => {
     ]) {
         it(name, async () => {
             t.server = await vpopmaild((line) => {
-                if (line === 'slogin admin secret\n\r') return '+OK\r\n'
+                if (line === 'slogin admin se:cret\n\r') return '+OK\r\n'
                 if (line === 'user_info matt@example.com\n\r') {
                     return '+OK\r\nname matt\r\nclear_text_password s3cret\r\n.\r\n'
                 }
                 return '-ERR 0 unexpected\r\n'
             })
-            t.plugin.cfg.main.sysadmin = 'admin:secret'
+            t.plugin.cfg.main.sysadmin = 'admin:se:cret'
             t.connection.notes.auth_ticket = ticket
             const ok = await new Promise((resolve) =>
                 t.plugin.check_cram_md5_passwd(t.connection, 'matt@example.com', response, resolve),

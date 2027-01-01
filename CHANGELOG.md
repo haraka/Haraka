@@ -52,6 +52,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix(connection): a message sent before the reply to DATA marks an early talker, however long its lines
 - fix(connection): a late answer to DATA can't revive a session that has disconnected
 - fix(connection): an overlong line no longer crashes a session that a plugin paused before MAIL
+- fix(auth_vpopmaild): allow : in sysadmin password
 
 ### [3.6.1] - 2026-12-28
 

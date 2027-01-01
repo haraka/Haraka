@@ -149,7 +149,8 @@ export function get_plain_passwd(user, connection, cb) {
 
     const socket = this.get_vpopmaild_socket(user)
 
-    const sys = sysadmin.split(':')
+    // only the first colon separates, the password may hold others
+    const [, sys_user, sys_pass] = /^([^:]*):?(.*)$/.exec(sysadmin)
     let plain_pass = null
     let chunk_count = 0
     let user_info = ''
@@ -160,7 +161,7 @@ export function get_plain_passwd(user, connection, cb) {
         this.logdebug(`${chunk_count}\t${chunk}`)
         if (chunk_count === 1) {
             if (/^\+OK/.test(chunk)) {
-                socket.write(`slogin ${sys[0]} ${sys[1]}\n\r`)
+                socket.write(`slogin ${sys_user} ${sys_pass}\n\r`)
                 return
             }
             this.logerror('no ok to start')
