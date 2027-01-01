@@ -1,5 +1,5 @@
 ---
-sourceHash: "64643225c88e"
+sourceHash: "fcdcfff1315c"
 sections:
   "haraka-v4-user-guide": "232c0773e51c"
   "install": "7fff35a86a31"
@@ -9,7 +9,7 @@ sections:
   "mail-clients": "fe921737e3f4"
   "calendars-and-contacts": "c6dd2e824a0a"
   "files": "358e8ff5575d"
-  "webmail": "09552b2758f5"
+  "webmail": "d3c12b26ab40"
   "masked-addresses": "515d9b33e39a"
   "booking-pages": "fbc17bb098f1"
   "video-calls-in-bookings-and-meetings": "98a24f88f890"
@@ -208,6 +208,8 @@ Chaque compte a des dossiers et des fichiers, accessibles par WebDAV à `https:/
 Appuyez sur `Ctrl+K` (`⌘K` sur un Mac) pour ouvrir la palette de commandes. Tapez pour trouver une commande, puis appuyez sur `Enter` : aller à un dossier, au Calendrier, aux Contacts ou aux Fichiers, rédiger, rechercher, ouvrir les paramètres ou l’une de leurs pages, changer le thème, la couleur d’accent, la densité ou le volet de lecture, afficher les raccourcis ou se déconnecter. Les flèches parcourent la liste, `Esc` la ferme et, sans texte saisi, elle présente les dernières commandes utilisées. Dans l’éditeur de texte enrichi, `Ctrl+K` reste à l’éditeur; la palette s’ouvre depuis les autres champs. L’indicateur de stockage sous les dossiers montre la part du stockage du compte qui est utilisée. Il prend une couleur d’avertissement à partir de 80 % et une couleur d’erreur à partir de 95 %, et il est absent quand le compte n’a pas de limite de stockage.
 
 Sur un téléphone, le message ouvert a une seule barre du haut : Retour, Archiver, Supprimer, la conversation précédente et la suivante avec votre position dans la liste, et **Autres actions** (Déplacer vers, Marquer comme lu ou non lu, Ajouter un drapeau, Pourriel). **Répondre**, **Répondre à tous** et **Transférer** restent au bas de l’écran. L’en-tête d’un message montre l’expéditeur et la date; **Détails** ajoute les destinataires, le dossier et l’en-tête complet, et le menu propre à chaque message (⋯) contient sa source et le reste.
+
+Un message ouvert a une icône de bouclier dans la ligne sous l’expéditeur. Cliquez ou touchez-la, ou appuyez sur Entrée ou Espace, pour ouvrir une fiche avec les résultats SPF, DKIM et DMARC et l’indication que la dernière connexion vue par votre serveur utilisait TLS; Échap la ferme. **Détails**, dans la fiche, affiche la source du message. Les quatre états sont vérifié (DMARC réussi, ou DKIM ou SPF réussi pour le domaine de l’adresse de l’expéditeur), partiellement vérifié, échec (DMARC échoué) et aucun résultat enregistré. Votre serveur a noté ces résultats à l’arrivée du message. L’icône lit seulement le champ `Authentication-Results` du dessus, et seulement si ce serveur ou son MTA frontal l’a écrit, et seulement le champ `Received` du dessus pour TLS; un champ écrit par un expéditeur ne prouve rien. Les résultats indiquent si le domaine de l’expéditeur est authentique. Ils n’indiquent pas que le message est sûr ou digne de confiance, ni qu’il est chiffré ou privé. La ligne TLS ne couvre que le dernier saut de serveur à serveur vu par votre serveur.
 
 La messagerie Web et l’interface d’administration portent le nom de l’hôte sur lequel vous les ouvrez (`<host> mail`, `<host> admin`) : un serveur qui dessert plusieurs domaines montre donc à chacun son propre nom. Les clés `[main] title` de `webmail.ini` et `admin.ini` ne s’affichent que sur un hôte que le serveur ne dessert pas.
 

@@ -1650,6 +1650,92 @@ time,
   margin: 0;
 }
 
+.sec-btn {
+  flex: none;
+  width: var(--h-sm);
+  height: var(--h-sm);
+}
+
+.sec-btn.sec-verified,
+.sec-title.sec-verified {
+  color: var(--ok);
+}
+
+.sec-btn.sec-partial,
+.sec-title.sec-partial {
+  color: var(--warn);
+}
+
+.sec-btn.sec-failed,
+.sec-title.sec-failed {
+  color: var(--danger);
+}
+
+.sec-popover {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 12px 16px 6px;
+  overflow-y: auto;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow);
+  font-size: 13px;
+  line-height: 1.45;
+  text-align: left;
+  white-space: normal;
+}
+
+.sec-popover:focus {
+  outline: none;
+}
+
+.sec-popover p {
+  margin: 6px 0;
+}
+
+.sec-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+
+.sec-rows {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 12px;
+  margin: 10px 0;
+  padding: 8px 10px;
+  border-radius: var(--r-sm);
+  background: var(--bg2);
+  border: 1px solid var(--line);
+}
+
+.sec-rows > div {
+  display: contents;
+}
+
+.sec-rows dt {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.sec-rows dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.sec-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin: 4px -8px 0;
+}
+
 .plain-body {
   padding: 8px 16px 18px 60px;
   line-height: 1.6;
@@ -1958,6 +2044,16 @@ time,
   .recipients .link.small {
     height: 44px;
     margin: -8px 0;
+  }
+
+  .sec-btn {
+    width: 44px;
+    height: 44px;
+    margin: -8px -4px -8px -12px;
+  }
+
+  .sec-actions .link {
+    height: 44px;
   }
 
   .details {
