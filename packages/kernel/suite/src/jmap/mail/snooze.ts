@@ -16,7 +16,8 @@ export const SNOOZE_CAPABILITY = 'urn:ietf:params:jmap:mail:snooze'
 export const SNOOZE_PROPERTY = 'snoozed'
 export const SNOOZE_USE: SpecialUse = '\\Snoozed'
 
-const SNOOZE_MAILBOX = 'Snoozed'
+/** The name of the snoozed mailbox; a folder of this name takes the role, so filing mail into it is refused too. */
+export const SNOOZE_MAILBOX = 'Snoozed'
 /** The metadata object type holding one record per snoozed email, keyed by its EMAILID. */
 const SNOOZE_TYPE = 'Snooze'
 
@@ -52,6 +53,19 @@ export const newSnooze = (account: JmapAccount, emailId: MessageId, until: numbe
   returnMailboxId: mailbox,
   returnMailbox: (account.view.mailboxes.get(mailbox) as MailboxInfo).name,
 })
+
+/**
+ * Whether `name` (or a `:specialuse` of `\\Snoozed`) would file into the snoozed mailbox of an account with `boxes`.
+ * Only snoozing fills that mailbox: a message put there another way has no wake time and stays.
+ */
+export function isSnoozedTarget(
+  name: string,
+  specialUse: string | null | undefined,
+  boxes: readonly { readonly name: string; readonly specialUse: readonly string[] }[],
+): boolean {
+  if (specialUse?.toLowerCase() === SNOOZE_USE.toLowerCase()) return true
+  return name === SNOOZE_MAILBOX || boxes.some((m) => m.name === name && m.specialUse.includes(SNOOZE_USE))
+}
 
 /** The snoozed mailbox of the account, if one exists. */
 export const snoozedMailbox = (account: JmapAccount): MailboxInfo | undefined =>

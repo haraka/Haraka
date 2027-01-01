@@ -10,7 +10,7 @@ import vm from 'node:vm'
 import type { AccountId, JsonValue, QueueId } from 'haraka/core'
 import { createDeliverService, type RecipientOutcome } from '#deliver'
 import type { QueueItem } from 'haraka/queue'
-import { createMemoryBlobStore, uidRange } from '#store'
+import { type AccountStore, createMemoryBlobStore, uidRange } from '#store'
 import { memoryDirectory } from '../deliver/support/directory.ts'
 import { counts, logger, makeItem, memoryStore, stored } from '../deliver/support/harness.ts'
 import { memoryQueue } from '../deliver/support/memory-queue.ts'
@@ -138,6 +138,60 @@ if header :matches "subject" "*?" { addflag "\\\\Flagged"; fileinto :create "Foo
     const o = await s.deliver(mail())
     assert.equal(o.outcome === 'stored' && o.mailbox.name, 'Food/Lunch')
     assert.deepEqual(await counts(s.store, 'alice'), { 'Food/Lunch': 1 })
+  })
+
+  it('keeps in the INBOX a fileinto of the snoozed mailbox, by name, special use or reserved name, and logs it', async () => {
+    const s = setup()
+    await s.store.ensureAccount('alice' as AccountId)
+    const account = await s.store.open('alice' as AccountId)
+    await account.createMailbox('Later', { specialUse: ['\\Snoozed'] }, { protocol: 'admin', session: null })
+    await account.close()
+    for (const script of [
+      'require ["fileinto", "mailbox"]; fileinto "Later";',
+      'require ["fileinto", "special-use"]; fileinto :specialuse "\\\\Snoozed" "Anywhere";',
+      'require ["fileinto", "mailbox"]; fileinto :create "Snoozed";',
+    ]) {
+      await s.activate(script)
+      const o = await s.deliver(mail())
+      assert.equal(o.outcome === 'stored' && o.mailbox.name, 'INBOX', script)
+    }
+    assert.deepEqual(await counts(s.store, 'alice'), { INBOX: 3 })
+    assert.equal(s.lines.filter((l) => l.includes('the snoozed mailbox takes no filed mail, kept in INBOX')).length, 3)
+  })
+
+  it("keeps a fileinto of another user's snoozed mailbox, which posting rights do not open", async () => {
+    let shared: AccountStore | undefined
+    const store = memoryStore()
+    await store.ensureAccount('bob' as AccountId)
+    const bob = await store.open('bob' as AccountId)
+    const later = await bob.createMailbox('Later', { specialUse: ['\\Snoozed'] }, { protocol: 'admin', session: null })
+    const s = setup(
+      {},
+      undefined,
+      {},
+      {
+        shared: {
+          target: async (_principal, name) => {
+            if (name !== 'Other Users/bob/Later') return 'personal'
+            shared = await store.open('bob' as AccountId)
+            return {
+              view: shared as never,
+              mailbox: later.id,
+              owner: { id: 'bob', account: 'bob', quota: null } as never,
+            }
+          },
+        },
+      },
+      store,
+    )
+    await s.activate('require "fileinto"; fileinto "Other Users/bob/Later";')
+    const o = await s.deliver(mail())
+    assert.equal(o.outcome === 'stored' && o.mailbox.name, 'INBOX')
+    assert.deepEqual(await counts(s.store, 'alice'), { INBOX: 1 })
+    assert.deepEqual(await counts(s.store, 'bob'), {})
+    assert.ok(s.lines.some((l) => l.includes('the snoozed mailbox takes no filed mail, kept')))
+    await bob.close()
+    await shared?.close()
   })
 
   it('discards and rejects', async () => {

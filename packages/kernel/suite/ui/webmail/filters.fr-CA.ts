@@ -45,6 +45,8 @@ const fr: Translation<typeof filters.en> = {
   'rule.default': 'Règle {n}',
   'rule.label': 'Règle {n}',
   'rule.name': 'Nom de la règle',
+  'rule.snoozed':
+    'Cette règle classe les messages dans le dossier Reportés, que seul le report peut remplir. Choisissez un autre dossier.',
   'rule.on': 'Activée',
   'rule.when': 'Quand',
   'rule.match': 'Correspondance',

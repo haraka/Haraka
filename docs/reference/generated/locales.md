@@ -32,7 +32,7 @@ The locales with a catalog. Any `fr` or `fr-*` tag resolves to `fr-CA`; any othe
 
 ## Namespaces
 
-67 namespaces and 3,304 keys in English. A namespace is `agent` until people of the community review its French and record it in `docs/l10n/fr-CA/review.json` ([how to review](../../dev/localization.md#review-a-translation)).
+67 namespaces and 3,305 keys in English. A namespace is `agent` until people of the community review its French and record it in `docs/l10n/fr-CA/review.json` ([how to review](../../dev/localization.md#review-a-translation)).
 
 | Namespace | Keys | fr-CA review | Module |
 | --- | --- | --- | --- |
@@ -85,7 +85,7 @@ The locales with a catalog. Any `fr` or `fr-*` tag resolves to `fr-CA`; any othe
 | `webmail-core` | 5 | agent | [suite/ui/webmail/core.i18n.ts](../../../packages/kernel/suite/ui/webmail/core.i18n.ts) |
 | `webmail-dialogs` | 9 | agent | [suite/ui/webmail/dialogs.i18n.ts](../../../packages/kernel/suite/ui/webmail/dialogs.i18n.ts) |
 | `webmail-files` | 207 | agent | [suite/src/webmail/files.i18n.ts](../../../packages/kernel/suite/src/webmail/files.i18n.ts) |
-| `webmail-filters` | 80 | agent | [suite/ui/webmail/filters.i18n.ts](../../../packages/kernel/suite/ui/webmail/filters.i18n.ts) |
+| `webmail-filters` | 81 | agent | [suite/ui/webmail/filters.i18n.ts](../../../packages/kernel/suite/ui/webmail/filters.i18n.ts) |
 | `webmail-folders` | 7 | agent | [suite/src/webmail/folders.i18n.ts](../../../packages/kernel/suite/src/webmail/folders.i18n.ts) |
 | `webmail-jmap` | 3 | agent | [suite/src/webmail/jmap/client.i18n.ts](../../../packages/kernel/suite/src/webmail/jmap/client.i18n.ts) |
 | `webmail-keys` | 65 | agent | [suite/src/webmail/keys.i18n.ts](../../../packages/kernel/suite/src/webmail/keys.i18n.ts) |

@@ -91,6 +91,7 @@ import {
   type ScriptStore,
   type SieveMethodContext,
   sieveCapabilities,
+  refuseSnoozedFileinto,
   sieveMethods,
 } from '#sieve'
 import type { AccountResolver } from './standard.ts'
@@ -729,6 +730,7 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
       : []),
     ...sieveMethods({
       scripts: sieveScripts,
+      refuse: refuseSnoozedFileinto(opts.store),
       methodError: (type, description) => new MethodError(type as MethodErrorType, description),
       async upload(ctx: SieveMethodContext, bytes: Uint8Array) {
         const account = await openAccount((ctx as MethodContext).principal)

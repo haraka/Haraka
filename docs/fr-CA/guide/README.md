@@ -1,5 +1,5 @@
 ---
-sourceHash: "3c094629bf79"
+sourceHash: "2d41942e2f2e"
 sections:
   "haraka-v4-user-guide": "232c0773e51c"
   "install": "7fff35a86a31"
@@ -9,7 +9,7 @@ sections:
   "mail-clients": "fe921737e3f4"
   "calendars-and-contacts": "c6dd2e824a0a"
   "files": "358e8ff5575d"
-  "webmail": "1717907f4bad"
+  "webmail": "8b24f455d0d3"
   "masked-addresses": "515d9b33e39a"
   "booking-pages": "fbc17bb098f1"
   "video-calls-in-bookings-and-meetings": "98a24f88f890"
@@ -240,7 +240,7 @@ reporté reste visible et consultable dans tous les clients, et n’est jamais p
 déplacer ou ajouter du courrier dans ce dossier (le serveur répond `NO [CANNOT]`). Au réveil, le client voit le message
 quitter le dossier Reportés et un nouveau message arriver, avec un nouvel UID. Avec JMAP, la capacité est
 `urn:ietf:params:jmap:mail:snooze` : donnez à la propriété `snoozed` du message la valeur `{ "until": "<UTCDate>", "moveToMailboxId": "<id>" }` pour
-le reporter, ou `null` pour le ramener. Le report fonctionne dans votre propre compte seulement, pas dans un compte partagé.
+le reporter, ou `null` pour le ramener. Le report fonctionne dans votre propre compte seulement, pas dans un compte partagé. Un script Sieve ne peut pas classer de courrier dans le dossier Reportés (`fileinto "Snoozed"`, le nom du dossier ou son usage `\\Snoozed`). ManageSieve, JMAP et l’éditeur de filtres des paramètres refusent un tel script en donnant la raison, et l’éditeur de règles n’offre pas le dossier. Un script enregistré plus tôt qui le fait laisse le message dans la boîte de réception et consigne une ligne au journal, car un message classé là n’a pas d’heure de retour et rien ne le réveillerait.
 
 ### Rester connecté {#staying-signed-in}
 

@@ -38,6 +38,10 @@ export interface Rule {
 
 export const MARKER = '# Haraka webmail filters v1'
 
+/** Whether an enabled rule files into one of `paths` (the snoozed folder, which only snoozing fills). */
+export const movesInto = (rule: Rule, paths: ReadonlySet<string>): boolean =>
+  rule.enabled && rule.actions.some((a) => a.kind === 'move' && paths.has(a.mailbox))
+
 /** RFC 5228 §2.4.2: backslash and double quote are the only escapes. */
 export const quote = (s: string): string => `"${s.replace(/[\\"]/g, '\\$&')}"`
 

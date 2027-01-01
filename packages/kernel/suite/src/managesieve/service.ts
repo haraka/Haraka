@@ -1,7 +1,7 @@
 import { saslServiceRef } from '#auth'
 import { schema } from '@haraka/config/schema'
 import { EXTENSIONS } from '@haraka/sieve'
-import { metadataScriptStore, sieveScriptStoreRef } from '#sieve'
+import { metadataScriptStore, refuseSnoozedFileinto, sieveScriptStoreRef } from '#sieve'
 import { storeServiceRef } from '#store'
 import type { HarakaService, ListenSpec, ServiceFactory } from 'haraka'
 import { managesieveConfigShape } from './config.ts'
@@ -33,7 +33,9 @@ export const managesieveService: ServiceFactory = async (ctx): Promise<HarakaSer
       maxNameBytes: cfg.scripts.max_name,
     })
   const extensions = cfg.main.extensions.filter(Boolean)
+  const store = ctx.services.find(storeServiceRef)
   const handler = createManageSieveHandler({
+    ...(store && { refuse: refuseSnoozedFileinto(store) }),
     sasl,
     scripts,
     me: ctx.me,

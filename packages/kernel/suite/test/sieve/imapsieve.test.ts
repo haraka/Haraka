@@ -95,6 +95,25 @@ describe('RFC 6785 IMAP Sieve runner', () => {
     assert.equal(sent.length, 1)
     assert.equal(lines.filter((l) => l.includes('(rate limit)')).length, 1)
   })
+  it('does not file into the snoozed mailbox: the message stays where it is, and the log says so', async () => {
+    const store = memoryStore()
+    await store.ensureAccount(ACCOUNT)
+    const scripts = metadataScriptStore(store)
+    const { log, lines } = logger()
+    const runner = createImapSieveRunner({ scripts, store, me: 'mail.example.com', log, send: async () => {} })
+    await scripts.put(ACCOUNT, 'n', 'require ["imapsieve", "fileinto"]; fileinto "Later";')
+    const s = await store.open(ACCOUNT)
+    await s.createMailbox('Later', { specialUse: ['\\Snoozed'] }, { protocol: 'admin', session: null })
+    const inbox = (await s.mailboxes()).find((b) => b.name === 'INBOX') as MailboxInfo
+    await s.setMetadata(inbox.id, [{ name: IMAPSIEVE_PRIVATE_ENTRY, value: enc.encode('n') }])
+    await s.close()
+    const { uid } = await appendMsg(store, 'INBOX', 'Subject: x\n\nx')
+    await runner.handle({ account: ACCOUNT, user: 'alice', email: null, mailbox: inbox, uids: [uid], cause: 'APPEND' })
+    assert.deepEqual(await readBox(store, 'Later'), [])
+    assert.equal((await readBox(store, 'INBOX')).length, 1)
+    assert.ok(lines.some((l) => l.includes('the snoozed mailbox takes no filed mail')))
+  })
+
   it('runs mailbox /private/imapsieve/script on APPEND, COPY, and FLAG with imap.* environment', async () => {
     const store = memoryStore()
     await store.ensureAccount(ACCOUNT)

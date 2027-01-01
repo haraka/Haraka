@@ -43,6 +43,7 @@ export const filters = defineNamespace('webmail-filters', {
   'rule.default': 'Rule {n}',
   'rule.label': 'Rule {n}',
   'rule.name': 'Rule name',
+  'rule.snoozed': 'This rule files mail into the Snoozed folder, which only snoozing can fill. Choose another folder.',
   'rule.on': 'On',
   'rule.when': 'When',
   'rule.match': 'Match',

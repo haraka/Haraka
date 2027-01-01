@@ -360,7 +360,7 @@ snoozed message stays visible and searchable in every client and is never lost. 
 cannot copy, move or append mail into that folder (the server answers `NO [CANNOT]`). When the message wakes, the
 client sees it leave the Snoozed folder and a new message arrive, with a new UID. Over JMAP the capability is
 `urn:ietf:params:jmap:mail:snooze`: set the Email property `snoozed` to `{ "until": "<UTCDate>", "moveToMailboxId": "<id>" }` to
-snooze, or to `null` to bring the message back. Snooze works in your own account only, not in a shared one.
+snooze, or to `null` to bring the message back. Snooze works in your own account only, not in a shared one. A Sieve script cannot file mail into the Snoozed folder (`fileinto "Snoozed"`, the folder's name or its `\\Snoozed` use). ManageSieve, JMAP and the filter editor in Settings refuse such a script with a reason, and the rule editor does not offer the folder. A script stored earlier that does it keeps the message in the Inbox and writes a line to the log, because mail filed there has no wake time and nothing would wake it.
 
 ### Staying signed in
 

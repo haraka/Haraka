@@ -105,7 +105,7 @@ function SnoozeDialog({
           />
         </label>
         {problem === null ? null : (
-          <p class="snooze-problem" role="alert">
+          <p class="field-error" role="alert">
             {problem}
           </p>
         )}

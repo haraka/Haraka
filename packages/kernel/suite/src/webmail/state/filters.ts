@@ -75,6 +75,12 @@ export async function deleteScript(client: JmapClient, id: Id): Promise<void> {
   if (err) throw failure(err)
 }
 
+const SNOOZED_NAME = 'Snoozed'
+
+/** The folder paths a `fileinto` may not name: the snoozed folder, and the reserved name the server gives it. */
+export const snoozedPaths = (mailboxes: readonly Mailbox[]): ReadonlySet<string> =>
+  new Set([SNOOZED_NAME, ...mailboxes.filter((m) => m.role === 'snoozed').map((m) => mailboxPath(mailboxes, m.id))])
+
 /** The folder path Sieve's fileinto names: the mailbox names from the top, joined with "/" (the store's separator). */
 export function mailboxPath(mailboxes: readonly Mailbox[], id: Id): string {
   const byId = new Map(mailboxes.map((m) => [m.id, m]))

@@ -1,6 +1,7 @@
 import type { AccountId, Cancellable } from 'haraka/core'
 import { compile, EXTENSIONS } from '@haraka/sieve'
 import { DEFAULT_RUN_LIMITS } from '@haraka/sieve'
+import type { ScriptRefusal } from './snoozed.ts'
 import { ScriptError, type ScriptStore, type StoredScript } from './storage.ts'
 
 /** RFC 9661 §1.2.1. */
@@ -26,6 +27,8 @@ export interface SieveJmapOptions {
   upload(ctx: SieveMethodContext, bytes: Uint8Array): Promise<string>
   /** A blob this account may read, or null. */
   download(ctx: SieveMethodContext, blobId: string): Promise<Uint8Array | null>
+  /** Refuses a script that compiles but may not be stored (`invalidSieve` with the reason). */
+  readonly refuse?: ScriptRefusal
   /** Builds the server's method-level error (`haraka-suite/jmap` `MethodError`), so dispatch reports it as is. */
   methodError(type: string, description?: string): Error
 }
@@ -81,6 +84,8 @@ export function sieveMethods(opts: SieveJmapOptions): [string, { capability: str
     if (!text) return { type: 'invalidSieve', description: 'the script is empty' }
     const c = compile(text, extensions ? { extensions } : {})
     if (!c.ok) return { type: 'invalidSieve', description: c.error.message }
+    const refused = await opts.refuse?.(ctx.principal.accountId, c.script, ctx.signal)
+    if (refused) return { type: 'invalidSieve', description: refused }
     return text
   }
 

@@ -14,6 +14,7 @@ import { type CompiledScript, compile, type CompileResult, IMAPSIEVE_EXTENSIONS 
 import { REDIRECT_HEADER } from './forward.ts'
 import { DEFAULT_RUN_LIMITS, lookupNotifyMethod, notifyScheme, type RunLimits, run } from '@haraka/sieve'
 import { fieldValue, SieveMessage } from '@haraka/sieve'
+import { isSnoozedTarget } from '../jmap/mail/snooze.ts'
 import { readSieveMetadata } from './metadata.ts'
 import { type NotifyMethodHandler, notifyMessage, notifyRefusal } from '@haraka/sieve'
 import type { ScriptStore } from './storage.ts'
@@ -347,6 +348,11 @@ export function createImapSieveRunner(opts: ImapSieveOptions): ImapSieveRunner {
 
             for (const a of result.actions) {
               if (a.action === 'fileinto') {
+                if (isSnoozedTarget(a.mailbox, a.specialUse, boxes)) {
+                  opts.log.warn(`imapsieve: fileinto "${a.mailbox}": the snoozed mailbox takes no filed mail`)
+                  keepFlags ??= a.flags
+                  continue
+                }
                 const target = await resolveTargetMailbox(store, boxes, a.mailbox, a.specialUse, a.create, signal)
                 if (!target) {
                   opts.log.warn(`imapsieve: fileinto mailbox "${a.mailbox}" does not exist`)
