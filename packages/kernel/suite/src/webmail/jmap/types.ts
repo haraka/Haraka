@@ -29,6 +29,8 @@ export const CAPABILITY = {
   booking: 'https://harakamail.com/jmap/booking',
   /** draft-ietf-jmap-filenode §2.1 (experimental). */
   filenode: 'urn:ietf:params:jmap:filenode',
+  /** draft-ietf-extra-email-snooze (expired): the `snoozed` Email property and mailbox role. */
+  snooze: 'urn:ietf:params:jmap:mail:snooze',
 } as const
 
 export interface CoreCapability {
@@ -168,6 +170,13 @@ export interface Email {
   readonly 'header:List-Unsubscribe:asURLs'?: readonly string[] | null
   readonly 'header:Authentication-Results:all'?: readonly string[] | null
   readonly 'header:Received:all'?: readonly string[] | null
+  /** When a message in the Snoozed folder returns; null elsewhere. Asked for only with the snooze capability. */
+  readonly snoozed?: Snoozed | null
+}
+
+export interface Snoozed {
+  readonly until: UTCDate
+  readonly moveToMailboxId: Id | null
 }
 
 export interface Thread {

@@ -34,6 +34,8 @@ import { DecryptedBody, SmimeBanner, useSmime } from './smime.tsx'
 import { dropdown } from './shell.tsx'
 import { contextMenu, type MenuEntry, openInNewTab } from './menu.tsx'
 import { SecurityBadge, SecurityCard } from './security.tsx'
+import { openSnooze, SnoozeBanner, SnoozeTools } from './snooze.tsx'
+import { snooze } from '../../src/webmail/snooze.i18n.ts'
 import { useSource } from './source.tsx'
 
 export function Toolbar({ onMove }: { onMove: () => void }): JSX.Element {
@@ -153,6 +155,7 @@ function ActionButtons({ onMove, more }: { onMove: () => void; more?: readonly M
           </button>
         </>
       ) : null}
+      <SnoozeTools />
       {rights.maySetKeywords ? <ToolButton extra icon="flag" label={t('action.flag')} keys="s" onClick={flag} /> : null}
       {rights.maySetSeen ? (
         <ToolButton
@@ -197,6 +200,14 @@ function MoreActions({ onMove }: { onMove: () => void }): JSX.Element | null {
   const { rights, spam, anyUnread, allFlagged, act, markSpam, flag } = useMailActions()
   const items: MenuEntry[] = [
     rights.mayRemoveItems && { label: t('action.moveTo'), icon: 'move', run: onMove },
+    rights.mayRemoveItems &&
+      model.maxSnooze > 0 && { label: snooze.t('action.snooze'), icon: 'snooze', run: () => openSnooze(model) },
+    rights.mayRemoveItems &&
+      model.inSnoozed && {
+        label: snooze.t('action.unsnooze'),
+        icon: 'undo',
+        run: act(() => model.unsnooze()),
+      },
     rights.maySetSeen && {
       label: anyUnread ? t('action.markRead') : t('action.markUnread'),
       icon: 'unread',
@@ -383,6 +394,7 @@ export function Reader({ onBack, onMove }: { onBack: () => void; onMove: () => v
           <Icon name="external" label={t('reader.newTab')} />
         </button>
       </header>
+      <SnoozeBanner email={emails.find((e) => e.snoozed)} />
       {waiting ? <div class="loading">{t('loading')}</div> : null}
       {(waiting && emails.length > 1 ? [] : emails).map((e) => {
         const isOpen = e === last || expanded.has(e.id) || e.bodyValues === undefined

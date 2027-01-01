@@ -10,6 +10,8 @@ import { type AppContext, saveBlob } from './hooks.ts'
 import { mail } from './mail.i18n.ts'
 import { copyText, linkTo, type MenuEntry, openInNewTab } from './menu.tsx'
 import { shell } from './shell.i18n.ts'
+import { openSnooze } from './snooze.tsx'
+import { snooze } from '../../src/webmail/snooze.i18n.ts'
 import { replySource } from './smime.tsx'
 
 export type ReplyMode = 'reply' | 'all' | 'forward'
@@ -127,6 +129,19 @@ export function rowMenu(ctx: AppContext, row: Row, showSource: () => void): Menu
       run: () => act(model.remove(targets)),
     },
     rights.mayRemoveItems && { label: mail.t('action.moveTo'), icon: 'move', items: moveItems(ctx, targets) },
+    rights.mayRemoveItems &&
+      model.maxSnooze > 0 && {
+        label: snooze.t('action.snooze'),
+        icon: 'snooze',
+        hint: 'b',
+        run: () => openSnooze(model, targets),
+      },
+    rights.mayRemoveItems &&
+      role === 'snoozed' && {
+        label: snooze.t('action.unsnooze'),
+        icon: 'undo',
+        run: () => act(model.unsnooze(targets)),
+      },
     '-',
     rights.maySetSeen && {
       label: anyUnread ? mail.t('action.markRead') : mail.t('action.markUnread'),
@@ -173,7 +188,10 @@ export function moveItems(ctx: AppContext, targets: readonly Id[]): MenuEntry[] 
   const { model } = ctx
   const s = model.state
   return s.tree
-    .filter((t) => t.mailbox.id !== s.view.mailboxId && t.mailbox.myRights?.mayAddItems !== false)
+    .filter(
+      (t) =>
+        t.mailbox.id !== s.view.mailboxId && t.mailbox.role !== 'snoozed' && t.mailbox.myRights?.mayAddItems !== false,
+    )
     .map((t) => ({
       label: `${'  '.repeat(t.depth)}${folderLabel(t.mailbox)}`,
       run: () => model.move(targets, t.mailbox.id).catch((err) => model.notify(errorText(err), true)),

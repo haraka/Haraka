@@ -51,10 +51,13 @@ export async function devServer(opts: DevServerOptions = {}): Promise<DevServer>
     },
     log,
   )
-  const fresh = (count: number, files = true, defaultLanguage?: string, calendar = false): JmapFake => {
+  // what a test moved the server's snooze clock on by (`/__test/clock`)
+  let skew = 0
+  const fresh = (count: number, files = true, defaultLanguage?: string, calendar = false, snooze = false): JmapFake => {
     const f = new JmapFake({
       ...(files ? {} : { files: false as const }),
       ...(calendar ? { calendar } : {}),
+      ...(snooze ? { snooze } : {}),
       imageProxy: images,
       ...(defaultLanguage ? { defaultLanguage } : {}),
       users: [
@@ -65,6 +68,8 @@ export async function devServer(opts: DevServerOptions = {}): Promise<DevServer>
       ],
     })
     seed(f, 'alice@example.com', count, Date.parse('2026-11-28T12:00:00Z'))
+    skew = 0
+    f.account().now = () => Date.now() + skew
     return f
   }
   const ctx = { config, log, services: undefined, kernel: undefined, signal: undefined } as unknown as ServiceContext
@@ -86,16 +91,17 @@ export async function devServer(opts: DevServerOptions = {}): Promise<DevServer>
   // Test-only controls for the Playwright run: reset the mailbox, deliver a message, read the outbox.
   async function testHook(path: string, req: Request): Promise<Response> {
     if (path === '/__test/reset') {
-      const { count, files, defaultLanguage, calendar, quotaPercent } = (await req.json()) as {
+      const { count, files, defaultLanguage, calendar, snooze, quotaPercent } = (await req.json()) as {
         count?: number
         files?: boolean
         defaultLanguage?: string
         calendar?: boolean
+        snooze?: boolean
         /** The share of the mail storage limit the mailbox uses; `false` leaves quotas out. */
         quotaPercent?: number | false
       }
       fake.close()
-      fake = fresh(count ?? opts.count ?? 60, files, defaultLanguage, calendar)
+      fake = fresh(count ?? opts.count ?? 60, files, defaultLanguage, calendar, snooze)
       if (quotaPercent === false) fake.quota = false
       else if (quotaPercent !== undefined) {
         const used = [...fake.account().emails.values()].reduce((n, e) => n + e.size, 0)
@@ -142,6 +148,12 @@ export async function devServer(opts: DevServerOptions = {}): Promise<DevServer>
         ...(received ? { received } : {}),
       })
       return Response.json({ id: e.id })
+    }
+    // Moves the snooze clock on, then wakes what is due (the server's waker, run on demand).
+    if (path === '/__test/wake') {
+      const { advanceMs } = (await req.json()) as { advanceMs?: number }
+      skew += advanceMs ?? 0
+      return Response.json({ woken: fake.wake() })
     }
     if (path === '/__test/pixel.png') {
       pixelFetches += 1

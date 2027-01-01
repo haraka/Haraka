@@ -60,10 +60,21 @@ export const snoozedMailbox = (account: JmapAccount): MailboxInfo | undefined =>
 const inbox = (account: JmapAccount): MailboxInfo | undefined =>
   [...account.view.mailboxes.values()].find((m) => m.name === 'INBOX')
 
-/** Every live record of the account, by EMAILID. */
-export async function snoozes(account: JmapAccount, signal?: Cancellable): Promise<Map<MessageId, Snooze>> {
+const known = new WeakMap<JmapAccount, { readonly at: bigint; readonly records: ReadonlyMap<MessageId, Snooze> }>()
+
+/**
+ * Every live record of the account, by EMAILID, read again only after the view saw a metadata change: an Email/get
+ * that lists mail asks on every call. A caller must not change the map.
+ */
+export async function snoozes(account: JmapAccount, signal?: Cancellable): Promise<ReadonlyMap<MessageId, Snooze>> {
+  await account.view.sync(signal)
+  const at = account.view.metadataAt
+  const cached = known.get(account)
+  if (cached?.at === at) return cached.records
   const live = await account.live(SNOOZE_TYPE, signal)
-  return new Map([...live.values()].map((o) => [o.id as MessageId, asSnooze(o)]))
+  const records = new Map([...live.values()].map((o) => [o.id as MessageId, asSnooze(o)]))
+  known.set(account, { at, records })
+  return records
 }
 
 /** The earliest wake time of the account's records, read without opening its mail view. */

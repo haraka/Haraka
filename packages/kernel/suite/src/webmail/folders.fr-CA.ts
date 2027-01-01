@@ -8,5 +8,6 @@ const fr: Translation<typeof folders.en> = {
   'role.trash': 'Corbeille',
   'role.junk': 'Pourriels',
   'role.archive': 'Archives',
+  'role.snoozed': 'Reportés',
 }
 export default fr

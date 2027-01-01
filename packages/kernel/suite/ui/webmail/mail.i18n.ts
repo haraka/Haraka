@@ -54,6 +54,7 @@ export const mail = defineNamespace('webmail-mail', {
   'list.empty.drafts': 'No drafts',
   'list.empty.sent': 'Nothing sent yet',
   'list.empty.archive': 'Nothing archived',
+  'list.empty.snoozed': 'Nothing snoozed. Snoozed mail comes back here at the time you chose.',
   'list.hint.compose': 'Compose',
   'list.hint.search': 'Search',
   'list.hint.shortcuts': 'Shortcuts',

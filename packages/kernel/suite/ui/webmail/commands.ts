@@ -19,6 +19,8 @@ import type { AppContext } from './hooks.ts'
 import { roleIcon } from './icons.tsx'
 import { palette } from './palette.i18n.ts'
 import { settingsTabs } from './settings.tsx'
+import { snooze } from '../../src/webmail/snooze.i18n.ts'
+import { openSnooze } from './snooze.tsx'
 import { settingsText } from './settings.i18n.ts'
 import { shell } from './shell.i18n.ts'
 import { COMPOSE_WINDOW_LABEL, COMPOSE_WINDOWS, composeWindow, setComposeWindow } from './theme.ts'
@@ -47,6 +49,37 @@ const keys = (...groups: KeyGroups): string => shortcutKeys(groups)
 /** A group of commands, in the order the palette lists them. A feature adds its commands by adding a function here. */
 type Provider = (env: CommandEnv) => PaletteCommand[]
 
+/** Snooze the conversation the toolbar acts on, and bring back what is snoozed; only where the account can snooze. */
+function snoozeCommands(app: AppContext): PaletteCommand[] {
+  const { model } = app
+  if (model.maxSnooze <= 0 || !model.rights.mayRemoveItems) return []
+  const group = shell.t('app.mail')
+  const keywords = snooze.t('kw.snooze')
+  return [
+    {
+      id: 'snooze',
+      title: snooze.t('action.snoozeUntil'),
+      keywords,
+      group,
+      icon: 'snooze',
+      hint: keys(['b']),
+      run: () => openSnooze(model),
+    },
+    ...(model.inSnoozed
+      ? [
+          {
+            id: 'unsnooze',
+            title: snooze.t('action.unsnooze'),
+            keywords,
+            group,
+            icon: 'undo',
+            run: () => model.unsnooze(),
+          },
+        ]
+      : []),
+  ]
+}
+
 const mailCommands: Provider = ({ app, search }) => {
   const group = shell.t('app.mail')
   return [
@@ -59,6 +92,7 @@ const mailCommands: Provider = ({ app, search }) => {
       hint: keys(['c']),
       run: () => app.compose(emptyDraft(app.own.state.identities[0])),
     },
+    ...snoozeCommands(app),
     {
       id: 'search',
       title: shell.t('search.mail'),

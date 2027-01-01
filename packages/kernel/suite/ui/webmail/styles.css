@@ -2669,6 +2669,78 @@ button.pending-action:focus-visible {
   color: var(--fg);
 }
 
+.snooze-options {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.snooze-option {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  min-height: var(--h-md);
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--fg);
+  text-align: left;
+}
+
+.snooze-option:hover,
+.snooze-option:focus-visible {
+  background: var(--bg2);
+}
+
+.snooze-custom {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.snooze-custom label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.snooze-problem {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--danger);
+}
+
+.snooze-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--accent);
+}
+
+.snooze-banner {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+
+.snooze-banner .icon {
+  width: 16px;
+  height: 16px;
+  color: var(--accent);
+}
+
 .dialog.palette {
   width: min(640px, 94vw);
   max-height: min(70vh, 560px);

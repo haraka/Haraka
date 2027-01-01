@@ -7,7 +7,7 @@ import { expect, type APIRequestContext, type Page } from '@playwright/test'
 export async function reset(
   request: APIRequestContext,
   count = 60,
-  options: { defaultLanguage?: string; calendar?: boolean; quotaPercent?: number | false } = {},
+  options: { defaultLanguage?: string; calendar?: boolean; snooze?: boolean; quotaPercent?: number | false } = {},
 ): Promise<void> {
   const r = await request.post('/__test/reset', { data: { count, ...options } })
   expect(r.ok()).toBe(true)

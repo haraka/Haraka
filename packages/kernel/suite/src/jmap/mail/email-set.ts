@@ -189,7 +189,7 @@ export function emailSetMethods(resolve: AccountResolver, opts: EmailSetOptions)
     }
     const flagOps = new Map<string, { mailbox: MailboxId; change: FlagChange; uids: number[]; ids: string[] }>()
     let moves: { rawId: string; rec: EmailRec; add: MailboxId[]; remove: Copy[] }[] = []
-    let records: Map<MessageId, Snooze> | undefined
+    let records: ReadonlyMap<MessageId, Snooze> | undefined
     /** Snooze records to write before the moves, and the emails whose record goes once their move succeeded. */
     const snoozeWrites = new Map<MessageId, Snooze>()
     const snoozeRaw = new Map<MessageId, string>()
@@ -209,11 +209,13 @@ export function emailSetMethods(resolve: AccountResolver, opts: EmailSetOptions)
         const current = {
           keywords: keywordsObject(account, rec),
           mailboxIds: mailboxIdsObject(rec),
-          ...(snoozing ? { [SNOOZE_PROPERTY]: snoozedProperty(account, rec, records as Map<MessageId, Snooze>) } : {}),
+          ...(snoozing
+            ? { [SNOOZE_PROPERTY]: snoozedProperty(account, rec, records as ReadonlyMap<MessageId, Snooze>) }
+            : {}),
         }
         const next = applyPatch(current, patch)
         if (snoozing) {
-          const known = (records as Map<MessageId, Snooze>).get(rec.id)
+          const known = (records as ReadonlyMap<MessageId, Snooze>).get(rec.id)
           const inSnoozed = snoozedCopies(account, rec)
           const value = next[SNOOZE_PROPERTY]
           if (value === undefined || value === null) {

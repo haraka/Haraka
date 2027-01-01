@@ -50,6 +50,7 @@ import { refreshPush } from './notifications.tsx'
 import { onReturn, pageVisible } from './page-return.ts'
 import { Reader, Toolbar } from './reader.tsx'
 import { ScheduledView } from './scheduled.tsx'
+import { openSnooze, SnoozeHost } from './snooze.tsx'
 import { Settings } from './settings.tsx'
 import { UploadTray } from './upload-tray.tsx'
 import { ShareHost } from './sharing.tsx'
@@ -669,6 +670,7 @@ export function App({
             return mail.markAllRead(folder.id)
         },
         spam: () => model.markSpam(),
+        snooze: () => openSnooze(model),
         search: () => search.current?.focus(),
         compose: () => openCompose(emptyDraft(s.identities[0])),
         help: () => setDialog('help'),
@@ -863,6 +865,7 @@ export function App({
         <ShareHost />
         <MenuHost />
         <AskHost />
+        <SnoozeHost />
         <UploadTray />
         <ToastView />
         <PendingSendToasts pending={pending} />

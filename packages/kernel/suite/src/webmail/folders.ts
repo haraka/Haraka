@@ -9,6 +9,7 @@ const ROLE_KEYS = {
   trash: 'role.trash',
   junk: 'role.junk',
   archive: 'role.archive',
+  snoozed: 'role.snoozed',
 } as const
 
 /** The names the store gives its default folders (`store.ini [defaults] mailboxes`). */
@@ -19,6 +20,7 @@ const DEFAULT_NAMES: Readonly<Record<keyof typeof ROLE_KEYS, readonly string[]>>
   trash: ['trash'],
   junk: ['junk'],
   archive: ['archive'],
+  snoozed: ['snoozed'],
 }
 
 /**

@@ -16,6 +16,7 @@ export type Command =
   | 'markUnread'
   | 'markAllRead'
   | 'spam'
+  | 'snooze'
   | 'search'
   | 'compose'
   | 'help'
@@ -91,6 +92,7 @@ export const SHORTCUTS: readonly ShortcutRow[] = [
   [[['shift+U']], 'markUnread', 'mail.markUnread'],
   [[['shift+C']], 'markAllRead', 'mail.markAllRead'],
   [[['!']], 'spam', 'mail.spam'],
+  [[['b']], 'snooze', 'mail.snooze'],
   [[['x']], 'select', 'mail.select'],
   [[['*>a']], 'selectAll', 'mail.selectAll'],
   [[['shift+↓', 'shift+↑']], 'extendDown', 'mail.extendDown'],
@@ -268,6 +270,7 @@ const SINGLE: Readonly<Record<string, Command>> = {
   U: 'markUnread',
   C: 'markAllRead',
   '!': 'spam',
+  b: 'snooze',
   x: 'select',
   m: 'move',
   z: 'undo',
