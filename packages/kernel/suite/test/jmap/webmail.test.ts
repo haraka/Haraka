@@ -86,7 +86,9 @@ describe('WebmailSettings and ImageProxy/sign', () => {
 
   it('reads the defaults, then keeps what is set', async () => {
     const got = only(await h.call([['WebmailSettings/get', { accountId: A }, 'g']], { using }))
-    assert.deepEqual(got.list, [{ id: 'singleton', remoteImages: 'ask', remoteImageSenders: [], language: '' }])
+    assert.deepEqual(got.list, [
+      { id: 'singleton', remoteImages: 'ask', remoteImageSenders: [], language: '', appearance: {} },
+    ])
     const set = only(
       await h.call(
         [
@@ -107,7 +109,13 @@ describe('WebmailSettings and ImageProxy/sign', () => {
     assert.ok('singleton' in set.updated)
     const now = only(await h.call([['WebmailSettings/get', { accountId: A }, 'g']], { using }))
     assert.deepEqual(now.list, [
-      { id: 'singleton', remoteImages: 'known', remoteImageSenders: ['news@shop.example'], language: '' },
+      {
+        id: 'singleton',
+        remoteImages: 'known',
+        remoteImageSenders: ['news@shop.example'],
+        language: '',
+        appearance: {},
+      },
     ])
     const ch = only(
       await h.call([['WebmailSettings/changes', { accountId: A, sinceState: got.state }, 'c']], { using }),
@@ -144,6 +152,42 @@ describe('WebmailSettings and ImageProxy/sign', () => {
       )
       assert.deepEqual(r.notUpdated.singleton.properties, ['language'], String(bad))
     }
+  })
+
+  describe('appearance', () => {
+    const set = (update: Record<string, unknown>) =>
+      h.call([['WebmailSettings/set', { accountId: A, update: { singleton: update } }, 's']], { using })
+    const appearance = async () =>
+      only(await h.call([['WebmailSettings/get', { accountId: A, properties: ['appearance'] }, 'g']], { using }))
+        .list[0].appearance
+
+    it('reads as nothing chosen, keeps one key per patch path, and leaves the other settings alone', async () => {
+      await set({ appearance: {} })
+      assert.deepEqual(await appearance(), {})
+      assert.ok('singleton' in only(await set({ 'appearance/density': 'compact' })).updated)
+      assert.ok('singleton' in only(await set({ 'appearance/pane': 'bottom', 'appearance/preview': false })).updated)
+      assert.deepEqual(await appearance(), { density: 'compact', pane: 'bottom', preview: false })
+      assert.ok('singleton' in only(await set({ 'appearance/density': null })).updated, 'a null patch removes the key')
+      assert.deepEqual(await appearance(), { pane: 'bottom', preview: false })
+      await set({ remoteImages: 'known' })
+      assert.deepEqual(await appearance(), { pane: 'bottom', preview: false })
+      await set({ appearance: {} })
+    })
+
+    it('refuses an unknown choice of a known key, and a value that is no record', async () => {
+      for (const bad of [{ theme: 'sepia' }, { accent: 'pink' }, { avatars: 'yes' }, { pane: 1 }, [], 'dark', null]) {
+        const r = only(await set({ appearance: bad }))
+        assert.deepEqual(r.notUpdated.singleton.properties, ['appearance'], JSON.stringify(bad))
+      }
+      const path = only(await set({ 'appearance/density': 'tiny' }))
+      assert.deepEqual(path.notUpdated.singleton.properties, ['appearance'])
+    })
+
+    it('drops a key another version wrote instead of refusing the patch', async () => {
+      assert.ok('singleton' in only(await set({ appearance: { theme: 'dark', font: 'serif' } })).updated)
+      assert.deepEqual(await appearance(), { theme: 'dark' })
+      await set({ appearance: {} })
+    })
   })
 
   it('adds and removes allow-list entries with a patch', async () => {

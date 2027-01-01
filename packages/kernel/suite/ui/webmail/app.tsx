@@ -23,6 +23,7 @@ import { ownerLabel, SharingModel } from '../../src/webmail/state/sharing.ts'
 import { SmimeModel } from '../../src/webmail/state/smime.ts'
 import { PUSH_PING } from '../../src/webmail/jmap/client.ts'
 import type { Id } from '../../src/webmail/jmap/types.ts'
+import { appearance, useAccountAppearance } from './appearance.ts'
 import { appBadge } from './app-badge.ts'
 import { tabBadge } from './browser-tab.ts'
 import { cleanSignature, sanitise } from './html-clean.ts'
@@ -53,9 +54,12 @@ import { shell } from './shell.i18n.ts'
 import { Sidebar } from './sidebar.tsx'
 import { SwipeNav } from './swipe-nav.ts'
 import { inboxOnScreen, tabCount, viewingInbox } from './tab-badge.ts'
-import { composeMode, firstDayOfWeek, readingPane, setReadingPane, setSidebarHidden, sidebarHidden } from './theme.ts'
+import { composeMode, firstDayOfWeek, setSidebarHidden, sidebarHidden } from './theme.ts'
 
 const composeKeys = new WeakMap<ComposeController, number>()
+/** The class of `.app` for each reading pane: `off` shows a conversation in place of the list. */
+const PANE_CLASS = { off: ' mail-full', right: '', bottom: ' mail-bottom' } as const
+
 let composeSeq = 0
 
 /** Commands every screen understands; the rest belong to the screen's own key mode. */
@@ -93,11 +97,7 @@ export function App({
   const [dialog, setDialog] = useState<'help' | 'move' | null>(null)
   const [navOpen, setNavOpen] = useState(false)
   const [collapsed, setCollapsed] = useState(sidebarHidden)
-  const [pane, setPaneState] = useState(readingPane)
-  const setPane = useCallback((on: boolean) => {
-    setReadingPane(on)
-    setPaneState(on)
-  }, [])
+  const pane = useStore(appearance, (a) => a.pane)
   // The drawer owns a history entry while it is open, so the system Back closes it instead of leaving the app.
   const drawerEntry = useRef(false)
   const openFolders = useCallback(() => {
@@ -140,6 +140,8 @@ export function App({
   const sharing = useMemo(() => new SharingModel(model.client), [model])
   const images = useMemo(() => new RemoteImagesModel(model.client, () => model.mailbox('sent')?.id ?? null), [model])
   useAccountLanguage(images)
+  const appearanceFailed = useCallback((message: string) => model.notify(message, true), [model])
+  useAccountAppearance(images, appearanceFailed)
   const masked = useMemo(() => new MaskedModel(model.client, () => model.loadIdentities()), [model])
   const booking = useMemo(() => new BookingModel(model.client), [model])
   const smime = useMemo(
@@ -302,8 +304,6 @@ export function App({
       compose: openCompose,
       editDraft,
       navigate,
-      pane,
-      setPane,
       swipe,
     }),
     [
@@ -324,8 +324,6 @@ export function App({
       openCompose,
       editDraft,
       navigate,
-      pane,
-      setPane,
       swipe,
     ],
   )
@@ -676,11 +674,12 @@ export function App({
   const contactsSearch = useStore(shownContacts.store, (s) => s.search)
   const screenMail = route.account === undefined ? model : scopedFor(route.account).mail
   const reading = useStore(screenMail.store, (s) => s.open !== null)
+  const inMail = section === 'mail' && route.kind === 'mail'
 
   return (
     <Ctx.Provider value={ctx}>
       <div
-        class={`app${(route.kind === 'contacts' ? route.card !== null : route.kind === 'files' ? route.node !== null : reading || compose) ? ' has-open' : ''}${navOpen ? ' nav-open' : ''}${collapsed ? ' side-hidden' : ''}${section === 'mail' && route.kind === 'mail' && !pane ? ' mail-full' : ''}`}
+        class={`app${(route.kind === 'contacts' ? route.card !== null : route.kind === 'files' ? route.node !== null : reading || compose) ? ' has-open' : ''}${navOpen ? ' nav-open' : ''}${collapsed ? ' side-hidden' : ''}${inMail ? PANE_CLASS[pane] : ''}`}
         data-status={status}
       >
         <Rail

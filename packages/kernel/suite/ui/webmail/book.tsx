@@ -16,7 +16,7 @@ import {
 import { bookingVisitor as texts } from '../../src/webmail/book.i18n.ts'
 import { dateFormatter } from '../../src/webmail/format.ts'
 import { AppLocale, pageLanguage } from '../../src/webmail/locale.ts'
-import { applyTheme } from './theme.ts'
+import { applyAppearance } from './appearance.ts'
 import './styles.css'
 import './book.css'
 
@@ -475,7 +475,7 @@ function Book({ slug, token }: { slug: string; token: string | null }): JSX.Elem
   )
 }
 
-applyTheme()
+applyAppearance()
 const where = parseBookPath(location.pathname)
 const root = document.getElementById('app') as HTMLElement
 // nothing renders before the language is settled, so no English flashes

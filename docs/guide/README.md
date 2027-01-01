@@ -285,6 +285,12 @@ language. Settings hold identities (name, Reply-To, a Bcc address added to each 
 Language** is *Automatic* (your browser's language), *English* or *Français (Canada)*, and follows you to every device
 ([Languages](languages.md)).
 
+**Settings → Appearance** holds the theme, the accent colour (blue, violet, teal, green, rose or orange), the density
+(*Comfortable* or *Compact*), the reading pane (*Off*, *Right* or *Bottom*) and what the message list shows (a preview of
+each message, the sender's initials). These choices follow your account to every device, like the language; the device
+also keeps a copy so the page opens in the right theme. The *Theme and layout* button in the top bar changes the theme,
+the density and the reading pane without leaving the mail.
+
 The webmail and the admin UI are named after the host you open them on (`<host> mail`, `<host> admin`), so a server
 with several domains shows each of them its own name. `webmail.ini` and `admin.ini` `[main] title` are shown only on a
 host the server does not serve.

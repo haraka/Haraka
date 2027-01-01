@@ -8,6 +8,7 @@ import {
   type SetResponse,
   type StateChange,
 } from '../jmap/types.ts'
+import { type Appearance, knownChoices } from '../appearance.ts'
 import { DEFAULT_SETTINGS, type WebmailSettings } from '../remote-images.ts'
 import { Store } from './store.ts'
 
@@ -54,7 +55,7 @@ export class RemoteImagesModel {
     const { id: _, ...stored } = (res.list[0] ?? DEFAULT_SETTINGS) as WebmailSettings & { readonly id?: Id }
     // every property the server sent, so one this build does not know yet is not lost
     this.store.set({
-      settings: { ...DEFAULT_SETTINGS, ...stored },
+      settings: { ...DEFAULT_SETTINGS, ...stored, appearance: knownChoices(stored.appearance) },
       loaded: true,
       defaultLanguage: this.#defaultLanguage(),
     })
@@ -66,13 +67,26 @@ export class RemoteImagesModel {
   }
 
   async save(patch: Partial<WebmailSettings>): Promise<void> {
+    await this.#set(patch)
+    this.store.set((s) => ({ settings: { ...s.settings, ...patch } }))
+  }
+
+  /**
+   * Stores the given display preferences, one patch path each (`appearance/density`), so a key set on another device is
+   * kept. The store takes them first: the screen already shows them, and a failed save leaves them there until the next load.
+   */
+  async saveAppearance(patch: Partial<Appearance>): Promise<void> {
+    this.store.set((s) => ({ settings: { ...s.settings, appearance: { ...s.settings.appearance, ...patch } } }))
+    await this.#set(Object.fromEntries(Object.entries(patch).map(([key, value]) => [`appearance/${key}`, value])))
+  }
+
+  async #set(update: Readonly<Record<string, unknown>>): Promise<void> {
     const res = await this.#client.call<SetResponse<WebmailSettings>>('WebmailSettings/set', {
-      update: { singleton: patch },
+      update: { singleton: update },
     })
     const err = res.notUpdated?.singleton
     if (err !== undefined) throw new JmapError(err.type, err.description ?? err.type)
     this.#state = res.newState
-    this.store.set((s) => ({ settings: { ...s.settings, ...patch } }))
   }
 
   allowSender(address: string): Promise<void> {
