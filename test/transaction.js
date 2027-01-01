@@ -278,6 +278,31 @@ describe('transaction', () => {
     })
 
     describe('encoding', () => {
+        // connection.js sets binary after HELO
+        for (const encoding of ['utf8', 'binary']) {
+            it(`relays a UTF-8 header unchanged when encoding=${encoding}`, async () => {
+                t.transaction.encoding = encoding
+                const lines = ['Subject: Málaga\r\n', '\r\n', 'Málaga\r\n']
+                addLines(
+                    t.transaction,
+                    lines.map((line) => Buffer.from(line)),
+                )
+                await endData(t.transaction)
+                assert.equal(t.transaction.header.get('Subject'), 'Málaga\n')
+                // rewrites the headers
+                t.transaction.add_leading_header('Received', 'x')
+                const wire = Buffer.from(await relayBytes(t.transaction), 'binary').toString()
+                assert.equal(wire, 'Received: x\r\nSubject: Málaga\r\n\r\nMálaga\r\n.\r\n')
+            })
+        }
+
+        it('reads a header that is not UTF-8 as binary when encoding=binary', async () => {
+            t.transaction.encoding = 'binary'
+            addLines(t.transaction, [Buffer.from('Subject: Málaga\r\n', 'latin1'), Buffer.from('\r\n')])
+            await endData(t.transaction)
+            assert.equal(t.transaction.header.get('Subject'), 'Málaga\n')
+        })
+
         it('correct output when content is non-utf8 (#2176)', async () => {
             // Czech panagram in ISO-8859-2
             const message = Buffer.from([

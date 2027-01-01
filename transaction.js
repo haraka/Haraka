@@ -1,5 +1,6 @@
 // An SMTP Transaction
 
+import { isUtf8 } from 'node:buffer'
 import util from 'node:util'
 
 import Notes from '@haraka/notes'
@@ -167,7 +168,10 @@ class Transaction {
                 // De-stuff one leading dot for the parsed header value (RFC 5321
                 // §4.5.2), but keep the original dot-stuffed `line` for message_stream
                 const header_line = line[0] === 0x2e ? line.slice(1) : line
-                this.header_lines.push(header_line.toString(this.encoding).replace(/\r\n$/, '\n'))
+                // message_stream writes the headers as UTF-8: read as binary, as in a HELO
+                // session, each byte of a UTF-8 character would become a character
+                const encoding = isUtf8(header_line) ? 'utf8' : this.encoding
+                this.header_lines.push(header_line.toString(encoding).replace(/\r\n$/, '\n'))
             }
         } else if (this.parse_body) {
             this.ensure_body()
