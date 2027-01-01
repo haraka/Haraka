@@ -58,7 +58,7 @@ export class FakeAccount {
   readonly blobs = new Map<string, { type: string; data: Uint8Array }>()
   /** The account's files (the filenode capability); undefined when the fake runs without them. */
   readonly files: FileTree | undefined
-  webmail: Obj = { id: 'singleton', remoteImages: 'ask', remoteImageSenders: [], language: '' }
+  webmail: Obj = { id: 'singleton', remoteImages: 'ask', remoteImageSenders: [], language: '', appearance: {} }
   webmailState = 0
   vacation: Obj = {
     id: 'singleton',
@@ -289,9 +289,12 @@ export class JmapFake {
   readonly held = new Map<string, () => void>()
   /** Fails the next N API or upload requests with 500. */
   failNext = 0
+  /** The mail storage limit now (see {@link FakeOptions.quota}); a test may change it before a session starts. */
+  quota: number | false | undefined
 
   constructor(options: FakeOptions = {}) {
     this.#options = options
+    this.quota = options.quota
     for (const u of options.users ?? [
       { username: 'alice@example.com', password: 'alice-password', name: 'Alice Example' },
     ])
@@ -313,9 +316,9 @@ export class JmapFake {
       limit: () => {
         if (own !== undefined) return own
         if (files?.pool === 'separate') return files.limit ?? 2 ** 30
-        if (this.#options.quota === false) return null
+        if (this.quota === false) return null
         const mail = [...(this.accounts.get(username)?.emails.values() ?? [])].reduce((n, e) => n + e.size, 0)
-        return (this.#options.quota || 2 ** 30) - mail
+        return (this.quota || 2 ** 30) - mail
       },
     }
   }
@@ -402,8 +405,16 @@ export class JmapFake {
     const oldState = String(a.webmailState)
     if (name === 'WebmailSettings/get') return { accountId: a.id, state: oldState, list: [a.webmail], notFound: [] }
     const patch = (args.update as Record<string, Obj> | undefined)?.singleton ?? {}
-    a.webmail = { ...a.webmail, ...patch }
+    const next: Obj = { ...a.webmail }
+    for (const [path, value] of Object.entries(patch)) {
+      // the one nested property: `appearance/<key>`, as a JMAP patch writes it (RFC 8620 §5.3)
+      const [head, key] = path.split('/')
+      if (key === undefined) next[head as string] = value
+      else next[head as string] = { ...(next[head as string] as Obj), [key]: value }
+    }
+    a.webmail = next
     a.webmailState += 1
+    this.#push(a, { WebmailSettings: String(a.webmailState) })
     return { accountId: a.id, oldState, newState: String(a.webmailState), updated: { singleton: null } }
   }
 
@@ -427,7 +438,7 @@ export class JmapFake {
       'urn:ietf:params:jmap:mail': {},
       'urn:ietf:params:jmap:submission': {},
       ...(this.#options.vacation === false ? {} : { 'urn:ietf:params:jmap:vacationresponse': {} }),
-      ...(this.#options.quota === false ? {} : { 'urn:ietf:params:jmap:quota': {} }),
+      ...(this.quota === false ? {} : { 'urn:ietf:params:jmap:quota': {} }),
       'urn:ietf:params:jmap:contacts': {},
       ...(this.#options.calendar ? { 'urn:ietf:params:jmap:calendars': {} } : {}),
       ...(account.files === undefined ? {} : { 'urn:ietf:params:jmap:filenode': {} }),
@@ -542,6 +553,10 @@ export class JmapFake {
     // file usage is part of the Quota state (RFC 9425 §5)
     if (changed.FileNode !== undefined) changed.Quota = changed.FileNode
     if (Object.keys(changed).length === 0) return
+    this.#push(account, changed)
+  }
+
+  #push(account: FakeAccount, changed: Record<string, string>): void {
     for (const s of this.#streams) {
       if (s.account !== account.id) continue
       const types = s.types.has('*')
@@ -681,7 +696,7 @@ export class JmapFake {
           id: 'q1',
           resourceType: 'octets',
           used: mail + (shared ? (a.files?.used ?? 0) : 0),
-          hardLimit: this.#options.quota || 2 ** 30,
+          hardLimit: this.quota || 2 ** 30,
           scope: 'account',
           name: shared ? 'Storage' : 'Mail storage',
           types: shared ? ['Email', 'FileNode'] : ['Email'],

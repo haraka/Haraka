@@ -134,6 +134,7 @@ describe('RemoteImagesModel against the server', () => {
       remoteImages: 'known',
       remoteImageSenders: ['news@shop.example', 'b@x.example'],
       language: '',
+      appearance: {},
     })
     await m.removeSender('news@shop.example')
     await other.applyChange({ '@type': 'StateChange', changed: { [client.ownAccountId]: { Email: 'x' } } })
@@ -155,6 +156,20 @@ describe('RemoteImagesModel against the server', () => {
     await assert.rejects(m.save({ language: 'de' as never }), { name: 'JmapError' })
     assert.equal(m.settings.language, 'fr-CA')
     await m.save({ language: '' })
+  })
+
+  it('shares the display preferences key by key, and does not lose a key another device set', async () => {
+    const m = new RemoteImagesModel(client, () => sent)
+    const other = new RemoteImagesModel(await gw.client(), () => sent)
+    await Promise.all([m.load(), other.load()])
+    assert.deepEqual(m.settings.appearance, {})
+    await m.saveAppearance({ density: 'compact', theme: 'dark' })
+    await other.saveAppearance({ pane: 'bottom' })
+    assert.deepEqual(other.settings.appearance, { pane: 'bottom' }, 'a device shows what it has loaded and saved')
+    await other.load()
+    assert.deepEqual(other.settings.appearance, { density: 'compact', theme: 'dark', pane: 'bottom' })
+    await assert.rejects(m.saveAppearance({ accent: 'pink' as never }), { name: 'JmapError' })
+    await m.saveAppearance({ density: 'comfortable', theme: 'system', pane: 'off' })
   })
 
   it('knows contacts and people written to, exactly and once per session', async () => {
@@ -225,6 +240,7 @@ test('a setting the client does not know yet survives a load and a save', async 
     remoteImages: 'ask',
     remoteImageSenders: [],
     language: 'fr-CA',
+    appearance: {},
     digest: 'weekly',
   } as WebmailSettings)
 })

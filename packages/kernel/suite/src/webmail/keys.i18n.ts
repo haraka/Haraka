@@ -29,6 +29,7 @@ export const shortcuts = defineNamespace('webmail-keys', {
   'mail.send': 'Send (in compose)',
   'mail.goInbox': 'Go to Inbox, Drafts, Sent, Archive, Trash',
   'mail.goCalendar': 'Go to Calendar, Contacts, Files',
+  'mail.palette': 'Command palette',
   'mail.help': 'Show shortcuts',
   'calendar.today': 'Today',
   'calendar.nextPeriod': 'Next day, week or month',

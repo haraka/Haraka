@@ -14,7 +14,7 @@ import { boot as bootText } from './boot.i18n.ts'
 import { tabBadge } from './browser-tab.ts'
 import { Login } from './login.tsx'
 import { onReturn, pageVisible } from './page-return.ts'
-import { applyTheme } from './theme.ts'
+import { applyAppearance } from './appearance.ts'
 import { UpdateNotice } from './update-notice.tsx'
 import { xhrFetch } from './xhr-upload.ts'
 import './styles.css'
@@ -129,5 +129,5 @@ if ('serviceWorker' in navigator) {
   })
 }
 
-applyTheme()
+applyAppearance()
 boot()

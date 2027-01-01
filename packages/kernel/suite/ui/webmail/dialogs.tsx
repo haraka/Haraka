@@ -21,11 +21,14 @@ export function Dialog({
   onClose,
   children,
   wide = false,
+  palette = false,
 }: {
   title: string
   onClose: () => void
   children: JSX.Element | (JSX.Element | null)[] | null
   wide?: boolean
+  /** The command palette: no visible heading, and a box that sits near the top. */
+  palette?: boolean
 }): JSX.Element {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
@@ -47,7 +50,7 @@ export function Dialog({
     // biome-ignore lint/a11y/useKeyWithClickEvents: the backdrop click's keyboard equivalent is Escape, which a modal dialog handles natively
     <dialog
       ref={ref}
-      class={`dialog${wide ? ' wide' : ''}`}
+      class={`dialog${wide ? ' wide' : ''}${palette ? ' palette' : ''}`}
       aria-label={title}
       onClose={onClose}
       onClick={(e) => {
@@ -55,7 +58,7 @@ export function Dialog({
         if (e.target === e.currentTarget) onClose()
       }}
     >
-      <h2>{title}</h2>
+      <h2 class={palette ? 'vh' : undefined}>{title}</h2>
       {children}
     </dialog>
   )

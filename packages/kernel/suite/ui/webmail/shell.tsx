@@ -6,6 +6,9 @@ import { emptyDraft } from '../../src/webmail/compose.ts'
 import { canAddHere } from '../../src/webmail/files.ts'
 import { formatRoute, type Route } from '../../src/webmail/routes.ts'
 import { byRole } from '../../src/webmail/state/mailboxes.ts'
+import { type Appearance, DENSITIES, PANES, THEMES } from '../../src/webmail/appearance.ts'
+import { appearance, setAppearance } from './appearance.ts'
+import { CHOICE_LABEL } from './appearance-labels.ts'
 import { calendarQuery } from './calendar.tsx'
 import { useApp, useShownFiles, useStore } from './hooks.ts'
 import { pickFiles } from './files-ui.ts'
@@ -15,8 +18,8 @@ import { contextMenu, copyText, linkTo, type MenuEntry, openInNewTab, openMenu }
 import { useT } from './i18n.tsx'
 import { ShareNotifications } from './sharing.tsx'
 import { tabKeys } from './roving.ts'
+import { palette } from './palette.i18n.ts'
 import { shell } from './shell.i18n.ts'
-import { getTheme, setTheme, type Theme } from './theme.ts'
 
 export type Section = 'mail' | 'calendar' | 'contacts' | 'files'
 
@@ -170,12 +173,57 @@ function NewButton({ account }: { account: Route['account'] }): JSX.Element | nu
   )
 }
 
+/** The menu entries that choose one value of a preference: a heading, then a checked item for each value. */
+function choices<K extends keyof typeof CHOICE_LABEL>(
+  heading: string,
+  key: K,
+  values: readonly Appearance[K][],
+  label: (value: Appearance[K]) => string,
+): MenuEntry[] {
+  return [
+    { label: heading, disabled: true },
+    ...values.map((value) => ({
+      label: label(value),
+      checked: appearance.get()[key] === value,
+      run: () => setAppearance({ [key]: value }),
+    })),
+  ]
+}
+
+/** The quick appearance menu: the preferences one changes often, and the way to the rest. */
+function AppearanceButton(): JSX.Element {
+  const { navigate } = useApp()
+  const t = useT(shell)
+  return (
+    <button
+      type="button"
+      class="icon-btn appearance-btn"
+      aria-haspopup="menu"
+      title={t('appearance.quick')}
+      onClick={(e) =>
+        dropdown(e, t('appearance.quick'), [
+          ...choices(t('appearance.theme'), 'theme', THEMES, (v) => t(CHOICE_LABEL.theme[v])),
+          '-',
+          ...choices(t('appearance.density'), 'density', DENSITIES, (v) => t(CHOICE_LABEL.density[v])),
+          '-',
+          ...choices(t('appearance.pane'), 'pane', PANES, (v) => t(CHOICE_LABEL.pane[v])),
+          '-',
+          { label: t('appearance.all'), icon: 'settings', run: () => navigate('#/settings/appearance') },
+        ])
+      }
+    >
+      <Icon name="appearance" label={t('appearance.quick')} />
+    </button>
+  )
+}
+
 /** The top bar: the app's name (a switcher), search scoped to the app, then help, notices, settings and account. */
 export function TopBar({
   route,
   section,
   search,
   onHelp,
+  onPalette,
   onSignOut,
   onNav,
   contactsStore,
@@ -184,6 +232,7 @@ export function TopBar({
   section: Section
   search: RefObject<HTMLInputElement | null>
   onHelp: () => void
+  onPalette: () => void
   onSignOut: () => void
   onNav: () => void
   /** The contacts on screen (the user's, or a shared account's). */
@@ -191,6 +240,7 @@ export function TopBar({
 }): JSX.Element {
   const { navigate, auth, config } = useApp()
   const t = useT(shell)
+  const tp = useT(palette)
   const apps = useApps()
   const mail = useMailIndicator(section)
   const name = apps.find((a) => a.section === section)?.label ?? t('app.mail')
@@ -212,11 +262,6 @@ export function TopBar({
     }
   }, [readTodo, route])
   const waiting = todo > 0 ? t('tasks.waiting', { count: todo }) : ''
-  const theme = (choice: Theme, label: string): MenuEntry => ({
-    label,
-    checked: getTheme() === choice,
-    run: () => setTheme(choice),
-  })
   return (
     <header class="topbar">
       <button
@@ -258,6 +303,7 @@ export function TopBar({
           <Icon name="help" label={t('help.label')} />
         </button>
         <ShareNotifications />
+        <AppearanceButton />
         <button type="button" class="icon-btn" title={t('settings.label')} onClick={() => navigate('#/settings')}>
           <Icon name="settings" label={t('settings.label')} />
         </button>
@@ -272,14 +318,15 @@ export function TopBar({
               { label: user, icon: 'contacts', disabled: true },
               '-',
               { label: t('settings.label'), icon: 'settings', run: () => navigate('#/settings') },
+              { label: tp('title'), icon: 'search', hint: 'Ctrl+K', run: onPalette },
               { label: t('help.label'), icon: 'help', hint: '?', run: onHelp },
               {
                 label: t('menu.appearance'),
-                items: [
-                  theme('system', t('theme.system')),
-                  theme('light', t('theme.light')),
-                  theme('dark', t('theme.dark')),
-                ],
+                items: THEMES.map((value) => ({
+                  label: t(CHOICE_LABEL.theme[value]),
+                  checked: appearance.get().theme === value,
+                  run: () => setAppearance({ theme: value }),
+                })),
               },
               links !== null && {
                 label: t('menu.security'),

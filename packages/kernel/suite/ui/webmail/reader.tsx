@@ -22,6 +22,7 @@ import { folderLabel } from '../../src/webmail/folders.ts'
 import { errorText, type MailModel } from '../../src/webmail/state/mail.ts'
 import { maskedLabel } from '../../src/webmail/state/masked.ts'
 import { formatRoute } from '../../src/webmail/routes.ts'
+import { appearance } from './appearance.ts'
 import { PHONE, saveBlob, useApp, useMedia, useStore, useSwipeBack } from './hooks.ts'
 import { Trans, useT } from './i18n.tsx'
 import { Icon } from './icons.tsx'
@@ -267,7 +268,8 @@ function scrollToMessage(root: HTMLElement, id: string): void {
 export function Reader({ onBack, onMove }: { onBack: () => void; onMove: () => void }): JSX.Element | null {
   const t = useT(mail)
   const ctx = useApp()
-  const { model, compose, pane } = ctx
+  const { model, compose } = ctx
+  const pane = useStore(appearance, (a) => a.pane !== 'off')
   const open = useStore(model.store, (s) => s.open)
   useStore(model.store, (s) => s.version)
   const total = useStore(model.store, (s) => s.list.total)

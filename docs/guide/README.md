@@ -285,6 +285,19 @@ language. Settings hold identities (name, Reply-To, a Bcc address added to each 
 Language** is *Automatic* (your browser's language), *English* or *Français (Canada)*, and follows you to every device
 ([Languages](languages.md)).
 
+**Settings → Appearance** holds the theme, the accent colour (blue, violet, teal, green, rose or orange), the density
+(*Comfortable* or *Compact*), the reading pane (*Off*, *Right* or *Bottom*) and what the message list shows (a preview of
+each message, the sender's initials). These choices follow your account to every device, like the language; the device
+also keeps a copy so the page opens in the right theme. The *Theme and layout* button in the top bar changes the theme,
+the density and the reading pane without leaving the mail.
+
+Press `Ctrl+K` (`⌘K` on a Mac) for the command palette. Type to find a command and press `Enter`: go to a folder,
+Calendar, Contacts or Files, compose, search, open Settings or one of its pages, change the theme, accent colour, density
+or reading pane, show the shortcuts, or sign out. The arrows move through the list, `Esc` closes it, and with no text
+typed it lists the commands you used last. In the rich-text editor `Ctrl+K` is left to the editor; the palette opens from
+the other fields. The storage meter under the folders shows how much of the account's storage is used. It turns to a
+warning colour from 80 % and to an error colour from 95 %, and is absent when the account has no storage limit.
+
 On a phone the open message has one top bar: Back, Archive, Delete, the previous and next conversation with your place in the list, and **More actions**
 (Move to, Mark read or unread, Flag, Spam). **Reply**, **Reply all** and **Forward** stay at the bottom of the screen. A message's header shows the sender and
 the date; **Details** adds the recipients, the folder and the full header, and each message's own menu (⋯) holds its source and the rest.

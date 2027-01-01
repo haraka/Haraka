@@ -19,6 +19,7 @@ export type Command =
   | 'search'
   | 'compose'
   | 'help'
+  | 'palette'
   | 'select'
   | 'selectAll'
   | 'extendDown'
@@ -100,6 +101,7 @@ export const SHORTCUTS: readonly ShortcutRow[] = [
   [[['ctrl+enter']], 'send', 'mail.send'],
   [[['g>i', 'g>d', 'g>s', 'g>a', 'g>t']], 'goInbox', 'mail.goInbox'],
   [[['g>c', 'g>p', 'g>f']], 'goCalendar', 'mail.goCalendar'],
+  [[['ctrl+K', 'meta+K']], 'palette', 'mail.palette'],
   [[['?']], 'help', 'mail.help'],
 ]
 
@@ -153,7 +155,7 @@ export const FILES_SHORTCUTS: readonly ShortcutRow[] = [
   [[['?']], 'help', 'files.help'],
 ]
 
-const KEY_NAMES: Readonly<Record<string, string>> = { ctrl: 'Ctrl', f2: 'F2' }
+const KEY_NAMES: Readonly<Record<string, string>> = { ctrl: 'Ctrl', meta: '⌘', f2: 'F2' }
 
 /** Key names that differ by language; every other key reads the same. */
 function keyName(key: string): string {
@@ -290,6 +292,7 @@ export class KeyMap {
   #prefix: string | null = null
 
   command(ev: KeyInput, mode: KeyMode = 'mail'): Command | null {
+    if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && !ev.shiftKey && ev.key.toLowerCase() === 'k') return 'palette'
     if ((ev.ctrlKey || ev.metaKey) && ev.key === 'Enter') return mode === 'mail' ? 'send' : null
     if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && ev.key.toLowerCase() === 'a' && mode === 'files' && !ev.inField)
       return 'selectAll'

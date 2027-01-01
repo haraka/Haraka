@@ -23,6 +23,7 @@ import { ownerLabel, SharingModel } from '../../src/webmail/state/sharing.ts'
 import { SmimeModel } from '../../src/webmail/state/smime.ts'
 import { PUSH_PING } from '../../src/webmail/jmap/client.ts'
 import type { Id } from '../../src/webmail/jmap/types.ts'
+import { appearance, useAccountAppearance } from './appearance.ts'
 import { appBadge } from './app-badge.ts'
 import { tabBadge } from './browser-tab.ts'
 import { cleanSignature, sanitise } from './html-clean.ts'
@@ -33,6 +34,7 @@ import { CalendarScreen } from './calendar.tsx'
 import { ComposePane } from './compose.tsx'
 import { ContactsScreen } from './contacts.tsx'
 import { AskHost, HelpDialog, MoveDialog, ToastView } from './dialogs.tsx'
+import { Palette } from './palette.tsx'
 import { FilesScreen } from './files.tsx'
 import { type AppContext, Ctx, useStore } from './hooks.ts'
 import { errorText } from '../../src/webmail/state/mail.ts'
@@ -53,14 +55,18 @@ import { shell } from './shell.i18n.ts'
 import { Sidebar } from './sidebar.tsx'
 import { SwipeNav } from './swipe-nav.ts'
 import { inboxOnScreen, tabCount, viewingInbox } from './tab-badge.ts'
-import { composeMode, firstDayOfWeek, readingPane, setReadingPane, setSidebarHidden, sidebarHidden } from './theme.ts'
+import { composeMode, firstDayOfWeek, setSidebarHidden, sidebarHidden } from './theme.ts'
 
 const composeKeys = new WeakMap<ComposeController, number>()
+/** The class of `.app` for each reading pane: `off` shows a conversation in place of the list. */
+const PANE_CLASS = { off: ' mail-full', right: '', bottom: ' mail-bottom' } as const
+
 let composeSeq = 0
 
 /** Commands every screen understands; the rest belong to the screen's own key mode. */
 const GLOBAL_COMMANDS: readonly Command[] = [
   'help',
+  'palette',
   'search',
   'goInbox',
   'goDrafts',
@@ -90,14 +96,18 @@ export function App({
   const locale = useLocale()
   const [route, setRoute] = useState<Route>(() => parseRoute(location.hash))
   const [compose, setCompose] = useState<ComposeController | null>(null)
-  const [dialog, setDialog] = useState<'help' | 'move' | null>(null)
+  const [dialog, setDialog] = useState<'help' | 'move' | 'palette' | null>(null)
+  // a palette command runs once the palette is gone: the dialog would take back a focus it set
+  const afterPalette = useRef<(() => unknown) | null>(null)
+  useEffect(() => {
+    if (dialog !== null || afterPalette.current === null) return
+    const run = afterPalette.current
+    afterPalette.current = null
+    Promise.resolve(run()).catch(() => {})
+  }, [dialog])
   const [navOpen, setNavOpen] = useState(false)
   const [collapsed, setCollapsed] = useState(sidebarHidden)
-  const [pane, setPaneState] = useState(readingPane)
-  const setPane = useCallback((on: boolean) => {
-    setReadingPane(on)
-    setPaneState(on)
-  }, [])
+  const pane = useStore(appearance, (a) => a.pane)
   // The drawer owns a history entry while it is open, so the system Back closes it instead of leaving the app.
   const drawerEntry = useRef(false)
   const openFolders = useCallback(() => {
@@ -140,6 +150,8 @@ export function App({
   const sharing = useMemo(() => new SharingModel(model.client), [model])
   const images = useMemo(() => new RemoteImagesModel(model.client, () => model.mailbox('sent')?.id ?? null), [model])
   useAccountLanguage(images)
+  const appearanceFailed = useCallback((message: string) => model.notify(message, true), [model])
+  useAccountAppearance(images, appearanceFailed)
   const masked = useMemo(() => new MaskedModel(model.client, () => model.loadIdentities()), [model])
   const booking = useMemo(() => new BookingModel(model.client), [model])
   const smime = useMemo(
@@ -302,8 +314,6 @@ export function App({
       compose: openCompose,
       editDraft,
       navigate,
-      pane,
-      setPane,
       swipe,
     }),
     [
@@ -324,8 +334,6 @@ export function App({
       openCompose,
       editDraft,
       navigate,
-      pane,
-      setPane,
       swipe,
     ],
   )
@@ -543,7 +551,20 @@ export function App({
   useLayoutEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       if (dialog !== null) {
-        if (e.key === 'Escape') setDialog(null)
+        if (
+          e.key === 'Escape' ||
+          (dialog === 'palette' &&
+            keys.command({
+              key: e.key,
+              ctrlKey: e.ctrlKey,
+              metaKey: e.metaKey,
+              altKey: e.altKey,
+              shiftKey: e.shiftKey,
+            }) === 'palette')
+        ) {
+          e.preventDefault()
+          setDialog(null)
+        }
         return
       }
       if (navOpen && e.key === 'Escape') {
@@ -569,6 +590,8 @@ export function App({
         mode,
       )
       if (command === null) return
+      // the rich editor's own Ctrl+K is its link shortcut
+      if (command === 'palette' && e.target instanceof HTMLElement && e.target.isContentEditable) return
       // in another account the mail commands would act on the user's own selection; Shift+C names the account's folder
       if (
         route.account !== undefined &&
@@ -585,7 +608,7 @@ export function App({
         }
         if (!GLOBAL_COMMANDS.includes(command)) return
       }
-      if (compose !== null && !['back', 'send', 'undo'].includes(command)) return
+      if (compose !== null && !['back', 'send', 'undo', 'palette'].includes(command)) return
       const s = model.state
       const goto = (role: string): void => {
         const m = model.mailbox(role)
@@ -625,6 +648,7 @@ export function App({
         search: () => search.current?.focus(),
         compose: () => openCompose(emptyDraft(s.identities[0])),
         help: () => setDialog('help'),
+        palette: () => setDialog('palette'),
         select: () => s.cursor !== null && model.select('toggle', s.cursor),
         selectAll: () => model.selectAll(),
         extendDown: () => model.extendSelection(1),
@@ -676,11 +700,12 @@ export function App({
   const contactsSearch = useStore(shownContacts.store, (s) => s.search)
   const screenMail = route.account === undefined ? model : scopedFor(route.account).mail
   const reading = useStore(screenMail.store, (s) => s.open !== null)
+  const inMail = section === 'mail' && route.kind === 'mail'
 
   return (
     <Ctx.Provider value={ctx}>
       <div
-        class={`app${(route.kind === 'contacts' ? route.card !== null : route.kind === 'files' ? route.node !== null : reading || compose) ? ' has-open' : ''}${navOpen ? ' nav-open' : ''}${collapsed ? ' side-hidden' : ''}${section === 'mail' && route.kind === 'mail' && !pane ? ' mail-full' : ''}`}
+        class={`app${(route.kind === 'contacts' ? route.card !== null : route.kind === 'files' ? route.node !== null : reading || compose) ? ' has-open' : ''}${navOpen ? ' nav-open' : ''}${collapsed ? ' side-hidden' : ''}${inMail ? PANE_CLASS[pane] : ''}`}
         data-status={status}
       >
         <Rail
@@ -697,6 +722,7 @@ export function App({
           section={section}
           search={search}
           onHelp={() => setDialog('help')}
+          onPalette={() => setDialog('palette')}
           onSignOut={onSignOut}
           onNav={() => (navOpen ? closeFolders() : openFolders())}
           contactsStore={{
@@ -755,6 +781,16 @@ export function App({
           </>
         )}
         {dialog === 'help' ? <HelpDialog onClose={() => setDialog(null)} /> : null}
+        {dialog === 'palette' ? (
+          <Palette
+            env={{ app: ctx, search, showHelp: () => setDialog('help'), signOut: onSignOut }}
+            onClose={() => setDialog(null)}
+            onRun={(run) => {
+              afterPalette.current = run
+              setDialog(null)
+            }}
+          />
+        ) : null}
         {dialog === 'move' ? <MoveDialog onClose={() => setDialog(null)} /> : null}
         <CalendarAlerts />
         <ShareHost />

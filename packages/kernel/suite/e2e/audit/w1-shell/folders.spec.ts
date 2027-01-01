@@ -451,7 +451,7 @@ test('WM-FLD-014: a server that cannot hold mail for later shows no Scheduled li
   await expect(page.locator('.app[data-status=ready]')).toBeAttached()
 })
 
-test('WM-FLD-015: the storage meter says how much is used of the limit, and the meter marks 90 % as high', async ({
+test('WM-FLD-015: the storage meter says how much is used of the limit, and is a named meter with a value', async ({
   page,
 }) => {
   await fakeLogin(page)
@@ -459,15 +459,15 @@ test('WM-FLD-015: the storage meter says how much is used of the limit, and the 
   await expect(quota).toContainText(/\d+(\.\d)? (KB|MB) of 1\.0 GB used/)
   const title = await quota.getAttribute('title')
   expect(title).toMatch(/^\d+(\.\d)? (KB|MB) of 1\.0 GB$/)
-  const meter = quota.locator('meter')
-  expect(await meter.evaluate((m: HTMLMeterElement) => [m.max, m.high / m.max, m.value < m.high])).toEqual([
-    2 ** 30,
-    0.9,
-    true,
-  ])
+  const meter = quota.getByRole('meter', { name: 'Storage used' })
+  await expect(meter).toHaveAttribute('aria-valuemax', String(2 ** 30))
+  await expect(meter).toHaveAttribute('aria-valuetext', /^\d+(\.\d)? (KB|MB) of 1\.0 GB used$/)
+  expect(Number(await meter.getAttribute('aria-valuenow'))).toBeLessThan(2 ** 30 * 0.8)
+  await expect(quota).toHaveClass(/\bok\b/)
 })
 
-test('WM-FLD-015: a nearly full mailbox puts the value of the meter above its high mark', async ({ page }) => {
+test('WM-FLD-015: the meter warns from 80 % of the limit and turns critical from 95 %', async ({ page }) => {
+  const share = { value: 0.85 }
   await page.route('**/jmap/api', async (route) => {
     const response = await route.fetch()
     const body = await response.text()
@@ -477,14 +477,19 @@ test('WM-FLD-015: a nearly full mailbox puts the value of the meter above its hi
     }
     for (const [name, result] of edited.methodResponses)
       if (name === 'Quota/get')
-        for (const q of result.list ?? []) if (q.id === 'q1') q.used = Math.round(q.hardLimit * 0.95)
+        for (const q of result.list ?? []) if (q.id === 'q1') q.used = Math.round(q.hardLimit * share.value)
     return route.fulfill({ response, body: JSON.stringify(edited) })
   })
   await fakeLogin(page)
   const quota = page.locator('.sidebar .quota')
   await expect(quota).toContainText('of 1.0 GB used')
+  await expect(quota).toHaveClass(/\bwarn\b/)
+  await expect(quota.getByRole('meter')).toHaveAttribute('aria-valuetext', /, filling up$/)
+  share.value = 0.95
+  await page.reload()
+  await expect(quota).toHaveClass(/\bcritical\b/)
   await expect(quota).toContainText(/^(9[0-9][0-9]|1\.0) (MB|GB) of/)
-  expect(await quota.locator('meter').evaluate((m: HTMLMeterElement) => m.value > m.high)).toBe(true)
+  await expect(quota.getByRole('meter')).toHaveAttribute('aria-valuetext', /, almost full$/)
   await evidence(page, 'w1-shell-fld-015-high')
 })
 

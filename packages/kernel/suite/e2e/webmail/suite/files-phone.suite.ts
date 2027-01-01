@@ -201,7 +201,7 @@ test("the drawer's places and quota fit a phone; a right swipe on the list opens
     nav.getByRole('button', { name: 'Shared with me' }),
     nav.getByRole('button', { name: 'Trash' }),
   ])
-  await expect(nav.locator('.quota meter')).toBeVisible()
+  await expect(nav.locator('.quota [role=meter]')).toBeVisible()
   await Finger.swipe(page, browserName, { x: 300, y: 400 }, -180, 4)
   await expect(nav).not.toBeInViewport()
 

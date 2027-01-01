@@ -173,3 +173,15 @@ test('the help tables list the aliases the keymap answers to', () => {
   assert.deepEqual(keysOf(CALENDAR_SHORTCUTS, 'back'), ['esc'])
   assert.deepEqual(keysOf(CONTACTS_SHORTCUTS, 'back'), ['esc'])
 })
+
+test('Ctrl+K and Cmd+K open the command palette on every screen and from a text field; other modifiers do not', () => {
+  const k = new KeyMap()
+  for (const mode of ['mail', 'calendar', 'contacts', 'files'] as const) {
+    assert.equal(k.command({ key: 'k', ctrlKey: true }, mode), 'palette', mode)
+    assert.equal(k.command({ key: 'K', metaKey: true, inField: true }, mode), 'palette', mode)
+  }
+  assert.equal(k.command({ key: 'k', ctrlKey: true, altKey: true }), null)
+  assert.equal(k.command({ key: 'k', ctrlKey: true, shiftKey: true }), null)
+  assert.equal(k.command({ key: 'k' }), 'prev')
+  assert.ok(SHORTCUTS.some(([groups, c]) => c === 'palette' && groups.flat().includes('ctrl+K')))
+})
