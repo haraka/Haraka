@@ -26,7 +26,7 @@ test('WM-PHN-004: the reader fits a phone (Back, long subject, tap-size actions)
     emails: { subject: string; keywords: Record<string, true> }[]
   }
   expect(state.emails.find((e) => e.subject === subject)?.keywords.$flagged).toBe(true)
-  // the reader: Back first, its own toolbar one tap-size row, nothing past the screen edge
+  // the reader: Back first, its own toolbar one tap-size row, nothing past the screen edge; Flag is in its More actions
   await page.getByRole('button', { name: 'Clear' }).tap()
   await listRows(page).first().tap()
   await expect(page.locator('.thread-subject')).toHaveText(subject)
@@ -36,6 +36,7 @@ test('WM-PHN-004: the reader fits a phone (Back, long subject, tap-size actions)
     bar.getByRole('button', { name: 'Back' }),
     bar.getByRole('button', { name: 'Archive' }),
     bar.getByRole('button', { name: 'Delete' }),
-    bar.getByRole('button', { name: 'Flag', exact: true }),
+    bar.getByRole('button', { name: 'More actions' }),
   ])
+  await expect(bar.getByRole('button', { name: 'Flag', exact: true })).toHaveCount(0)
 })

@@ -1136,6 +1136,11 @@
   },
   {
     "file": "packages/kernel/suite/ui/webmail/hooks.ts",
+    "text": "export const PHONE = '(max-width: 700px)'",
+    "why": "CSS media query"
+  },
+  {
+    "file": "packages/kernel/suite/ui/webmail/hooks.ts",
     "text": "if (ctx === null) throw new Error('no app context')",
     "why": "developer error for a hook used outside the provider; nobody reads it"
   },

@@ -1,5 +1,5 @@
 ---
-sourceHash: "2cd847562ddd"
+sourceHash: "6009785959fa"
 sections:
   "haraka-v4-user-guide": "232c0773e51c"
   "install": "7fff35a86a31"
@@ -9,7 +9,7 @@ sections:
   "mail-clients": "fe921737e3f4"
   "calendars-and-contacts": "c6dd2e824a0a"
   "files": "358e8ff5575d"
-  "webmail": "30861df2cbd0"
+  "webmail": "b8bf21719685"
   "masked-addresses": "515d9b33e39a"
   "booking-pages": "fbc17bb098f1"
   "video-calls-in-bookings-and-meetings": "98a24f88f890"
@@ -200,6 +200,8 @@ Chaque compte a des dossiers et des fichiers, accessibles par WebDAV à `https:/
 ## Messagerie Web {#webmail}
 
 `https://<host>/webmail/`. Connectez-vous avec votre adresse et votre mot de passe, ou appuyez sur **Utiliser une clé d’accès**. Appuyez sur `?` pour afficher les raccourcis clavier. La recherche accepte `from:`, `to:`, `subject:`, `has:attachment`, `before:`, `after:` et d’autres; les opérateurs restent en anglais dans toutes les langues. Les paramètres contiennent les identités (nom, « Répondre à », adresse Cci ajoutée à chaque message envoyé depuis l’identité, signatures en texte brut et en texte enrichi), la réponse d’absence et la langue : **Paramètres → Apparence → Langue** est _Automatique_ (la langue de votre navigateur), _English_ ou _Français (Canada)_, et vous suit sur chaque appareil ([Langues](languages.md)).
+
+Sur un téléphone, le message ouvert a une seule barre du haut : Retour, Archiver, Supprimer, la conversation précédente et la suivante avec votre position dans la liste, et **Autres actions** (Déplacer vers, Marquer comme lu ou non lu, Ajouter un drapeau, Pourriel). **Répondre**, **Répondre à tous** et **Transférer** restent au bas de l’écran. L’en-tête d’un message montre l’expéditeur et la date; **Détails** ajoute les destinataires, le dossier et l’en-tête complet, et le menu propre à chaque message (⋯) contient sa source et le reste.
 
 La messagerie Web et l’interface d’administration portent le nom de l’hôte sur lequel vous les ouvrez (`<host> mail`, `<host> admin`) : un serveur qui dessert plusieurs domaines montre donc à chacun son propre nom. Les clés `[main] title` de `webmail.ini` et `admin.ini` ne s’affichent que sur un hôte que le serveur ne dessert pas.
 

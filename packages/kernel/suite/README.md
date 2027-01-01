@@ -2228,8 +2228,11 @@ only to `haraka-suite/jmap` and signs in through `haraka-suite/auth`'s `/auth` e
   the finger and settle by distance (30% of the width) or flick speed. A swipe never starts in a text field, over
   selected text, with two fingers, or where it scrolls a wide message sideways. Over an HTML message WebKit runs no
   listener in its frame (sandboxed without scripts), so only the header and a 40 px strip on the frame's left edge
-  take the swipe there. The drawer owns a history entry: the system Back closes it. 44 px touch targets; fields at
-  16 px on
+  take the swipe there. The drawer owns a history entry: the system Back closes it. The open conversation has one
+  bar (Back, Archive, Delete, previous and next with the position, More actions: Move to, Mark read, Flag, Spam) and
+  a bottom bar (Reply, Reply all, Forward); the messages run edge to edge, each header shows the sender and the
+  date, and Details holds the recipients, folder and full header; a message's own menu (⋯) holds the actions
+  that are its own. 44 px touch targets; fields at 16 px on
   touch screens so iOS does not zoom; the page reaches into the safe areas (`viewport-fit=cover`) and pads them. In
   the calendar the week's day headings show the weekday over the date, so seven days fit across.
 - Context menus: our own menu on every object (conversation rows, folders, the app switcher, people in a message,

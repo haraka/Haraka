@@ -285,6 +285,10 @@ language. Settings hold identities (name, Reply-To, a Bcc address added to each 
 Language** is *Automatic* (your browser's language), *English* or *Français (Canada)*, and follows you to every device
 ([Languages](languages.md)).
 
+On a phone the open message has one top bar: Back, Archive, Delete, the previous and next conversation with your place in the list, and **More actions**
+(Move to, Mark read or unread, Flag, Spam). **Reply**, **Reply all** and **Forward** stay at the bottom of the screen. A message's header shows the sender and
+the date; **Details** adds the recipients, the folder and the full header, and each message's own menu (⋯) holds its source and the rest.
+
 The webmail and the admin UI are named after the host you open them on (`<host> mail`, `<host> admin`), so a server
 with several domains shows each of them its own name. `webmail.ini` and `admin.ini` `[main] title` are shown only on a
 host the server does not serve.

@@ -22,7 +22,7 @@ import { folderLabel } from '../../src/webmail/folders.ts'
 import { errorText, type MailModel } from '../../src/webmail/state/mail.ts'
 import { maskedLabel } from '../../src/webmail/state/masked.ts'
 import { formatRoute } from '../../src/webmail/routes.ts'
-import { saveBlob, useApp, useStore, useSwipeBack } from './hooks.ts'
+import { PHONE, saveBlob, useApp, useMedia, useStore, useSwipeBack } from './hooks.ts'
 import { Trans, useT } from './i18n.tsx'
 import { Icon } from './icons.tsx'
 import { InviteCards } from './invite.tsx'
@@ -66,14 +66,9 @@ export function Toolbar({ onMove }: { onMove: () => void }): JSX.Element {
   )
 }
 
-/**
- * Archive, Delete, Spam, Move to, Flag, Mark read: on the selection, else the cursor or open conversation. With
- * `more`, a "More actions" menu holds Spam, Flag and `more` for a phone's one-row toolbar.
- */
-function ActionButtons({ onMove, more }: { onMove: () => void; more?: readonly MenuEntry[] }): JSX.Element {
-  const t = useT(mail)
-  const ctx = useApp()
-  const { model } = ctx
+/** What the toolbar buttons act on (the selection, else the cursor or open conversation) and what the folder allows. */
+function useMailActions() {
+  const { model } = useApp()
   const role = useStore(model.store, (s) =>
     s.view.search === '' ? (s.mailboxes.find((m) => m.id === s.view.mailboxId)?.role ?? null) : null,
   )
@@ -82,27 +77,57 @@ function ActionButtons({ onMove, more }: { onMove: () => void; more?: readonly M
   useStore(model.store, (s) => s.version)
   // a shared folder: only what the owner allows (RFC 8621 §2 myRights)
   const rights = useStore(model.store, () => model.rights)
+  const destroys = useStore(model.store, () => model.removeDestroys())
   const act = (fn: () => Promise<void>) => () => {
     fn().catch(() => {})
   }
-  const anyUnread = model.targets().some((id) => model.row(model.indexOf(id))?.unread)
-  const spam = rights.mayRemoveItems && role !== 'junk'
-  const destroys = useStore(model.store, () => model.removeDestroys())
-  const markSpam = act(() => model.markSpam())
-  const flag = act(() => model.toggleFlag())
+  const rows = model.targets().map((id) => model.row(model.indexOf(id)))
+  return {
+    rights,
+    role,
+    destroys,
+    spam: rights.mayRemoveItems && role !== 'junk',
+    anyUnread: rows.some((r) => r?.unread),
+    allFlagged: rows.length > 0 && rows.every((r) => r?.flagged),
+    act,
+    markSpam: act(() => model.markSpam()),
+    flag: act(() => model.toggleFlag()),
+  }
+}
+
+function RemoveButtons(): JSX.Element {
+  const t = useT(mail)
+  const { model } = useApp()
+  const { role, destroys, act } = useMailActions()
+  return (
+    <>
+      {role !== 'archive' ? (
+        <ToolButton icon="archive" label={t('action.archive')} keys="e" onClick={act(() => model.archive())} />
+      ) : null}
+      <ToolButton
+        icon="trash"
+        label={destroys ? t('action.deleteForever') : t('action.delete')}
+        keys="#"
+        onClick={act(() => model.remove())}
+      />
+    </>
+  )
+}
+
+/**
+ * Archive, Delete, Spam, Move to, Flag, Mark read: on the selection, else the cursor or open conversation. With
+ * `more`, a "More actions" menu holds Spam, Flag and `more` for a phone's one-row toolbar.
+ */
+function ActionButtons({ onMove, more }: { onMove: () => void; more?: readonly MenuEntry[] }): JSX.Element {
+  const t = useT(mail)
+  const ctx = useApp()
+  const { model } = ctx
+  const { rights, spam, anyUnread, act, markSpam, flag } = useMailActions()
   return (
     <>
       {rights.mayRemoveItems ? (
         <>
-          {role !== 'archive' ? (
-            <ToolButton icon="archive" label={t('action.archive')} keys="e" onClick={act(() => model.archive())} />
-          ) : null}
-          <ToolButton
-            icon="trash"
-            label={destroys ? t('action.deleteForever') : t('action.delete')}
-            keys="#"
-            onClick={act(() => model.remove())}
-          />
+          <RemoveButtons />
           {spam ? <ToolButton extra icon="spam" label={t('action.spam')} keys="!" onClick={markSpam} /> : null}
           <button
             type="button"
@@ -154,6 +179,42 @@ function ActionButtons({ onMove, more }: { onMove: () => void; more?: readonly M
         </button>
       ) : null}
     </>
+  )
+}
+
+/** A phone's reader bar: Archive and Delete; the other actions are in {@link MoreActions}. */
+function PhoneActions(): JSX.Element | null {
+  const { rights } = useMailActions()
+  return rights.mayRemoveItems ? <RemoveButtons /> : null
+}
+
+/** The rest of the conversation's actions on a phone, in one menu at the end of the bar. */
+function MoreActions({ onMove }: { onMove: () => void }): JSX.Element | null {
+  const t = useT(mail)
+  const { model } = useApp()
+  const { rights, spam, anyUnread, allFlagged, act, markSpam, flag } = useMailActions()
+  const items: MenuEntry[] = [
+    rights.mayRemoveItems && { label: t('action.moveTo'), icon: 'move', run: onMove },
+    rights.maySetSeen && {
+      label: anyUnread ? t('action.markRead') : t('action.markUnread'),
+      icon: 'unread',
+      run: act(() => model.toggleRead()),
+    },
+    rights.maySetKeywords && { label: allFlagged ? t('action.unflag') : t('action.flag'), icon: 'flag', run: flag },
+    spam && { label: t('action.spam'), icon: 'spam', run: markSpam },
+  ]
+  if (!items.some(Boolean)) return null
+  return (
+    <button
+      type="button"
+      class="tool tool-more"
+      title={t('action.more')}
+      aria-label={t('action.more')}
+      aria-haspopup="menu"
+      onClick={(e) => dropdown(e, t('action.more'), items)}
+    >
+      <Icon name="more" />
+    </button>
   )
 }
 
@@ -212,6 +273,7 @@ export function Reader({ onBack, onMove }: { onBack: () => void; onMove: () => v
   const total = useStore(model.store, (s) => s.list.total)
   const index = useStore(model.store, (s) => (s.cursor === null ? -1 : s.list.ids.indexOf(s.cursor)))
   const view = useStore(model.store, (s) => s.view)
+  const phone = useMedia(PHONE)
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const threadId = open?.threadId
   const loaded = open !== null && !open.loading
@@ -286,7 +348,7 @@ export function Reader({ onBack, onMove }: { onBack: () => void; onMove: () => v
           <Icon name="back" />
           <span class="tool-label">{t('reader.back')}</span>
         </button>
-        {pane ? null : <ActionButtons onMove={onMove} />}
+        {phone ? <PhoneActions /> : pane ? null : <ActionButtons onMove={onMove} />}
         {index >= 0 ? (
           <span class="thread-nav">
             <button
@@ -310,6 +372,7 @@ export function Reader({ onBack, onMove }: { onBack: () => void; onMove: () => v
             </button>
           </span>
         ) : null}
+        {phone ? <MoreActions onMove={onMove} /> : null}
       </div>
       <header class="reader-head">
         <h1 class="thread-subject">{subject}</h1>
@@ -324,6 +387,8 @@ export function Reader({ onBack, onMove }: { onBack: () => void; onMove: () => v
           <MessageView
             key={e.id}
             email={e}
+            last={e === last}
+            single={emails.length === 1}
             expanded={isOpen}
             onToggle={() =>
               setExpanded((s) => {
@@ -356,14 +421,21 @@ export function Reader({ onBack, onMove }: { onBack: () => void; onMove: () => v
 /** One message as a card: who and when, its folders, its own actions; the body when expanded. */
 function MessageView({
   email,
+  last,
+  single,
   expanded,
   onToggle,
 }: {
   email: Email
+  /** The bottom bar of a phone answers the last message. */
+  last: boolean
+  /** The top bar's Flag and Mark read are this message's own. */
+  single: boolean
   expanded: boolean
   onToggle: () => void
 }): JSX.Element {
   const t = useT(mail)
+  const phone = useMedia(PHONE)
   const ctx = useApp()
   const { model, contacts, compose, editDraft, navigate, masked } = ctx
   const identities = useStore(model.store, (s) => s.identities)
@@ -383,30 +455,34 @@ function MessageView({
   const report = (p: Promise<unknown>): void => {
     p.catch((err) => model.notify(errorText(err), true))
   }
+  const replies = !isDraft && !(phone && last)
+  const ownState = !(phone && single)
   const actions = (e: MouseEvent): void =>
     dropdown(e, t('message.actions'), [
-      !isDraft && { label: t('action.reply'), icon: 'reply', run: () => compose(responseDraft(ctx, email, 'reply')) },
-      !isDraft && {
+      replies && { label: t('action.reply'), icon: 'reply', run: () => compose(responseDraft(ctx, email, 'reply')) },
+      replies && {
         label: t('action.replyAll'),
         icon: 'replyAll',
         run: () => compose(responseDraft(ctx, email, 'all')),
       },
-      !isDraft && {
+      replies && {
         label: t('action.forward'),
         icon: 'forward',
         run: () => compose(responseDraft(ctx, email, 'forward')),
       },
       '-',
-      rights.maySetSeen && {
-        label: email.keywords.$seen ? t('action.markUnread') : t('action.markRead'),
-        icon: 'unread',
-        run: () => report(model.setKeyword([email.id], '$seen', !email.keywords.$seen, { thread: false })),
-      },
-      rights.maySetKeywords && {
-        label: flagged ? t('action.unflag') : t('action.flag'),
-        icon: 'flag',
-        run: () => report(model.setKeyword([email.id], '$flagged', !flagged, { thread: false })),
-      },
+      ownState &&
+        rights.maySetSeen && {
+          label: email.keywords.$seen ? t('action.markUnread') : t('action.markRead'),
+          icon: 'unread',
+          run: () => report(model.setKeyword([email.id], '$seen', !email.keywords.$seen, { thread: false })),
+        },
+      ownState &&
+        rights.maySetKeywords && {
+          label: flagged ? t('action.unflag') : t('action.flag'),
+          icon: 'flag',
+          run: () => report(model.setKeyword([email.id], '$flagged', !flagged, { thread: false })),
+        },
       contacts.available &&
         !!from.email &&
         !isDraft && {
@@ -456,10 +532,15 @@ function MessageView({
           <time dateTime={when} title={fullDate(when)}>
             {listDate(when)} <span class="age">({relativeAge(when)})</span>
           </time>
+          {phone && flagged ? (
+            <span class="flag-mark" role="img" aria-label={t('row.flagged')}>
+              <Icon name="flag" />
+            </span>
+          ) : null}
         </button>
         {expanded && email.bodyValues !== undefined ? (
           <span class="card-tools">
-            {rights.maySetKeywords ? (
+            {phone ? null : rights.maySetKeywords ? (
               <button
                 type="button"
                 class={`icon-btn${flagged ? ' on' : ''}`}
@@ -474,20 +555,32 @@ function MessageView({
               <button type="button" class="tool" onClick={() => editDraft(email.id)}>
                 <Icon name="drafts" /> {t('action.editDraft')}
               </button>
-            ) : (
+            ) : phone ? null : (
               <button type="button" class="tool" onClick={() => compose(responseDraft(ctx, email, 'reply'))}>
                 <Icon name="reply" /> {t('action.reply')}
               </button>
             )}
-            <button type="button" class="tool" aria-haspopup="menu" onClick={actions}>
-              {t('action.actions')} <Icon name="down" />
-            </button>
+            {phone ? (
+              <button
+                type="button"
+                class="icon-btn"
+                aria-haspopup="menu"
+                title={t('message.actions')}
+                onClick={actions}
+              >
+                <Icon name="more" label={t('message.actions')} />
+              </button>
+            ) : (
+              <button type="button" class="tool" aria-haspopup="menu" onClick={actions}>
+                {t('action.actions')} <Icon name="down" />
+              </button>
+            )}
           </span>
         ) : null}
       </div>
       {expanded ? (
         <div class="recipients">
-          {email.cc?.length ? (
+          {phone ? null : email.cc?.length ? (
             <Trans
               ns={mail}
               k="message.recipientsCc"
@@ -499,30 +592,34 @@ function MessageView({
           <button type="button" class="link small" aria-expanded={details} onClick={() => setDetails((d) => !d)}>
             {details ? t('message.hideDetails') : t('message.details')}
           </button>
-          {folders.map((m) => (
-            <span key={m.id} class="chip" data-role={m.role ?? undefined}>
-              {folderLabel(m)}
-            </span>
-          ))}
-          {maskedTo ? (
-            <span class="chip masked-chip" title={t('message.maskedTo', { address: maskedTo.email })}>
-              <Icon name="mask" /> {maskedLabel(maskedTo)}
-            </span>
-          ) : null}
-          {unsubscribe ? (
-            <button
-              type="button"
-              class="link small"
-              title={t('message.unsubscribeTitle')}
-              onClick={() =>
-                unsubscribe.kind === 'web'
-                  ? window.open(unsubscribe.url, '_blank', 'noopener,noreferrer')
-                  : compose(unsubscribe.draft)
-              }
-            >
-              {t('message.unsubscribe')}
-            </button>
-          ) : null}
+          {phone && !details ? null : (
+            <>
+              {folders.map((m) => (
+                <span key={m.id} class="chip" data-role={m.role ?? undefined}>
+                  {folderLabel(m)}
+                </span>
+              ))}
+              {maskedTo ? (
+                <span class="chip masked-chip" title={t('message.maskedTo', { address: maskedTo.email })}>
+                  <Icon name="mask" /> {maskedLabel(maskedTo)}
+                </span>
+              ) : null}
+              {unsubscribe ? (
+                <button
+                  type="button"
+                  class="link small"
+                  title={t('message.unsubscribeTitle')}
+                  onClick={() =>
+                    unsubscribe.kind === 'web'
+                      ? window.open(unsubscribe.url, '_blank', 'noopener,noreferrer')
+                      : compose(unsubscribe.draft)
+                  }
+                >
+                  {t('message.unsubscribe')}
+                </button>
+              ) : null}
+            </>
+          )}
         </div>
       ) : null}
       {expanded && details ? (

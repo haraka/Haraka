@@ -38,6 +38,22 @@ export function useStore<S extends object, T>(store: Store<S>, select: (s: S) =>
   return value
 }
 
+/** A phone's width: the screens stack, and a conversation takes the whole screen. */
+export const PHONE = '(max-width: 700px)'
+
+/** Whether the media query matches, live. */
+export function useMedia(query: string): boolean {
+  const [matches, setMatches] = useState(() => matchMedia(query).matches)
+  useEffect(() => {
+    const list = matchMedia(query)
+    const update = (): void => setMatches(list.matches)
+    update()
+    list.addEventListener('change', update)
+    return () => list.removeEventListener('change', update)
+  }, [query])
+  return matches
+}
+
 export interface AppContext {
   /** The models of the account on screen: the user's own, or a shared one (`account`). */
   readonly model: MailModel
