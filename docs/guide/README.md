@@ -307,6 +307,17 @@ typed it lists the commands you used last. In the rich-text editor `Ctrl+K` is l
 the other fields. The storage meter under the folders shows how much of the account's storage is used. It turns to a
 warning colour from 80 % and to an error colour from 95 %, and is absent when the account has no storage limit.
 
+**Labels** are coloured tags on messages. **Settings → Labels** makes one with a name, one of 12 colours and one of 12
+icons, renames or recolours it, and deletes it. The folders' sidebar lists the labels under **Labels**, and a click on
+one shows its messages. A label does not move a message: it stays in its folder, and a label's list searches every
+folder except Trash and Junk. Put a label on the selected conversations with the **Label** button, the `l` key, the
+row's menu, the command palette (*Label as: …*) or by dragging them onto a label in the sidebar; on a phone **More
+actions** has **Labels**. A chip with the label's name shows in the list and above the open message. **Settings →
+Filters** has the action *Apply label*. Deleting a label takes it off every message; the dialog says how many and names
+the filter rules that use it. The labels follow your account to every device and are in its backup. They belong to your
+own mailbox: a shared account shows none. A message holds up to 64 keywords that are not system flags and an account up to 100
+labels. IMAP clients and Sieve scripts see a label as the keyword `$label.<name>`: [Label keywords](../reference/label-keywords.md).
+
 On a phone the open message has one top bar: Back, Archive, Delete, the previous and next conversation with your place in the list, and **More actions**
 (Move to, Mark read or unread, Flag, Spam). **Reply**, **Reply all** and **Forward** stay at the bottom of the screen. A message's header shows the sender and
 the date; **Details** adds the recipients, the folder and the full header, and each message's own menu (⋯) holds its source and the rest.
