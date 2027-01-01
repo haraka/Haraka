@@ -292,7 +292,6 @@ export function ComposePane({
       data-window={id}
       data-state={minimized ? 'minimized' : undefined}
       role={dock === undefined ? undefined : 'dialog'}
-      aria-modal={dock === undefined ? undefined : 'false'}
       aria-label={dock === undefined ? t('pane.label') : undefined}
       aria-labelledby={dock === undefined ? undefined : `compose-title-${id}`}
       onFocusIn={onFollow}

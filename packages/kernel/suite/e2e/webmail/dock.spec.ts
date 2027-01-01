@@ -74,7 +74,7 @@ test('a docked window opens at the bottom right with the focus in To, and the li
   const win = await newWindow(page, 'Lunch plans')
   await expect(fullPane(page)).toHaveCount(0)
   await expect(page.getByRole('dialog', { name: 'Lunch plans' })).toBeVisible()
-  await expect(win).toHaveAttribute('aria-modal', 'false')
+  await expect(win).not.toHaveAttribute('aria-modal', 'true')
   const [box, view] = [await win.boundingBox(), page.viewportSize()]
   expect(box && view && box.x + box.width).toBeGreaterThan((view?.width ?? 0) - 40)
   expect(box && view && box.y + box.height).toBeGreaterThan((view?.height ?? 0) - 40)
@@ -291,6 +291,25 @@ test('Close waits while an attachment uploads; a docked window still autosaves a
   await expect
     .poll(async () => (await serverState(request)).emails.find((e) => e.subject === 'With file')?.attachments)
     .toEqual(['notes.txt'])
+})
+
+test('French: the docked window and its setting are translated', async ({ page }) => {
+  await docked(page)
+  await page.goto('/webmail/#/settings/appearance')
+  await page.locator('select[name=language]').selectOption({ label: 'Français (Canada)' })
+  await page.goto('/webmail/#/')
+  await expect(rows(page).first()).toBeVisible()
+  await page.locator('.list').focus()
+  await page.keyboard.press('c')
+  const win = dock(page).getByRole('dialog', { name: 'Nouveau message' })
+  await expect(win.getByRole('button', { name: 'Réduire' })).toBeVisible()
+  await expect(win.getByRole('button', { name: 'Ouvrir dans le volet complet' })).toBeVisible()
+  await win.getByRole('button', { name: 'Réduire' }).click()
+  await expect(dock(page).locator('.dock-announce')).toHaveText('Réduit\u00a0: Nouveau message')
+  await page.goto('/webmail/#/settings/appearance')
+  const group = page.getByRole('group', { name: 'Fenêtre de rédaction' })
+  await expect(group.getByRole('radio', { name: 'Ancrée' })).toBeChecked()
+  await expect(group).toContainText('Cet appareil seulement.')
 })
 
 test('rich text works in a docked window', async ({ page }) => {
