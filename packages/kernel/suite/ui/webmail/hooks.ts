@@ -28,13 +28,15 @@ export function useStore<S extends object, T>(store: Store<S>, select: (s: S) =>
   const value = select(store.get())
   const valueRef = useRef(value)
   valueRef.current = value
-  useEffect(
-    () =>
-      store.subscribe(() => {
-        if (!Object.is(selectRef.current(store.get()), valueRef.current)) force((n) => n + 1)
-      }),
-    [store],
-  )
+  // A layout effect: a passive one subscribes only after the first paint, and a keystroke before it (its input
+  // event changes the store) would re-render a child from the stale value and erase what was typed.
+  useLayoutEffect(() => {
+    const refresh = (): void => {
+      if (!Object.is(selectRef.current(store.get()), valueRef.current)) force((n) => n + 1)
+    }
+    refresh()
+    return store.subscribe(refresh)
+  }, [store])
   return value
 }
 
