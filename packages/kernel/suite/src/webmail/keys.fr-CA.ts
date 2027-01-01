@@ -30,6 +30,7 @@ const fr: Translation<typeof shortcuts.en> = {
   'mail.send': 'Envoyer (en rédaction)',
   'mail.goInbox': 'Aller à : Boîte de réception, Brouillons, Envoyés, Archives, Corbeille',
   'mail.goCalendar': 'Aller à : Calendrier, Contacts, Fichiers',
+  'mail.palette': 'Palette de commandes',
   'mail.help': 'Afficher les raccourcis',
   'calendar.today': 'Aujourd’hui',
   'calendar.nextPeriod': 'Période suivante (jour, semaine ou mois)',

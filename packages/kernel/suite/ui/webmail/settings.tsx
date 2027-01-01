@@ -16,6 +16,9 @@ import {
   toUtcDate,
   updateIdentity,
 } from '../../src/webmail/state/settings.ts'
+import { ACCENTS, type Appearance as Prefs, DENSITIES, PANES, THEMES } from '../../src/webmail/appearance.ts'
+import { appearance, setAppearance } from './appearance.ts'
+import { CHOICE_LABEL } from './appearance-labels.ts'
 import { AccountHint } from './account-hint.tsx'
 import { askConfirm, ShortcutTable } from './dialogs.tsx'
 import { MaskedSettings } from './masked.tsx'
@@ -31,7 +34,7 @@ import { useLocale, useT } from './i18n.tsx'
 import { RichEditor } from './rich-editor.tsx'
 import { settingsText } from './settings.i18n.ts'
 import { DelegationSettings } from './sharing.tsx'
-import { getTheme, setTheme, type Theme, watchTheme } from './theme.ts'
+import { shell } from './shell.i18n.ts'
 
 const TABS = [
   ['identities', 'tab.identities'],
@@ -49,6 +52,10 @@ const TABS = [
   ['shortcuts', 'tab.shortcuts'],
 ] as const
 
+/** The pages of Settings; the one for S/MIME only where the server offers it. */
+export const settingsTabs = (smime: unknown): readonly (typeof TABS)[number][] =>
+  TABS.filter(([id]) => id !== 'smime' || smime !== null)
+
 /** What a form's status line shows: a message of the catalog, or the text of an error. */
 type Status = '' | 'saving' | 'saved' | { readonly error: string }
 
@@ -62,7 +69,7 @@ function statusText(t: Translator<typeof settingsText.en>['t'], status: Status):
 export function Settings({ tab }: { tab: string }): JSX.Element {
   const { navigate, smime } = useApp()
   const t = useT(settingsText)
-  const tabs = TABS.filter(([id]) => id !== 'smime' || smime !== null)
+  const tabs = settingsTabs(smime)
   const current = tabs.find(([id]) => id === tab)?.[0] ?? 'identities'
   return (
     <section class="settings" aria-label={t('settings')}>
@@ -290,32 +297,117 @@ function Vacation(): JSX.Element {
   )
 }
 
-const THEME_CHOICES = [
-  ['system', 'theme.system'],
-  ['light', 'theme.light'],
-  ['dark', 'theme.dark'],
-] as const
+const ACCENT_LABEL = {
+  blue: 'accent.blue',
+  violet: 'accent.violet',
+  teal: 'accent.teal',
+  green: 'accent.green',
+  rose: 'accent.rose',
+  orange: 'accent.orange',
+} as const satisfies Record<(typeof ACCENTS)[number], string>
+
+/** One group of radio buttons for a preference; the labels come from the shell's catalog, shared with the quick menu. */
+function RadioGroup<K extends keyof typeof CHOICE_LABEL>({
+  legend,
+  name,
+  values,
+  label,
+  help,
+}: {
+  legend: string
+  name: K
+  values: readonly Prefs[K][]
+  label: (value: Prefs[K]) => string
+  help?: string
+}): JSX.Element {
+  const current = useStore(appearance, (a) => a[name])
+  return (
+    <fieldset class="choice-group">
+      <legend>{legend}</legend>
+      {values.map((value) => (
+        <label key={value} class="check">
+          <input
+            type="radio"
+            name={name}
+            value={value}
+            checked={current === value}
+            onChange={() => setAppearance({ [name]: value })}
+          />{' '}
+          {label(value)}
+        </label>
+      ))}
+      {help === undefined ? null : <p class="muted">{help}</p>}
+    </fieldset>
+  )
+}
 
 function Appearance(): JSX.Element {
   const t = useT(settingsText)
-  const [theme, set] = useState<Theme>(getTheme())
-  useEffect(() => watchTheme(() => set(getTheme())), [])
+  const sh = useT(shell)
+  const accent = useStore(appearance, (a) => a.accent)
+  const preview = useStore(appearance, (a) => a.preview)
+  const avatars = useStore(appearance, (a) => a.avatars)
   return (
     <div class="card">
       <h2>{t('tab.appearance')}</h2>
       <LanguageRow />
-      {THEME_CHOICES.map(([choice, label]) => (
-        <label key={choice} class="check">
+      <RadioGroup
+        legend={sh('appearance.theme')}
+        name="theme"
+        values={THEMES}
+        label={(v) => sh(CHOICE_LABEL.theme[v])}
+      />
+      <fieldset class="choice-group">
+        <legend>{t('appearance.accent')}</legend>
+        <div class="accent-choices">
+          {ACCENTS.map((value) => (
+            <label key={value} class="accent-choice">
+              <input
+                type="radio"
+                name="accent"
+                value={value}
+                checked={accent === value}
+                onChange={() => setAppearance({ accent: value })}
+              />
+              <span class="accent-swatch" data-accent={value} aria-hidden="true" />
+              <span class="accent-name">{t(ACCENT_LABEL[value])}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <RadioGroup
+        legend={sh('appearance.density')}
+        name="density"
+        values={DENSITIES}
+        label={(v) => sh(CHOICE_LABEL.density[v])}
+        help={t('appearance.density.help')}
+      />
+      <RadioGroup
+        legend={sh('appearance.pane')}
+        name="pane"
+        values={PANES}
+        label={(v) => sh(CHOICE_LABEL.pane[v])}
+        help={t('appearance.pane.help')}
+      />
+      <fieldset class="choice-group">
+        <legend>{t('appearance.list')}</legend>
+        <label class="check">
           <input
-            type="radio"
-            name="theme"
-            value={choice}
-            checked={theme === choice}
-            onChange={() => setTheme(choice)}
+            type="checkbox"
+            checked={preview}
+            onChange={(e) => setAppearance({ preview: e.currentTarget.checked })}
           />{' '}
-          {t(label)}
+          {t('appearance.preview')}
         </label>
-      ))}
+        <label class="check">
+          <input
+            type="checkbox"
+            checked={avatars}
+            onChange={(e) => setAppearance({ avatars: e.currentTarget.checked })}
+          />{' '}
+          {t('appearance.avatars')}
+        </label>
+      </fieldset>
       <p class="muted">{t('theme.hint')}</p>
     </div>
   )

@@ -1,8 +1,10 @@
 import type { JSX } from 'preact'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
+import { ROW_HEIGHT } from '../../src/webmail/appearance.ts'
 import { displayName, hue, initials, listDate, snippetSegments } from '../../src/webmail/format.ts'
 import { formatRoute } from '../../src/webmail/routes.ts'
 import { errorText, PAGE, type Row, type Sort, type Tab } from '../../src/webmail/state/mail.ts'
+import { appearance, togglePane } from './appearance.ts'
 import { useApp, useStore } from './hooks.ts'
 import { useT } from './i18n.tsx'
 import { Icon } from './icons.tsx'
@@ -15,8 +17,29 @@ import { dropdown } from './shell.tsx'
 import { DRAG_TYPE } from './sidebar.tsx'
 import { useSource } from './source.tsx'
 
-export const ROW_HEIGHT = 64
 const OVERSCAN = 8
+
+const FOLDER_EMPTY = {
+  inbox: ['done', 'list.empty.inbox'],
+  trash: ['trash', 'list.empty.trash'],
+  junk: ['spam', 'list.empty.junk'],
+  drafts: ['drafts', 'list.empty.drafts'],
+  sent: ['sent', 'list.empty.sent'],
+  archive: ['archive', 'list.empty.archive'],
+} as const
+
+/** The icon and the catalog key of the empty list: a search, a tab, else the folder's own line. */
+function emptyState(searching: boolean, tab: Tab, role: string | null) {
+  if (searching) return { icon: 'search', text: 'list.empty.search' } as const
+  if (tab === 'unread') return { icon: 'inbox', text: 'list.empty.unread' } as const
+  if (tab === 'flagged') return { icon: 'flag', text: 'list.empty.flagged' } as const
+  if (tab === 'vip') return { icon: 'star', text: 'list.empty.vip' } as const
+  const folder =
+    role !== null && Object.hasOwn(FOLDER_EMPTY, role) ? FOLDER_EMPTY[role as keyof typeof FOLDER_EMPTY] : null
+  return folder === null
+    ? ({ icon: 'inbox', text: 'list.empty' } as const)
+    : ({ icon: folder[0], text: folder[1] } as const)
+}
 
 /**
  * A virtual list: only the rows in view (plus overscan) exist in the DOM, positioned with transforms inside a
@@ -39,6 +62,7 @@ export function MessageList(): JSX.Element {
   const errors = useStore(model.store, (s) => s.list.errors)
   const status = useStore(model.store, (s) => s.status)
   const ref = useRef<HTMLDivElement>(null)
+  const rowHeight = ROW_HEIGHT[useStore(appearance, (a) => a.density)]
   const [range, setRange] = useState({ start: 0, end: 30 })
   const [scroll, setScroll] = useState({ top: 0, height: 0 })
   const options = useStore(model.store, (s) => s.options)
@@ -54,18 +78,27 @@ export function MessageList(): JSX.Element {
   const measure = useCallback(() => {
     const el = ref.current
     if (el === null) return
-    const start = Math.max(0, Math.floor(el.scrollTop / ROW_HEIGHT) - OVERSCAN)
-    const end = Math.ceil((el.scrollTop + el.clientHeight) / ROW_HEIGHT) + OVERSCAN
+    const start = Math.max(0, Math.floor(el.scrollTop / rowHeight) - OVERSCAN)
+    const end = Math.ceil((el.scrollTop + el.clientHeight) / rowHeight) + OVERSCAN
     setRange((r) => (r.start === start && r.end === end ? r : { start, end }))
     setScroll((s) =>
       s.top === el.scrollTop && s.height === el.clientHeight ? s : { top: el.scrollTop, height: el.clientHeight },
     )
-  }, [])
+  }, [rowHeight])
 
   useLayoutEffect(() => {
     if (ref.current !== null) ref.current.scrollTop = 0
     measure()
-  }, [key, measure])
+  }, [key])
+
+  // a change of density keeps the same rows in view
+  const shownHeight = useRef(rowHeight)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (el !== null) el.scrollTop = (el.scrollTop / shownHeight.current) * rowHeight
+    shownHeight.current = rowHeight
+    measure()
+  }, [measure])
 
   useEffect(() => {
     const el = ref.current
@@ -96,9 +129,9 @@ export function MessageList(): JSX.Element {
     if (el === null || cursor === null) return
     const i = model.indexOf(cursor)
     if (i === -1) return
-    const top = i * ROW_HEIGHT
+    const top = i * rowHeight
     if (top < el.scrollTop) el.scrollTop = top
-    else if (top + ROW_HEIGHT > el.scrollTop + el.clientHeight) el.scrollTop = top + ROW_HEIGHT - el.clientHeight
+    else if (top + rowHeight > el.scrollTop + el.clientHeight) el.scrollTop = top + rowHeight - el.clientHeight
   }, [cursor, model])
 
   const onScroll = (): void => {
@@ -127,7 +160,7 @@ export function MessageList(): JSX.Element {
   const stop = cursorAt >= range.start && cursorAt < end ? cursorAt : range.start
   for (let i = range.start; i < end; i++) {
     const row = model.row(i)
-    const style = { transform: `translateY(${i * ROW_HEIGHT}px)` }
+    const style = { transform: `translateY(${i * rowHeight}px)` }
     if (row === undefined) {
       rows.push(<div key={`p${i}`} class="row placeholder" style={style} aria-hidden="true" />)
       continue
@@ -271,9 +304,10 @@ export function MessageList(): JSX.Element {
     )
   }
 
-  const first = Math.min(total, Math.floor(scroll.top / ROW_HEIGHT) + 1)
-  const last = Math.min(total, Math.ceil((scroll.top + scroll.height) / ROW_HEIGHT))
+  const first = Math.min(total, Math.floor(scroll.top / rowHeight) + 1)
+  const last = Math.min(total, Math.ceil((scroll.top + scroll.height) / rowHeight))
   const tab = options.tab
+  const empty = emptyState(view.search !== '', tab, role)
   return (
     <section class="list-pane" aria-label={options.threads ? t('list.conversations') : t('list.messages')}>
       <ListHeader />
@@ -284,7 +318,7 @@ export function MessageList(): JSX.Element {
         </>
       ) : null}
       <div class="list" ref={ref} onScroll={onScroll} role="listbox" aria-multiselectable="true" tabIndex={-1}>
-        <div class="spacer" style={{ height: `${total * ROW_HEIGHT}px` }}>
+        <div class="spacer" style={{ height: `${total * rowHeight}px` }}>
           {rows}
         </div>
         {status === 'error' ? (
@@ -300,19 +334,10 @@ export function MessageList(): JSX.Element {
         ) : loaded && total === 0 ? (
           <div class="empty-wrap">
             <div class="empty">
-              <Icon name={view.search ? 'search' : tab === 'vip' ? 'star' : tab === 'flagged' ? 'flag' : 'inbox'} />
-              <p class="empty-title">
-                {view.search
-                  ? t('list.empty.search')
-                  : tab === 'unread'
-                    ? t('list.empty.unread')
-                    : tab === 'flagged'
-                      ? t('list.empty.flagged')
-                      : tab === 'vip'
-                        ? t('list.empty.vip')
-                        : t('list.empty')}
-              </p>
+              <Icon name={empty.icon} />
+              <p class="empty-title">{t(empty.text)}</p>
             </div>
+
             <p class="empty-hints">
               <span>
                 <kbd>c</kbd> {t('list.hint.compose')}
@@ -361,7 +386,8 @@ const SORT_LABELS = {
 /** Above the list: select all, the tabs, the Actions menu (sort, grouping, undo) and the reading pane toggle. */
 function ListHeader(): JSX.Element {
   const t = useT(mail)
-  const { model, contacts, pane, setPane } = useApp()
+  const { model, contacts } = useApp()
+  const pane = useStore(appearance, (a) => a.pane !== 'off')
   const options = useStore(model.store, (s) => s.options)
   const canUndo = useStore(model.store, (s) => s.canUndo)
   const selected = useStore(model.store, (s) => s.selected.size)
@@ -421,7 +447,7 @@ function ListHeader(): JSX.Element {
             { label: t('action.undo'), icon: 'back', hint: 'z', disabled: !canUndo, run: () => report(model.undo()) },
             { label: t('action.selectAll'), hint: '* a', run: () => model.selectAll() },
             '-',
-            { label: t('list.readingPane'), icon: 'pane', checked: pane, run: () => setPane(!pane) },
+            { label: t('list.readingPane'), icon: 'pane', checked: pane, run: togglePane },
           ])
         }
       >
@@ -433,7 +459,7 @@ function ListHeader(): JSX.Element {
         class="icon-btn"
         aria-label={pane ? t('list.hidePane') : t('list.showPane')}
         title={pane ? t('list.hidePane') : t('list.showPane')}
-        onClick={() => setPane(!pane)}
+        onClick={togglePane}
       >
         <Icon name="pane" />
       </button>
