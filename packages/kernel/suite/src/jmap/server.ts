@@ -48,6 +48,8 @@ import { mdnMethods } from './mail/mdn.ts'
 import { COLLATIONS, queryMethods } from './mail/query.ts'
 import { defaultRoute, MAX_DELAYED_SEND, type SubmissionRoute, submissionMethods } from './mail/submission.ts'
 import { snippetMethods, threadMethods } from './mail/thread.ts'
+import { nextWake, SNOOZE_CAPABILITY, snoozeAccountCapability } from './mail/snooze.ts'
+import { SnoozeWaker } from './mail/snooze-waker.ts'
 import { vacationMethods } from './mail/vacation.ts'
 import type { ImageProxy } from '../webmail/image-proxy.ts'
 import { WEBMAIL_CAPABILITY, webmailMethods } from './webmail.ts'
@@ -334,6 +336,13 @@ export interface JmapServer {
    * user's own account is opened and kept only when it has one.
    */
   resumePush(users: Iterable<JmapPrincipal>): Promise<void>
+  /**
+   * Reads the users' snoozed mail after a restart, or to catch up with another process: what is already due wakes at
+   * once, and a timer wakes the rest. An account is opened only for mail that wakes.
+   */
+  resumeSnooze(users: Iterable<JmapPrincipal>): Promise<void>
+  /** Wakes the snoozed mail that is due now, for the users this process knows. */
+  wakeSnoozed(): Promise<void>
   /** Open accounts and live push channels. */
   stats(): { accounts: number; channels: number }
   /** Records a draft-35 §7 CalendarEventNotification for `principal`'s account (an applied iTIP message). */
@@ -670,7 +679,25 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
   }
   const email = emailMethods(resolve)
   const query = queryMethods(resolve)
-  const sets = emailSetMethods(resolve, { hostname: opts.hostname ?? 'localhost', now })
+  const snoozeWaker = new SnoozeWaker({
+    now,
+    open: (principal) => openAccount(principal),
+    async peek(principal) {
+      const mail = await opts.store.open(principal.accountId).catch(() => null)
+      if (!mail) return null
+      try {
+        return await nextWake(new JmapAccount(mail, principal, now))
+      } finally {
+        await mail.close()
+      }
+    },
+    log: opts.log,
+  })
+  const sets = emailSetMethods(resolve, {
+    hostname: opts.hostname ?? 'localhost',
+    now,
+    onSnooze: (principal, until) => snoozeWaker.track(principal, until),
+  })
   const methods = new Map<string, MethodSpec>([
     ['Core/echo', { capability: CAP.core, handler: async (args) => ({ ...args }) }],
     ...mailboxMethods(resolve),
@@ -731,6 +758,7 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
     DELEGATION_CAPABILITY,
     WEBMAIL_CAPABILITY,
     MASKED_EMAIL_CAPABILITY,
+    SNOOZE_CAPABILITY,
     ...(bookingOn ? [BOOKING_CAPABILITY] : []),
   ])
   const calendarCapabilities = (account: boolean) =>
@@ -816,6 +844,7 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
             [DELEGATION_CAPABILITY]: {},
             [WEBMAIL_CAPABILITY]: {},
             [MASKED_EMAIL_CAPABILITY]: {},
+            [SNOOZE_CAPABILITY]: snoozeAccountCapability(),
             ...(calendarsOn
               ? { [AVAILABILITY_CAPABILITY]: { maxAvailabilityDuration: MAX_AVAILABILITY_DAYS * 86_400 } }
               : {}),
@@ -881,6 +910,7 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
         // the authserv-ids whose topmost Authentication-Results field the webmail trusts
         [WEBMAIL_CAPABILITY]: { authservIds: authserv.trusted(), ...(await defaultLanguage(principal, signal)) },
         [MASKED_EMAIL_CAPABILITY]: {},
+        [SNOOZE_CAPABILITY]: {},
         ...(calendarsOn ? { [AVAILABILITY_CAPABILITY]: {} } : {}),
         ...(bookingForUser
           ? {
@@ -909,6 +939,7 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
           DELEGATION_CAPABILITY,
           WEBMAIL_CAPABILITY,
           MASKED_EMAIL_CAPABILITY,
+          SNOOZE_CAPABILITY,
         ]
           .filter((c) => c !== CAP.contacts || groupware)
           .concat(calendarsOn ? [...CALENDAR_CAPABILITIES, AVAILABILITY_CAPABILITY] : [])
@@ -1572,11 +1603,14 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
         }
       }
     },
+    resumeSnooze: (users) => snoozeWaker.scan(users),
+    wakeSnoozed: () => snoozeWaker.wakeDue(),
     calendarNotification: async (principal, n) => recordCalendarEventNotification(await openAccount(principal), n),
     async close() {
       if (closed) return
       closed = true
       clearInterval(evictTimer)
+      await snoozeWaker.close()
       for (const end of [...channels]) end()
       webPush.close()
       ownClaims?.close()

@@ -231,6 +231,7 @@ const SPECIAL_USE = new Set([
   '\\Sent',
   '\\Trash',
   '\\Important',
+  '\\Snoozed',
 ])
 /** RFC 4314 §3.7 / DESIGN §5.1: no right is tied to another. */
 const LISTRIGHTS_OPTIONAL = ['l', 'r', 's', 'w', 'i', 'p', 'k', 'x', 't', 'e', 'a', 'c', 'd']
@@ -323,6 +324,11 @@ const no = (text: string, code?: ResponseCode['code']): never => {
 }
 const bad = (text: string, code?: ResponseCode['code']): never => {
   throw new Failure('BAD', text, code ? ({ code } as ResponseCode) : undefined)
+}
+
+/** draft-ietf-extra-email-snooze §3: only the server puts mail into a `\Snoozed` mailbox. */
+const refuseSnoozed = (mb: { readonly specialUse: readonly string[] }) => {
+  if (mb.specialUse.includes('\\Snoozed')) no('Mail cannot be put into the Snoozed mailbox', 'CANNOT')
 }
 
 interface Streaming {
@@ -2449,6 +2455,7 @@ export class ImapSession {
     const view = cmd.name === 'MOVE' ? this.#writable() : this.#v
     const uids = resolveSet(cmd.set, cmd.uid, view, this.#saved, !cmd.uid)
     const to = await this.#find(cmd.mailbox, 'TRYCREATE')
+    refuseSnoozed(to.mb)
     if (!uids.length) return { responses: [tagged(cmd.tag, 'OK', `${cmd.name} completed`)] }
     const move = cmd.name === 'MOVE'
     const source = this.#vs
@@ -2622,6 +2629,7 @@ export class ImapSession {
     let next = 0
     const take = () => streamed[next++]
     const { view, mb } = await this.#find(cmd.mailbox, 'TRYCREATE')
+    refuseSnoozed(mb)
     const inputs: AppendInput[] = []
     for (const m of cmd.messages) inputs.push(this.#appendInput(m, await this.#appendBlob(m, take)))
     const r = await view.append(mb.id, inputs, this.#origin(), this.#conn.signal)
@@ -2650,6 +2658,7 @@ export class ImapSession {
     if (old === undefined) bad('Invalid messageset')
     const input = this.#appendInput(cmd.message, await this.#appendBlob(cmd.message, () => this.#streamed[0]))
     const { view: dest, mb } = await this.#find(cmd.mailbox, 'TRYCREATE')
+    refuseSnoozed(mb)
     const out: Response[] = []
     let uidValidity: number
     let newUids: readonly Uid[]

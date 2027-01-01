@@ -7,6 +7,7 @@ import type { JmapAccount } from '../account.ts'
 import { blobBytes, resolveBlob } from '../blob.ts'
 import type { MethodContext } from '../dispatch.ts'
 import { invalidProperties, MethodError, SetError } from '../errors.ts'
+import type { JmapPrincipal } from '../protocol.ts'
 import {
   type AccountResolver,
   applyPatch,
@@ -29,18 +30,44 @@ import {
   mailboxIdsObject,
   parsedProperties,
 } from './email.ts'
+import {
+  defaultReturn,
+  ensureSnoozedMailbox,
+  parseSnoozed,
+  newSnooze,
+  returnTarget,
+  SNOOZE_PROPERTY,
+  type Snooze,
+  snoozedCopies,
+  snoozedMailbox,
+  snoozedProperty,
+  snoozes,
+  writeSnoozes,
+} from './snooze.ts'
 
 export interface EmailSetOptions {
   readonly hostname: string
   readonly now: () => number
+  /** A snooze was written: the waker arms for its wake time. */
+  readonly onSnooze?: (principal: JmapPrincipal, until: number) => void
 }
 
-function mailboxIdsArg(account: JmapAccount, ctx: MethodContext, v: unknown, property = 'mailboxIds'): MailboxId[] {
+/** `keep`: mailboxes the email is already in; only the `snoozed` property puts mail into the snoozed mailbox. */
+function mailboxIdsArg(
+  account: JmapAccount,
+  ctx: MethodContext,
+  v: unknown,
+  property = 'mailboxIds',
+  keep: readonly MailboxId[] = [],
+): MailboxId[] {
   if (!isObject(v) || !Object.values(v).every((x) => x === true))
     throw invalidProperties([property], 'must map ids to true')
   const ids = Object.keys(v).map((id) => ctx.resolveId(id) as MailboxId)
   if (!ids.length) throw invalidProperties([property], 'an email must be in at least one mailbox')
   for (const id of ids) if (!account.view.mailboxes.has(id)) throw invalidProperties([property], `no mailbox ${id}`)
+  const snoozed = snoozedMailbox(account)?.id
+  if (snoozed && ids.includes(snoozed) && !keep.includes(snoozed))
+    throw invalidProperties([property], `set the ${SNOOZE_PROPERTY} property to put mail in the snoozed mailbox`)
   return ids
 }
 
@@ -161,14 +188,52 @@ export function emailSetMethods(resolve: AccountResolver, opts: EmailSetOptions)
       }
     }
     const flagOps = new Map<string, { mailbox: MailboxId; change: FlagChange; uids: number[]; ids: string[] }>()
-    const moves: { rawId: string; rec: EmailRec; add: MailboxId[]; remove: Copy[] }[] = []
+    let moves: { rawId: string; rec: EmailRec; add: MailboxId[]; remove: Copy[] }[] = []
+    let records: Map<MessageId, Snooze> | undefined
+    /** Snooze records to write before the moves, and the emails whose record goes once their move succeeded. */
+    const snoozeWrites = new Map<MessageId, Snooze>()
+    const snoozeRaw = new Map<MessageId, string>()
+    const snoozeClears = new Map<string, MessageId>()
     for (const { rawId, rec, patch } of updates) {
       await result.each('update', rawId, ctx, async () => {
         const props = patchedProperties(patch)
-        const bad = props.filter((p) => p !== 'keywords' && p !== 'mailboxIds')
-        if (bad.length) throw invalidProperties(bad, 'only keywords and mailboxIds can change')
-        const current = { keywords: keywordsObject(account, rec), mailboxIds: mailboxIdsObject(rec) }
+        const bad = props.filter((p) => p !== 'keywords' && p !== 'mailboxIds' && p !== SNOOZE_PROPERTY)
+        if (bad.length) throw invalidProperties(bad, 'only keywords, mailboxIds and snoozed can change')
+        const snoozing = props.includes(SNOOZE_PROPERTY)
+        if (snoozing) {
+          if (!account.isOwn) throw new SetError('forbidden', 'snooze works in your own account only')
+          if (props.includes('mailboxIds'))
+            throw invalidProperties([SNOOZE_PROPERTY, 'mailboxIds'], 'cannot change together')
+          records ??= await snoozes(account, ctx.signal)
+        }
+        const current = {
+          keywords: keywordsObject(account, rec),
+          mailboxIds: mailboxIdsObject(rec),
+          ...(snoozing ? { [SNOOZE_PROPERTY]: snoozedProperty(account, rec, records as Map<MessageId, Snooze>) } : {}),
+        }
         const next = applyPatch(current, patch)
+        if (snoozing) {
+          const known = (records as Map<MessageId, Snooze>).get(rec.id)
+          const inSnoozed = snoozedCopies(account, rec)
+          const value = next[SNOOZE_PROPERTY]
+          if (value === undefined || value === null) {
+            if (inSnoozed.length) {
+              const target = returnTarget(account, known)
+              if (!target) throw invalidProperties([SNOOZE_PROPERTY], 'no mailbox to return to')
+              moves.push({ rawId, rec, add: [target.id], remove: inSnoozed })
+            }
+            if (known) snoozeClears.set(rawId, rec.id)
+          } else {
+            const wanted = parseSnoozed(value, account, ctx, opts.now())
+            const box = await ensureSnoozedMailbox(account, ctx.signal)
+            const returnMailboxId = wanted.returnTo ?? known?.returnMailboxId ?? defaultReturn(account, rec)
+            if (!returnMailboxId) throw invalidProperties([SNOOZE_PROPERTY], 'no mailbox to return to')
+            snoozeWrites.set(rec.id, newSnooze(account, rec.id, wanted.until, returnMailboxId))
+            snoozeRaw.set(rec.id, rawId)
+            if (!inSnoozed.length) moves.push({ rawId, rec, add: [box.id], remove: [...rec.copies] })
+            opts.onSnooze?.(ctx.principal, wanted.until)
+          }
+        }
         const changeFlags = (mailbox: MailboxId, uid: number, change: FlagChange) => {
           const k = `${mailbox}\u0000${change.op}\u0000${change.flags.join(' ')}`
           const op = flagOps.get(k) ?? { mailbox, change, uids: [], ids: [] }
@@ -201,7 +266,13 @@ export function emailSetMethods(resolve: AccountResolver, opts: EmailSetOptions)
             }
         }
         if (props.includes('mailboxIds')) {
-          const wanted = mailboxIdsArg(account, ctx, next.mailboxIds)
+          const wanted = mailboxIdsArg(
+            account,
+            ctx,
+            next.mailboxIds,
+            'mailboxIds',
+            rec.copies.map((c) => c.mailbox),
+          )
           const add = wanted.filter((m) => !rec.copies.some((c) => c.mailbox === m))
           const remove = rec.copies.filter((c) => !wanted.includes(c.mailbox))
           // RFC 8621 §2: mayAddItems where it arrives, mayRemoveItems where it leaves
@@ -211,6 +282,9 @@ export function emailSetMethods(resolve: AccountResolver, opts: EmailSetOptions)
             if (!hasRights(await rightsOf(c.mailbox), 'te'))
               throw new SetError('forbidden', `cannot remove from mailbox ${c.mailbox}`)
           if (add.length || remove.length) moves.push({ rawId, rec, add, remove })
+          // moved out by hand: a snooze of mail that is not in the snoozed mailbox is nothing
+          if (snoozedCopies(account, rec).length && !wanted.includes(snoozedMailbox(account)?.id as MailboxId))
+            snoozeClears.set(rawId, rec.id)
         }
         result.updated[rawId] = null
       })
@@ -225,6 +299,14 @@ export function emailSetMethods(resolve: AccountResolver, opts: EmailSetOptions)
       await account.store
         .store(op.mailbox, uidSet(op.uids), op.change, null, origin, ctx.signal)
         .catch((err) => fail(op.ids, err))
+    if (snoozeWrites.size) {
+      try {
+        await writeSnoozes(account, snoozeWrites, ctx.signal)
+      } catch (err) {
+        fail([...snoozeRaw.values()], err)
+        moves = moves.filter((m) => !snoozeWrites.has(m.rec.id))
+      }
+    }
     for (const m of moves) {
       try {
         // one add and one remove is an IMAP MOVE: one commit, and spam training sees it (07 §5)
@@ -242,6 +324,19 @@ export function emailSetMethods(resolve: AccountResolver, opts: EmailSetOptions)
         fail([m.rawId], err)
       }
     }
+    await clearSnoozes(
+      account,
+      [...snoozeClears].filter(([rawId]) => rawId in result.updated).map(([, id]) => id),
+      ctx,
+    )
+  }
+
+  /** The records of emails that left the snoozed mailbox; one that stays is cleaned when it would have woken. */
+  async function clearSnoozes(account: JmapAccount, ids: readonly MessageId[], ctx: MethodContext) {
+    if (!ids.length) return
+    await writeSnoozes(account, new Map(ids.map((id) => [id, null])), ctx.signal).catch((err) =>
+      ctx.log.warn('removing snooze records failed', err as Error),
+    )
   }
 
   async function set(args: Args, ctx: MethodContext) {
@@ -280,6 +375,7 @@ export function emailSetMethods(resolve: AccountResolver, opts: EmailSetOptions)
     }
     await update(account, pending, result, ctx)
     const doomed: Copy[] = []
+    const snoozedDoomed: MessageId[] = []
     const rightsOf = rightsCache(account, ctx)
     for (const rawId of destroy) {
       const rec = view.emails.get(ctx.resolveId(rawId) as MessageId)
@@ -288,10 +384,12 @@ export function emailSetMethods(resolve: AccountResolver, opts: EmailSetOptions)
         result.notDestroyed[rawId] = new SetError('forbidden', 'mayRemoveItems is needed in every mailbox').toJSON()
       else {
         doomed.push(...rec.copies)
+        if (snoozedCopies(account, rec).length) snoozedDoomed.push(rec.id)
         result.destroyed.push(rawId)
       }
     }
     if (doomed.length) await removeCopies(account, doomed, ctx)
+    await clearSnoozes(account, snoozedDoomed, ctx)
     await view.sync(ctx.signal)
     return result.toJSON(account.id, oldState, String(view.states.Email))
   }

@@ -507,7 +507,7 @@ export function createStoreService(opts: StoreServiceOptions): StoreService {
         const [was] = await sizes(mailbox, uidSet([old]), signal)
         await checkQuota(was === undefined ? 1 : 0, message.blob.size - (was ?? 0), signal)
         if (await held(signal)) await keep(mailbox, uidSet([old]), false, signal)
-        const prepared = await newMessage(account, message, signal)
+        const prepared = { ...(await newMessage(account, message, signal)), delivered: origin.protocol === 'deliver' }
         const mb = await eventInfo(mailbox, signal)
         const result = await d.replace(mailbox, old, prepared, signal)
         await publish(mailbox, result.modseq, ['append', 'expunge'])

@@ -15,6 +15,7 @@ import {
   shareWithChanges,
   shareWithOf,
 } from '../share.ts'
+import { SNOOZE_USE } from './snooze.ts'
 import { type AccountResolver, changesArgs, checkState, getArgs, page, pick, SetResult, setArgs } from '../standard.ts'
 
 export const MAILBOX_PROPERTIES = [
@@ -40,9 +41,19 @@ export function roleOf(mb: MailboxInfo): string | null {
 }
 
 const ROLES: ReadonlyMap<string, SpecialUse> = new Map(
-  (['\\All', '\\Archive', '\\Drafts', '\\Flagged', '\\Junk', '\\Sent', '\\Trash', '\\Important'] as SpecialUse[]).map(
-    (u) => [u.slice(1).toLowerCase(), u],
-  ),
+  (
+    [
+      '\\All',
+      '\\Archive',
+      '\\Drafts',
+      '\\Flagged',
+      '\\Junk',
+      '\\Sent',
+      '\\Trash',
+      '\\Important',
+      SNOOZE_USE,
+    ] as SpecialUse[]
+  ).map((u) => [u.slice(1).toLowerCase(), u]),
 )
 
 const leaf = (mb: MailboxInfo) => mb.name.slice(mb.name.lastIndexOf(mb.delimiter) + 1)
