@@ -135,7 +135,7 @@ test('keyboard only: Enter opens, focus moves in, Escape closes and gives the fo
   await expect(pop).toBeHidden()
   await expect(badge).toBeFocused()
   await page.keyboard.press('Space')
-  await expect(pop).toBeVisible()
+  await expect(pop).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(pop.getByRole('button', { name: 'Details' })).toBeFocused()
   await page.keyboard.press('Tab')

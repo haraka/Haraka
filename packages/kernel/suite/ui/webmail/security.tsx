@@ -1,5 +1,5 @@
 import type { JSX } from 'preact'
-import { useEffect, useId, useMemo, useRef } from 'preact/hooks'
+import { useEffect, useMemo, useRef } from 'preact/hooks'
 import { trustedAuthservIds } from '../../src/webmail/cal/invite.ts'
 import type { Email } from '../../src/webmail/jmap/types.ts'
 import { type Check, type Level, type MethodResult, securityOf } from '../../src/webmail/security.ts'
@@ -49,20 +49,45 @@ function place(pop: HTMLElement, button: HTMLElement): void {
   pop.style.maxHeight = `${Math.max(160, (fitsBelow ? below : r.top) - GAP - 8)}px`
 }
 
-/**
- * The sender checks this server recorded, as an icon by the sender that opens a popover. The popover is the browser's
- * own (`popover`): Enter, Space or a tap opens it; Escape, a tap outside or Close closes it and gives the focus back.
- */
-export function SecurityBadge({ email, onDetails }: { email: Email; onDetails: () => void }): JSX.Element {
-  const t = useT(security)
+const cardId = (email: Email): string => `sec-${email.id}`
+
+function useSecurity(email: Email) {
   const { own } = useApp()
-  const id = useId()
-  const button = useRef<HTMLButtonElement>(null)
+  return useMemo(() => securityOf(email, trustedAuthservIds(own.client)), [email, own])
+}
+
+/**
+ * The icon by the sender that opens the card of the sender checks this server recorded. The card is the browser's own
+ * popover: Enter, Space or a tap opens it.
+ */
+export function SecurityBadge({ email }: { email: Email }): JSX.Element {
+  const t = useT(security)
+  const sec = useSecurity(email)
+  return (
+    <button
+      type="button"
+      class={`icon-btn sec-btn sec-${sec.level}`}
+      popovertarget={cardId(email)}
+      aria-haspopup="dialog"
+      aria-label={t('button', { state: t(TEXT[sec.level].title) })}
+    >
+      <Icon name={ICON[sec.level]} />
+    </button>
+  )
+}
+
+/**
+ * The card of `SecurityBadge`, a sibling of the row that holds the icon so that its text is not part of that row.
+ * Escape, a tap outside or Close closes it and gives the focus back.
+ */
+export function SecurityCard({ email, onDetails }: { email: Email; onDetails: () => void }): JSX.Element {
+  const t = useT(security)
+  const sec = useSecurity(email)
+  const id = cardId(email)
   const popover = useRef<HTMLDivElement>(null)
-  const sec = useMemo(() => securityOf(email, trustedAuthservIds(own.client)), [email, own])
   useEffect(() => {
     const pop = popover.current
-    const invoker = button.current
+    const invoker = document.querySelector<HTMLElement>(`button[popovertarget="${CSS.escape(id)}"][aria-haspopup]`)
     if (pop === null || invoker === null) return
     const opening = (e: Event): void => {
       if ((e as ToggleEvent).newState === 'open') place(pop, invoker)
@@ -76,7 +101,7 @@ export function SecurityBadge({ email, onDetails }: { email: Email; onDetails: (
       pop.removeEventListener('beforetoggle', opening)
       pop.removeEventListener('toggle', opened)
     }
-  }, [])
+  }, [id])
 
   const title = t(TEXT[sec.level].title)
   const result = (m: MethodResult): string => {
@@ -90,60 +115,48 @@ export function SecurityBadge({ email, onDetails }: { email: Email; onDetails: (
     [t('method.tls'), sec.tls === 'unknown' ? t(RESULT.unknown) : t(TLS[sec.tls])],
   ]
   return (
-    <>
-      <button
-        ref={button}
-        type="button"
-        class={`icon-btn sec-btn sec-${sec.level}`}
-        popovertarget={id}
-        aria-haspopup="dialog"
-        aria-label={t('button', { state: title })}
-      >
-        <Icon name={ICON[sec.level]} />
-      </button>
-      <div
-        ref={popover}
-        id={id}
-        popover="auto"
-        role="dialog"
-        aria-label={title}
-        tabIndex={-1}
-        class="sec-popover"
-        onKeyDown={(e) => {
-          // the browser closes the popover on Escape; the app must not also leave the message
-          if (e.key === 'Escape') e.stopPropagation()
-        }}
-      >
-        <h3 class={`sec-title sec-${sec.level}`}>
-          <Icon name={ICON[sec.level]} /> {title}
-        </h3>
-        <p>{t(TEXT[sec.level].about)}</p>
-        <dl class="sec-rows">
-          {rows.map(([name, text]) => (
-            <div key={name}>
-              <dt>{name}</dt>
-              <dd>{text}</dd>
-            </div>
-          ))}
-        </dl>
-        <p class="muted">{t('source')}</p>
-        <p class="muted">{t('scope')}</p>
-        <div class="sec-actions">
-          <button
-            type="button"
-            class="link"
-            onClick={() => {
-              popover.current?.hidePopover()
-              onDetails()
-            }}
-          >
-            {t('details')}
-          </button>
-          <button type="button" class="link" popovertarget={id} popovertargetaction="hide">
-            {t('close')}
-          </button>
-        </div>
+    <div
+      ref={popover}
+      id={id}
+      popover="auto"
+      role="dialog"
+      aria-label={title}
+      tabIndex={-1}
+      class="sec-popover"
+      onKeyDown={(e) => {
+        // the browser closes the popover on Escape; the app must not also leave the message
+        if (e.key === 'Escape') e.stopPropagation()
+      }}
+    >
+      <h3 class={`sec-title sec-${sec.level}`}>
+        <Icon name={ICON[sec.level]} /> {title}
+      </h3>
+      <p>{t(TEXT[sec.level].about)}</p>
+      <dl class="sec-rows">
+        {rows.map(([name, text]) => (
+          <div key={name}>
+            <dt>{name}</dt>
+            <dd>{text}</dd>
+          </div>
+        ))}
+      </dl>
+      <p class="muted">{t('source')}</p>
+      <p class="muted">{t('scope')}</p>
+      <div class="sec-actions">
+        <button
+          type="button"
+          class="link"
+          onClick={() => {
+            popover.current?.hidePopover()
+            onDetails()
+          }}
+        >
+          {t('details')}
+        </button>
+        <button type="button" class="link" popovertarget={id} popovertargetaction="hide">
+          {t('close')}
+        </button>
       </div>
-    </>
+    </div>
   )
 }
