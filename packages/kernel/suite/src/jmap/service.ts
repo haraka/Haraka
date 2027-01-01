@@ -71,6 +71,9 @@ const personOf = (p: JmapPrincipal): PersonRef => ({
   name: p.username,
 })
 
+/** How often the first process looks for snoozed mail that no running process is waiting for. */
+const SNOOZE_RESCAN_MS = 600_000
+
 const stampOf = (t: number) => new Date(t).toISOString().replace(/\.\d{3}Z$/, 'Z')
 
 /** `sendSchedulingMessages` through the DAV scheduling service, which records how each invitation went. */
@@ -374,20 +377,35 @@ export function jmapServiceFactory(options: JmapServiceOptions = {}): ServiceFac
             log,
           })
         : undefined
-    /** After a restart, a user's push channels run again without the webmail opened first. */
-    const resumePush = async () => {
+    /** Every user in the directory, a page at a time. */
+    const eachUser = async (each: (users: JmapPrincipal[]) => Promise<void>) => {
       const admin = ctx.services.find(directoryServiceRef)?.admin
       for (let after: string | null | undefined; admin && after !== null && !ctx.signal?.aborted; ) {
         const page = await admin.listPrincipals({ limit: 500, ...(after && { after }) }, ctx.signal)
-        await server.resumePush(page.items.flatMap((p) => principalFromDirectory(p) ?? []))
+        await each(page.items.flatMap((p) => principalFromDirectory(p) ?? []))
         after = page.next
       }
     }
+    /**
+     * After a restart, a user's push channels run again without the webmail opened first, and mail snoozed until a
+     * time that passed while the server was down wakes. Every process wakes what it snoozed itself; this scan, run
+     * again on a timer with `push` off, also covers what a process that has since stopped left behind.
+     */
+    const resume = (push: boolean) =>
+      eachUser(async (users) => {
+        if (push) await server.resumePush(users).catch((err) => log.warn('resuming web push failed', err as Error))
+        await server.resumeSnooze(users).catch((err) => log.warn('waking snoozed mail failed', err as Error))
+      }).catch((err) => log.warn('listing users to resume failed', err as Error))
+    let rescan: NodeJS.Timeout | undefined
     const service: HarakaService & { readonly jmap: typeof server } = {
       name: 'jmap',
       async start() {
         // one process scans for the install; another node that also watches a user sends nothing the kv has claimed
-        if (firstProcess()) void resumePush().catch((err) => log.warn('resuming web push failed', err as Error))
+        if (firstProcess()) {
+          void resume(true)
+          rescan = setInterval(() => void resume(false), SNOOZE_RESCAN_MS)
+          rescan.unref()
+        }
       },
       http: [
         mount(PATHS.wellKnown, 'user'),
@@ -419,6 +437,7 @@ export function jmapServiceFactory(options: JmapServiceOptions = {}): ServiceFac
         ...(meetings ? [{ ref: eventMeetingsRef as ServiceRef<unknown>, impl: meetings }] : []),
       ],
       async drain() {
+        clearInterval(rescan)
         await server.close()
       },
       health: () => [{ name: 'jmap', ok: true, detail: JSON.stringify(server.stats()) }],

@@ -19,6 +19,7 @@ export const shortcuts = defineNamespace('webmail-keys', {
   'mail.markUnread': 'Mark unread',
   'mail.markAllRead': 'Mark all in the folder as read',
   'mail.spam': 'Report spam',
+  'mail.snooze': 'Snooze until a later time',
   'mail.select': 'Select conversation',
   'mail.selectAll': 'Select all',
   'mail.extendDown': 'Extend the selection',

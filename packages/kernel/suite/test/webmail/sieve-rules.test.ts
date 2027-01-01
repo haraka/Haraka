@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { setLocale } from 'haraka/i18n'
 import { compile, run, SieveMessage } from '../../../../protocols/sieve/src/index.ts'
-import { type Rule, emptyRule, generate, MARKER, parse, quote } from '../../src/webmail/sieve-rules.ts'
+import { type Rule, emptyRule, generate, MARKER, movesInto, parse, quote } from '../../src/webmail/sieve-rules.ts'
 
 const RULES: Rule[] = [
   {
@@ -225,4 +225,16 @@ test('a label action with a slug that is no slug opens in the raw editor', () =>
     const rule = { ...emptyRule('x'), actions: [{ kind: 'label', slug }] }
     assert.equal(parse(`${MARKER}\n# rule ${JSON.stringify(rule)}\n`), null, String(slug))
   }
+})
+
+test('a rule that moves into a path that is not allowed is found, unless it is off', () => {
+  const rule = (enabled: boolean): Rule => ({
+    ...emptyRule('r'),
+    enabled,
+    actions: [{ kind: 'move', mailbox: 'Snoozed' }],
+  })
+  const blocked = new Set(['Snoozed', 'Later'])
+  assert.equal(movesInto(rule(true), blocked), true)
+  assert.equal(movesInto(rule(false), blocked), false)
+  assert.equal(movesInto({ ...rule(true), actions: [{ kind: 'move', mailbox: 'Work' }] }, blocked), false)
 })

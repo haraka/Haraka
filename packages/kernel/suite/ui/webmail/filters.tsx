@@ -2,7 +2,15 @@ import { collator } from 'haraka/i18n'
 import type { JSX } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import type { Id } from '../../src/webmail/jmap/types.ts'
-import { type Action, type Condition, emptyRule, generate, parse, type Rule } from '../../src/webmail/sieve-rules.ts'
+import {
+  type Action,
+  type Condition,
+  emptyRule,
+  generate,
+  movesInto,
+  parse,
+  type Rule,
+} from '../../src/webmail/sieve-rules.ts'
 import {
   activateScript,
   deleteScript,
@@ -12,6 +20,7 @@ import {
   type SieveScript,
   saveScript,
   scriptSource,
+  snoozedPaths,
   supportsFilters,
   validateScript,
 } from '../../src/webmail/state/filters.ts'
@@ -244,6 +253,9 @@ function RuleEditor({
   onRaw: () => void
 }): JSX.Element {
   const t = useT(filters)
+  const { model } = useApp()
+  const mailboxes = useStore(model.store, (s) => s.mailboxes)
+  const blocked = snoozedPaths(mailboxes)
   const [rules, setRules] = useState<Rule[]>(initial)
   const set = (i: number, r: Rule) => setRules(rules.map((x, j) => (j === i ? r : x)))
   const move = (i: number, by: number) => {
@@ -273,6 +285,7 @@ function RuleEditor({
         <RuleCard
           key={i}
           rule={r}
+          blocked={blocked}
           index={i}
           last={i === rules.length - 1}
           onChange={(x) => set(i, x)}
@@ -287,7 +300,7 @@ function RuleEditor({
         >
           {t('rules.add')}
         </button>
-        <button type="submit" class="primary">
+        <button type="submit" class="primary" disabled={rules.some((r) => movesInto(r, blocked))}>
           {t('rules.save')}
         </button>
         <button type="button" class="link" onClick={onRaw}>
@@ -344,6 +357,7 @@ function actionOf(kind: Action['kind'], firstLabel: string): Action {
 
 function RuleCard({
   rule,
+  blocked,
   index,
   last,
   onChange,
@@ -351,6 +365,7 @@ function RuleCard({
   onRemove,
 }: {
   rule: Rule
+  blocked: ReadonlySet<string>
   index: number
   last: boolean
   onChange: (r: Rule) => void
@@ -365,7 +380,9 @@ function RuleCard({
   const mailboxes = useStore(model.store, (s) => s.mailboxes)
   // the option's value is the stored path the script names; the label is what the person reads
   const labels = new Map(mailboxes.map((m) => [mailboxPath(mailboxes, m.id), folderPath(m, mailboxes)] as const))
-  const folders = [...labels].sort((a, b) => collator(locale).compare(a[1], b[1]))
+  const folders = [...labels]
+    .filter(([path]) => !blocked.has(path))
+    .sort((a, b) => collator(locale).compare(a[1], b[1]))
   const value = (e: Event) => (e.currentTarget as HTMLInputElement).value
   const setCondition = (i: number, c: Condition) =>
     onChange({ ...rule, conditions: rule.conditions.map((x, j) => (j === i ? c : x)) })
@@ -395,6 +412,11 @@ function RuleCard({
           <option value="any">{t('rule.match.any')}</option>
         </select>
       </label>
+      {movesInto(rule, blocked) ? (
+        <p class="field-error" role="alert">
+          {t('rule.snoozed')}
+        </p>
+      ) : null}
       {rule.conditions.map((c, i) => (
         <div class="condition" key={i}>
           <select

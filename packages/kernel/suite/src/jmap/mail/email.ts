@@ -9,6 +9,7 @@ import { type AccountResolver, getArgs } from '../standard.ts'
 import type { EmailRec } from '../view.ts'
 import { bodyValue, bodyValueOctets, jmapParts, mimePart, partBytes } from './body.ts'
 import { asAddresses, asDate, asMessageIds, asText, headerValue, parseHeaderProperty, utcDate } from './headers.ts'
+import { SNOOZE_PROPERTY, snoozedProperty, snoozes } from './snooze.ts'
 
 export const EMAIL_PROPERTIES = [
   'id',
@@ -68,7 +69,16 @@ export const DEFAULT_BODY_PROPERTIES = [
   'location',
 ]
 
-const METADATA_ONLY = new Set(['id', 'blobId', 'threadId', 'mailboxIds', 'keywords', 'size', 'receivedAt'])
+const METADATA_ONLY = new Set([
+  'id',
+  'blobId',
+  'threadId',
+  'mailboxIds',
+  'keywords',
+  'size',
+  'receivedAt',
+  SNOOZE_PROPERTY,
+])
 
 /** IMAP system flags ↔ JMAP keywords (RFC 8621 §4.1.1); other keywords are lower-cased. */
 const SYSTEM: Readonly<Record<string, string>> = {
@@ -284,7 +294,7 @@ export function emailMethods(resolve: AccountResolver) {
   async function get(args: Args, ctx: MethodContext) {
     const { account, ids, properties } = await getArgs(args, ctx, synced, {
       allowAll: false,
-      properties: EMAIL_PROPERTIES,
+      properties: [...EMAIL_PROPERTIES, SNOOZE_PROPERTY],
     })
     const props = new Set(properties ?? DEFAULT_EMAIL_PROPERTIES)
     props.add('id')
@@ -297,6 +307,7 @@ export function emailMethods(resolve: AccountResolver) {
       if (rec) found.push(rec)
       else notFound.push(id)
     }
+    const records = props.has(SNOOZE_PROPERTY) && account.isOwn ? await snoozes(account, ctx.signal) : new Map()
     const needIndex = [...props].some((p) => !METADATA_ONLY.has(p))
     const idx = needIndex ? await indexes(account, found, ctx) : new Map<MessageId, MessageIndex>()
     const list: Record<string, unknown>[] = []
@@ -324,6 +335,9 @@ export function emailMethods(resolve: AccountResolver) {
             break
           case 'receivedAt':
             o.receivedAt = utcDate(Math.floor(rec.receivedAt / 1000) * 1000)
+            break
+          case SNOOZE_PROPERTY:
+            o.snoozed = snoozedProperty(account, rec, records)
             break
         }
       const index = idx.get(rec.id)

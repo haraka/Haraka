@@ -12,6 +12,15 @@ function localAt(now: Date, days: number, hour: number): number {
 /** 08:00 tomorrow. */
 export const tomorrowMorning = (now: Date): number => localAt(now, 1, 8)
 
+/** 18:00 today. */
+export const thisEvening = (now: Date): number => localAt(now, 0, 18)
+
+/** 08:00 next Saturday (a week ahead when today is Saturday). */
+export function saturdayMorning(now: Date): number {
+  const ahead = (6 - now.getDay() + 7) % 7 || 7
+  return localAt(now, ahead, 8)
+}
+
 /** 08:00 next Monday (a week ahead when today is Monday). */
 export function mondayMorning(now: Date): number {
   const ahead = (8 - now.getDay()) % 7 || 7

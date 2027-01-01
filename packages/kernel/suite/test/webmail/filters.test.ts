@@ -75,6 +75,21 @@ test('the script limit is refused with the server’s text', async () => {
   for (const s of await listScripts(client)) if (s.name?.startsWith('limit')) await deleteScript(client, s.id)
 })
 
+test('a script that files into the snoozed folder is refused by the server, by its name or its role', async () => {
+  await h.call([['Mailbox/set', { accountId: 'acc-alice', create: { s: { name: 'Later', role: 'snoozed' } } }, 'm']])
+  for (const folder of ['Later', 'Snoozed']) {
+    const refused = await saveScript(client, {
+      name: 'into-snoozed',
+      source: `require "fileinto"; fileinto "${folder}";`,
+      activate: false,
+    }).catch((e) => e)
+    assert.ok(refused instanceof JmapError && refused.type === 'invalidSieve', folder)
+    assert.match(refused.message, /files mail into the Snoozed mailbox/)
+  }
+  assert.match((await validateScript(client, 'require "fileinto"; fileinto "Later";')) ?? '', /Snoozed mailbox/)
+  assert.equal(await validateScript(client, 'require "fileinto"; fileinto "Work";'), null)
+})
+
 test('folder paths for fileinto', () => {
   const m = (id: string, name: string, parentId: string | null, role: string | null = null): Mailbox => ({
     id,

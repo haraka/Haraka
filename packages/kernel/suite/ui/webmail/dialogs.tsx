@@ -115,7 +115,7 @@ export function MoveDialog({ onClose }: { onClose: () => void }): JSX.Element {
   useEffect(() => input.current?.focus(), [])
   const wanted = foldForSearch(q)
   const matches = tree
-    .filter((n) => n.mailbox.id !== current)
+    .filter((n) => n.mailbox.id !== current && n.mailbox.role !== 'snoozed')
     .map((n) => ({ id: n.mailbox.id, path: folderPath(n.mailbox, mailboxes) }))
     .filter((n) => foldForSearch(n.path).includes(wanted))
   const pick = (id: string): void => {

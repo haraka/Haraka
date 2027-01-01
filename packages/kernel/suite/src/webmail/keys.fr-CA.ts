@@ -20,6 +20,7 @@ const fr: Translation<typeof shortcuts.en> = {
   'mail.markUnread': 'Marquer comme non lu',
   'mail.markAllRead': 'Marquer tous les messages du dossier comme lus',
   'mail.spam': 'Signaler comme pourriel',
+  'mail.snooze': 'Reporter à plus tard',
   'mail.select': 'Sélectionner la conversation',
   'mail.selectAll': 'Tout sélectionner',
   'mail.extendDown': 'Étendre la sélection',

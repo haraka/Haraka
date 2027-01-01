@@ -1,6 +1,7 @@
 import { type AccountId, type AuthIdentity, type Logger, publishDiagnostic, type TlsInfo } from 'haraka/core'
 import type { AuthFailureReason, MechanismName, SaslContext, SaslExchange, SaslService } from '#auth'
 import { compile } from '@haraka/sieve'
+import type { ScriptRefusal } from '../sieve/snoozed.ts'
 import { checkName, ScriptError, type ScriptStore } from '#sieve'
 import type { DriverConnection, ProtocolHandler } from 'haraka/wire'
 import type { Item, Response, ResponseCode } from './encode.ts'
@@ -24,6 +25,8 @@ export interface SessionOptions {
   readonly starttls: boolean
   /** The SIEVE capability, and what PUTSCRIPT and CHECKSCRIPT may `require`. */
   readonly extensions: readonly string[]
+  /** Refuses a script that compiles but may not be stored (PUTSCRIPT and CHECKSCRIPT answer NO with the reason). */
+  readonly refuse?: ScriptRefusal
   readonly maxRedirects: number
   /** Failed AUTHENTICATE commands before BYE. */
   readonly maxAuthFailures: number
@@ -298,13 +301,17 @@ export class ManageSieveSession {
         const source = s(1)
         const compiled = compile(source, { extensions: this.#opts.extensions })
         if (!compiled.ok) return no(compiled.error.message)
+        const refused = await this.#opts.refuse?.(this.#account, compiled.script, signal)
+        if (refused) return no(refused)
         await scripts.put(this.#account, script, source, signal)
         this.#log.info(`putscript name=${JSON.stringify(script)} bytes=${bytes.length}`)
         return ok()
       }
       case 'CHECKSCRIPT': {
         const compiled = compile(s(0), { extensions: this.#opts.extensions })
-        return compiled.ok ? ok() : no(compiled.error.message)
+        if (!compiled.ok) return no(compiled.error.message)
+        const refused = await this.#opts.refuse?.(this.#account, compiled.script, signal)
+        return refused ? no(refused) : ok()
       }
       case 'LISTSCRIPTS': {
         const list = await scripts.list(this.#account, signal)

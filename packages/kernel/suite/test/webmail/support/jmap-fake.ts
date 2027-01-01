@@ -6,6 +6,7 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import { type Change, MethodError, type Obj, windowChanges } from './fake-core.ts'
 import { FILENODE_CAPABILITY, FileTree, type FilesOptions } from './files-fake.ts'
+import { MAX_SNOOZE_SECONDS, SNOOZE, snoozedView, snoozeUpdate, wakeDue } from './snooze-fake.ts'
 type Addr = { name: string | null; email: string }
 
 export interface FakeEmail {
@@ -29,6 +30,8 @@ export interface FakeEmail {
   text: string | null
   html: string | null
   attachments: { blobId: string; type: string; name: string; size: number; cid: string | null; disposition: string }[]
+  /** The wake time and return folder of a snoozed message (the snooze capability). */
+  snoozed?: { until: number; returnTo: string }
   /** Authentication-Results fields, topmost first. */
   authResults?: string[]
   /** Received fields, topmost first. */
@@ -101,6 +104,8 @@ export class FakeAccount {
   readonly locked = new Set<string>()
   readonly threadSizes = new Map<string, number>()
   totp: string | undefined
+  /** The clock the fake's snooze reads; a test sets it to move time. */
+  now: () => number = Date.now
   filesQuota: number | undefined
   /** JSContact cards (JMAP Contacts) for address suggestions; `c2` has a name and an address too long for one narrow row. */
   readonly cards: Obj[] = [
@@ -244,6 +249,8 @@ export interface FakeOptions {
   readonly files?: false | { readonly pool?: 'shared' | 'separate'; readonly limit?: number }
   /** The calendars capability with one empty default calendar (no event can be made); off by default. */
   readonly calendar?: boolean
+  /** The snooze capability: the `snoozed` property, and the Snoozed folder on the first snooze; off by default. */
+  readonly snooze?: boolean
 }
 
 interface EventStream {
@@ -453,6 +460,7 @@ export class JmapFake {
       ...(this.quota === false ? {} : { 'urn:ietf:params:jmap:quota': {} }),
       'urn:ietf:params:jmap:contacts': {},
       ...(this.#options.calendar ? { 'urn:ietf:params:jmap:calendars': {} } : {}),
+      ...(this.#options.snooze ? { [SNOOZE]: {} } : {}),
       ...(account.files === undefined ? {} : { 'urn:ietf:params:jmap:filenode': {} }),
       ...(this.#options.imageProxy
         ? {
@@ -485,6 +493,7 @@ export class JmapFake {
             },
             ...(this.#options.vacation === false ? {} : { 'urn:ietf:params:jmap:vacationresponse': {} }),
             ...(this.#options.calendar ? { 'urn:ietf:params:jmap:calendars': {} } : {}),
+            ...(this.#options.snooze ? { [SNOOZE]: { maxSnoozeSeconds: MAX_SNOOZE_SECONDS } } : {}),
             ...(account.files === undefined ? {} : { 'urn:ietf:params:jmap:filenode': FILENODE_CAPABILITY }),
           },
         },
@@ -577,6 +586,15 @@ export class JmapFake {
       if (Object.keys(types).length === 0) continue
       s.send(`event: state\ndata: ${JSON.stringify({ '@type': 'StateChange', changed: { [account.id]: types } })}\n\n`)
     }
+  }
+
+  /** Wakes the snoozed messages that are due by the account's clock, and pushes the change. */
+  wake(username = 'alice@example.com'): number {
+    const account = this.account(username)
+    const before = { ...account.state }
+    const woken = wakeDue(account)
+    this.notify(account, before)
+    return woken
   }
 
   /** Delivers a message to a local account as if it came in over SMTP, and pushes the change. */
@@ -1215,6 +1233,7 @@ function emailGet(a: FakeAccount, args: Obj): Obj {
     }
     const view: Obj = {
       ...e,
+      snoozed: snoozedView(e),
       sender: null,
       hasAttachment: e.attachments.some((x) => x.disposition !== 'inline'),
       preview: preview(e),
@@ -1470,18 +1489,26 @@ function emailSet(a: FakeAccount, args: Obj, created: Map<string, string>): Obj 
       ;(res.notUpdated as Obj)[rawId] = { type: 'forbidden' }
       continue
     }
-    const before = JSON.stringify([e.keywords, e.mailboxIds])
+    const before = JSON.stringify([e.keywords, e.mailboxIds, e.snoozed])
     const oldBoxes = Object.keys(e.mailboxIds)
     const copy = structuredClone(e)
-    const bad = applyPatch(copy, resolvePatch(patch, created))
+    const { snoozed: snoozing, ...plain } = patch
+    const refused = 'snoozed' in patch ? snoozeUpdate(a, copy, snoozing as Obj | null) : null
+    if (refused !== null) {
+      ;(res.notUpdated as Obj)[rawId] = refused
+      continue
+    }
+    const bad = applyPatch(copy, resolvePatch(plain, created))
     if (bad !== undefined || Object.keys(copy.mailboxIds).length === 0) {
       ;(res.notUpdated as Obj)[rawId] = { type: 'invalidProperties', properties: [bad ?? 'mailboxIds'] }
       continue
     }
     e.keywords = copy.keywords
     e.mailboxIds = copy.mailboxIds
+    if (copy.snoozed === undefined) delete e.snoozed
+    else e.snoozed = copy.snoozed
     ;(res.updated as Obj)[rawId] = null
-    if (JSON.stringify([e.keywords, e.mailboxIds]) === before) continue
+    if (JSON.stringify([e.keywords, e.mailboxIds, e.snoozed]) === before) continue
     a.bump('Email', id, 'updated')
     for (const m of new Set([...oldBoxes, ...Object.keys(e.mailboxIds)])) a.bump('Mailbox', m, 'updated', true)
   }

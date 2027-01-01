@@ -920,6 +920,11 @@
     "why": "JMAP FileNode type name"
   },
   {
+    "file": "packages/kernel/suite/src/webmail/state/filters.ts",
+    "text": "const SNOOZED_NAME = 'Snoozed'",
+    "why": "The reserved name the server gives the snoozed folder (`SNOOZE_MAILBOX`): stored data a fileinto may not name, not shown"
+  },
+  {
     "file": "packages/kernel/suite/src/webmail/state/mail.ts",
     "text": "const ROLE_NAMES = { drafts: 'Drafts', sent: 'Sent' } as const",
     "why": "The server's default folder names (store.ini [defaults] mailboxes): stored data, shown by role in the app language"

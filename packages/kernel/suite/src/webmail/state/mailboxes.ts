@@ -1,7 +1,7 @@
 import { collator, currentLocale } from 'haraka/i18n'
 import type { Id, Mailbox } from '../jmap/types.ts'
 
-const ROLE_ORDER = ['inbox', 'drafts', 'sent', 'archive', 'junk', 'trash']
+const ROLE_ORDER = ['inbox', 'snoozed', 'drafts', 'sent', 'archive', 'junk', 'trash']
 
 export interface MailboxNode {
   readonly mailbox: Mailbox

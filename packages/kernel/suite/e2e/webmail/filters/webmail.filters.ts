@@ -190,3 +190,24 @@ test('the saved rules open again in the editor; edits to the Sieve open the raw 
   await page.locator('.filters').getByRole('button', { name: 'Vacation response' }).click()
   await expect(page).toHaveURL(/#\/settings\/vacation$/)
 })
+
+test('a script that files into the Snoozed folder is refused, with the reason', async ({ page }) => {
+  await login(page)
+  await smtp('Snooze before filing')
+  const row = page.locator('.row:not(.placeholder)').filter({ hasText: 'Snooze before filing' })
+  await expect(row).toHaveCount(1, { timeout: 20_000 })
+  await row.hover()
+  await row.getByRole('button', { name: 'Snooze' }).click()
+  await page.getByRole('dialog', { name: 'Snooze until' }).getByRole('menuitem').first().click()
+  await expect(
+    page.getByRole('navigation', { name: 'Folders' }).getByRole('button', { name: /^Snoozed/ }),
+  ).toBeVisible()
+  await page.goto('/webmail/#/settings/filters')
+  // the script saved by the test before is hand-written, so the raw editor opens
+  const raw = page.getByRole('form', { name: 'Sieve script' })
+  await raw.getByLabel('Sieve source').fill('require "fileinto";\nfileinto "Snoozed";\n')
+  await raw.getByRole('button', { name: 'Check' }).click()
+  await expect(raw).toContainText('files mail into the Snoozed mailbox, which only snoozing fills')
+  await raw.getByRole('button', { name: 'Save and turn on' }).click()
+  await expect(page.locator('.filters').getByRole('status')).toContainText('files mail into the Snoozed mailbox')
+})

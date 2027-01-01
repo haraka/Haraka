@@ -21,6 +21,7 @@ import { openShare, ShareButton, SharedAddressBooks, SharedCalendars, SharedFold
 import type { Route } from '../../src/webmail/routes.ts'
 import { shell } from './shell.i18n.ts'
 import type { Section } from './shell.tsx'
+import { openSnooze } from './snooze.tsx'
 
 export const DRAG_TYPE = 'application/x-webmail-emails'
 const FOLDER_DRAG = 'application/x-webmail-folder'
@@ -106,7 +107,10 @@ function MailSidebar({ route, onPick }: { route: Route; onPick: () => void }): J
       setOver(null)
       const emails = e.dataTransfer?.getData(DRAG_TYPE)
       const folder = e.dataTransfer?.getData(FOLDER_DRAG)
-      if (emails) model.move(JSON.parse(emails) as string[], id).catch(() => {})
+      // mail goes into the Snoozed folder only with a time to come back
+      if (emails && mailboxes.find((m) => m.id === id)?.role === 'snoozed')
+        openSnooze(model, JSON.parse(emails) as string[])
+      else if (emails) model.move(JSON.parse(emails) as string[], id).catch(() => {})
       else if (folder && folder !== id && !isDescendant(mailboxes, id, folder))
         model.updateMailbox(folder, { parentId: id }).catch(() => {})
     }
@@ -200,7 +204,7 @@ function MailSidebar({ route, onPick }: { route: Route; onPick: () => void }): J
               >
                 <Icon name={roleIcon(m.role)} />
                 <span class="name">{folderLabel(m)}</span>
-                {m.unreadThreads > 0 && m.role !== 'sent' && m.role !== 'drafts' ? (
+                {m.unreadThreads > 0 && m.role !== 'sent' && m.role !== 'drafts' && m.role !== 'snoozed' ? (
                   <span class="count" title={t('unread.count', { count: m.unreadThreads })}>
                     {m.unreadThreads}
                   </span>

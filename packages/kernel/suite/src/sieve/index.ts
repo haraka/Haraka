@@ -36,6 +36,7 @@ export {
   sieveMethods,
 } from './jmap.ts'
 export { type SieveDeliverySeams, sieveDeliverySeams } from './services.ts'
+export { refuseSnoozedFileinto, type ScriptRefusal, snoozedFileinto } from './snoozed.ts'
 export {
   createImapSieveRunner,
   DEFAULT_IMAPSIEVE_LIMITS,

@@ -10,6 +10,7 @@ export async function reset(
   options: {
     defaultLanguage?: string
     calendar?: boolean
+    snooze?: boolean
     quotaPercent?: number | false
     labels?: Record<string, { name: string; color: string; icon: string }>
   } = {},

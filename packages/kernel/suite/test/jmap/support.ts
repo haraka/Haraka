@@ -178,6 +178,7 @@ export interface FilesHarnessOptions {
 
 export interface Harness {
   readonly store: StoreService
+  readonly driver: ReturnType<typeof createMemoryDriver>
   readonly blobs: ReturnType<typeof createMemoryBlobStore>
   /** The notifier the files beacons travel on. */
   readonly filesNotifier: Notifier
@@ -207,8 +208,9 @@ export async function harness(
   const blobs = createMemoryBlobStore(opts.now ? { now: opts.now } : {})
   // the files service needs the store for its quota pool and the store's GC needs the files service
   let filesService: StoreFilesService | undefined
+  const driver = createMemoryDriver()
   const store = createStoreService({
-    driver: createMemoryDriver(),
+    driver,
     blobs,
     notifier: createInProcessNotifier(),
     indexer: messageIndexer,
@@ -329,6 +331,7 @@ export async function harness(
   }
   return {
     store,
+    driver,
     blobs,
     filesNotifier,
     files,

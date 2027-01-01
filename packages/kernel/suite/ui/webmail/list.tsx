@@ -17,6 +17,9 @@ import { onLongPress } from './long-press.ts'
 import { contextMenu } from './menu.tsx'
 import { dropdown } from './shell.tsx'
 import { DRAG_TYPE } from './sidebar.tsx'
+import { openSnooze } from './snooze.tsx'
+import { untilText } from '../../src/webmail/snooze.ts'
+import { snooze } from '../../src/webmail/snooze.i18n.ts'
 import { useSource } from './source.tsx'
 
 const OVERSCAN = 8
@@ -30,6 +33,7 @@ const FOLDER_EMPTY = {
   drafts: ['drafts', 'list.empty.drafts'],
   sent: ['sent', 'list.empty.sent'],
   archive: ['archive', 'list.empty.archive'],
+  snoozed: ['snooze', 'list.empty.snoozed'],
 } as const
 
 /** The icon and the catalog key of the empty list: a search, a tab, else the folder's own line. */
@@ -52,7 +56,9 @@ function emptyState(searching: boolean, tab: Tab, role: string | null) {
 export function MessageList(): JSX.Element {
   const ctx = useApp()
   const t = useT(mail)
+  const ts = useT(snooze)
   const { model, navigate, editDraft } = ctx
+  const until = (iso: string): string => untilText(Date.parse(iso), model.now())
   const { showSource, sourceDialog } = useSource()
   const total = useStore(model.store, (s) => s.list.total)
   const loaded = useStore(model.store, (s) => s.list.loaded)
@@ -224,6 +230,12 @@ export function MessageList(): JSX.Element {
             <span class="from">{displayName(from)}</span>
             {row.count > 1 ? <span class="thread-count">{row.count}</span> : null}
             <span class="row-icons">
+              {row.email.snoozed ? (
+                <span class="snooze-chip" title={ts('row.snoozedUntil', { when: until(row.email.snoozed.until) })}>
+                  <Icon name="snooze" />
+                  {ts('row.until', { when: until(row.email.snoozed.until) })}
+                </span>
+              ) : null}
               {row.email.keywords.$answered ? <Icon name="reply" label={t('row.replied')} /> : null}
               {row.email.hasAttachment ? <Icon name="attach" label={t('row.attachment')} /> : null}
               {row.flagged ? (
@@ -259,6 +271,21 @@ export function MessageList(): JSX.Element {
               }}
             >
               <Icon name="archive" />
+            </button>
+          ) : null}
+          {rights.mayRemoveItems && model.maxSnooze > 0 ? (
+            <button
+              type="button"
+              class="icon-btn row-act"
+              tabIndex={-1}
+              title={ts('action.snooze')}
+              aria-label={ts('action.snooze')}
+              onClick={(e) => {
+                e.stopPropagation()
+                openSnooze(model, [id])
+              }}
+            >
+              <Icon name="snooze" />
             </button>
           ) : null}
           {rights.mayRemoveItems ? (

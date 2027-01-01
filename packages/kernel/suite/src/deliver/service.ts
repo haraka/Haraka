@@ -17,6 +17,7 @@ import {
   type StoreService,
 } from '#store'
 import { junkReason } from './classify.ts'
+import { isSnoozedTarget } from '../jmap/mail/snooze.ts'
 import { maskedKeyword } from '../masked-keyword.ts'
 import { eventMessageId, localSubscribed, publishLocal } from './events.ts'
 import { deliveryLogContext } from 'haraka/queue'
@@ -765,6 +766,11 @@ export function createDeliverService(opts: DeliverServiceOptions): Required<Deli
       const account = owner.account as AccountId
       const system = await store.open(account, signal)
       try {
+        const box = (await system.mailboxes(signal)).find((m) => m.id === mailbox)
+        if (box && isSnoozedTarget(box.name, null, [box])) {
+          alog.info(`fileinto ${name}: the snoozed mailbox takes no filed mail, kept`)
+          return null
+        }
         await checkQuota(system, owner.quota)
         const blob = await writeBlob(view, delivery, owner.id, bytes)
         const r = await view.append(mailbox, [{ blob, flags, internalDate: now() }], origin, signal)
@@ -863,6 +869,10 @@ export function createDeliverService(opts: DeliverServiceOptions): Required<Deli
         case 'junk':
           return boxes.find((b) => b.specialUse.includes('\\Junk')) ?? named(junkName) ?? create(junkName, ['\\Junk'])
         case 'named': {
+          if (isSnoozedTarget(place.name, place.specialUse, boxes)) {
+            alog.info(`fileinto ${place.name}: the snoozed mailbox takes no filed mail, kept in INBOX`)
+            return inbox()
+          }
           const special = place.specialUse && boxes.find((b) => b.specialUse.includes(place.specialUse as SpecialUse))
           if (special) return special
           const found = named(place.name)

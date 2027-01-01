@@ -6,6 +6,8 @@ import { memoryStore } from '../deliver/support/harness.ts'
 import {
   JMAP_SIEVE_CAPABILITY,
   metadataScriptStore,
+  refuseSnoozedFileinto,
+  type ScriptRefusal,
   type SieveMethodContext,
   sieveCapabilities,
   sieveMethods,
@@ -19,13 +21,14 @@ class MethodError extends Error {
   }
 }
 
-function setup() {
-  const scripts = metadataScriptStore(memoryStore(), { maxScripts: 3, maxScriptBytes: 200 })
+function setup(store = memoryStore(), refuse?: ScriptRefusal) {
+  const scripts = metadataScriptStore(store, { maxScripts: 3, maxScriptBytes: 200 })
   const blobs = new Map<string, Uint8Array>()
   const counts = { uploads: 0 }
   const methods = new Map(
     sieveMethods({
       scripts,
+      ...(refuse && { refuse }),
       upload: async (_ctx, bytes) => {
         counts.uploads++
         const id = `B${createHash('sha256').update(bytes).digest('hex').slice(0, 12)}`
@@ -230,5 +233,29 @@ describe('JMAP SieveScript methods (RFC 9661)', () => {
     const state = (await s.call('SieveScript/get', {})).state
     const r = await s.call('SieveScript/set', { ifInState: state, destroy: [3] })
     assert.equal(r.destroyed, null)
+  })
+
+  it('refuses a script that files into the snoozed mailbox, in set and in validate', async () => {
+    const store = memoryStore()
+    await store.ensureAccount('alice' as AccountId)
+    const mail = await store.open('alice' as AccountId)
+    await mail.createMailbox('Later', { specialUse: ['\\Snoozed'] }, { protocol: 'admin', session: null })
+    await mail.close()
+    const s = setup(store, refuseSnoozedFileinto(store))
+    const reason =
+      'fileinto "Later" files mail into the Snoozed mailbox, which only snoozing fills; file into another folder'
+    const bad = s.blob('require "fileinto"; fileinto "Later";')
+    assert.deepEqual((await s.call('SieveScript/validate', { blobId: bad })).error, {
+      type: 'invalidSieve',
+      description: reason,
+    })
+    const made = await s.call('SieveScript/set', { create: { a: { name: 'a', blobId: bad } } })
+    assert.deepEqual((made.notCreated as Record<string, unknown>).a, { type: 'invalidSieve', description: reason })
+    const good = s.blob('require "fileinto"; fileinto "Work";')
+    assert.equal((await s.call('SieveScript/validate', { blobId: good })).error, null)
+    const ok = await s.call('SieveScript/set', { create: { a: { name: 'a', blobId: good } } })
+    const id = (ok.created as Record<string, { id: string }>).a?.id as string
+    const changed = await s.call('SieveScript/set', { update: { [id]: { blobId: bad } } })
+    assert.deepEqual((changed.notUpdated as Record<string, unknown>)[id], { type: 'invalidSieve', description: reason })
   })
 })

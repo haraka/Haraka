@@ -136,6 +136,18 @@ describe('imap session: more', () => {
     d.close()
   })
 
+  it('lists a Snoozed mailbox and refuses mail put into it (draft-ietf-extra-email-snooze)', async () => {
+    assert.match(last(await c.run('CREATE Snoozed (USE (\\Snoozed))')), /OK/)
+    assert.ok((await c.run('LIST "" * RETURN (SPECIAL-USE)')).some((l) => /\\Snoozed\) "\/" Snoozed/.test(l)))
+    const mail = 'Subject: s\r\n\r\nx\r\n'
+    assert.match(last(await c.run('APPEND Snoozed', mail)), /NO \[CANNOT\]/)
+    await c.run('SELECT INBOX')
+    assert.match(last(await c.run('COPY 1 Snoozed')), /NO \[CANNOT\]/)
+    assert.match(last(await c.run('MOVE 1 Snoozed')), /NO \[CANNOT\]/)
+    assert.match(last(await c.run('REPLACE 1 Snoozed', mail)), /NO \[CANNOT\]/)
+    assert.match((await c.run('STATUS Snoozed (MESSAGES)'))[0] as string, /MESSAGES 0/)
+  })
+
   it('follows a rename of the selected mailbox by another session', async () => {
     await c.run('CREATE Ren')
     await c.run('APPEND Ren', 'Subject: r\r\n\r\nx\r\n')

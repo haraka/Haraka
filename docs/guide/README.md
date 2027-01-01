@@ -349,6 +349,30 @@ notifications allowed for it. Some Android launchers show a dot instead of the n
 number and opening the webmail refreshes it. Reading mail on another device sends no push, so until you open the
 webmail the number can be too high.
 
+### Snooze
+
+**Snooze** hides a conversation until a time you choose. Press `b`, use the clock button on a row, the **Snooze** button
+of the toolbar, the conversation's menu (on a phone: **More actions**), or the command palette (*Snooze until…*), or drop
+conversations on the **Snoozed** folder. Pick *Later today* (in three hours), *This evening* (18:00), *Tomorrow*,
+*This weekend* (Saturday) or *Next week* (Monday), all at 08:00 except the first two, or choose a date and time. Times
+are in your device's time zone. The longest snooze is one year. **Undo** in the message at the bottom takes it back.
+
+A snoozed conversation moves to the **Snoozed** folder, which the server creates at the first snooze and keeps
+subscribed. Each row there shows when it returns, and the open conversation shows the same with **Unsnooze**, which
+moves it back at once. Snoozing a conversation that is already snoozed changes its time. Moving a snoozed message out
+of the folder by hand, or deleting it, cancels its snooze.
+
+The server wakes the message, so it comes back with every tab closed and while you are signed out. It goes back to the folder it was
+snoozed from (the Inbox if that folder is gone), marked unread, dated at that moment, so it sits at the top of the list.
+It counts as new mail: the unread count rises, and a push notification is sent when it returns to the Inbox. After a restart the server wakes at once what fell due while it was down.
+
+**IMAP and other clients.** The Snoozed folder is an ordinary, subscribed folder with the `\Snoozed` attribute, so a
+snoozed message stays visible and searchable in every client and is never lost. An IMAP client cannot snooze, and
+cannot copy, move or append mail into that folder (the server answers `NO [CANNOT]`). When the message wakes, the
+client sees it leave the Snoozed folder and a new message arrive, with a new UID. Over JMAP the capability is
+`urn:ietf:params:jmap:mail:snooze`: set the Email property `snoozed` to `{ "until": "<UTCDate>", "moveToMailboxId": "<id>" }` to
+snooze, or to `null` to bring the message back. Snooze works in your own account only, not in a shared one. A Sieve script cannot file mail into the Snoozed folder (`fileinto "Snoozed"`, the folder's name or its `\\Snoozed` use). ManageSieve, JMAP and the filter editor in Settings refuse such a script with a reason, and the rule editor does not offer the folder. A script stored earlier that does it keeps the message in the Inbox and writes a line to the log, because mail filed there has no wake time and nothing would wake it.
+
 ### Staying signed in
 
 The sign-in forms of the webmail and the admin UI have **Keep me signed in on this device**, ticked by default. The

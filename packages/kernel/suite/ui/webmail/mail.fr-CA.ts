@@ -54,6 +54,7 @@ const fr: Translation<typeof mail.en> = {
   'list.empty.drafts': 'Aucun brouillon',
   'list.empty.sent': 'Rien d’envoyé pour l’instant',
   'list.empty.archive': 'Rien dans les archives',
+  'list.empty.snoozed': 'Aucun message reporté. Un message reporté revient ici à l’heure choisie.',
   'list.hint.compose': 'Rédiger',
   'list.hint.search': 'Rechercher',
   'list.hint.shortcuts': 'Raccourcis',

@@ -15,7 +15,13 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      testIgnore: ['phone.spec.ts', 'swipe.spec.ts', 'reader-phone.spec.ts', 'labels-phone.spec.ts'],
+      testIgnore: [
+        'phone.spec.ts',
+        'swipe.spec.ts',
+        'reader-phone.spec.ts',
+        'labels-phone.spec.ts',
+        'snooze-phone.spec.ts',
+      ],
       use: { ...devices['Desktop Chrome'], locale: 'en-US', viewport: { width: 1400, height: 900 } },
     },
     ...PHONES.map((p) => ({
@@ -35,6 +41,7 @@ export default defineConfig({
         'reader-phone.spec.ts',
         'sender-checks.spec.ts',
         'labels-phone.spec.ts',
+        'snooze-phone.spec.ts',
       ],
     })),
   ],

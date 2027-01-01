@@ -24,6 +24,9 @@ import { type Labels, slugFor } from '../labels.ts'
 import { parseSearch, searchFilter } from '../search.ts'
 import { type SelectHow, select } from '../selection.ts'
 import { folderLabel } from '../folders.ts'
+import { holdUntil } from '../schedule.ts'
+import { maxSnooze, untilText } from '../snooze.ts'
+import { snooze as snoozeText } from '../snooze.i18n.ts'
 import { mailModel } from './mail-model.i18n.ts'
 import { byRole, findMailbox, type MailboxNode, mailboxTree } from './mailboxes.ts'
 import { Store } from './store.ts'
@@ -501,7 +504,7 @@ export class MailModel {
     const threads = b.call<GetResponse<Thread>>('Thread/get', { '#ids': reps.ref('/list/*/threadId') })
     const emails = b.call<GetResponse<Email>>('Email/get', {
       '#ids': threads.ref('/list/*/emailIds'),
-      properties: LIST_PROPERTIES,
+      properties: this.#listProperties(),
     })
     try {
       await b.send()
@@ -702,7 +705,7 @@ export class MailModel {
     const t = b.call<GetResponse<Thread>>('Thread/get', { ids: [threadId] })
     const e = b.call<GetResponse<Email>>('Email/get', {
       '#ids': t.ref('/list/*/emailIds'),
-      properties: READ_PROPERTIES,
+      properties: this.#readProperties(),
       fetchTextBodyValues: true,
       fetchHTMLBodyValues: true,
       maxBodyValueBytes: 1_000_000,
@@ -735,7 +738,7 @@ export class MailModel {
       collapseThreads: true,
       limit,
     })
-    const g = b.call<GetResponse<Email>>('Email/get', { '#ids': q.ref('/ids'), properties: LIST_PROPERTIES })
+    const g = b.call<GetResponse<Email>>('Email/get', { '#ids': q.ref('/ids'), properties: this.#listProperties() })
     await b.send()
     return (await g.result).list
   }
@@ -751,7 +754,7 @@ export class MailModel {
     const t = b.call<GetResponse<Thread>>('Thread/get', { ids: [threadId] })
     const e = b.call<GetResponse<Email>>('Email/get', {
       '#ids': t.ref('/list/*/emailIds'),
-      properties: READ_PROPERTIES,
+      properties: this.#readProperties(),
       fetchTextBodyValues: true,
       fetchHTMLBodyValues: true,
       maxBodyValueBytes: 1_000_000,
@@ -1139,6 +1142,51 @@ export class MailModel {
     this.notify(mailModel.t('toast.destroyed', { count: reps.length }))
   }
 
+  /** What a list row and a reader ask of each email; `snoozed` only where the server has the capability. */
+  #listProperties(): readonly string[] {
+    return this.client.hasCapability(CAPABILITY.snooze) ? [...LIST_PROPERTIES, 'snoozed'] : LIST_PROPERTIES
+  }
+
+  #readProperties(): readonly string[] {
+    return this.client.hasCapability(CAPABILITY.snooze) ? [...READ_PROPERTIES, 'snoozed'] : READ_PROPERTIES
+  }
+
+  /** The server's longest snooze in seconds; 0 when this account cannot snooze, and before the session is read. */
+  get maxSnooze(): number {
+    return this.client.hasCapability(CAPABILITY.snooze) ? maxSnooze(this.client) : 0
+  }
+
+  /** Whether the folder shown is the Snoozed folder. */
+  get inSnoozed(): boolean {
+    const v = this.state.view
+    return v.search === '' && this.state.mailboxes.find((m) => m.id === v.mailboxId)?.role === 'snoozed'
+  }
+
+  /**
+   * Snoozes the threads' emails in the current folder (every email, in a search) until `at`: they leave the list for
+   * the Snoozed folder and return to where they were. In the Snoozed folder it changes the time.
+   */
+  async snooze(reps: readonly Id[], at: number): Promise<void> {
+    const view = this.state.view
+    const from = view.search === '' && !this.inSnoozed ? view.mailboxId : null
+    const patches = new Map<Id, Patch>()
+    for (const id of this.threadEmails(reps, true)) {
+      if (this.emails.get(id) === undefined) continue
+      patches.set(id, { snoozed: { until: holdUntil(at), ...(from === null ? {} : { moveToMailboxId: from }) } })
+    }
+    if (!this.inSnoozed) this.#advanceFrom(reps)
+    const label = snoozeText.t('toast.snoozed', { count: reps.length, when: untilText(at, this.now()) })
+    await this.#mutate(label, patches, this.inSnoozed ? [] : reps)
+  }
+
+  /** Moves the snoozed threads back to the folders they came from, now. */
+  async unsnooze(reps = this.targets()): Promise<void> {
+    const patches = new Map<Id, Patch>()
+    for (const id of this.threadEmails(reps, true)) patches.set(id, { snoozed: null })
+    this.#advanceFrom(reps)
+    await this.#mutate(snoozeText.t('toast.unsnoozed', { count: reps.length }), patches, reps)
+  }
+
   async markSpam(reps = this.targets()): Promise<void> {
     const junk = this.mailbox('junk')
     if (junk === undefined) return this.notify(mailModel.t('toast.noJunk'), true)
@@ -1229,7 +1277,7 @@ export class MailModel {
           this.#cache(
             await this.client.call<GetResponse<Email>>('Email/get', {
               ids: missing,
-              properties: READ_PROPERTIES,
+              properties: this.#readProperties(),
               fetchTextBodyValues: true,
               fetchHTMLBodyValues: true,
               maxBodyValueBytes: 1_000_000,
@@ -1269,7 +1317,7 @@ export class MailModel {
     const cached = [...changedIds].filter((id) => this.emails.has(id))
     if (cached.length) {
       const b = this.client.batch()
-      const e = b.call<GetResponse<Email>>('Email/get', { ids: cached, properties: LIST_PROPERTIES })
+      const e = b.call<GetResponse<Email>>('Email/get', { ids: cached, properties: this.#listProperties() })
       const t = b.call<GetResponse<Thread>>('Thread/get', { '#ids': e.ref('/list/*/threadId') })
       await b.send()
       this.#cache(await e.result, (await t.result).list)
@@ -1314,7 +1362,7 @@ export class MailModel {
     const t = b.call<GetResponse<Thread>>('Thread/get', { '#ids': r.ref('/list/*/threadId') })
     const e = b.call<GetResponse<Email>>('Email/get', {
       '#ids': t.ref('/list/*/emailIds'),
-      properties: LIST_PROPERTIES,
+      properties: this.#listProperties(),
     })
     await b.send()
     this.#cache(await e.result, (await t.result).list)
@@ -1394,13 +1442,17 @@ export function errorText(err: unknown): string {
 export function applyPatch(e: Email, patch: Patch): Email {
   let keywords = e.keywords
   let mailboxIds = e.mailboxIds
+  let snoozed = e.snoozed
   for (const [path, value] of Object.entries(patch)) {
-    if (path === 'keywords') keywords = value as Email['keywords']
+    if (path === 'snoozed') {
+      const asked = value as { until: string; moveToMailboxId?: Id } | null
+      snoozed = asked === null ? null : { until: asked.until, moveToMailboxId: asked.moveToMailboxId ?? null }
+    } else if (path === 'keywords') keywords = value as Email['keywords']
     else if (path === 'mailboxIds') mailboxIds = value as Email['mailboxIds']
     else if (path.startsWith('keywords/')) keywords = setKey(keywords, path.slice(9), value)
     else if (path.startsWith('mailboxIds/')) mailboxIds = setKey(mailboxIds, path.slice(11), value)
   }
-  return { ...e, keywords, mailboxIds }
+  return { ...e, keywords, mailboxIds, ...(snoozed === undefined ? {} : { snoozed }) }
 }
 
 function setKey(map: Readonly<Record<string, true>>, key: string, value: unknown): Readonly<Record<string, true>> {
@@ -1413,6 +1465,8 @@ export function inversePatch(e: Email, patch: Patch): Patch {
   const inv: Patch = {}
   for (const path of Object.keys(patch)) {
     if (path === 'mailboxIds' || path.startsWith('mailboxIds/')) inv.mailboxIds = e.mailboxIds
+    else if (path === 'snoozed')
+      inv.snoozed = e.snoozed ? { until: e.snoozed.until, moveToMailboxId: e.snoozed.moveToMailboxId } : null
     else if (path === 'keywords') inv.keywords = e.keywords
     else if (path.startsWith('keywords/')) inv[path] = e.keywords[path.slice(9)] === true ? true : null
   }
