@@ -894,11 +894,17 @@ function connect(conn_options = {}) {
         if (tls_socket.tls_valid) {
             const host = conn_options.host
             if (tls_socket.cfg === undefined) tls_socket.load_tls_ini()
-            if (tls_socket.cfg.mutual_auth_hosts[host]) {
-                options = { ...options, ...getCertFor(tls_socket.cfg.mutual_auth_hosts[host]) }
-            } else if (tls_socket.cfg.mutual_auth_hosts_exclude[host]) {
+            const { main, mutual_auth_hosts, mutual_auth_hosts_exclude } = tls_socket.cfg
+            // outbound connects to an IP, the servername is the MX hostname it looked up
+            const names = [options.servername, host].filter(Boolean)
+            const find_host = (hosts) => names.find((name) => Object.hasOwn(hosts, name))
+            const mutual_host = find_host(mutual_auth_hosts)
+            if (mutual_host) {
+                // a host without a value gets the default cert
+                options = { ...options, ...getCertFor(mutual_auth_hosts[mutual_host]) }
+            } else if (find_host(mutual_auth_hosts_exclude)) {
                 // send no client cert
-            } else if (tls_socket.cfg.main.mutual_tls) {
+            } else if (main.mutual_tls) {
                 options = { ...options, ...getCertFor(host) }
             }
             // A cert entry carries tls.ini's server-side rejectUnauthorized
