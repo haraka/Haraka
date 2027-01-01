@@ -3882,7 +3882,10 @@ button.pending-action:focus-visible {
   position: fixed;
   /* the right edge of the shell, which is centred on screens wider than --shell-max */
   right: max(16px, (100vw - var(--shell-max)) / 2 + 16px);
-  bottom: calc(16px + env(safe-area-inset-bottom) + var(--sends-h, -16px) + 16px);
+  bottom: max(
+    calc(16px + env(safe-area-inset-bottom) + var(--sends-h, -16px) + 16px),
+    calc(var(--dock-top, 0px) + 8px)
+  );
   z-index: 35;
   display: flex;
   flex-direction: column;
@@ -5433,7 +5436,8 @@ a.button.join-call {
 .upload-tray {
   position: fixed;
   right: 16px;
-  bottom: calc(16px + env(safe-area-inset-bottom));
+  /* above the docked compose windows */
+  bottom: max(calc(16px + env(safe-area-inset-bottom)), calc(var(--dock-top, 0px) + 8px));
   width: 360px;
   max-width: calc(100vw - 32px);
   z-index: 40;
@@ -5791,5 +5795,92 @@ a.button.join-call {
 @media (prefers-reduced-motion: reduce) {
   .empty-wrap {
     animation: none;
+  }
+}
+
+/* Docked compose windows: fixed at the bottom right, oldest at the right edge; folded ones shrink to a title bar. */
+.compose-layer {
+  position: fixed;
+  /* the right edge of the shell, which is centred on screens wider than --shell-max */
+  right: max(16px, (100vw - var(--shell-max)) / 2 + 16px);
+  bottom: calc(16px + env(safe-area-inset-bottom) + var(--sends-h, -16px) + 16px);
+  left: 16px;
+  z-index: 38;
+  display: flex;
+  flex-direction: row-reverse;
+  flex-wrap: wrap-reverse;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.compose-layer > .compose {
+  pointer-events: auto;
+}
+
+.compose.docked {
+  flex: 0 0 520px;
+  width: 520px;
+  height: min(560px, calc(100dvh - 96px));
+  padding: 6px 16px 12px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow);
+}
+
+.compose.docked[data-state="minimized"] {
+  flex: 0 1 220px;
+  width: auto;
+  min-width: 140px;
+  height: auto;
+  padding-bottom: 0;
+}
+
+.compose.docked[data-state="minimized"] .compose-head {
+  padding-bottom: 6px;
+  border-bottom: 0;
+}
+
+.compose.docked .compose-head h2 {
+  font-size: 14px;
+}
+
+.compose-title {
+  all: unset;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.compose-content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+
+.compose-content[hidden] {
+  display: none;
+}
+
+.compose-content > :is(.compose-fields, .attachments, .compose-foot, .error) {
+  flex-shrink: 0;
+}
+
+.compose.docked :is(.compose-body, .rich) {
+  min-height: 0;
+}
+
+.compose.docked .rich-body {
+  flex: 1;
+  min-height: 0;
+}
+
+@media (max-width: 700px) {
+  .compose-layer {
+    display: none;
   }
 }

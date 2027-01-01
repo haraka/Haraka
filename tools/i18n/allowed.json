@@ -1221,7 +1221,7 @@
   },
   {
     "file": "packages/kernel/suite/ui/webmail/swipe-nav.ts",
-    "text": "const PHONE = '(max-width: 700px)'",
+    "text": "export const PHONE = '(max-width: 700px)'",
     "why": "media queries, CSS selectors and debug-log lines, never shown"
   },
   {

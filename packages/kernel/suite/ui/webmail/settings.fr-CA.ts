@@ -50,6 +50,11 @@ const fr: Translation<typeof settingsText.en> = {
   'theme.hint': 'Vos choix d’apparence et votre langue suivent votre compte sur tous vos appareils.',
   'appearance.density.help': 'Le mode compact affiche plus de messages à l’écran.',
   'appearance.pane.help': 'Désactivé ouvre une conversation à la place de la liste, comme sur un téléphone.',
+  'appearance.composeWindow': 'Fenêtre de rédaction',
+  'composeWindow.full': 'Volet complet',
+  'composeWindow.docked': 'Ancrée',
+  'appearance.composeWindow.help':
+    'Cet appareil seulement. Les fenêtres ancrées flottent en bas à droite des grands écrans; un téléphone utilise toujours le volet complet.',
   'appearance.list': 'Liste des messages',
   'appearance.preview': 'Afficher un aperçu de chaque message',
   'appearance.avatars': 'Afficher les initiales de l’expéditeur',

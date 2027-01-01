@@ -1,5 +1,5 @@
 ---
-sourceHash: "5776f51d7d49"
+sourceHash: "fcdcfff1315c"
 sections:
   "haraka-v4-user-guide": "232c0773e51c"
   "install": "7fff35a86a31"
@@ -9,7 +9,7 @@ sections:
   "mail-clients": "fe921737e3f4"
   "calendars-and-contacts": "c6dd2e824a0a"
   "files": "358e8ff5575d"
-  "webmail": "e4cf7da27b15"
+  "webmail": "d3c12b26ab40"
   "masked-addresses": "515d9b33e39a"
   "booking-pages": "fbc17bb098f1"
   "video-calls-in-bookings-and-meetings": "98a24f88f890"
@@ -202,6 +202,8 @@ Chaque compte a des dossiers et des fichiers, accessibles par WebDAV à `https:/
 `https://<host>/webmail/`. Connectez-vous avec votre adresse et votre mot de passe, ou appuyez sur **Utiliser une clé d’accès**. Appuyez sur `?` pour afficher les raccourcis clavier. La recherche accepte `from:`, `to:`, `subject:`, `has:attachment`, `before:`, `after:` et d’autres; les opérateurs restent en anglais dans toutes les langues. Les paramètres contiennent les identités (nom, « Répondre à », adresse Cci ajoutée à chaque message envoyé depuis l’identité, signatures en texte brut et en texte enrichi), la réponse d’absence et la langue : **Paramètres → Apparence → Langue** est _Automatique_ (la langue de votre navigateur), _English_ ou _Français (Canada)_, et vous suit sur chaque appareil ([Langues](languages.md)).
 
 **Paramètres → Apparence** contient le thème, la couleur d’accent (bleu, violet, sarcelle, vert, rose ou orange), la densité (_Confortable_ ou _Compact_), le volet de lecture (_Désactivé_, _À droite_ ou _En bas_) et ce que la liste des messages affiche (un aperçu de chaque message, les initiales de l’expéditeur). Ces choix suivent votre compte sur chaque appareil, comme la langue; l’appareil en garde aussi une copie pour que la page s’ouvre dans le bon thème. Le bouton _Thème et mise en page_ de la barre du haut change le thème, la densité et le volet de lecture sans quitter le courrier.
+
+**Paramètres → Apparence → Fenêtre de rédaction** choisit où s’ouvre un nouveau message, une réponse ou un transfert : _Volet complet_ (par défaut) ou _Ancrée_. Ce choix reste sur l’appareil et ne suit pas votre compte, parce qu’il dépend de l’écran. Une fenêtre ancrée flotte en bas à droite et mesure 520 px de large. Plusieurs peuvent être ouvertes en même temps : celles qui ne tiennent pas côte à côte se replient en barre de titre, et six fenêtres au plus sont ouvertes. Chaque fenêtre a les boutons _Réduire_, _Ouvrir dans le volet complet_ et _Fermer_. `Esc` ferme une fenêtre et enregistre son brouillon dans Brouillons, et `Ctrl+Enter` l’envoie. Les brouillons enregistrés automatiquement, les pièces jointes, le texte enrichi, _Programmer l’envoi_ et _Annuler_ fonctionnent comme dans le volet complet. Sur un téléphone, ou dans une fenêtre de moins de 701 pixels, un message s’ouvre toujours dans le volet complet, et un deuxième message ferme et enregistre le premier. La palette de commandes offre _Fenêtre de rédaction : Ancrée_ et _Fenêtre de rédaction : Volet complet_.
 
 Appuyez sur `Ctrl+K` (`⌘K` sur un Mac) pour ouvrir la palette de commandes. Tapez pour trouver une commande, puis appuyez sur `Enter` : aller à un dossier, au Calendrier, aux Contacts ou aux Fichiers, rédiger, rechercher, ouvrir les paramètres ou l’une de leurs pages, changer le thème, la couleur d’accent, la densité ou le volet de lecture, afficher les raccourcis ou se déconnecter. Les flèches parcourent la liste, `Esc` la ferme et, sans texte saisi, elle présente les dernières commandes utilisées. Dans l’éditeur de texte enrichi, `Ctrl+K` reste à l’éditeur; la palette s’ouvre depuis les autres champs. L’indicateur de stockage sous les dossiers montre la part du stockage du compte qui est utilisée. Il prend une couleur d’avertissement à partir de 80 % et une couleur d’erreur à partir de 95 %, et il est absent quand le compte n’a pas de limite de stockage.
 

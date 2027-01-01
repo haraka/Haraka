@@ -58,6 +58,9 @@ const paths: Record<string, string> = {
   link: 'M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1',
   done: 'M12 21a9 9 0 100-18 9 9 0 000 18zM8 12l3 3 5-6',
   appearance: 'M12 21a9 9 0 100-18 9 9 0 000 18zM12 3v18M12 8h7M12 12h9M12 16h7',
+  minimize: 'M6 18h12',
+  chevronUp: 'M7 14l5-5 5 5',
+  expand: 'M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7',
   newfolder: 'M3 6h6l2 2h10v11H3zM12 11v6M9 14h6',
 }
 

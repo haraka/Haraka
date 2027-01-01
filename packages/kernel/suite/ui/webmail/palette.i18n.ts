@@ -20,6 +20,7 @@ export const palette = defineNamespace('webmail-palette', {
   'kw.search': 'find',
   'kw.settings': 'open preferences options',
   'kw.appearance': 'look colour color mode',
+  'kw.composeWindow': 'compose window dock docked full pane floating write',
   'kw.shortcuts': 'keys help hotkeys',
   'kw.signOut': 'logout log off',
 } as const)

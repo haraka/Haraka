@@ -35,6 +35,7 @@ import { RichEditor } from './rich-editor.tsx'
 import { settingsText } from './settings.i18n.ts'
 import { DelegationSettings } from './sharing.tsx'
 import { shell } from './shell.i18n.ts'
+import { COMPOSE_WINDOW_LABEL, COMPOSE_WINDOWS, composeWindowChoice, setComposeWindow } from './theme.ts'
 
 const TABS = [
   ['identities', 'tab.identities'],
@@ -341,6 +342,30 @@ function RadioGroup<K extends keyof typeof CHOICE_LABEL>({
   )
 }
 
+/** Stored on this device only (`theme.ts`), so it is not part of the account's appearance. */
+function ComposeWindowChoices(): JSX.Element {
+  const t = useT(settingsText)
+  const current = useStore(composeWindowChoice, (s) => s.choice)
+  return (
+    <fieldset class="choice-group">
+      <legend>{t('appearance.composeWindow')}</legend>
+      {COMPOSE_WINDOWS.map((value) => (
+        <label key={value} class="check">
+          <input
+            type="radio"
+            name="composeWindow"
+            value={value}
+            checked={current === value}
+            onChange={() => setComposeWindow(value)}
+          />{' '}
+          {t(COMPOSE_WINDOW_LABEL[value])}
+        </label>
+      ))}
+      <p class="muted">{t('appearance.composeWindow.help')}</p>
+    </fieldset>
+  )
+}
+
 function Appearance(): JSX.Element {
   const t = useT(settingsText)
   const sh = useT(shell)
@@ -389,6 +414,7 @@ function Appearance(): JSX.Element {
         label={(v) => sh(CHOICE_LABEL.pane[v])}
         help={t('appearance.pane.help')}
       />
+      <ComposeWindowChoices />
       <fieldset class="choice-group">
         <legend>{t('appearance.list')}</legend>
         <label class="check">

@@ -291,6 +291,15 @@ each message, the sender's initials). These choices follow your account to every
 also keeps a copy so the page opens in the right theme. The *Theme and layout* button in the top bar changes the theme,
 the density and the reading pane without leaving the mail.
 
+**Settings → Appearance → Compose window** chooses where a new message, a reply or a forward opens: *Full pane* (the
+default) or *Docked*. The choice stays on the device and does not follow your account, because it depends on the screen.
+A docked window floats at the bottom right and is 520 px wide. Several can be open at once: those that do not fit
+side by side fold to a title bar, and at most six windows are open. Each window has *Minimize*, *Open in the full pane*
+and *Close* buttons. `Esc` closes a window and saves its draft in Drafts, and `Ctrl+Enter` sends it. Autosaved drafts,
+attachments, rich text, *Send later* and *Undo* work as in the full pane. On a phone, or in a window narrower than 701
+pixels, a message always opens in the full pane, and a second message closes and saves the first. The command palette
+has *Compose window: Docked* and *Compose window: Full pane*.
+
 Press `Ctrl+K` (`⌘K` on a Mac) for the command palette. Type to find a command and press `Enter`: go to a folder,
 Calendar, Contacts or Files, compose, search, open Settings or one of its pages, change the theme, accent colour, density
 or reading pane, show the shortcuts, or sign out. The arrows move through the list, `Esc` closes it, and with no text

@@ -9,7 +9,7 @@ import {
 } from '../../src/webmail/swipe.ts'
 
 /** Where the folders are a drawer over the message (styles.css), and swipes navigate. */
-const PHONE = '(max-width: 700px)'
+export const PHONE = '(max-width: 700px)'
 const REDUCED_MOTION = '(prefers-reduced-motion: reduce)'
 
 /**

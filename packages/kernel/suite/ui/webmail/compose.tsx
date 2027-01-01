@@ -27,14 +27,32 @@ const bodyViews = new WeakMap<ComposeController, BodyView>()
 /** The From menu's value for "New masked address". */
 const NEW_MASKED = '#new-masked'
 
+/** What a docked window adds to the pane: the buttons that fold and expand it, and the keyboard focus it is asked to take. */
+export interface DockProps {
+  readonly minimized: boolean
+  readonly focused: boolean
+  /** Rises when the window is asked to take the keyboard focus. */
+  readonly request: number
+  readonly onMinimize: () => void
+  readonly onRestore: () => void
+  readonly onExpand: () => void
+}
+
 export function ComposePane({
   c,
+  id,
+  dock,
   onClose,
   onSend,
+  onFollow,
 }: {
   c: ComposeController
+  /** The window's id; the keys find the window of an event by it. */
+  id: number
+  dock?: DockProps
   onClose: () => void
   onSend: () => void
+  onFollow: () => void
 }): JSX.Element {
   const { model, masked } = useApp()
   const t = useT(compose)
@@ -49,6 +67,7 @@ export function ComposePane({
   const files = useRef<HTMLInputElement>(null)
   const first = useRef<HTMLInputElement>(null)
   const body = useRef<HTMLTextAreaElement>(null)
+  const root = useRef<HTMLElement>(null)
 
   const restore = useRef(bodyViews.get(c)).current
   const rich = s.draft.html !== undefined && s.draft.html !== null
@@ -67,9 +86,15 @@ export function ComposePane({
     }
   }, [])
 
+  const asked = useRef(dock?.request)
   useEffect(() => {
-    if (s.status === 'sent' || s.status === 'closed') onClose()
-  }, [s.status, onClose])
+    if (dock === undefined || dock.request === asked.current) return
+    asked.current = dock.request
+    if (!dock.focused) return
+    const field =
+      s.draft.to === '' ? first.current : root.current?.querySelector<HTMLElement>('.compose-body, .rich-body')
+    field?.focus()
+  }, [dock?.request])
 
   const [cards, setCards] = useState<readonly ContactCard[]>([])
   useEffect(() => {
@@ -106,33 +131,10 @@ export function ComposePane({
     for (const f of Array.from(list ?? [])) c.attach(f, f.name).catch(() => {})
   }
 
-  return (
-    <section
-      class={`compose${dragging ? ' dragging' : ''}`}
-      aria-label={t('pane.label')}
-      onDragOver={(e) => {
-        if (e.dataTransfer?.types.includes('Files')) {
-          e.preventDefault()
-          setDragging(true)
-        }
-      }}
-      onDragLeave={() => setDragging(false)}
-      onDrop={(e) => {
-        if (!e.dataTransfer?.files.length) return
-        e.preventDefault()
-        setDragging(false)
-        addFiles(e.dataTransfer.files)
-      }}
-    >
-      <header class="compose-head">
-        <h2>{s.draft.subject || t('pane.title.new')}</h2>
-        <span class="save-state" aria-live="polite">
-          {s.saving ? t('save.saving') : s.savedId !== null && !s.dirty ? t('save.saved') : ''}
-        </span>
-        <button type="button" class="icon-btn" title={t('close.title')} onClick={() => c.close()}>
-          <Icon name="close" label={t('close.label')} />
-        </button>
-      </header>
+  const title = s.draft.subject || t('pane.title.new')
+  const minimized = dock?.minimized === true
+  const content = (
+    <>
       <div class="compose-fields">
         {identities.length > 1 || masked.supported ? (
           <label>
@@ -280,6 +282,86 @@ export function ComposePane({
           {t('discard')}
         </button>
       </footer>
+    </>
+  )
+
+  return (
+    <section
+      ref={root}
+      class={`compose${dock === undefined ? '' : ' docked'}${dragging ? ' dragging' : ''}`}
+      data-window={id}
+      data-state={minimized ? 'minimized' : undefined}
+      role={dock === undefined ? undefined : 'dialog'}
+      aria-label={dock === undefined ? t('pane.label') : undefined}
+      aria-labelledby={dock === undefined ? undefined : `compose-title-${id}`}
+      onFocusIn={onFollow}
+      onDragOver={(e) => {
+        if (e.dataTransfer?.types.includes('Files')) {
+          e.preventDefault()
+          setDragging(true)
+        }
+      }}
+      onDragLeave={() => setDragging(false)}
+      onDrop={(e) => {
+        if (!e.dataTransfer?.files.length) return
+        e.preventDefault()
+        setDragging(false)
+        addFiles(e.dataTransfer.files)
+      }}
+    >
+      <header class="compose-head">
+        <h2 id={`compose-title-${id}`}>
+          {minimized ? (
+            // the button beside it is the keyboard way to restore; this one makes the whole title bar clickable
+            <button type="button" class="compose-title" tabIndex={-1} onClick={dock.onRestore}>
+              {title}
+            </button>
+          ) : (
+            title
+          )}
+        </h2>
+        <span class="save-state" aria-live="polite">
+          {s.saving ? t('save.saving') : s.savedId !== null && !s.dirty ? t('save.saved') : ''}
+        </span>
+        {dock === undefined ? null : (
+          <>
+            <button
+              type="button"
+              class="icon-btn"
+              title={minimized ? t('dock.restore') : t('dock.minimize')}
+              aria-expanded={!minimized}
+              aria-controls={`compose-content-${id}`}
+              onClick={minimized ? dock.onRestore : dock.onMinimize}
+            >
+              <Icon
+                name={minimized ? 'chevronUp' : 'minimize'}
+                label={minimized ? t('dock.restore') : t('dock.minimize')}
+              />
+            </button>
+            {minimized ? null : (
+              <button type="button" class="icon-btn" title={t('dock.expand')} onClick={dock.onExpand}>
+                <Icon name="expand" label={t('dock.expand')} />
+              </button>
+            )}
+          </>
+        )}
+        <button
+          type="button"
+          class="icon-btn"
+          title={t('close.title')}
+          disabled={dock !== undefined && s.uploads > 0}
+          onClick={onClose}
+        >
+          <Icon name="close" label={t('close.label')} />
+        </button>
+      </header>
+      {dock === undefined ? (
+        content
+      ) : (
+        <div class="compose-content" id={`compose-content-${id}`} hidden={minimized}>
+          {content}
+        </div>
+      )}
     </section>
   )
 }

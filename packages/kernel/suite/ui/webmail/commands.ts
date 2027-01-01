@@ -21,6 +21,7 @@ import { palette } from './palette.i18n.ts'
 import { settingsTabs } from './settings.tsx'
 import { settingsText } from './settings.i18n.ts'
 import { shell } from './shell.i18n.ts'
+import { COMPOSE_WINDOW_LABEL, COMPOSE_WINDOWS, composeWindow, setComposeWindow } from './theme.ts'
 
 export interface PaletteCommand extends Searchable {
   /** The heading it is listed under when no query narrows the list. */
@@ -168,7 +169,7 @@ const appearanceCommands: Provider = () => {
       label: (v) => settingsText.t(`accent.${v as Accent}`),
     },
   ]
-  return choices.flatMap((choice) =>
+  const appearanceChoices = choices.flatMap((choice) =>
     choice.values.map((value) => ({
       id: `appearance:${choice.key}:${value}`,
       title: palette.t('cmd.setting', { name: choice.setting, value: choice.label(value) }),
@@ -179,6 +180,21 @@ const appearanceCommands: Provider = () => {
       run: () => setAppearance({ [choice.key]: value }),
     })),
   )
+  const composeKeywords = [palette.t('kw.appearance'), palette.t('kw.composeWindow')].join(' ')
+  const composeNow = composeWindow()
+  const composeChoices = COMPOSE_WINDOWS.map((value) => ({
+    id: `appearance:composeWindow:${value}`,
+    title: palette.t('cmd.setting', {
+      name: settingsText.t('appearance.composeWindow'),
+      value: settingsText.t(COMPOSE_WINDOW_LABEL[value]),
+    }),
+    keywords: composeKeywords,
+    group,
+    icon: 'compose',
+    current: composeNow === value,
+    run: () => setComposeWindow(value),
+  }))
+  return [...appearanceChoices, ...composeChoices]
 }
 
 const generalCommands: Provider = ({ showHelp, signOut }) => {
