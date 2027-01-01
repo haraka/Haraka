@@ -14,6 +14,7 @@ import { ContactsModel } from '../../src/webmail/state/contacts.ts'
 import { FilesModel } from '../../src/webmail/state/files.ts'
 import { UploadQueue } from '../../src/webmail/state/uploads.ts'
 import { RemoteImagesModel } from '../../src/webmail/state/images.ts'
+import { LabelsModel } from '../../src/webmail/state/labels.ts'
 import { useAccountLanguage, useLocale, useT } from './i18n.tsx'
 import { MaskedModel } from '../../src/webmail/state/masked.ts'
 import { BookingModel } from '../../src/webmail/state/booking.ts'
@@ -42,6 +43,7 @@ import { FilesScreen } from './files.tsx'
 import { type AppContext, Ctx, useStore } from './hooks.ts'
 import { errorText } from '../../src/webmail/state/mail.ts'
 import { byRole } from '../../src/webmail/state/mailboxes.ts'
+import { openLabelPicker } from './labels.tsx'
 import { MessageList } from './list.tsx'
 import { type ReplyMode, replyTo, responseDraft } from './mail-menus.tsx'
 import { MenuHost } from './menu.tsx'
@@ -152,6 +154,7 @@ export function App({
   const files = useMemo(() => new FilesModel(model.client, { notify: (m, e, u) => model.notify(m, e, u) }), [model])
   const sharing = useMemo(() => new SharingModel(model.client), [model])
   const images = useMemo(() => new RemoteImagesModel(model.client, () => model.mailbox('sent')?.id ?? null), [model])
+  const labels = useMemo(() => new LabelsModel(images, model), [images, model])
   useAccountLanguage(images)
   const appearanceFailed = useCallback((message: string) => model.notify(message, true), [model])
   useAccountAppearance(images, appearanceFailed)
@@ -329,6 +332,7 @@ export function App({
       filesOf: (accountId: Id) => scopedFor(accountId).files,
       sharing,
       images,
+      labels,
       masked,
       booking,
       smime,
@@ -350,6 +354,7 @@ export function App({
       uploads,
       sharing,
       images,
+      labels,
       masked,
       booking,
       smime,
@@ -680,6 +685,7 @@ export function App({
         extendDown: () => model.extendSelection(1),
         extendUp: () => model.extendSelection(-1),
         move: () => model.targets().length && setDialog('move'),
+        label: () => openLabelPicker(ctx),
         // an undo toast on screen is the newest action; with none, a send still in its window comes before an old one
         undo: async () => {
           if (model.state.toast?.undo === undefined && (await pending.undoLatest())) return
@@ -718,6 +724,7 @@ export function App({
     calendar,
     files,
     scopedFor,
+    ctx,
   ])
 
   useEffect(() => {

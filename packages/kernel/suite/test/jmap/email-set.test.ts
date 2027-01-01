@@ -55,6 +55,34 @@ describe('Email/set update and destroy, Email/import, Email/parse, Email/copy', 
     assert.deepEqual((await read(id)).keywords, {})
   })
 
+  describe('the keyword cap', () => {
+    const many = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`$label.k${i}`, true]))
+    const flagsOf = (n: number) => Array.from({ length: n }, (_, i) => `$label.k${i}`)
+
+    it('refuses a whole keyword set, a patch and a create above 64 with tooManyKeywords', async () => {
+      const id = await deliver('at the cap', flagsOf(64))
+      assert.deepEqual((await set({ update: { [id]: { 'keywords/$seen': true } } })).updated, { [id]: null })
+      const over = await set({ update: { [id]: { 'keywords/$label.one-more': true } } })
+      assert.equal(over.notUpdated[id].type, 'tooManyKeywords')
+      assert.equal(Object.keys((await read(id)).keywords).length, 65, 'the refused patch changed nothing')
+      const whole = await set({ update: { [id]: { keywords: many(65) } } })
+      assert.equal(whole.notUpdated[id].type, 'tooManyKeywords')
+      const created = await set({ create: { c: { mailboxIds: { [box.inbox]: true }, keywords: many(65) } } })
+      assert.equal(created.notCreated.c.type, 'tooManyKeywords')
+      const okay = await set({ create: { c: { mailboxIds: { [box.inbox]: true }, keywords: many(64) } } })
+      assert.ok(okay.created.c.id)
+    })
+
+    it('lets a message an IMAP client gave more keywords change without adding one', async () => {
+      const id = await deliver('above the cap', flagsOf(70))
+      const seen = await set({ update: { [id]: { 'keywords/$seen': true } } })
+      assert.deepEqual(seen.updated, { [id]: null }, 'a system flag is no label')
+      assert.deepEqual((await set({ update: { [id]: { 'keywords/$label.k0': null } } })).updated, { [id]: null })
+      const more = await set({ update: { [id]: { 'keywords/$label.extra': true } } })
+      assert.equal(more.notUpdated[id].type, 'tooManyKeywords')
+    })
+  })
+
   it('refuses bad keyword and property patches', async () => {
     const id = await deliver('bad patches')
     const cases: [Json, string][] = [

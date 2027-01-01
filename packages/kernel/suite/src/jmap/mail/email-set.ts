@@ -27,6 +27,7 @@ import {
   flagOf,
   isKeyword,
   keywordsObject,
+  MAX_KEYWORDS,
   mailboxIdsObject,
   parsedProperties,
 } from './email.ts'
@@ -71,11 +72,16 @@ function mailboxIdsArg(
   return ids
 }
 
-function keywordsArg(v: unknown): Flag[] {
+/** The cap counts the keywords that are not system flags. An email that has more (an IMAP client is not capped) may change, but not gain any. */
+function keywordsArg(v: unknown, had = 0): Flag[] {
   if (v === undefined || v === null) return []
   if (!isObject(v) || !Object.entries(v).every(([k, x]) => x === true && isKeyword(k)))
     throw invalidProperties(['keywords'], 'must map valid keywords to true')
-  return Object.keys(v).map(flagOf)
+  const keywords = Object.keys(v).map(flagOf)
+  const custom = keywords.filter((f) => !f.startsWith('\\')).length
+  if (custom > MAX_KEYWORDS && custom > had)
+    throw new SetError('tooManyKeywords', `an email holds at most ${MAX_KEYWORDS} keywords`)
+  return keywords
 }
 
 function receivedAtArg(v: unknown, now: number): number {
@@ -244,8 +250,8 @@ export function emailSetMethods(resolve: AccountResolver, opts: EmailSetOptions)
           flagOps.set(k, op)
         }
         if (props.includes('keywords')) {
-          const wanted = keywordsArg(next.keywords)
           const before = new Set([...account.view.keywordsOf(rec)].map((f) => f.toLowerCase()))
+          const wanted = keywordsArg(next.keywords, [...before].filter((f) => !f.startsWith('\\')).length)
           const after = new Set(wanted.map((f) => f.toLowerCase()))
           await mayFlags(rec, [
             ...wanted.filter((f) => !before.has(f.toLowerCase())),

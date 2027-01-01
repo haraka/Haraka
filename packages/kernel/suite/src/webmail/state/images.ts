@@ -9,6 +9,7 @@ import {
   type StateChange,
 } from '../jmap/types.ts'
 import { type Appearance, knownChoices } from '../appearance.ts'
+import { isLabels, type LabelDef } from '../labels.ts'
 import { DEFAULT_SETTINGS, type WebmailSettings } from '../remote-images.ts'
 import { Store } from './store.ts'
 
@@ -55,7 +56,12 @@ export class RemoteImagesModel {
     const { id: _, ...stored } = (res.list[0] ?? DEFAULT_SETTINGS) as WebmailSettings & { readonly id?: Id }
     // every property the server sent, so one this build does not know yet is not lost
     this.store.set({
-      settings: { ...DEFAULT_SETTINGS, ...stored, appearance: knownChoices(stored.appearance) },
+      settings: {
+        ...DEFAULT_SETTINGS,
+        ...stored,
+        appearance: knownChoices(stored.appearance),
+        labels: isLabels(stored.labels) ? stored.labels : {},
+      },
       loaded: true,
       defaultLanguage: this.#defaultLanguage(),
     })
@@ -78,6 +84,21 @@ export class RemoteImagesModel {
   async saveAppearance(patch: Partial<Appearance>): Promise<void> {
     this.store.set((s) => ({ settings: { ...s.settings, appearance: { ...s.settings.appearance, ...patch } } }))
     await this.#set(Object.fromEntries(Object.entries(patch).map(([key, value]) => [`appearance/${key}`, value])))
+  }
+
+  /**
+   * Stores one label, or removes it (`null`), at its own patch path so another device's edit of a different label is
+   * kept. A refusal puts the server's labels back.
+   */
+  async saveLabel(slug: string, def: LabelDef | null): Promise<void> {
+    const { [slug]: _, ...rest } = this.settings.labels
+    this.store.set((s) => ({ settings: { ...s.settings, labels: def === null ? rest : { ...rest, [slug]: def } } }))
+    try {
+      await this.#set({ [`labels/${slug}`]: def })
+    } catch (err) {
+      await this.load().catch(() => {})
+      throw err
+    }
   }
 
   async #set(update: Readonly<Record<string, unknown>>): Promise<void> {

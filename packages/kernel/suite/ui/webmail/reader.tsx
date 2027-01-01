@@ -27,6 +27,9 @@ import { PHONE, saveBlob, useApp, useMedia, useStore, useSwipeBack } from './hoo
 import { Trans, useT } from './i18n.tsx'
 import { Icon } from './icons.tsx'
 import { InviteCards } from './invite.tsx'
+import { labelKeyword, sortedLabels } from '../../src/webmail/labels.ts'
+import { LabelButton, LabelChips, labelItems, useCanLabel, useLabels } from './labels.tsx'
+import { labelsText } from './labels.i18n.ts'
 import { mail } from './mail.i18n.ts'
 import { addressMenu, emlName, moveItems, responseDraft } from './mail-menus.tsx'
 import { isSmimePart } from '../../src/webmail/state/smime.ts'
@@ -127,6 +130,7 @@ function ActionButtons({ onMove, more }: { onMove: () => void; more?: readonly M
   const ctx = useApp()
   const { model } = ctx
   const { rights, spam, anyUnread, act, markSpam, flag } = useMailActions()
+  const canLabel = useCanLabel()
   return (
     <>
       {rights.mayRemoveItems ? (
@@ -156,6 +160,7 @@ function ActionButtons({ onMove, more }: { onMove: () => void; more?: readonly M
         </>
       ) : null}
       <SnoozeTools />
+      <LabelButton extra targets={() => model.targets()} />
       {rights.maySetKeywords ? <ToolButton extra icon="flag" label={t('action.flag')} keys="s" onClick={flag} /> : null}
       {rights.maySetSeen ? (
         <ToolButton
@@ -176,6 +181,12 @@ function ActionButtons({ onMove, more }: { onMove: () => void; more?: readonly M
             dropdown(e, t('action.more'), [
               spam && { label: t('action.spam'), icon: 'spam', hint: '!', run: markSpam },
               rights.maySetKeywords && { label: t('action.flag'), icon: 'flag', hint: 's', run: flag },
+              canLabel && {
+                label: labelsText.t('section'),
+                icon: 'tag',
+                hint: 'l',
+                items: labelItems(ctx, model.targets()),
+              },
               ...more,
             ])
           }
@@ -196,7 +207,9 @@ function PhoneActions(): JSX.Element | null {
 /** The rest of the conversation's actions on a phone, in one menu at the end of the bar. */
 function MoreActions({ onMove }: { onMove: () => void }): JSX.Element | null {
   const t = useT(mail)
-  const { model } = useApp()
+  const ctx = useApp()
+  const { model } = ctx
+  const canLabel = useCanLabel()
   const { rights, spam, anyUnread, allFlagged, act, markSpam, flag } = useMailActions()
   const items: MenuEntry[] = [
     rights.mayRemoveItems && { label: t('action.moveTo'), icon: 'move', run: onMove },
@@ -214,6 +227,7 @@ function MoreActions({ onMove }: { onMove: () => void }): JSX.Element | null {
       run: act(() => model.toggleRead()),
     },
     rights.maySetKeywords && { label: allFlagged ? t('action.unflag') : t('action.flag'), icon: 'flag', run: flag },
+    canLabel && { label: labelsText.t('section'), icon: 'tag', items: labelItems(ctx, model.targets()) },
     spam && { label: t('action.spam'), icon: 'spam', run: markSpam },
   ]
   if (!items.some(Boolean)) return null
@@ -288,6 +302,7 @@ export function Reader({ onBack, onMove }: { onBack: () => void; onMove: () => v
   const index = useStore(model.store, (s) => (s.cursor === null ? -1 : s.list.ids.indexOf(s.cursor)))
   const view = useStore(model.store, (s) => s.view)
   const phone = useMedia(PHONE)
+  const labelDefs = useLabels()
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const threadId = open?.threadId
   const loaded = open !== null && !open.loading
@@ -339,6 +354,9 @@ export function Reader({ onBack, onMove }: { onBack: () => void; onMove: () => v
   const emails = open.emailIds.flatMap((id) => model.emails.get(id) ?? [])
   const waiting = open.loading && emails.some((e) => e.bodyValues === undefined)
   const subject = emails[0]?.subject || t('subject.none')
+  const threadLabels = sortedLabels(labelDefs).filter((l) =>
+    emails.some((e) => e.keywords[labelKeyword(l.slug)] === true),
+  )
   const last = emails.at(-1)
   const step = (delta: number) => () => {
     model.moveCursor(delta).catch(() => {})
@@ -395,6 +413,11 @@ export function Reader({ onBack, onMove }: { onBack: () => void; onMove: () => v
         </button>
       </header>
       <SnoozeBanner email={emails.find((e) => e.snoozed)} />
+      {threadLabels.length > 0 ? (
+        <div class="reader-labels">
+          <LabelChips refs={threadLabels} max={threadLabels.length} />
+        </div>
+      ) : null}
       {waiting ? <div class="loading">{t('loading')}</div> : null}
       {(waiting && emails.length > 1 ? [] : emails).map((e) => {
         const isOpen = e === last || expanded.has(e.id) || e.bodyValues === undefined

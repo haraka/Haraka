@@ -194,6 +194,50 @@ if header :matches "subject" "*?" { addflag "\\\\Flagged"; fileinto :create "Foo
     await shared?.close()
   })
 
+  describe('labels: the keyword $label.<slug> as a Sieve flag', () => {
+    const flagsIn = async (s: ReturnType<typeof setup>, mailbox: string) => {
+      const account = await s.store.open('alice' as AccountId)
+      try {
+        const box = (await account.mailboxes()).find((m) => m.name === mailbox)
+        const out: string[][] = []
+        for await (const page of account.fetchMeta(box?.id as never, uidRange(1, 100), ['flags'], {}))
+          for (const m of page) out.push([...(m.flags ?? [])])
+        return out
+      } finally {
+        await account.close()
+      }
+    }
+
+    it('addflag labels the message in the folder it lands in, with or without a later fileinto', async () => {
+      const s = setup()
+      await s.activate(`require ["imap4flags"]; if header :contains "subject" "Lunch" { addflag "$label.food"; }`)
+      await s.deliver(mail())
+      assert.deepEqual(await flagsIn(s, 'INBOX'), [['$label.food']])
+      await s.activate(
+        `require ["fileinto", "mailbox", "imap4flags"]; addflag ["$label.food", "$label.team"]; fileinto :create "Food";`,
+      )
+      await s.deliver(mail({ 'Message-ID': '<m2@remote.example>' }))
+      assert.deepEqual(await flagsIn(s, 'Food'), [['$label.food', '$label.team']])
+    })
+
+    it('fileinto :flags labels that copy only', async () => {
+      const s = setup()
+      await s.activate(
+        `require ["fileinto", "mailbox", "imap4flags", "copy"]; fileinto :copy :flags "$label.a" :create "A"; fileinto :create "B";`,
+      )
+      await s.deliver(mail())
+      assert.deepEqual(await flagsIn(s, 'A'), [['$label.a']])
+      assert.deepEqual(await flagsIn(s, 'B'), [[]])
+    })
+
+    it('drops a flag that is no IMAP keyword, and keeps the label next to it', async () => {
+      const s = setup()
+      await s.activate(`require ["imap4flags"]; addflag ["$label.x", "bad(flag"];`)
+      await s.deliver(mail())
+      assert.deepEqual(await flagsIn(s, 'INBOX'), [['$label.x']])
+    })
+  })
+
   it('discards and rejects', async () => {
     const s = setup()
     await s.activate('if header :contains "subject" "spam" { discard; }')

@@ -4,6 +4,8 @@
  * script opens in the raw editor instead).
  */
 
+import { isSlug, labelKeyword } from './labels.ts'
+
 export type RuleField = 'from' | 'to' | 'subject'
 
 export type Condition =
@@ -22,6 +24,8 @@ export type Action =
   | { readonly kind: 'move'; readonly mailbox: string }
   | { readonly kind: 'read' }
   | { readonly kind: 'flag' }
+  /** Adds the label keyword `$label.<slug>`; the slug never changes when the label is renamed. */
+  | { readonly kind: 'label'; readonly slug: string }
   | { readonly kind: 'discard' }
   | { readonly kind: 'redirect'; readonly address: string; readonly copy: boolean }
 
@@ -68,7 +72,7 @@ function needs(rules: readonly Rule[]): string[] {
   const actions = all.flatMap((r) => r.actions)
   const out: string[] = []
   if (actions.some((a) => a.kind === 'move')) out.push('fileinto', 'mailbox')
-  if (actions.some((a) => a.kind === 'read' || a.kind === 'flag')) out.push('imap4flags')
+  if (actions.some((a) => a.kind === 'read' || a.kind === 'flag' || a.kind === 'label')) out.push('imap4flags')
   if (actions.some((a) => a.kind === 'redirect' && a.copy)) out.push('copy')
   if (all.some((r) => r.conditions.some((c) => c.kind === 'attachment'))) out.push('body')
   return out
@@ -79,6 +83,7 @@ function block(r: Rule): string[] {
   const flags = [
     ...(r.actions.some((a) => a.kind === 'read') ? ['\\\\Seen'] : []),
     ...(r.actions.some((a) => a.kind === 'flag') ? ['\\\\Flagged'] : []),
+    ...new Set(r.actions.flatMap((a) => (a.kind === 'label' ? [labelKeyword(a.slug)] : []))),
   ]
   const moves = r.actions.filter((a) => a.kind === 'move')
   if (flags.length && !moves.length) lines.push(`addflag "${flags.join(' ')}";`)
@@ -137,7 +142,9 @@ function validRule(v: unknown): v is Rule {
         ? typeof a.mailbox === 'string'
         : a.kind === 'redirect'
           ? typeof a.address === 'string' && typeof a.copy === 'boolean'
-          : a.kind === 'read' || a.kind === 'flag' || a.kind === 'discard',
+          : a.kind === 'label'
+            ? typeof a.slug === 'string' && isSlug(a.slug)
+            : a.kind === 'read' || a.kind === 'flag' || a.kind === 'discard',
     )
   )
 }

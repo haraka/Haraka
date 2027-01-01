@@ -25,6 +25,7 @@ import {
   validateScript,
 } from '../../src/webmail/state/filters.ts'
 import { folderPath } from '../../src/webmail/folders.ts'
+import { sortedLabels } from '../../src/webmail/labels.ts'
 import { errorText } from '../../src/webmail/state/mail.ts'
 import { useApp, useStore } from './hooks.ts'
 import { filters } from './filters.i18n.ts'
@@ -342,12 +343,14 @@ const ACTIONS = [
   ['move', 'action.move'],
   ['read', 'action.read'],
   ['flag', 'action.flag'],
+  ['label', 'action.applyLabel'],
   ['redirect', 'action.redirect'],
   ['discard', 'action.discard'],
 ] as const
 
-function actionOf(kind: Action['kind']): Action {
+function actionOf(kind: Action['kind'], firstLabel: string): Action {
   if (kind === 'move') return { kind, mailbox: 'INBOX' }
+  if (kind === 'label') return { kind, slug: firstLabel }
   if (kind === 'redirect') return { kind, address: '', copy: true }
   return { kind }
 }
@@ -369,9 +372,11 @@ function RuleCard({
   onMove: (by: number) => void
   onRemove: () => void
 }): JSX.Element {
-  const { model } = useApp()
+  const { model, images } = useApp()
   const t = useT(filters)
   const locale = useLocale()
+  const labelDefs = useStore(images.store, (s) => s.settings.labels)
+  const labelList = sortedLabels(labelDefs)
   const mailboxes = useStore(model.store, (s) => s.mailboxes)
   // the option's value is the stored path the script names; the label is what the person reads
   const labels = new Map(mailboxes.map((m) => [mailboxPath(mailboxes, m.id), folderPath(m, mailboxes)] as const))
@@ -498,14 +503,32 @@ function RuleCard({
           <select
             aria-label={t('action.label')}
             value={a.kind}
-            onChange={(e) => setAction(i, actionOf(value(e) as Action['kind']))}
+            onChange={(e) => setAction(i, actionOf(value(e) as Action['kind'], labelList[0]?.slug ?? ''))}
           >
-            {ACTIONS.map(([v, key]) => (
+            {ACTIONS.filter(([v]) => v !== 'label' || labelList.length > 0 || a.kind === 'label').map(([v, key]) => (
               <option key={v} value={v}>
                 {t(key)}
               </option>
             ))}
           </select>
+          {a.kind === 'label' ? (
+            <select
+              aria-label={t('action.labelName')}
+              value={a.slug}
+              onChange={(e) => setAction(i, { ...a, slug: value(e) })}
+            >
+              {(a.slug in labelDefs ? [] : [a.slug]).map((slug) => (
+                <option key={slug} value={slug}>
+                  {t('action.labelGone', { slug })}
+                </option>
+              ))}
+              {labelList.map(({ slug, def }) => (
+                <option key={slug} value={slug}>
+                  {def.name}
+                </option>
+              ))}
+            </select>
+          ) : null}
           {a.kind === 'move' ? (
             <select
               aria-label={t('action.folder')}

@@ -87,7 +87,7 @@ describe('WebmailSettings and ImageProxy/sign', () => {
   it('reads the defaults, then keeps what is set', async () => {
     const got = only(await h.call([['WebmailSettings/get', { accountId: A }, 'g']], { using }))
     assert.deepEqual(got.list, [
-      { id: 'singleton', remoteImages: 'ask', remoteImageSenders: [], language: '', appearance: {} },
+      { id: 'singleton', remoteImages: 'ask', remoteImageSenders: [], language: '', appearance: {}, labels: {} },
     ])
     const set = only(
       await h.call(
@@ -115,6 +115,7 @@ describe('WebmailSettings and ImageProxy/sign', () => {
         remoteImageSenders: ['news@shop.example'],
         language: '',
         appearance: {},
+        labels: {},
       },
     ])
     const ch = only(
@@ -187,6 +188,77 @@ describe('WebmailSettings and ImageProxy/sign', () => {
       assert.ok('singleton' in only(await set({ appearance: { theme: 'dark', font: 'serif' } })).updated)
       assert.deepEqual(await appearance(), { theme: 'dark' })
       await set({ appearance: {} })
+    })
+  })
+
+  describe('labels', () => {
+    const def = (name: string, color = 'red', icon = 'tag') => ({ name, color, icon })
+    const set = (update: Record<string, unknown>) =>
+      h.call([['WebmailSettings/set', { accountId: A, update: { singleton: update } }, 's']], { using })
+    const labels = async () =>
+      only(await h.call([['WebmailSettings/get', { accountId: A, properties: ['labels'] }, 'g']], { using })).list[0]
+        .labels
+
+    it('reads as none, keeps one label per patch path, and leaves the other settings alone', async () => {
+      await set({ labels: {} })
+      assert.deepEqual(await labels(), {})
+      assert.ok('singleton' in only(await set({ 'labels/work': def('Work') })).updated)
+      assert.ok('singleton' in only(await set({ 'labels/home': def('Home', 'teal', 'home') })).updated)
+      assert.deepEqual(await labels(), { work: def('Work'), home: def('Home', 'teal', 'home') })
+      assert.ok('singleton' in only(await set({ 'labels/work/name': 'Job', 'labels/work/color': 'blue' })).updated)
+      assert.equal((await labels()).work.name, 'Job')
+      assert.equal((await labels()).work.color, 'blue')
+      await set({ remoteImages: 'known', 'appearance/theme': 'dark' })
+      assert.deepEqual(Object.keys(await labels()).sort(), ['home', 'work'])
+      assert.ok('singleton' in only(await set({ 'labels/work': null })).updated, 'a null patch removes the label')
+      assert.deepEqual(Object.keys(await labels()), ['home'])
+      await set({ labels: {}, 'appearance/theme': null, remoteImages: 'ask' })
+    })
+
+    it('stores the three known properties and drops the rest', async () => {
+      assert.ok('singleton' in only(await set({ labels: { a: { ...def('  A  '), sortOrder: 1, note: 'x' } } })).updated)
+      assert.deepEqual(await labels(), { a: def('A') })
+      await set({ labels: {} })
+    })
+
+    it('refuses a colour or icon outside the palette, a bad name or slug, a duplicate name and a value that is no record', async () => {
+      const bad: unknown[] = [
+        { a: def('A', '#ff0000') },
+        { a: def('A', 'red', 'rocket') },
+        { a: def('') },
+        { a: def('x'.repeat(65)) },
+        { 'Bad Slug': def('A') },
+        { a: def('Same'), b: def('same') },
+        { a: null },
+        [],
+        'x',
+        null,
+      ]
+      for (const value of bad) {
+        const r = only(await set({ labels: value }))
+        assert.deepEqual(r.notUpdated.singleton.properties, ['labels'], JSON.stringify(value))
+      }
+      const path = only(await set({ 'labels/a': def('A', 'chartreuse') }))
+      assert.deepEqual(path.notUpdated.singleton.properties, ['labels'])
+      assert.deepEqual(await labels(), {})
+    })
+
+    it('holds 100 labels and refuses the 101st', async () => {
+      const many = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`l${i}`, def(`Label ${i}`)]))
+      assert.ok('singleton' in only(await set({ labels: many(100) })).updated)
+      assert.equal(Object.keys(await labels()).length, 100)
+      assert.deepEqual(only(await set({ 'labels/one-more': def('One more') })).notUpdated.singleton.properties, [
+        'labels',
+      ])
+      await set({ labels: {} })
+    })
+
+    it('reports a change of the labels in /changes', async () => {
+      const before = only(await h.call([['WebmailSettings/get', { accountId: A, ids: [] }, 'g']], { using })).state
+      await set({ 'labels/news': def('News') })
+      const ch = only(await h.call([['WebmailSettings/changes', { accountId: A, sinceState: before }, 'c']], { using }))
+      assert.deepEqual(ch.updated, ['singleton'])
+      await set({ labels: {} })
     })
   })
 

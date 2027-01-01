@@ -25,6 +25,7 @@ const fr: Translation<typeof shortcuts.en> = {
   'mail.selectAll': 'Tout sélectionner',
   'mail.extendDown': 'Étendre la sélection',
   'mail.move': 'Déplacer vers un dossier',
+  'mail.label': 'Étiqueter les messages',
   'mail.undo': 'Annuler',
   'mail.search': 'Rechercher',
   'mail.compose': 'Rédiger',

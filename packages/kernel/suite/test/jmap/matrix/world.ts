@@ -112,7 +112,11 @@ export interface MatrixWorld {
   /** Moves the server's clock forward; what was indexed before keeps its index window around the old now. */
   advance(ms: number): void
   /** One JMAP request as `who` (HTTP Basic against the directory); the method responses. */
-  call(who: Principal, calls: readonly (readonly [string, Record<string, unknown>, string])[]): Promise<Json[]>
+  call(
+    who: Principal,
+    calls: readonly (readonly [string, Record<string, unknown>, string])[],
+    using?: readonly string[],
+  ): Promise<Json[]>
   fetch(who: Principal, path: string): Promise<Response>
   close(): Promise<void>
 }
@@ -181,11 +185,11 @@ export async function matrixWorld(): Promise<MatrixWorld> {
     sharing: server.services.get(sharingServiceRef),
     store: server.services.get(storeServiceRef),
     jmap: server.services.get(jmapServerRef),
-    async call(who, calls) {
+    async call(who, calls, using = USING) {
       const res = await fetch(`${url}/jmap/api`, {
         method: 'POST',
         headers: { authorization: auth(who), 'content-type': 'application/json' },
-        body: JSON.stringify({ using: USING, methodCalls: calls }),
+        body: JSON.stringify({ using, methodCalls: calls }),
       })
       if (res.status !== 200) throw new Error(`HTTP ${res.status}: ${await res.text()}`)
       return ((await res.json()) as { methodResponses: Json[] }).methodResponses

@@ -24,6 +24,7 @@ export const shortcuts = defineNamespace('webmail-keys', {
   'mail.selectAll': 'Select all',
   'mail.extendDown': 'Extend the selection',
   'mail.move': 'Move to folder',
+  'mail.label': 'Label messages',
   'mail.undo': 'Undo',
   'mail.search': 'Search',
   'mail.compose': 'Compose',

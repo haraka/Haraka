@@ -5,6 +5,8 @@ import type { Principal } from '#auth'
 import type { AccountId, MailboxId } from 'haraka/core'
 import type { SharingService } from '#store'
 import { jmapPrincipalId } from '../../src/jmap/index.ts'
+import { WEBMAIL_CAPABILITY } from '../../src/jmap/webmail.ts'
+import { USING } from './support.ts'
 import { CAST, type Json, type MatrixWorld, matrixWorld, person, T1 } from './matrix/world.ts'
 
 const MAIL_SHARE = 'urn:ietf:params:jmap:mail:share'
@@ -111,6 +113,33 @@ describe('JMAP sharing surface (RFC 9670, mail sharing, Delegation)', () => {
     assert.equal(got.list[0].shareWith, null)
     const theirs = one(await w.call(o, [['Mailbox/get', { accountId: account, ids: [mailbox] }, 'g']]))
     assert.deepEqual(Object.keys(theirs.list[0].shareWith), [pid(bob)])
+  })
+
+  it('keeps the webmail settings, and so the label definitions, with each person: a sharee cannot read or write the owner’s', async () => {
+    const { o, account, mailbox } = await owner()
+    one(await share(o, account, mailbox, { mayReadItems: true }))
+    const using = [...USING, WEBMAIL_CAPABILITY]
+    const caps = Object.keys((await session(bob)).accounts[account].accountCapabilities)
+    assert.ok(!caps.includes(WEBMAIL_CAPABILITY))
+    const label = { name: 'Work', color: 'red', icon: 'tag' }
+    one(
+      await w.call(
+        o,
+        [['WebmailSettings/set', { accountId: account, update: { singleton: { 'labels/work': label } } }, 's']],
+        using,
+      ),
+    )
+    const [got] = await w.call(bob, [['WebmailSettings/get', { accountId: account, ids: null }, 'g']], using)
+    assert.equal(got?.[0], 'error')
+    assert.equal(got?.[1].type, 'accountNotSupportedByMethod')
+    const [set] = await w.call(
+      bob,
+      [['WebmailSettings/set', { accountId: account, update: { singleton: { 'labels/x': label } } }, 's']],
+      using,
+    )
+    assert.equal(set?.[0], 'error')
+    const own = one(await w.call(o, [['WebmailSettings/get', { accountId: account, ids: null }, 'g']], using))
+    assert.deepEqual(own.list[0].labels, { work: label })
   })
 
   it('keeps a group share out of the session until subscribed; Principal/get finds the account', async () => {

@@ -5956,3 +5956,229 @@ a.button.join-call {
     display: none;
   }
 }
+
+/*
+ * Labels. Each colour has a mark (the icon or dot, 3:1 on the page, a hovered row and a selected row), an ink for the
+ * name on the chip's tint (4.5:1 on the tint over each of those) and the tint. test/webmail/labels-colours.test.ts
+ * reads this block.
+ */
+/* Label colours */
+:root {
+  --label-red: light-dark(#dc2626, #f87171);
+  --label-red-ink: light-dark(#991b1b, #fca5a5);
+  --label-red-soft: light-dark(rgba(220, 38, 38, 0.12), rgba(248, 113, 113, 0.18));
+  --label-orange: light-dark(#c2410c, #fb923c);
+  --label-orange-ink: light-dark(#9a3412, #fdba74);
+  --label-orange-soft: light-dark(rgba(194, 65, 12, 0.12), rgba(251, 146, 60, 0.18));
+  --label-amber: light-dark(#b45309, #fbbf24);
+  --label-amber-ink: light-dark(#92400e, #fcd34d);
+  --label-amber-soft: light-dark(rgba(180, 83, 9, 0.12), rgba(251, 191, 36, 0.18));
+  --label-lime: light-dark(#4d7c0f, #a3e635);
+  --label-lime-ink: light-dark(#3f6212, #bef264);
+  --label-lime-soft: light-dark(rgba(77, 124, 15, 0.12), rgba(163, 230, 53, 0.18));
+  --label-green: light-dark(#15803d, #4ade80);
+  --label-green-ink: light-dark(#166534, #86efac);
+  --label-green-soft: light-dark(rgba(21, 128, 61, 0.12), rgba(74, 222, 128, 0.18));
+  --label-teal: light-dark(#0f766e, #2dd4bf);
+  --label-teal-ink: light-dark(#115e59, #5eead4);
+  --label-teal-soft: light-dark(rgba(15, 118, 110, 0.12), rgba(45, 212, 191, 0.18));
+  --label-cyan: light-dark(#0e7490, #22d3ee);
+  --label-cyan-ink: light-dark(#155e75, #67e8f9);
+  --label-cyan-soft: light-dark(rgba(14, 116, 144, 0.12), rgba(34, 211, 238, 0.18));
+  --label-blue: light-dark(#2563eb, #60a5fa);
+  --label-blue-ink: light-dark(#1d4ed8, #93c5fd);
+  --label-blue-soft: light-dark(rgba(37, 99, 235, 0.12), rgba(96, 165, 250, 0.18));
+  --label-indigo: light-dark(#4f46e5, #818cf8);
+  --label-indigo-ink: light-dark(#4338ca, #a5b4fc);
+  --label-indigo-soft: light-dark(rgba(79, 70, 229, 0.12), rgba(129, 140, 248, 0.18));
+  --label-violet: light-dark(#7c3aed, #a78bfa);
+  --label-violet-ink: light-dark(#6d28d9, #c4b5fd);
+  --label-violet-soft: light-dark(rgba(124, 58, 237, 0.12), rgba(167, 139, 250, 0.18));
+  --label-pink: light-dark(#be185d, #f472b6);
+  --label-pink-ink: light-dark(#9d174d, #f9a8d4);
+  --label-pink-soft: light-dark(rgba(190, 24, 93, 0.12), rgba(244, 114, 182, 0.18));
+  --label-slate: light-dark(#64748b, #94a3b8);
+  --label-slate-ink: light-dark(#475569, #cbd5e1);
+  --label-slate-soft: light-dark(rgba(100, 116, 139, 0.12), rgba(148, 163, 184, 0.18));
+}
+
+.label-chips {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  min-width: 0;
+}
+
+.label-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 10em;
+  min-width: 0;
+  padding: 0 7px 0 5px;
+  border-radius: 999px;
+  background: var(--lc-soft);
+  color: var(--lc-ink);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 17px;
+  white-space: nowrap;
+  flex: none;
+}
+
+.label-chip svg {
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
+
+.label-chip .label-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.label-chip.label-more {
+  --lc-soft: var(--bg2);
+  --lc-ink: var(--fg-secondary);
+  padding: 0 6px;
+  border: 1px solid var(--line);
+}
+
+.row-bottom .label-chips + .subject {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.reader-labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: 960px;
+  padding: 0 0 8px;
+}
+
+.label-view-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.folder.label-item .folder-link .icon {
+  color: var(--lc);
+}
+
+@media (pointer: coarse), (max-width: 700px) {
+  .folder.label-item,
+  .folder.label-item .folder-link {
+    min-height: 44px;
+  }
+}
+
+.ctx-check {
+  margin-left: auto;
+  padding-left: 12px;
+  color: var(--accent-ink);
+}
+
+.label-list {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+}
+
+.label-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.label-keyword {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.label-row-actions {
+  display: inline-flex;
+  gap: 12px;
+}
+
+.label-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+}
+
+.label-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.card label.label-choice {
+  position: relative;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  width: var(--h-md);
+  height: var(--h-md);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  cursor: pointer;
+}
+
+.label-choice input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  margin: 0;
+  cursor: pointer;
+}
+
+.label-choice:has(input:checked) {
+  border-color: var(--lc);
+  background: var(--lc-soft);
+  box-shadow: inset 0 0 0 1px var(--lc);
+}
+
+.label-choice:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.label-swatch {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--lc);
+}
+
+.label-glyph {
+  display: inline-flex;
+  color: var(--lc);
+}
+
+@media (pointer: coarse), (max-width: 700px) {
+  .card label.label-choice {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+@media (pointer: coarse), (max-width: 700px) {
+  .ctx-item.has-dot {
+    min-height: 44px;
+  }
+}

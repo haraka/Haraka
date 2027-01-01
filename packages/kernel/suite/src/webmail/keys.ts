@@ -26,6 +26,7 @@ export type Command =
   | 'extendDown'
   | 'extendUp'
   | 'move'
+  | 'label'
   | 'undo'
   | 'send'
   | 'goInbox'
@@ -97,6 +98,7 @@ export const SHORTCUTS: readonly ShortcutRow[] = [
   [[['*>a']], 'selectAll', 'mail.selectAll'],
   [[['shift+↓', 'shift+↑']], 'extendDown', 'mail.extendDown'],
   [[['m']], 'move', 'mail.move'],
+  [[['l']], 'label', 'mail.label'],
   [[['z']], 'undo', 'mail.undo'],
   [[['/']], 'search', 'mail.search'],
   [[['c']], 'compose', 'mail.compose'],
@@ -273,6 +275,7 @@ const SINGLE: Readonly<Record<string, Command>> = {
   b: 'snooze',
   x: 'select',
   m: 'move',
+  l: 'label',
   z: 'undo',
   '/': 'search',
   c: 'compose',

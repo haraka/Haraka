@@ -11,6 +11,7 @@ import type { ContactsModel } from '../../src/webmail/state/contacts.ts'
 import type { FilesModel } from '../../src/webmail/state/files.ts'
 import type { UploadQueue } from '../../src/webmail/state/uploads.ts'
 import type { RemoteImagesModel } from '../../src/webmail/state/images.ts'
+import type { LabelsModel } from '../../src/webmail/state/labels.ts'
 import type { MailModel } from '../../src/webmail/state/mail.ts'
 import type { MaskedModel } from '../../src/webmail/state/masked.ts'
 import type { BookingModel } from '../../src/webmail/state/booking.ts'
@@ -76,6 +77,8 @@ export interface AppContext {
   readonly sharing: SharingModel
   /** The user's webmail settings and remote-image lookups, whichever account is on screen. */
   readonly images: RemoteImagesModel
+  /** The user's labels: their definitions and applying them to the messages of the own account. */
+  readonly labels: LabelsModel
   /** The user's masked addresses. */
   readonly masked: MaskedModel
   /** The user's booking pages, loaded when their settings open. */

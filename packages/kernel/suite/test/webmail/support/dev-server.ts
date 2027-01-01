@@ -91,7 +91,7 @@ export async function devServer(opts: DevServerOptions = {}): Promise<DevServer>
   // Test-only controls for the Playwright run: reset the mailbox, deliver a message, read the outbox.
   async function testHook(path: string, req: Request): Promise<Response> {
     if (path === '/__test/reset') {
-      const { count, files, defaultLanguage, calendar, snooze, quotaPercent } = (await req.json()) as {
+      const { count, files, defaultLanguage, calendar, snooze, quotaPercent, labels } = (await req.json()) as {
         count?: number
         files?: boolean
         defaultLanguage?: string
@@ -99,9 +99,12 @@ export async function devServer(opts: DevServerOptions = {}): Promise<DevServer>
         snooze?: boolean
         /** The share of the mail storage limit the mailbox uses; `false` leaves quotas out. */
         quotaPercent?: number | false
+        /** The account's label definitions by slug. */
+        labels?: Record<string, unknown>
       }
       fake.close()
       fake = fresh(count ?? opts.count ?? 60, files, defaultLanguage, calendar, snooze)
+      if (labels !== undefined) fake.account().webmail = { ...fake.account().webmail, labels }
       if (quotaPercent === false) fake.quota = false
       else if (quotaPercent !== undefined) {
         const used = [...fake.account().emails.values()].reduce((n, e) => n + e.size, 0)

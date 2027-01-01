@@ -125,7 +125,18 @@ describe('parseSearch', () => {
   })
 
   test('an unknown field is plain text', () => {
-    assert.deepEqual(p('label:x').filter, { text: 'label:x' })
+    assert.deepEqual(p('tag:x').filter, { text: 'tag:x' })
+  })
+
+  test('label: finds a label by slug or by name, and says when there is none', () => {
+    const label = (v: string) => (v === 'work' || v.toLowerCase() === 'job' ? 'work' : undefined)
+    const q = (s: string) => parseSearch(s, { label })
+    assert.deepEqual(q('label:work').filter, { hasKeyword: '$label.work' })
+    assert.deepEqual(q('label:"Job" from:a@b.example').filter, { hasKeyword: '$label.work', from: 'a@b.example' })
+    assert.deepEqual(q('-label:work').filter, { operator: 'NOT', conditions: [{ hasKeyword: '$label.work' }] })
+    assert.deepEqual(q('label:nope').errors, ['no label "nope"'])
+    assert.deepEqual(q('label:nope').filter, null)
+    assert.deepEqual(p('label:work').errors, ['no label "work"'], 'without definitions there is none')
   })
 
   test('the clock defaults to now', () => {

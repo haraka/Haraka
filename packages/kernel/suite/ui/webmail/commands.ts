@@ -10,6 +10,8 @@ import {
   type Theme,
 } from '../../src/webmail/appearance.ts'
 import { emptyDraft } from '../../src/webmail/compose.ts'
+import { labelKeyword } from '../../src/webmail/labels.ts'
+import { formatRoute } from '../../src/webmail/routes.ts'
 import { folderPath } from '../../src/webmail/folders.ts'
 import { type KeyGroups, shortcutKeys } from '../../src/webmail/keys.ts'
 import type { Searchable } from '../../src/webmail/palette.ts'
@@ -17,6 +19,8 @@ import { appearance, setAppearance } from './appearance.ts'
 import { CHOICE_LABEL } from './appearance-labels.ts'
 import type { AppContext } from './hooks.ts'
 import { roleIcon } from './icons.tsx'
+import { labelQuery } from './labels.tsx'
+import { labelsText } from './labels.i18n.ts'
 import { palette } from './palette.i18n.ts'
 import { settingsTabs } from './settings.tsx'
 import { snooze } from '../../src/webmail/snooze.i18n.ts'
@@ -254,6 +258,42 @@ const generalCommands: Provider = ({ showHelp, signOut }) => {
   ]
 }
 
+/** "Label as", "Remove label" and "Go to label", for the user's own mailbox only. */
+const labelCommands: Provider = ({ app }) => {
+  if (app.account !== null || !app.labels.supported) return []
+  const keywords = labelsText.t('kw.label')
+  const { model } = app
+  const targets = model.targets()
+  const carried = model.threadEmails(targets).flatMap((id) => model.emails.get(id) ?? [])
+  const mayLabel = model.rights.maySetKeywords && targets.length > 0
+  return app.labels.list().flatMap(({ slug, def }) => {
+    const has = carried.length > 0 && carried.every((e) => e.keywords[labelKeyword(slug)] === true)
+    return [
+      {
+        id: `label:go:${slug}`,
+        title: labelsText.t('cmd.goTo', { name: def.name }),
+        keywords,
+        group: labelsText.t('section'),
+        icon: def.icon,
+        run: () => app.navigate(formatRoute({ kind: 'mail', mailboxId: null, search: labelQuery(slug), thread: null })),
+      },
+      ...(mayLabel
+        ? [
+            {
+              id: `label:${has ? 'remove' : 'add'}:${slug}`,
+              title: labelsText.t(has ? 'cmd.unlabel' : 'cmd.labelAs', { name: def.name }),
+              keywords,
+              group: labelsText.t('section'),
+              icon: def.icon,
+              hint: keys(['l']),
+              run: () => app.labels.apply(targets, slug, !has),
+            },
+          ]
+        : []),
+    ]
+  })
+}
+
 const PROVIDERS: readonly Provider[] = [
   mailCommands,
   folderCommands,
@@ -261,6 +301,7 @@ const PROVIDERS: readonly Provider[] = [
   settingsCommands,
   appearanceCommands,
   generalCommands,
+  labelCommands,
 ]
 
 /** Every command the palette offers now: the folders of the account, the apps the server has, the current choices. */

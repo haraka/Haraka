@@ -20,6 +20,7 @@ import {
   type Thread,
 } from '../jmap/types.ts'
 import type { ContactCard } from '../contacts.ts'
+import { type Labels, slugFor } from '../labels.ts'
 import { parseSearch, searchFilter } from '../search.ts'
 import { type SelectHow, select } from '../selection.ts'
 import { folderLabel } from '../folders.ts'
@@ -238,6 +239,8 @@ export class MailModel {
   #pendingRead = new Set<Id>()
   readonly now: () => Date
   readonly #visible: () => boolean
+  /** The user's label definitions, for `label:` in a search; the app points it at the settings. */
+  labelDefs: () => Labels = () => ({})
 
   /** `visible`: whether the user can see the page; a hidden page reads nothing. */
   constructor(client: JmapClient, opts: { now?: () => Date; visible?: () => boolean } = {}) {
@@ -432,7 +435,11 @@ export class MailModel {
   #viewFilter(view: View): { filter: Filter | null; errors: readonly string[] } {
     if (view.search.trim() === '')
       return { filter: view.mailboxId === null ? null : { inMailbox: view.mailboxId }, errors: [] }
-    const parsed = parseSearch(view.search, { mailbox: (n) => findMailbox(this.state.tree, n), now: this.now() })
+    const parsed = parseSearch(view.search, {
+      mailbox: (n) => findMailbox(this.state.tree, n),
+      label: (n) => slugFor(this.labelDefs(), n),
+      now: this.now(),
+    })
     const exclude = ['trash', 'junk'].flatMap((r) => this.mailbox(r)?.id ?? [])
     return { filter: searchFilter(parsed, exclude), errors: parsed.errors }
   }
@@ -920,7 +927,7 @@ export class MailModel {
     reps: readonly Id[],
     keyword: string,
     on: boolean,
-    opts: { undoable?: boolean; thread?: boolean } = {},
+    opts: { undoable?: boolean; thread?: boolean; label?: string } = {},
   ): Promise<void> {
     const ids = opts.thread === false ? [...reps] : this.threadEmails(reps)
     const patches = new Map<Id, Patch>()
@@ -930,16 +937,20 @@ export class MailModel {
         patches.set(id, { [`keywords/${keyword}`]: on ? true : null })
     }
     const toast =
-      keyword === '$seen'
+      opts.label !== undefined
         ? on
-          ? 'toast.read'
-          : 'toast.unread'
-        : keyword === '$flagged'
+          ? 'toast.labelAdded'
+          : 'toast.labelRemoved'
+        : keyword === '$seen'
           ? on
-            ? 'toast.flagged'
-            : 'toast.unflagged'
-          : 'toast.updated'
-    await this.#mutate(mailModel.t(toast, { count: reps.length }), patches, [], opts)
+            ? 'toast.read'
+            : 'toast.unread'
+          : keyword === '$flagged'
+            ? on
+              ? 'toast.flagged'
+              : 'toast.unflagged'
+            : 'toast.updated'
+    await this.#mutate(mailModel.t(toast, { count: reps.length, name: opts.label ?? '' }), patches, [], opts)
   }
 
   /**

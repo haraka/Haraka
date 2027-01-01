@@ -63,7 +63,14 @@ export class FakeAccount {
   readonly blobs = new Map<string, { type: string; data: Uint8Array }>()
   /** The account's files (the filenode capability); undefined when the fake runs without them. */
   readonly files: FileTree | undefined
-  webmail: Obj = { id: 'singleton', remoteImages: 'ask', remoteImageSenders: [], language: '', appearance: {} }
+  webmail: Obj = {
+    id: 'singleton',
+    remoteImages: 'ask',
+    remoteImageSenders: [],
+    language: '',
+    appearance: {},
+    labels: {},
+  }
   webmailState = 0
   vacation: Obj = {
     id: 'singleton',
@@ -419,7 +426,10 @@ export class JmapFake {
       // the one nested property: `appearance/<key>`, as a JMAP patch writes it (RFC 8620 §5.3)
       const [head, key] = path.split('/')
       if (key === undefined) next[head as string] = value
-      else next[head as string] = { ...(next[head as string] as Obj), [key]: value }
+      else {
+        const { [key]: _, ...rest } = next[head as string] as Obj
+        next[head as string] = value === null ? rest : { ...rest, [key]: value }
+      }
     }
     a.webmail = next
     a.webmailState += 1

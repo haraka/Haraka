@@ -135,6 +135,7 @@ describe('RemoteImagesModel against the server', () => {
       remoteImageSenders: ['news@shop.example', 'b@x.example'],
       language: '',
       appearance: {},
+      labels: {},
     })
     await m.removeSender('news@shop.example')
     await other.applyChange({ '@type': 'StateChange', changed: { [client.ownAccountId]: { Email: 'x' } } })
@@ -241,6 +242,7 @@ test('a setting the client does not know yet survives a load and a save', async 
     remoteImageSenders: [],
     language: 'fr-CA',
     appearance: {},
+    labels: {},
     digest: 'weekly',
   } as WebmailSettings)
 })
