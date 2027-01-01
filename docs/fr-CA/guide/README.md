@@ -1,5 +1,5 @@
 ---
-sourceHash: "d0966051b9f7"
+sourceHash: "64643225c88e"
 sections:
   "haraka-v4-user-guide": "232c0773e51c"
   "install": "7fff35a86a31"
@@ -9,7 +9,7 @@ sections:
   "mail-clients": "fe921737e3f4"
   "calendars-and-contacts": "c6dd2e824a0a"
   "files": "358e8ff5575d"
-  "webmail": "7bc6dd27440d"
+  "webmail": "09552b2758f5"
   "masked-addresses": "515d9b33e39a"
   "booking-pages": "fbc17bb098f1"
   "video-calls-in-bookings-and-meetings": "98a24f88f890"
@@ -206,6 +206,8 @@ Chaque compte a des dossiers et des fichiers, accessibles par WebDAV à `https:/
 **Paramètres → Apparence → Fenêtre de rédaction** choisit où s’ouvre un nouveau message, une réponse ou un transfert : _Volet complet_ (par défaut) ou _Ancrée_. Ce choix reste sur l’appareil et ne suit pas votre compte, parce qu’il dépend de l’écran. Une fenêtre ancrée flotte en bas à droite et mesure 520 px de large. Plusieurs peuvent être ouvertes en même temps : celles qui ne tiennent pas côte à côte se replient en barre de titre, et six fenêtres au plus sont ouvertes. Chaque fenêtre a les boutons _Réduire_, _Ouvrir dans le volet complet_ et _Fermer_. `Esc` ferme une fenêtre et enregistre son brouillon dans Brouillons, et `Ctrl+Enter` l’envoie. Les brouillons enregistrés automatiquement, les pièces jointes, le texte enrichi, _Programmer l’envoi_ et _Annuler_ fonctionnent comme dans le volet complet. Sur un téléphone, ou dans une fenêtre de moins de 701 pixels, un message s’ouvre toujours dans le volet complet, et un deuxième message ferme et enregistre le premier. La palette de commandes offre _Fenêtre de rédaction : Ancrée_ et _Fenêtre de rédaction : Volet complet_.
 
 Appuyez sur `Ctrl+K` (`⌘K` sur un Mac) pour ouvrir la palette de commandes. Tapez pour trouver une commande, puis appuyez sur `Enter` : aller à un dossier, au Calendrier, aux Contacts ou aux Fichiers, rédiger, rechercher, ouvrir les paramètres ou l’une de leurs pages, changer le thème, la couleur d’accent, la densité ou le volet de lecture, afficher les raccourcis ou se déconnecter. Les flèches parcourent la liste, `Esc` la ferme et, sans texte saisi, elle présente les dernières commandes utilisées. Dans l’éditeur de texte enrichi, `Ctrl+K` reste à l’éditeur; la palette s’ouvre depuis les autres champs. L’indicateur de stockage sous les dossiers montre la part du stockage du compte qui est utilisée. Il prend une couleur d’avertissement à partir de 80 % et une couleur d’erreur à partir de 95 %, et il est absent quand le compte n’a pas de limite de stockage.
+
+Sur un téléphone, le message ouvert a une seule barre du haut : Retour, Archiver, Supprimer, la conversation précédente et la suivante avec votre position dans la liste, et **Autres actions** (Déplacer vers, Marquer comme lu ou non lu, Ajouter un drapeau, Pourriel). **Répondre**, **Répondre à tous** et **Transférer** restent au bas de l’écran. L’en-tête d’un message montre l’expéditeur et la date; **Détails** ajoute les destinataires, le dossier et l’en-tête complet, et le menu propre à chaque message (⋯) contient sa source et le reste.
 
 La messagerie Web et l’interface d’administration portent le nom de l’hôte sur lequel vous les ouvrez (`<host> mail`, `<host> admin`) : un serveur qui dessert plusieurs domaines montre donc à chacun son propre nom. Les clés `[main] title` de `webmail.ini` et `admin.ini` ne s’affichent que sur un hôte que le serveur ne dessert pas.
 

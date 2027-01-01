@@ -23,6 +23,7 @@ test('WM-RDR-008: the People menu on a recipient and on the sender: write to, in
   page,
   context,
   browserName,
+  isMobile,
 }) => {
   test.skip(browserName !== 'chromium', 'clipboard permission is a Chromium feature')
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
@@ -39,7 +40,13 @@ test('WM-RDR-008: the People menu on a recipient and on the sender: write to, in
   await openMail(page, subject)
   const card = page.locator('.message.expanded').last()
   const menu = page.getByRole('menu')
-  const person = card.locator('.recipients').getByRole('button', { name: 'Kai Cc' })
+  // a phone keeps the recipients behind Details
+  const recipients = isMobile ? card.locator('dl.details') : card.locator('.recipients')
+  const showRecipients = async () => {
+    if (isMobile) await card.getByRole('button', { name: 'Details' }).click()
+  }
+  await showRecipients()
+  const person = recipients.getByRole('button', { name: 'Kai Cc' })
   await expect(person).toHaveAttribute('title', kai)
   await person.click()
   await expect(menu.getByRole('menuitem')).toHaveText([
@@ -65,6 +72,7 @@ test('WM-RDR-008: the People menu on a recipient and on the sender: write to, in
   await expect(compose.locator('input[name=to]')).toHaveValue(`Kai Cc <${kai}>, `)
   await compose.getByRole('button', { name: 'Close' }).click()
   await openMail(page, subject)
+  await showRecipients()
   await person.click()
   await menu.getByRole('menuitem', { name: 'Invite to an event' }).click()
   await expect(page).toHaveURL(/#\/calendar/)
@@ -76,17 +84,19 @@ test('WM-RDR-008: the People menu on a recipient and on the sender: write to, in
     location.hash = '#/'
   })
   await openMail(page, subject)
+  await showRecipients()
   // right-click on the card head opens the menu for the sender
   await card.locator('.message-head').click({ button: 'right' })
   await expect(menu.getByRole('menuitem', { name: 'Copy address' })).toBeVisible()
   await menu.getByRole('menuitem', { name: 'Copy address' }).click()
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('nina@example.net')
-  await card.locator('.recipients').getByRole('button', { name: 'Kai Cc' }).click()
+  await person.click()
   await menu.getByRole('menuitem', { name: 'Find mail' }).click()
   await expect(page).toHaveURL(new RegExp(`#/search/from%3A${kaiFind}%20OR%20to%3A${kaiFind}`))
   await expect(page.locator('.row:not(.placeholder)').filter({ hasText: subject })).toHaveCount(1)
   await openMail(page, subject)
-  await card.locator('.recipients').getByRole('button', { name: 'Kai Cc' }).click()
+  await showRecipients()
+  await person.click()
   await menu.getByRole('menuitem', { name: 'Add to contacts' }).click()
   await expect(page.getByRole('status')).toContainText('Added Kai Cc to contacts')
   await expect(page).toHaveURL(/#\/contacts/)
@@ -108,7 +118,7 @@ test('WM-RDR-009: Details also lists Cc and Bcc when the message has them', asyn
   await expect(card.locator('dl.details dd').nth(3)).toContainText('Bea Blind')
 })
 
-test('WM-RDR-010: a message in two folders has a chip for each', async ({ page, browserName }) => {
+test('WM-RDR-010: a message in two folders has a chip for each', async ({ page, browserName, isMobile }) => {
   const subject = unique('Two folders')
   const id = await accountId(base(), ALICE)
   const folder = unique('Chips')
@@ -119,6 +129,8 @@ test('WM-RDR-010: a message in two folders has a chip for each', async ({ page, 
   await addMail(base(), ALICE, { subject, mailboxIds: [await mailboxByRole(base(), ALICE, 'inbox'), folderId] })
   await loginSuite(page, browserName)
   await openMail(page, subject)
+  // a phone keeps the folders behind Details
+  if (isMobile) await page.locator('.message.expanded').last().getByRole('button', { name: 'Details' }).click()
   await expect(page.locator('.message.expanded').last().locator('.chip')).toHaveText(['Inbox', folder])
 })
 
@@ -126,6 +138,7 @@ test('WM-RDR-012: Unsubscribe: https opens a new tab, mailto opens a draft, othe
   page,
   context,
   browserName,
+  isMobile,
 }) => {
   const https = unique('Unsub https')
   const mailto = unique('Unsub mailto')
@@ -160,8 +173,13 @@ test('WM-RDR-012: Unsubscribe: https opens a new tab, mailto opens a draft, othe
   )
   await loginSuite(page, browserName)
   const link = () => page.locator('.message.expanded').last().getByRole('button', { name: 'Unsubscribe' })
+  // a phone keeps the link behind Details
+  const reveal = async () => {
+    if (isMobile) await page.locator('.message.expanded').last().getByRole('button', { name: 'Details' }).click()
+  }
 
   await openMail(page, https)
+  await reveal()
   await expect(link()).toHaveAttribute('title', 'Stop getting mail from this mailing list')
   const opened = context.waitForEvent('page')
   await link().click()
@@ -171,6 +189,7 @@ test('WM-RDR-012: Unsubscribe: https opens a new tab, mailto opens a draft, othe
   await tab.close()
 
   await openMail(page, mailto)
+  await reveal()
   await link().click()
   const compose = page.getByRole('region', { name: 'Compose' })
   await expect(compose.locator('input[name=to]')).toHaveValue('leave@lists.example')
@@ -179,6 +198,7 @@ test('WM-RDR-012: Unsubscribe: https opens a new tab, mailto opens a draft, othe
   await compose.getByRole('button', { name: 'Discard' }).click()
 
   await openMail(page, other)
+  await reveal()
   await expect(page.locator('.message.expanded').last().locator('.recipients')).toBeVisible()
   await expect(link()).toHaveCount(0)
 
