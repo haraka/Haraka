@@ -4,17 +4,12 @@ export const adminDmarc = defineNamespace('admin-dmarc', {
   'card.title': 'DMARC reports',
   'switch.label': 'Process DMARC reports',
   'switch.saved': 'Saved the DMARC reports setting of {domain}',
-  'card.open': 'Open the DMARC reports',
-  'page.title': 'DMARC reports of {domain}',
-  'crumb.current': 'DMARC reports',
-  'crumb.back': 'Back to {domain}',
   loading: 'Loading the DMARC reports…',
   'period.label': 'Period',
   'period.option': { one: '{count} day', other: '{count} days' },
   'off.title': 'DMARC reports are off for this domain',
   'off.detail':
-    'Switch on “Process DMARC reports” on the domain page to read the reports that arrive at the address in its DMARC record.',
-  'off.link': 'Go to the setting',
+    'Switch on “Process DMARC reports” above to read the reports that arrive at the address in its DMARC record.',
   'serverOff.title': 'The server does not read DMARC reports',
   'serverOff.detail':
     'The server’s own switch is off, so no report is read until an administrator sets enabled = true in dmarc_reports.ini.',

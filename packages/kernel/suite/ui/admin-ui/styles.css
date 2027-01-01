@@ -749,6 +749,43 @@ legend {
   font-weight: 600;
 }
 
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin: 0 0 16px;
+  border-bottom: 1px solid var(--line-strong);
+  overflow-x: auto;
+}
+
+.tabs [role="tab"] {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 14px;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  color: var(--fg2);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.tabs [role="tab"]:hover {
+  color: var(--accent-ink);
+  text-decoration: none;
+}
+
+.tabs [role="tab"][aria-selected="true"] {
+  color: var(--fg);
+  font-weight: 600;
+  border-bottom-color: var(--accent);
+}
+
+@media (pointer: coarse) {
+  .tabs [role="tab"] {
+    min-height: 44px;
+  }
+}
+
 .meta-inline {
   display: inline-flex;
   align-items: center;

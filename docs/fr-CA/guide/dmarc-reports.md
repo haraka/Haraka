@@ -1,5 +1,5 @@
 ---
-sourceHash: "1eb27b78fab9"
+sourceHash: "70b7e26fadec"
 sections:
   "dmarc-reports": "8ede8acf7e40"
   "turn-it-on": "0d221a025f20"
@@ -7,7 +7,7 @@ sections:
   "what-is-kept": "68de59e8141e"
   "read-the-data": "363cfb02ec24"
   "alerts": "dd088442c6c1"
-  "in-the-admin-app": "fb9cf30b31b3"
+  "in-the-admin-app": "302cd23ff96b"
   "what-it-does-not-do": "3ffbed32cd49"
 status: machine
 translatedBy: agent
@@ -122,21 +122,21 @@ aucun courriel n’est envoyé.
 
 ## Dans l’application d’administration {#in-the-admin-app}
 
-Les exploitants et les administrateurs ou administratrices de locataire trouvent le paramètre sur la page du domaine, dans
-la carte Rapports DMARC : le commutateur Traiter les rapports DMARC et un lien vers les rapports du domaine. La carte
-l’indique quand le commutateur du serveur lui-même est désactivé.
+La page d’un domaine local a un onglet **DMARC** (`#/domains/example.com/dmarc`). Les exploitants et les administrateurs ou
+administratrices de locataire y trouvent, en haut, le commutateur Traiter les rapports DMARC, dans la carte Rapports DMARC.
+La carte l’indique quand le commutateur du serveur lui-même est désactivé.
 
-![La page Rapports DMARC d’un domaine : le panneau des alertes, les totaux sur 30 jours, les messages par jour et les sources (capture d’écran en anglais)](../../images/dmarc-reports.png)
+![Les rapports DMARC d’un domaine : le panneau des alertes, les totaux sur 30 jours, les messages par jour et les sources (capture d’écran en anglais)](../../images/dmarc-reports.png)
 
-La page Rapports DMARC d’un domaine (`#/domains/example.com/dmarc`) s’ouvre sur le panneau Alertes : chaque alerte ouverte
-en toutes lettres, avec un bouton pour la prendre en compte. Sous ce panneau, pour les 7, 30 ou 90 derniers jours :
+Sous le commutateur viennent le panneau Alertes, avec chaque alerte ouverte en toutes lettres et un bouton pour la prendre
+en compte, puis, pour les 7, 30 ou 90 derniers jours :
 
 - les tuiles : messages, les proportions de messages alignés, alignés DKIM et alignés SPF, et les dispositions;
 - les messages de chaque jour sous forme de barres empilées, avec les mêmes chiffres dans un tableau;
 - les sources, les plus actives d’abord; triez selon une colonne, ou n’affichez que les sources en échec;
 - les rapports, du plus récent au plus ancien; ouvrez-en un pour lire ses lignes.
 
-Tant que le commutateur est désactivé, la page explique comment l’activer. Quand le commutateur est activé et qu’aucun
+Tant que le commutateur est désactivé, l’onglet explique comment l’activer. Quand le commutateur est activé et qu’aucun
 rapport n’est arrivé, elle nomme l’adresse `rua` de l’enregistrement DMARC du domaine, lue dans la dernière vérification DNS
 du domaine.
 

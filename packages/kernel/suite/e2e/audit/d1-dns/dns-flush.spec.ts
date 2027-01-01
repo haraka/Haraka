@@ -26,7 +26,7 @@ test('AD-DNSX-007: a Re-check clears this server’s resolver of the names it ho
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ names: records.map((r) => r.name).filter((n) => n.endsWith(domain)) }),
   })
-  await page.goto(`/admin/#/domains/${domain}`)
+  await page.goto(`/admin/#/domains/${domain}/dns`)
   await page.getByRole('button', { name: /^(Re-check DNS|Check DNS)$/ }).click()
   const table = page.getByRole('table', { name: 'DNS check' })
   await expect(table).toBeVisible()

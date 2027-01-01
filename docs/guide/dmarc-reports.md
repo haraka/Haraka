@@ -99,20 +99,21 @@ out. By default `notify` is empty and no mail is sent.
 
 ## In the admin app
 
-Operators and tenant admins find the setting on the domain page, in the card DMARC reports: the Process DMARC reports
-switch, and a link to the reports of the domain. The card says so when the server's own switch is off.
+A local domain's page has a **DMARC** tab (`#/domains/example.com/dmarc`). Operators and tenant admins find the
+Process DMARC reports switch at the top of it, in the card DMARC reports. The card says so when the server's own switch is
+off.
 
-![The DMARC reports page of a domain: the alerts panel, the totals for 30 days, messages per day and the sources](../images/dmarc-reports.png)
+![The DMARC reports of a domain: the alerts panel, the totals for 30 days, messages per day and the sources](../images/dmarc-reports.png)
 
-The DMARC reports page of a domain (`#/domains/example.com/dmarc`) opens with the Alerts panel: each open alert in
-words, with a button to acknowledge it. Below it, for the last 7, 30 or 90 days:
+Below the switch come the Alerts panel, with each open alert in words and a button to acknowledge it, and then, for the
+last 7, 30 or 90 days:
 
 - the tiles: messages, the shares aligned, DKIM aligned and SPF aligned, and the dispositions;
 - the messages of each day as stacked bars, with the same numbers in a table;
 - the sources, the busiest first; sort by a column, or show only the sources that failed;
 - the reports, newest first; open one to read its rows.
 
-While the switch is off the page says how to turn it on. While the switch is on and no report has arrived, it names the
+While the switch is off the tab says how to turn it on. While the switch is on and no report has arrived, it names the
 `rua` address of the domain's DMARC record, read from the latest DNS check of the domain.
 
 The dashboard shows a DMARC marker with the number of open alerts nobody acknowledged, when a domain reads reports. It

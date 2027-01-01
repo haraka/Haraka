@@ -1,5 +1,5 @@
 import type { ComponentChildren, JSX } from 'preact'
-import { useId, useState } from 'preact/hooks'
+import { useId, useRef, useState } from 'preact/hooks'
 import { adminCore } from './core.i18n.ts'
 import { useT } from './i18n.tsx'
 import { Icon } from './icons.tsx'
@@ -175,6 +175,72 @@ export function Breadcrumb({
         {current}
       </span>
     </nav>
+  )
+}
+
+export interface TabItem {
+  readonly id: string
+  readonly label: string
+  readonly href: string
+}
+
+/** The id of the panel a {@link Tabs} bar controls: the caller gives it to the one `role="tabpanel"` element. */
+export const tabPanelId = 'tab-panel'
+
+/**
+ * Links with the tab pattern (WAI-ARIA APG): each tab has its own address, so the browser's back button and a
+ * copied link reach it. The selected tab is the one in the tab order; the arrow keys, Home and End move to
+ * another.
+ */
+export function Tabs({
+  label,
+  tabs,
+  selected,
+  onSelect,
+}: {
+  label: string
+  tabs: readonly TabItem[]
+  selected: string
+  onSelect?: (href: string) => void
+}): JSX.Element {
+  const list = useRef<HTMLDivElement>(null)
+  const move = (e: KeyboardEvent): void => {
+    // from the focused tab: the selection follows the address, a moment after the last key
+    const links = [...(list.current?.querySelectorAll<HTMLAnchorElement>('[role=tab]') ?? [])]
+    const at = links.indexOf(document.activeElement as HTMLAnchorElement)
+    if (at < 0) return
+    const to =
+      e.key === 'ArrowRight'
+        ? (at + 1) % tabs.length
+        : e.key === 'ArrowLeft'
+          ? (at - 1 + tabs.length) % tabs.length
+          : e.key === 'Home'
+            ? 0
+            : e.key === 'End'
+              ? tabs.length - 1
+              : -1
+    if (to < 0) return
+    e.preventDefault()
+    links[to]?.focus()
+    links[to]?.click()
+  }
+  return (
+    <div class="tabs" role="tablist" aria-label={label} ref={list} onKeyDown={move}>
+      {tabs.map((tab) => (
+        <a
+          key={tab.id}
+          id={`tab-${tab.id}`}
+          role="tab"
+          href={tab.href}
+          aria-selected={tab.id === selected}
+          aria-controls={tabPanelId}
+          tabIndex={tab.id === selected ? 0 : -1}
+          onClick={() => onSelect?.(tab.href)}
+        >
+          {tab.label}
+        </a>
+      ))}
+    </div>
   )
 }
 

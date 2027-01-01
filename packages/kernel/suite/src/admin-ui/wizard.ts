@@ -85,10 +85,10 @@ export class OnboardingWizard {
   }
 
   /**
-   * Creates a relay or alias domain. It has no DKIM keys or records to set up, so the steps are skipped; one that
-   * exists is not changed.
+   * Creates a domain without the DKIM and DNS steps: a relay or alias has no keys or records to set up, and a local
+   * domain of a server without the onboard service has nowhere to set them up. One that exists is an error.
    */
-  createRouted(input: DomainInput & { readonly kind: 'relay' | 'alias' }): Promise<string | null> {
+  createRouted(input: DomainInput & { readonly kind: Domain['kind'] }): Promise<string | null> {
     const name = domainName(input.name)
     const aliasOf = input.kind === 'alias' ? domainName(input.aliasOf ?? '') : undefined
     const bad = name === null ? input.name : aliasOf === null ? (input.aliasOf ?? '') : null

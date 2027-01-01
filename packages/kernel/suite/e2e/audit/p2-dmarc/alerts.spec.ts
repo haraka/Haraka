@@ -57,7 +57,8 @@ test('AD-DMARC-021: the dashboard marker counts the open alerts nobody acknowled
     items: { domain: string }[]
   }
   expect(here).toBe(open.items[0]?.domain)
-  await expect(page.getByRole('heading', { level: 1, name: `DMARC reports of ${here}` })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: here })).toBeVisible()
+  await expect(page.getByRole('tab', { name: 'DMARC', exact: true })).toHaveAttribute('aria-selected', 'true')
 })
 
 test('AD-DMARC-022: the marker is gone once every alert is acknowledged', async ({ page, bed }) => {

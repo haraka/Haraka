@@ -11,7 +11,7 @@ import { reverseName } from '#onboard'
 import { ApiClient, type ApiError } from '../../src/admin-ui/api.ts'
 import { describeError } from '../../src/admin-ui/format.ts'
 import { ListsApi, settingsFromForm, settingsProblem } from '../../src/admin-ui/lists.ts'
-import { sortKeys } from '../../src/admin-ui/onboard.ts'
+import { OnboardApi, sortKeys } from '../../src/admin-ui/onboard.ts'
 import { parsePrometheus, summarize } from '../../src/admin-ui/metrics.ts'
 import { addressText, itemState, removedText } from '../../src/admin-ui/queue.ts'
 import { runSummary } from '../../src/admin-ui/retention.ts'
@@ -319,6 +319,7 @@ describe('directory', () => {
     // the tenant admin sees its tenant only, cannot create domains, and cannot reach operator routes
     const ta = await signedIn(`admin@${domain}`, 'tenant-password-2')
     assert.equal(ta.state.access?.tenantAdmin, true)
+    assert.equal(await ta.onboard.running(), true)
     assert.deepEqual(
       (await ta.directory.domains()).map((x) => x.name),
       [domain],
@@ -642,6 +643,10 @@ describe('onboarding', () => {
       [relay]: ['relay', undefined],
       [alias]: ['alias', relay],
     })
+    assert.equal(w.state.step, 'domain')
+    const plain = `${unique('l')}.test`
+    assert.equal(await w.createRouted({ name: plain, kind: 'local' }), plain)
+    assert.equal((await s.directory.domain(plain)).kind, 'local')
     assert.equal(w.state.step, 'domain')
     assert.equal(await w.createRouted({ name: relay, kind: 'alias', aliasOf: alias }), null)
     assert.match(w.state.error ?? '', /already exists/)
@@ -1108,6 +1113,33 @@ describe('mailing lists', () => {
       const lists = new ListsApi(api, new ServerApi(api))
       await assert.rejects(lists.list('any'), (e: ApiError) => e.status === 404)
       assert.equal(await lists.running(), false)
+    } finally {
+      await bare.close()
+    }
+  })
+
+  test('the onboard API knows whether the onboard service runs: without it every onboard route is a 404', async () => {
+    assert.equal(await (await signedIn()).onboard.running(), true)
+    const bare = await createServer({
+      config: {
+        services: ['smtp'],
+        smtp: { 'listener:mx': { host: '127.0.0.1', port: 0, tls: 'none' } },
+        http: { main: { host: '127.0.0.1', port: 0 }, admin: { token: 'bare-token' } },
+      },
+      log: { sinks: [] },
+    })
+    try {
+      await bare.listen()
+      const operator: typeof fetch = (input, init) =>
+        fetch(input, { ...init, headers: { ...init?.headers, authorization: 'Bearer bare-token' } })
+      const api = new ApiClient({
+        base: `http://127.0.0.1:${bare.http?.port}/api/v1`,
+        csrf: () => null,
+        fetch: operator,
+      })
+      const onboard = new OnboardApi(api)
+      await assert.rejects(onboard.records('a.test'), (e: ApiError) => e.status === 404)
+      assert.equal(await onboard.running(), false)
     } finally {
       await bare.close()
     }

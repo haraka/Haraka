@@ -76,14 +76,14 @@ test('AD-DOM-009: the DNS check card shows the latest saved report, then re-chec
   const domain = `${unique('chk')}.test`
   await operator.directory.putDomain({ name: domain, tenant: null, kind: 'local' })
   await operator.onboard.generateDkim(domain, 'ed25519-sha256')
-  await page.goto(`/admin/#/domains/${domain}`)
+  await page.goto(`/admin/#/domains/${domain}/dns`)
   const card = page.getByRole('region', { name: 'DNS check', exact: true })
   await expect(card.getByRole('button', { name: 'Check DNS', exact: true })).toBeVisible()
   await expect(card.getByRole('table', { name: 'DNS check' })).toHaveCount(0)
 
   await operator.onboard.doctor(domain)
   await page.goto('/admin/#/domains')
-  await page.goto(`/admin/#/domains/${domain}`)
+  await page.goto(`/admin/#/domains/${domain}/dns`)
   await page.reload()
   const table = card.getByRole('table', { name: 'DNS check' })
   await expect(table.locator('[data-check=mx]')).toHaveAttribute('data-status', 'missing')
@@ -157,11 +157,13 @@ test('AD-DOM-016: a relay or alias domain has no setting cards; its DKIM keys, p
   for (const d of [relay, alias]) {
     await page.goto(`/admin/#/domains/${d}`)
     await expect(page.getByRole('heading', { level: 1, name: d })).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Mail handling' })).toBeVisible()
+    for (const card of ['Subaddresses', 'Language', 'Masked addresses', 'Booking pages', 'Video calls', 'Files'])
+      await expect(page.getByRole('region', { name: card, exact: true })).toHaveCount(0)
+    await page.getByRole('tab', { name: 'DNS', exact: true }).click()
     await expect(page.getByRole('region', { name: 'DKIM keys' })).toBeVisible()
     await expect(page.getByRole('region', { name: 'Publish DNS records' })).toBeVisible()
     await expect(page.getByRole('table', { name: 'DNS records to publish' })).toBeVisible()
-    for (const card of ['Subaddresses', 'Language', 'Masked addresses', 'Booking pages', 'Video calls', 'Files'])
-      await expect(page.getByRole('region', { name: card, exact: true })).toHaveCount(0)
   }
   // a local domain has all six
   await page.goto(`/admin/#/domains/${TENANT.domain}`)
@@ -186,6 +188,7 @@ test('AD-DOM-017 / AD-DOM-023: a tenant admin reads the settings and the DKIM ke
     await expect(region.getByRole('button', { name: 'Save' })).toHaveCount(0)
     for (const control of await region.locator('input, select').all()) await expect(control).toBeDisabled()
   }
+  await tenant.getByRole('tab', { name: 'DNS', exact: true }).click()
   const keys = tenant.getByRole('table', { name: 'DKIM keys' })
   await expect(keys.locator('tbody tr')).not.toHaveCount(0)
   await expect(keys.getByRole('columnheader', { name: 'Actions' })).toHaveCount(0)
@@ -204,7 +207,7 @@ test('AD-DOM-018: the DKIM card lists selector, algorithm, state, creation time 
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   const domain = `${unique('keys')}.test`
   await operator.directory.putDomain({ name: domain, tenant: null, kind: 'local' })
-  await page.goto(`/admin/#/domains/${domain}`)
+  await page.goto(`/admin/#/domains/${domain}/dns`)
   const card = page.getByRole('region', { name: 'DKIM keys' })
   await expect(card).toContainText(`No DKIM key yet: outgoing mail for ${domain} is not signed.`)
   await expect(card.getByRole('table')).toHaveCount(0)
@@ -236,7 +239,7 @@ test('AD-DOM-019: Generate key makes the first key active and later keys pending
 }) => {
   const domain = `${unique('gen')}.test`
   await operator.directory.putDomain({ name: domain, tenant: null, kind: 'local' })
-  await page.goto(`/admin/#/domains/${domain}`)
+  await page.goto(`/admin/#/domains/${domain}/dns`)
   const card = page.getByRole('region', { name: 'DKIM keys' })
   await expect(card.getByLabel('Algorithm').locator('option')).toHaveText([
     'RSA (rsa-sha256)',
@@ -272,7 +275,7 @@ test('AD-DOM-020 / AD-DOM-021: activating before the record is visible is refuse
   const first = await operator.onboard.generateDkim(domain, 'ed25519-sha256')
   const second = await operator.onboard.generateDkim(domain, 'ed25519-sha256')
   const third = await operator.onboard.generateDkim(domain, 'ed25519-sha256')
-  await page.goto(`/admin/#/domains/${domain}`)
+  await page.goto(`/admin/#/domains/${domain}/dns`)
   const keys = page.getByRole('table', { name: 'DKIM keys' })
   const row = (s: string) => keys.locator(`tr[data-selector="${s}"]`)
   await row(second.selector).getByRole('button', { name: 'Activate' }).click()
@@ -305,7 +308,7 @@ test('AD-DOM-022: a pending key can be deleted after Confirm; an active key and 
   await operator.directory.putDomain({ name: domain, tenant: null, kind: 'local' })
   const active = await operator.onboard.generateDkim(domain, 'ed25519-sha256')
   const pending = await operator.onboard.generateDkim(domain, 'ed25519-sha256')
-  await page.goto(`/admin/#/domains/${domain}`)
+  await page.goto(`/admin/#/domains/${domain}/dns`)
   const keys = page.getByRole('table', { name: 'DKIM keys' })
   await expect(
     keys.locator(`tr[data-selector="${active.selector}"]`).getByRole('button', { name: 'Delete' }),

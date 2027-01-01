@@ -112,8 +112,8 @@ OpenSSL logs a warning at startup. Outbound delivery records the negotiated grou
 
 ## Setting up DNS
 
-Open the domain in the admin UI (**Domains** → the domain, or the setup wizard's records step). It first says where
-the DNS is hosted: "Your DNS is hosted at Amazon Route 53 (zone example.com)", found from the zone's SOA and NS
+Open the domain in the admin UI (**Domains** → the domain → the **DNS** tab, or the setup wizard's records step). The
+tab first says where the DNS is hosted: "Your DNS is hosted at Amazon Route 53 (zone example.com)", found from the zone's SOA and NS
 records.
 
 ### Route 53 or Cloudflare: one button

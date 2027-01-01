@@ -165,7 +165,7 @@ test.describe('copy buttons', () => {
 
   test('AD-SHELL-021: a DNS record of the domain page is copyable', async ({ page }) => {
     await signIn(page, OPERATOR.username, OPERATOR.password)
-    await page.goto('/admin/#/domains/acme.test')
+    await page.goto('/admin/#/domains/acme.test/dns')
     const records = page.getByRole('table', { name: 'DNS records to publish' })
     const row = records.getByRole('row').nth(1)
     await row.getByRole('button', { name: /^Copy/ }).first().click()

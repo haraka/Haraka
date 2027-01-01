@@ -35,7 +35,7 @@ const hold = (suite: { url: string }, body: object) =>
   })
 
 async function recheck(page: Page, domain: string) {
-  await page.goto(`/admin/#/domains/${domain}`)
+  await page.goto(`/admin/#/domains/${domain}/dns`)
   const done = page.waitForResponse(
     (r) => r.url().endsWith(`/domains/${domain}/doctor`) && r.request().method() === 'GET',
   )
@@ -188,7 +188,7 @@ test('AD-DNSX-006: the sources and the propagation note are in the person’s la
   const domain = `${unique('fr')}.test`
   const names = await published(suite, operator, domain)
   await hold(suite, { names })
-  await page.goto(`/admin/?lang=fr-CA#/domains/${domain}`)
+  await page.goto(`/admin/?lang=fr-CA#/domains/${domain}/dns`)
   await page.getByRole('button', { name: /^(Vérifier le DNS|Revérifier le DNS)$/ }).click()
   const table = page.getByRole('table', { name: 'Vérification DNS' })
   await expect(table).toBeVisible()

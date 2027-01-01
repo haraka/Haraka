@@ -11,7 +11,7 @@ test('AD-DOM-022: a retired key cannot be deleted while it is kept, and can once
   const old = await operator.onboard.generateDkim(domain, 'ed25519-sha256')
   const next = await operator.onboard.generateDkim(domain, 'ed25519-sha256')
   await signIn(page, OPERATOR.username, OPERATOR.password)
-  await page.goto(`/admin/#/domains/${domain}`)
+  await page.goto(`/admin/#/domains/${domain}/dns`)
   const keys = page.getByRole('table', { name: 'DKIM keys' })
   const row = keys.locator(`tr[data-selector="${old.selector}"]`)
   await keys.locator(`tr[data-selector="${next.selector}"]`).getByRole('button', { name: 'Activate' }).click()

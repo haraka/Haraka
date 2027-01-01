@@ -5,17 +5,12 @@ const fr: Translation<typeof adminDmarc.en> = {
   'card.title': 'Rapports DMARC',
   'switch.label': 'Traiter les rapports DMARC',
   'switch.saved': 'Paramètre des rapports DMARC enregistré pour {domain}',
-  'card.open': 'Ouvrir les rapports DMARC',
-  'page.title': 'Rapports DMARC de {domain}',
-  'crumb.current': 'Rapports DMARC',
-  'crumb.back': 'Retour à {domain}',
   loading: 'Chargement des rapports DMARC…',
   'period.label': 'Période',
   'period.option': { one: '{count} jour', other: '{count} jours' },
   'off.title': 'Les rapports DMARC sont désactivés pour ce domaine',
   'off.detail':
-    'Activez «\u00a0Traiter les rapports DMARC\u00a0» sur la page du domaine pour lire les rapports qui arrivent à l’adresse de son enregistrement DMARC.',
-  'off.link': 'Aller au paramètre',
+    'Activez «\u00a0Traiter les rapports DMARC\u00a0» ci-dessus pour lire les rapports qui arrivent à l’adresse de son enregistrement DMARC.',
   'serverOff.title': 'Le serveur ne lit pas les rapports DMARC',
   'serverOff.detail':
     'Le commutateur du serveur est désactivé\u00a0: aucun rapport n’est lu tant qu’un administrateur n’a pas défini enabled = true dans dmarc_reports.ini.',

@@ -205,8 +205,8 @@ test('AD-SHELL-032: an id that does not exist shows an alert in place of the car
     await expect(page.getByRole('alert').first(), hash).toContainText(directory404)
     await expect(page.locator('#page-title')).toBeVisible()
   }
-  // the domain page keeps its DNS-check card around the refusal
-  await expect(page.getByRole('region', { name: /DNS check/i }).first()).toBeVisible()
+  // the domain page keeps its tabs around the refusal
+  await expect(page.getByRole('tab', { name: 'Overview', exact: true })).toBeVisible()
   for (const hash of ['queue/nope', 'queue/nope/explain', 'groups/nope/held/nope']) {
     await page.goto(`/admin/#/${hash}`)
     await expect(page.getByRole('alert').first(), hash).toBeVisible()

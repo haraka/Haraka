@@ -76,18 +76,18 @@ test.describe('French: domains and the domain page', () => {
     await expect(page.getByRole('link', { name: 'Assistant de configuration' })).toBeVisible()
     await expect(page.getByRole('link', { name: '← Tous les domaines' })).toBeVisible()
     await expect(main(page).locator('.meta-inline')).toContainText(`Locataire${NB}: aucun`)
+    await expect(page.getByRole('tab')).toHaveText(['Aperçu', 'DNS', 'DMARC'])
     for (const title of [
-      'Vérification DNS',
       'Sous-adresses',
       'Langue',
       'Adresses masquées',
       'Pages de réservation',
       'Appels vidéo',
       'Fichiers',
-      'Clés DKIM',
-      'Publier les enregistrements DNS',
-      'Enregistrements DNS',
     ])
+      await expect(h2(page, title)).toBeVisible()
+    await page.getByRole('tab', { name: 'DNS', exact: true }).click()
+    for (const title of ['Vérification DNS', 'Clés DKIM', 'Publier les enregistrements DNS', 'Enregistrements DNS'])
       await expect(h2(page, title)).toBeVisible()
 
     await expect(
@@ -104,6 +104,7 @@ test.describe('French: domains and the domain page', () => {
     await expect(page.getByRole('button', { name: 'Revérifier le DNS' })).toBeVisible()
 
     // the directory replaces the whole domain: the language form sends the rest of it unchanged
+    await page.getByRole('tab', { name: 'Aperçu', exact: true }).click()
     const language = page.getByRole('region', { name: 'Langue', exact: true })
     const picker = language.getByLabel('Langue par défaut')
     await expect(picker.locator('option')).toHaveText(['Valeur par défaut du serveur', 'English', 'Français (Canada)'])
@@ -119,6 +120,7 @@ test.describe('French: domains and the domain page', () => {
     await expect.poll(async () => (await directory.domain(domain)).language).toBeUndefined()
     expect(await directory.domain(domain)).toMatchObject({ separators: '+', maskedEmail: true, videoCalls: false })
 
+    await page.getByRole('tab', { name: 'DNS', exact: true }).click()
     const keys = page.getByRole('region', { name: 'Clés DKIM', exact: true })
     await expect(keys).toContainText(
       `Aucune clé DKIM pour le moment${NB}: le courriel sortant du domaine ${domain} n’est pas signé.`,
@@ -292,7 +294,7 @@ test.describe('French: publishing DNS records', () => {
     const errors = watchErrors(page)
     const { domain } = await route53Domain('frp', false, true)
     await signInFrench(page, OPERATOR.username, OPERATOR.password)
-    await page.goto(`/admin/?lang=fr-CA#/domains/${domain}`)
+    await page.goto(`/admin/?lang=fr-CA#/domains/${domain}/dns`)
     const card = page.getByRole('region', { name: 'Publier les enregistrements DNS', exact: true })
     await expect(card).toContainText(`Votre DNS est hébergé chez Amazon Route 53 (zone ${domain}).`)
     await expect(card.getByText('Accès à Route 53')).toBeVisible()
@@ -620,13 +622,13 @@ test.describe('the pseudo-language on the domain screens', () => {
     await expect(page.locator('tr', { hasText: domain })).toBeVisible()
     expect(await expectPseudo(main(page), `${DATA}, td:nth-child(3)`)).toBeGreaterThan(15)
 
-    await page.goto(`/admin/?lang=en-XA#/domains/${domain}`)
+    await page.goto(`/admin/?lang=en-XA#/domains/${domain}/dns`)
     await expect(page.locator('section.card').first()).toBeVisible()
     await page.locator('section.card button').first().click()
     await expect(page.getByRole('table').first()).toBeVisible()
     expect(await expectPseudo(main(page))).toBeGreaterThan(40)
 
-    await page.goto(`/admin/?lang=en-XA#/domains/${aws}`)
+    await page.goto(`/admin/?lang=en-XA#/domains/${aws}/dns`)
     await expect(page.locator('form.form input[name=accessKeyId]')).toBeVisible()
     expect(
       await expectPseudo(page.locator('section.card', { has: page.locator('input[name=accessKeyId]') })),
@@ -686,7 +688,7 @@ for (const phone of [
       await fits('list', page.getByRole('link', { name: 'Ajouter un domaine' }))
       await expect(page.locator('tr[data-address="8.8.8.8"]').first()).toBeVisible()
       await fits('list with blocklists', page.getByRole('region', { name: 'Listes de blocage', exact: true }))
-      await page.goto(`/admin/?lang=fr-CA#/domains/${domain}`)
+      await page.goto(`/admin/?lang=fr-CA#/domains/${domain}/dns`)
       await page.getByRole('button', { name: 'Vérifier le DNS' }).click()
       await fits('domain', page.getByRole('table', { name: 'Vérification DNS' }))
       await page.goto('/admin/?lang=fr-CA#/domains/new')

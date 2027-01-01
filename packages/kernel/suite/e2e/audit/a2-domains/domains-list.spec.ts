@@ -180,6 +180,7 @@ test('AD-DOM-006: a tenant admin sees its own domains, no Add/Setup/Delete, no B
   await expect(tenant.getByRole('link', { name: 'Add domain' })).toHaveCount(0)
   await expect(tenant.getByRole('region', { name: 'Blocklists' })).toHaveCount(0)
   await table.getByRole('link', { name: TENANT.domain }).click()
+  await tenant.getByRole('tab', { name: 'DNS', exact: true }).click()
   await expect(tenant.getByRole('table', { name: 'DNS records to publish' })).toBeVisible()
   await expect(tenant.getByRole('link', { name: 'Setup wizard' })).toHaveCount(0)
   await context.close()

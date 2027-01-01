@@ -1030,6 +1030,11 @@
     "why": "`lists` is the name of the config/services entry"
   },
   {
+    "file": "packages/kernel/suite/ui/admin-ui/domains.tsx",
+    "text": "<Trans ns={adminDomains} k=\"noOnboard.detail\" slots={{ service: <code>onboard</code> }} />",
+    "why": "`onboard` is the name of the config/services entry"
+  },
+  {
     "file": "packages/kernel/suite/ui/admin-ui/publish.tsx",
     "text": "<input name=\"hostedZoneId\" placeholder=\"Z0123456789ABC\" autocomplete=\"off\" spellcheck={false} />",
     "why": "brand or protocol name"

@@ -2,19 +2,15 @@ import { addDomain, expect, OPERATOR, signIn, test } from './fixtures.ts'
 
 test.use({ bedOptions: { enabled: false } })
 
-test('AD-DMARC-006: while the server switch is off, the card and the page say that no report is read', async ({
-  page,
-  bed,
-}) => {
+test('AD-DMARC-006: while the server switch is off, the tab says that no report is read', async ({ page, bed }) => {
   const domain = 'serveroff.test'
   await addDomain(bed, domain)
   await signIn(page, OPERATOR)
-  await page.goto(`/admin/#/domains/${domain}`)
+  await page.goto(`/admin/#/domains/${domain}/dmarc`)
   const card = page.getByRole('region', { name: 'DMARC reports', exact: true })
   await expect(card.getByLabel('Process DMARC reports')).toBeChecked()
-  await expect(card).toContainText('enabled = true in dmarc_reports.ini')
-  await card.getByRole('link', { name: 'Open the DMARC reports' }).click()
   await expect(page.getByText('The server does not read DMARC reports')).toBeVisible()
+  await expect(page.getByText('enabled = true in dmarc_reports.ini')).toBeVisible()
   await expect(page.locator('[data-kpi]')).toHaveCount(0)
   await expect(page.getByText('No report has arrived yet')).toHaveCount(0)
 })
