@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page, test } from '@playwright/test'
 import type { MailingListSettings } from '../../../src/admin-ui/lists.ts'
 import { sendMail } from '../../../test/admin-ui/support/smtp.ts'
-import { arrived, clientsAt, queuedFrom } from './lists-support.ts'
+import { archiveMonth, arrived, clientsAt, queuedFrom } from './lists-support.ts'
 import {
   Mailbox,
   nav,
@@ -797,6 +797,7 @@ test.describe('AD-ML-006 archive, homepage and subscription', () => {
     expect(text).toContain('Archive List')
     expect(text).toContain('About us')
     expect(text).not.toContain('Read the archive')
+    const month = archiveMonth()
     await post(member, [list.name], 'kept in the archive', 'archive body text')
     await post(member, [list.name], 'kept out', 'do not keep', ['X-No-Archive: yes'])
     const copy = await arrived(new Mailbox(other), 'kept in the archive', ['Archived-At', 'List-Archive', 'List-Id'])
@@ -805,7 +806,7 @@ test.describe('AD-ML-006 archive, homepage and subscription', () => {
     expect(copy.raw['List-Archive']).toContain(`/lists/${list.name}/archive/`)
     await expect
       .poll(async () => strip(await (await publicGet(archive)).text()), { message: 'the archive lists the month' })
-      .toMatch(/December 2026\s+1\s/)
+      .toMatch(new RegExp(`${month}\\s+1\\s`))
     const permalink = new URL((copy.raw['Archived-At'] as string).slice(1, -1)).pathname
     const message = await publicGet(permalink)
     expect(message.status).toBe(200)
@@ -814,7 +815,7 @@ test.describe('AD-ML-006 archive, homepage and subscription', () => {
     expect(body).not.toContain('do not keep')
     await page.goto(home)
     await page.getByRole('link', { name: 'Read the archive' }).click()
-    await expect(page.getByRole('link', { name: /December 2026/ })).toBeVisible()
+    await expect(page.getByRole('link', { name: month })).toBeVisible()
 
     // Archive posts off: the page stays, new posts are not kept
     await listPage(page, list.id)
@@ -970,6 +971,7 @@ test.describe('AD-ML-008 list mail effects', () => {
       displayName: 'Headers',
       settings: { archive: true, archiveAccess: 'public', description: 'The headers list' },
     })
+    const month = archiveMonth()
     await post(one, [list.name], 'with headers', 'text of the post')
     const mine = await arrived(new Mailbox(one), 'with headers', LIST_HEADERS)
     const yours = await arrived(new Mailbox(two), 'with headers', LIST_HEADERS)
@@ -1002,7 +1004,7 @@ test.describe('AD-ML-008 list mail effects', () => {
     expect(mod.raw['List-Post']).toMatch(/^<mailto:[^>]+> \(.*moderated.*\)$/)
     await expect
       .poll(async () => strip(await (await publicGet(`/lists/${list.name}/archive/`)).text()))
-      .toMatch(/December 2026\s+2\s/)
+      .toMatch(new RegExp(`${month}\\s+2\\s`))
     expect(errors).toEqual([])
   })
 
