@@ -233,7 +233,7 @@ tls_socket.load_tls_ini = (opts) => {
                 '*.enableOCSPStapling',
                 '*.requestOCSP',
 
-                // explicitely declared booleans are initialized
+                // explicitly declared booleans are initialized
                 '+main.requestCert',
                 '-main.rejectUnauthorized',
                 '+main.honorCipherOrder',

@@ -120,7 +120,7 @@ function listPlugins(b, dir = 'plugins/') {
   return plugin_list
 }
 
-// Warning messsage
+// Warning message
 function warning(msg) {
   console.error(`\x1b[31mwarning\x1b[0m: ${msg}`)
 }

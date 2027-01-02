@@ -24,7 +24,7 @@ The temporary directory is 'quarantine_path/tmp' which defaults to:
 /var/spool/haraka/quarantine/tmp.
 
 Upon start-up, any files present in the temporary directory are deleted
-syncronously prior to any messages being accepted.
+synchronously prior to any messages being accepted.
 
 ## Configuration
 
