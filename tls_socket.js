@@ -896,8 +896,11 @@ function connect(conn_options = {}) {
             if (tls_socket.cfg === undefined) tls_socket.load_tls_ini()
             const { main, mutual_auth_hosts, mutual_auth_hosts_exclude } = tls_socket.cfg
             // outbound connects to an IP, the servername is the MX hostname it looked up
-            const names = [options.servername, host].filter(Boolean)
-            const find_host = (hosts) => names.find((name) => Object.hasOwn(hosts, name))
+            const names = [options.servername, host].filter(Boolean).map((name) => name.toLowerCase())
+            const find_host = (hosts) => {
+                const keys = Object.keys(hosts)
+                return names.map((name) => keys.find((key) => key.toLowerCase() === name)).find(Boolean)
+            }
             const mutual_host = find_host(mutual_auth_hosts)
             if (mutual_host) {
                 // a host without a value gets the default cert

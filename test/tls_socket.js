@@ -441,9 +441,11 @@ test('tls_socket', async (t) => {
 [mutual_auth_hosts]
 mx.example.com=client-cert.example
 default.example.com
+Listed.Example.com=client-cert.example
 192.0.2.3=client-cert.example
 [mutual_auth_hosts_exclude]
 excluded.example.com
+NoCert.Example.com
 `
         fs.writeFileSync(path.join(root, 'config', 'tls.ini'), ini)
         const { config: saved_config, cfg: saved_cfg, tls_valid, certsByHost } = tls_socket
@@ -469,6 +471,12 @@ excluded.example.com
             [false, '192.0.2.1', 'mx2.example.com', undefined],
             [true, '192.0.2.1', 'mx2.example.com', default_cert],
             [true, '192.0.2.1', 'excluded.example.com', undefined],
+            // hostnames match in any case
+            [false, '192.0.2.1', 'MX.Example.com', client_cert],
+            [false, '192.0.2.1', 'listed.example.com', client_cert],
+            [true, '192.0.2.1', 'Excluded.Example.COM', undefined],
+            [true, '192.0.2.1', 'nocert.example.com', undefined],
+            [false, 'MX.example.com', undefined, client_cert],
             [false, 'mx.example.com', undefined, client_cert],
             [false, '192.0.2.3', undefined, client_cert],
         ]) {
