@@ -16,7 +16,7 @@ const t = {}
 const fakeOutbound = (overrides = {}) => ({
     list_queue: async () => [],
     get_stats: () => '1/2/3',
-    delivery_queue: { tasks: [] },
+    delivery_queue: { active: new Set(), tasks: [] },
     temp_fail_queue: { queue: [], discard() {} },
     ...overrides,
 })
@@ -98,6 +98,8 @@ describe('status', () => {
 
     describe('commands', () => {
         const qfile = '1507509981169_1507509981169_0_61403_e0Y0Ym_1_qfile'
+        const active_qfile = '1507509981169_1507509981169_0_61403_e0Y0Ym_2_qfile'
+        const hmail = (name) => new outbound.HMailItem(name, path.resolve('test/fixtures/todo_qfile.txt'))
 
         beforeEach(() => {
             _set_up()
@@ -112,9 +114,7 @@ describe('status', () => {
                         rcpt_to: [new Address('<b@example.com>'), new Address('<c@example.com>')],
                     },
                 ],
-                delivery_queue: {
-                    tasks: [new outbound.HMailItem(qfile, path.resolve('test/fixtures/todo_qfile.txt'))],
-                },
+                delivery_queue: { active: new Set([hmail(active_qfile)]), tasks: [hmail(qfile)] },
                 temp_fail_queue: { queue: [{ id: 'f2', fire_time: 5, cb() {} }] },
             })
             globalThis.server.notes.pool = {
@@ -144,7 +144,10 @@ describe('status', () => {
             },
             {
                 cmd: 'QUEUE INSPECT',
-                body: { delivery_queue: [{ id: qfile }], temp_fail_queue: [{ id: 'f2', fire_time: 5 }] },
+                body: {
+                    delivery_queue: [{ id: active_qfile }, { id: qfile }],
+                    temp_fail_queue: [{ id: 'f2', fire_time: 5 }],
+                },
             },
             { cmd: 'QUEUE PUSH absent', body: 'OK' },
         ]) {
