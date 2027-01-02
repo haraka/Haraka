@@ -794,6 +794,28 @@ describe('transaction', () => {
             })
         }
 
+        for (const end of [['\r\n', 'more\r\n'], []]) {
+            it(`is sent once without any headers, ${end.length ? 'with' : 'without'} a blank line after it`, async () => {
+                const wire = await parse(['text\r\n', ...end])
+                assert.equal(t.transaction.body.bodytext, ['text\n', ...end].join('').replaceAll('\r\n', '\n'))
+                assert.equal(wire, `\r\ntext\r\n${end.join('')}.\r\n`)
+            })
+
+            it(`is kept past max_lines, ${end.length ? 'with' : 'without'} a blank line after it`, async () => {
+                t.transaction.cfg = { ...t.transaction.cfg, headers: { max_lines: 2 } }
+                const text = ['one\r\n', 'two\r\n', 'three\r\n', ...end].join('')
+                const wire = await parse(['Subject: s\r\n', 'one\r\n', 'two\r\n', 'three\r\n', ...end])
+                assert.equal(t.transaction.body.bodytext, text.replaceAll('\r\n', '\n'))
+                assert.equal(wire, `Subject: s\r\n\r\n${text}.\r\n`)
+            })
+        }
+
+        it('stays in the headers if more than max_lines headers precede it', async () => {
+            t.transaction.cfg = { ...t.transaction.cfg, headers: { max_lines: 2 } }
+            const wire = await parse(['A: 1\r\n', 'B: 2\r\n', 'C: 3\r\n', 'text\r\n', '\r\n', 'more\r\n'])
+            assert.equal(wire, 'A: 1\r\nB: 2\r\n\r\nmore\r\n.\r\n')
+        })
+
         it('goes through body filters once', async () => {
             t.transaction.add_body_filter('text/plain', (ct, enc, buf) => Buffer.from(buf.toString().toUpperCase()))
             const wire = await parse(['Subject: s\r\n', 'text\r\n', '\r\n', 'more\r\n'])
@@ -802,12 +824,9 @@ describe('transaction', () => {
 
         for (const [name, lines] of Object.entries({
             'a stray line between headers': ['Subject: s\r\n', 'stray\r\n', 'Content-Type: text/html\r\n'],
-            'a stray line before a less common header': [
-                'Subject: s\r\n',
-                'stray\r\n',
-                'Authentication-Results: x; spf=pass\r\n',
-                'Auto-Submitted: auto-replied\r\n',
-            ],
+            'a stray line before Authentication-Results': ['stray\r\n', 'Authentication-Results: x; spf=pass\r\n'],
+            'a stray line before auto-submitted': ['stray\r\n', 'auto-submitted: auto-replied\r\n'],
+            'a stray line before Archived-At': ['stray\r\n', 'Archived-At: <https://example.com/>\r\n'],
             'a stray line before a base64 body, its encoding folded': [
                 'Content-Transfer-Encoding:\r\n',
                 '\tbase64\r\n',
