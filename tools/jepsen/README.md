@@ -3,8 +3,8 @@
 A Jepsen-style consistency test for Haraka v4, written from scratch for this repo. It applies faults to a real server
 while clients work, records every operation with a timestamp and an `ok` / `fail` / `info` result, and checks the
 history against what Haraka promises. Clean-room: the design follows the published Jepsen analyses and the "Call Me
-Maybe" series, not any Jepsen source. The plan for the rest (more tests, more faults, several nodes on Azure) is in
-`/Users/matt/Dev/research/haraka-jepsen-2026/02-plan.md`.
+Maybe" series, not any Jepsen source. Read [what exists today](./docs/01-what-exists.md), [the plan](./docs/02-plan.md) for more tests, more faults and
+several nodes on Azure, and [the first runs](./docs/03-first-runs.md).
 
 It is not published and not part of `npm test`: only the fast unit tests in `test/` run there.
 
@@ -14,19 +14,19 @@ It is not published and not part of `npm test`: only the fast unit tests in `tes
 npm run jepsen:local -- --test smtp-kill9 --seed 1 --duration 60s
 ```
 
-| Option               | Default                        | Meaning                                                                             |
-| -------------------- | ------------------------------ | ----------------------------------------------------------------------------------- |
-| `--test`             | (required)                     | `smtp-kill9`                                                                        |
-| `--seed`             | `1`                            | Seeds the payloads and the fault schedule. Timing on the machine still varies.      |
-| `--duration`         | `60s`                          | How long producers and faults run. `500ms`, `60s`, `2m`, `1h`.                      |
-| `--workers`          | `4`                            | Concurrent SMTP producers.                                                          |
-| `--nemesis`          | `kill9`                        | `kill9`, `pause` (SIGSTOP then SIGCONT) or `mixed` (adds restart storms).           |
-| `--queue`            | `fs`                           | `queue.ini store`: `fs` or `sqlite`.                                                |
-| `--direct-local`     | off                            | `deliver.ini direct_local = true`: the 250 follows the store commit, no queue.      |
-| `--settle`           | `60s`                          | After the last fault, how long acknowledged mail may take to appear before it is lost. |
-| `--strict-duplicates`| off                            | A duplicate makes the run invalid. Local delivery is documented as at-least-once.   |
-| `--out`              | `.work/jepsen/<test>-seed<n>-<time>` | Where the artifacts go (`.work/` is git-ignored).                              |
-| `--keep-data`        | off                            | Keep the install's `data/` after a valid run. An invalid run always keeps it.       |
+| Option                | Default                              | Meaning                                                                                |
+| --------------------- | ------------------------------------ | -------------------------------------------------------------------------------------- |
+| `--test`              | (required)                           | `smtp-kill9`                                                                           |
+| `--seed`              | `1`                                  | Seeds the payloads and the fault schedule. Timing on the machine still varies.         |
+| `--duration`          | `60s`                                | How long producers and faults run. `500ms`, `60s`, `2m`, `1h`.                         |
+| `--workers`           | `4`                                  | Concurrent SMTP producers.                                                             |
+| `--nemesis`           | `kill9`                              | `kill9`, `pause` (SIGSTOP then SIGCONT) or `mixed` (adds restart storms).              |
+| `--queue`             | `fs`                                 | `queue.ini store`: `fs` or `sqlite`.                                                   |
+| `--direct-local`      | off                                  | `deliver.ini direct_local = true`: the 250 follows the store commit, no queue.         |
+| `--settle`            | `60s`                                | After the last fault, how long acknowledged mail may take to appear before it is lost. |
+| `--strict-duplicates` | off                                  | A duplicate makes the run invalid. Local delivery is documented as at-least-once.      |
+| `--out`               | `.work/jepsen/<test>-seed<n>-<time>` | Where the artifacts go (`.work/` is git-ignored).                                      |
+| `--keep-data`         | off                                  | Keep the install's `data/` after a valid run. An invalid run always keeps it.          |
 
 Exit code: `0` valid, `1` invalid, `2` the run itself failed.
 
@@ -46,16 +46,16 @@ Exit code: `0` valid, `1` invalid, `2` the run itself failed.
 
 The checker (`checker-mail.ts`) reports:
 
-| Result                | Meaning                                                                             | Verdict          |
-| --------------------- | ----------------------------------------------------------------------------------- | ---------------- |
-| `lost`                | acknowledged, absent from the final read                                            | invalid          |
-| `unexpected`          | read, never sent                                                                    | invalid          |
-| `rejectedButPresent`  | refused with a reply, yet delivered                                                 | invalid          |
-| `corrupted`           | body does not match its hash                                                        | invalid          |
-| `vanished`            | seen by one read, absent from a later one (the workload deletes nothing)            | invalid          |
-| `uidChanged`, `uidValidityChanged`, `counterRegressions`, `uidOrderViolations` | IMAP counters and ordering | invalid |
-| `recovered`           | unknown outcome, present                                                            | fine             |
-| `duplicated`          | present more than once                                                              | `valid-with-duplicates` |
+| Result                                                                         | Meaning                                                                  | Verdict                 |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------ | ----------------------- |
+| `lost`                                                                         | acknowledged, absent from the final read                                 | invalid                 |
+| `unexpected`                                                                   | read, never sent                                                         | invalid                 |
+| `rejectedButPresent`                                                           | refused with a reply, yet delivered                                      | invalid                 |
+| `corrupted`                                                                    | body does not match its hash                                             | invalid                 |
+| `vanished`                                                                     | seen by one read, absent from a later one (the workload deletes nothing) | invalid                 |
+| `uidChanged`, `uidValidityChanged`, `counterRegressions`, `uidOrderViolations` | IMAP counters and ordering                                               | invalid                 |
+| `recovered`                                                                    | unknown outcome, present                                                 | fine                    |
+| `duplicated`                                                                   | present more than once                                                   | `valid-with-duplicates` |
 
 ## Artifacts
 
@@ -67,18 +67,18 @@ The checker (`checker-mail.ts`) reports:
 
 ## Files
 
-| File                  | Role                                                                          |
-| --------------------- | ----------------------------------------------------------------------------- |
-| `rng.ts`              | seeded generator with per-worker forks                                        |
-| `history.ts`          | operation recorder, JSONL                                                     |
-| `message.ts`          | message builder and reader-side verification                                  |
-| `checker-mail.ts`     | the set and IMAP-counter checks                                               |
-| `nemesis-plan.ts`     | the fault schedule from a seed                                                |
-| `timeline.ts`         | SVG                                                                           |
-| `summary.ts`, `duration.ts` | printing and option parsing                                             |
-| `run/`                | the parts that start processes and open sockets: server, SMTP client, IMAP reader, the run |
-| `cli.ts`              | `npm run jepsen:local`                                                        |
-| `test/`               | unit tests of the pure files; a checker self-test with a planted loss         |
+| File                        | Role                                                                                       |
+| --------------------------- | ------------------------------------------------------------------------------------------ |
+| `rng.ts`                    | seeded generator with per-worker forks                                                     |
+| `history.ts`                | operation recorder, JSONL                                                                  |
+| `message.ts`                | message builder and reader-side verification                                               |
+| `checker-mail.ts`           | the set and IMAP-counter checks                                                            |
+| `nemesis-plan.ts`           | the fault schedule from a seed                                                             |
+| `timeline.ts`               | SVG                                                                                        |
+| `summary.ts`, `duration.ts` | printing and option parsing                                                                |
+| `run/`                      | the parts that start processes and open sockets: server, SMTP client, IMAP reader, the run |
+| `cli.ts`                    | `npm run jepsen:local`                                                                     |
+| `test/`                     | unit tests of the pure files; a checker self-test with a planted loss                      |
 
 `cli.ts` and `run/` are excluded from the coverage gate (`coverage.config.json`): they need a live server and take
 minutes. Their result is the run itself. The pure files are held to the gate.
