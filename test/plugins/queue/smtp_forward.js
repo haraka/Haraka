@@ -1365,6 +1365,21 @@ describe('smtp_forward get_mx_next_hop', () => {
         assert.equal(mx_val.auth_user, 'user')
         assert.equal(mx_val.auth_pass, 'secret')
     })
+
+    it('decodes the auth credentials, as get_mx does', () => {
+        const plugin = makePlugin('queue/smtp_forward', { configDir: TEST_DIR })
+        for (const [userinfo, auth_user, auth_pass] of [
+            ['user%40example.com:p%3Ass%2Fw', 'user@example.com', 'p:ss/w'],
+            ['user:p{w}', 'user', 'p{w}'],
+            ['user:100%', 'user', '100%'],
+        ]) {
+            const next_hop = `smtp://${userinfo}@10.0.0.1:25`
+            const mx = plugin.get_mx_next_hop(next_hop)
+            assert.deepEqual([mx.auth_user, mx.auth_pass], [auth_user, auth_pass])
+            const { auth_user: user, auth_pass: pass } = new net_utils.HarakaMx(next_hop)
+            assert.deepEqual([user, pass], [auth_user, auth_pass])
+        }
+    })
 })
 
 // ─── find_mx ──────────────────────────────────────────────────────────────────

@@ -510,10 +510,19 @@ export const get_mx_next_hop = (next_hop) => {
     if (using_lmtp) mx.using_lmtp = true
     if (dest.username) {
         mx.auth_type = 'plain'
-        mx.auth_user = dest.username
-        mx.auth_pass = dest.password
+        mx.auth_user = decode_userinfo(dest.username)
+        mx.auth_pass = decode_userinfo(dest.password)
     }
     return mx
+}
+
+// URL percent-encodes what userinfo can't hold, such as the @ of a mail address
+function decode_userinfo(str) {
+    try {
+        return decodeURIComponent(str)
+    } catch {
+        return str // a stray % that isn't an escape
+    }
 }
 
 export function route(next, hmail, route) {
