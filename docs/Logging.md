@@ -51,6 +51,8 @@ In ascending severity (and decreasing verbosity):
 
 A message is emitted when its level ≤ the configured level.
 
+`PROTOCOL` and `DATA` log the session as it happened, including AUTH credentials, which base64 doesn't protect. `DEBUG` can include them too. Use these levels for debugging, and remove credentials before sharing a log.
+
 ## Logging API
 
 Every log call ultimately produces:
