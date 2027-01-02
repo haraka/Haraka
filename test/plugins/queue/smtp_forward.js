@@ -1665,6 +1665,19 @@ describe('smtp_forward find_mx', () => {
                 }
             })
 
+            it('force_tls_hosts matches the host as configured, though queue.next_hop is in lower case', () => {
+                plugin.tls_options.force_tls_hosts = ['Relay.Example']
+                const main = { ...login, host: 'Relay.Example', tls: 'required' }
+                const next_hop = plugin.get_next_hop.call({ cfg: { main } }, {})
+                assert.equal(next_hop, 'smtp://relay.example:25')
+                assert.deepEqual(find_mx(main, {}, next_hop), {
+                    ...on_master,
+                    exchange: 'relay.example',
+                    tls: 'required',
+                })
+                assert.equal(warnings.length, 1)
+            })
+
             it('force_tls_hosts with an address needs it for every host name', () => {
                 plugin.tls_options.force_tls_hosts = ['10.0.0.5']
                 only_verified()

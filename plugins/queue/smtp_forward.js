@@ -549,7 +549,7 @@ export function add_route_login(mx, cfg) {
     const tls = mx.tls ?? tls_socket.get_tls_mode({ tls: route.tls })
     const is_plaintext = tls === 'none' && String(route.tls).toLowerCase() === 'none'
     const is_mandatory = tls_socket.is_tls_mandatory(tls)
-    const plugin_tls = get_plugin_tls_mode(this, mx.exchange, tls)
+    const plugin_tls = get_plugin_tls_mode(this, route.host, tls)
     if (is_mandatory && plugin_tls !== 'none') mx.tls = tls
 
     if (plugin_tls !== tls || !(is_plaintext || is_mandatory)) {

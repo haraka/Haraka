@@ -135,6 +135,6 @@ A plugin that overrides denials, such as [karma](https://github.com/haraka/harak
 
 A domain section without a `host` or `forwarding_host_pool` uses the main destination, and the main `auth_*` and TLS settings it doesn't set itself. A section without a `port` uses the main port, or 25.
 
-The same goes for mail that `enable_outbound=false` leaves to outbound, but only when `tls` is `required`, `verified` or `none`. Without one of these, outbound delivers without the main login and logs a warning. With `tls=none`, the login is sent in plaintext.
+The same goes for mail that `enable_outbound=false` leaves to outbound, but only when `tls` is `required`, `verified` or `none`. Without one of these, outbound delivers without the main login and logs a warning. With `tls=none`, the login is sent in plaintext. With `required` or `verified`, mail to a host that doesn't offer STARTTLS is deferred.
 
 Outbound doesn't use the `[tls]` section above. Where `rejectUnauthorized` or `force_tls_hosts` calls for a verified certificate, it gets the main login only with `tls=verified`. An IP address in `force_tls_hosts` can belong to any `host` set by name, so it counts for all of those.
