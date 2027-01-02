@@ -60,6 +60,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix(queue/lmtp): send remote alias targets by MX #3869
 - fix(transaction): keep UTF-8 headers after HELO #3864
 - fix(status): list ids in QUEUE INSPECT #3862
+- fix(status): QUEUE INSPECT lists mail in delivery #3871
 
 ### [3.6.1] - 2026-12-28
 

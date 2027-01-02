@@ -132,11 +132,11 @@ export function queue_stats(cb) {
 }
 
 export function queue_inspect(cb) {
-    const delivery_queue_items = this.outbound.delivery_queue.tasks
+    const { active, tasks } = this.outbound.delivery_queue
     const fail_queue_items = this.outbound.temp_fail_queue.queue
 
     cb(null, {
-        delivery_queue: delivery_queue_items.map((hmail) => ({
+        delivery_queue: [...active, ...tasks].map((hmail) => ({
             id: hmail.filename,
         })),
         temp_fail_queue: fail_queue_items.map((tqtimer) => ({
