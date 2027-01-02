@@ -97,6 +97,8 @@ describe('status', () => {
     })
 
     describe('commands', () => {
+        const qfile = '1507509981169_1507509981169_0_61403_e0Y0Ym_1_qfile'
+
         beforeEach(() => {
             _set_up()
             t.plugin.outbound = fakeOutbound({
@@ -110,7 +112,9 @@ describe('status', () => {
                         rcpt_to: [new Address('<b@example.com>'), new Address('<c@example.com>')],
                     },
                 ],
-                delivery_queue: { tasks: [{ file: 'f1' }] },
+                delivery_queue: {
+                    tasks: [new outbound.HMailItem(qfile, path.resolve('test/fixtures/todo_qfile.txt'))],
+                },
                 temp_fail_queue: { queue: [{ id: 'f2', fire_time: 5, cb() {} }] },
             })
             globalThis.server.notes.pool = {
@@ -140,7 +144,7 @@ describe('status', () => {
             },
             {
                 cmd: 'QUEUE INSPECT',
-                body: { delivery_queue: [{ id: 'f1' }], temp_fail_queue: [{ id: 'f2', fire_time: 5 }] },
+                body: { delivery_queue: [{ id: qfile }], temp_fail_queue: [{ id: 'f2', fire_time: 5 }] },
             },
             { cmd: 'QUEUE PUSH absent', body: 'OK' },
         ]) {
