@@ -158,7 +158,7 @@ export function get_plain_passwd(user, connection, cb) {
 
     socket.on('data', (chunk) => {
         chunk_count++
-        this.logdebug(`${chunk_count}\t${chunk}`)
+        this.logprotocol(`${chunk_count}\t${chunk}`)
         if (chunk_count === 1) {
             if (/^\+OK/.test(chunk)) {
                 socket.write(`slogin ${sys_user} ${sys_pass}\n\r`)

@@ -64,6 +64,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix(status): list ids in QUEUE INSPECT #3862
 - fix(status): QUEUE INSPECT lists mail in delivery #3871
 - fix(smtp_forward): route with main AUTH and TLS #3850
+- doc(logging): credentials appear in debug logs #3872
+- change(auth_vpopmaild): log replies at protocol #3872
 
 ### [3.6.1] - 2026-12-28
 
