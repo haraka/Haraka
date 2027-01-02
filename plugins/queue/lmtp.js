@@ -22,13 +22,20 @@ export function hook_route(next, hmail, route) {
     if ((wants && wants !== 'lmtp') || notes.get('queue.next_hop')) return next()
 
     const section = Object.hasOwn(this.cfg, route.domain) ? this.cfg[route.domain] : undefined
-    if (!section && !notes.using_lmtp && domains.kind(route.domain) !== 'local') return next()
+    const queued_here = notes.using_lmtp && !is_remote(hmail.todo)
+    if (!section && !queued_here && domains.kind(route.domain) !== 'local') return next()
 
     const { host, port, path } = section ?? this.cfg.main
     next(OK, {
         relay: path ? { path } : { host: host ?? '127.0.0.1', port: port ?? 24 },
         transport: 'lmtp',
     })
+}
+
+// A plugin such as aliases lists the recipients it forwards to another server
+function is_remote({ notes, rcpt_to }) {
+    const remote = notes.remote_rcpts
+    return !!remote && rcpt_to.every((rcpt) => remote.includes(rcpt.address))
 }
 
 export const hook_queue = (next, connection) => {
