@@ -14,6 +14,21 @@ const HEADER_OR_CONTINUATION = /^(?:[^\s:]*:|[ \t])/
 // RFC 5322 §4.5 obs-optional permits WSP between the field name and colon
 const HEADER_OR_CONTINUATION_POSTEL = /^(?:[^\s:]*[ \t]*:|[ \t])/
 
+// not /^[^\s:]+:/, as text can start a line with `http:` or `Note:`
+const KNOWN_HEADER =
+    /^(?:(?:x|content|list|resent)-[^\s:]+|received|return-path|from|sender|reply-to|to|cc|bcc|subject|date|message-id|in-reply-to|references|mime-version|dkim-signature|user-agent|importance)[ \t]*:/i
+const BASE64_BODY = /^content-transfer-encoding[ \t]*:\s*base64/i
+
+// Postfix, among others, ends the headers at a line that can't be one, so text
+// from there to the first blank line is body. A stray line between headers is
+// not: with the headers after it in the body, no attachment would be found.
+function misplacedBodyStart(lines) {
+    const last_header = lines.findLastIndex((line) => KNOWN_HEADER.test(line))
+    const start = lines.findIndex((line, i) => i > last_header && !HEADER_OR_CONTINUATION_POSTEL.test(line))
+    // text in front of base64 garbles it
+    return lines.some((line) => BASE64_BODY.test(line)) ? -1 : start
+}
+
 function isBlankLine(line) {
     let i = 0
     while (line[i] === 0x0d) i++
@@ -147,6 +162,21 @@ class Transaction {
         return output.slice(0, output_pos)
     }
 
+    // message_stream skips everything before the separator. body_lines were
+    // taken for headers, so they are not dot-stuffed.
+    #end_headers(body_lines, separator = Buffer.from('\r\n')) {
+        this.header.parse(this.header_lines)
+        // 0 would take the lines of a message without headers for more of them
+        this.header_pos = this.header.header_list?.length || -1
+        this.found_hb_sep = true
+        if (this.parse_body) this.ensure_body()
+        if (!this.discard_data) this.message_stream.add_line(separator)
+        for (const body_line of body_lines) {
+            const bytes = Buffer.from(body_line.replace(/\n?$/, '\n'), this.encoding)
+            this.add_data(this.add_dot_stuffing_and_ensure_crlf_newlines(bytes))
+        }
+    }
+
     add_data(line) {
         if (typeof line === 'string') {
             // This shouldn't ever happen.
@@ -156,11 +186,10 @@ class Transaction {
             // Clients that double CRs (sSMTP + PHP 8 mail()) send \r\r\n. message_stream
             // only recognizes \r\n as EOH, so normalize or it will skip body text.
             if (line.length > 2) line = Buffer.from('\r\n')
-            this.header.parse(this.header_lines)
-            // 0 would take the lines of a message without headers for more of them
-            this.header_pos = this.header.header_list?.length || -1
-            this.found_hb_sep = true
-            if (this.parse_body) this.ensure_body()
+            const body_start = misplacedBodyStart(this.header_lines)
+            if (body_start === -1) return this.#end_headers([], line)
+            this.#end_headers(this.header_lines.splice(body_start))
+            return this.add_data(line)
         } else if (this.header_pos === 0) {
             // Build up headers
             if (this.header_lines.length < (this.cfg?.headers?.max_lines || 1000)) {
@@ -197,29 +226,7 @@ class Transaction {
                 }
                 header_pos = i
             }
-            const body_lines = this.header_lines.splice(header_pos + 1)
-            this.header.parse(this.header_lines)
-            this.header_pos = this.header.header_list ? this.header.header_list.length : -1
-            this.found_hb_sep = true
-
-            // We MUST add an empty line to the message_stream so that it knows
-            // where the headers end. Otherwise it skips everything.
-            if (!this.discard_data) this.message_stream.add_line(Buffer.from('\r\n'))
-
-            if (this.parse_body) {
-                this.ensure_body()
-                for (const bodyLine of body_lines) {
-                    this.body.parse_more(bodyLine)
-                }
-            }
-
-            // header_lines holds de-stuffed values for the header parser; a line
-            // reclassified as body must go back to wire form
-            for (const bodyLine of body_lines) {
-                if (this.discard_data) continue
-                const wire = this.add_dot_stuffing_and_ensure_crlf_newlines(bodyLine.replace(/\r?\n?$/, '\n'))
-                this.message_stream.add_line(wire)
-            }
+            this.#end_headers(this.header_lines.splice(header_pos + 1))
         }
         if (this.header_pos && this.parse_body) {
             const line = this.add_dot_stuffing_and_ensure_crlf_newlines(this.body.parse_end())

@@ -696,6 +696,29 @@ describe('transaction', () => {
             assert.ok(str.indexOf('X-Obs : yes') < str.indexOf('\r\n\r\n'), JSON.stringify(str))
         })
 
+        it('sends the body once, filtered', async () => {
+            t.transaction.add_body_filter('text/plain', (ct, enc, buf) => Buffer.from(buf.toString().toUpperCase()))
+            addLines(t.transaction, ['Subject: s\r\n', 'body\r\n'])
+            await endData(t.transaction)
+            assert.equal(await relayBytes(t.transaction), 'Subject: s\r\n\r\nBODY\r\n.\r\n')
+        })
+
+        it('sends the body once, with a banner', async () => {
+            t.transaction.set_banner('banner')
+            addLines(t.transaction, ['Subject: s\r\n', 'body\r\n'])
+            await endData(t.transaction)
+            const wire = await relayBytes(t.transaction)
+            assert.equal(wire.split('body').length - 1, 1, wire)
+            assert.match(wire, /banner/)
+        })
+
+        it('keeps the bytes of the body after HELO', async () => {
+            t.transaction.encoding = 'binary'
+            addLines(t.transaction, ['Subject: s\r\n', Buffer.from('caf\xe9\r\n', 'latin1')])
+            await endData(t.transaction)
+            assert.equal(await relayBytes(t.transaction), 'Subject: s\r\n\r\ncaf\xe9\r\n.\r\n')
+        })
+
         it('late add_header to busted email ends up before body in output', async () => {
             addLines(t.transaction, ['Subject: Test\r\n', 'From: user@example.com\r\n', 'Body line 1\r\n'])
             await endData(t.transaction)
@@ -705,6 +728,57 @@ describe('transaction', () => {
             assert.ok(str.includes('X-Late: true'), 'late header present')
             assert.ok(str.indexOf('X-Late: true') < str.indexOf('Body line 1'), 'late header before body')
         })
+    })
+
+    describe('body text before the first blank line', () => {
+        const parse = async (lines) => {
+            t.transaction.parse_body = true
+            addLines(t.transaction, lines)
+            await endData(t.transaction)
+            return relayBytes(t.transaction)
+        }
+
+        it('is body, for plugins and for the recipient', async () => {
+            const text = [
+                'see http://example.com/\r\n',
+                'Note: http://example.net/\r\n',
+                '..dot\r\n',
+                '\r\n',
+                'more\r\n',
+            ]
+            const wire = await parse(['Subject: s\r\n', 'X-A: b\r\n', ...text])
+            assert.equal(
+                t.transaction.body.bodytext,
+                'see http://example.com/\nNote: http://example.net/\n.dot\n\nmore\n',
+            )
+            assert.deepEqual(t.transaction.header.header_list, ['Subject: s\n', 'X-A: b\n'])
+            assert.equal(wire, `Subject: s\r\nX-A: b\r\n\r\n${text.join('')}.\r\n`)
+        })
+
+        it('keeps its bytes after HELO', async () => {
+            t.transaction.encoding = 'binary'
+            t.transaction.parse_body = true
+            addLines(t.transaction, ['Subject: s\r\n', Buffer.from('caf\xe9\r\n', 'latin1'), '\r\n'])
+            await endData(t.transaction)
+            assert.equal(await relayBytes(t.transaction), 'Subject: s\r\n\r\ncaf\xe9\r\n\r\n.\r\n')
+        })
+
+        it('goes through body filters once', async () => {
+            t.transaction.add_body_filter('text/plain', (ct, enc, buf) => Buffer.from(buf.toString().toUpperCase()))
+            const wire = await parse(['Subject: s\r\n', 'text\r\n', '\r\n', 'more\r\n'])
+            assert.equal(wire, 'Subject: s\r\n\r\nTEXT\r\n\r\nMORE\r\n.\r\n')
+        })
+
+        for (const [name, lines] of Object.entries({
+            'a stray line between headers': ['Subject: s\r\n', 'stray\r\n', 'Content-Type: text/html\r\n'],
+            'a stray line before a base64 body': ['Content-Transfer-Encoding: base64\r\n', 'stray\r\n'],
+        })) {
+            it(`leaves ${name} in the headers`, async () => {
+                const wire = await parse([...lines, '\r\n', 'aGk=\r\n'])
+                assert.equal(t.transaction.header.header_list.length, lines.length)
+                assert.equal(wire, [...lines, '\r\n', 'aGk=\r\n', '.\r\n'].join(''))
+            })
+        }
     })
 
     describe('header/body separator with doubled CRs', () => {

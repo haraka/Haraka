@@ -22,6 +22,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 #### Fixed
 
+- fix(txn): scan text before the first blank line
+- fix(txn): don't send a body twice if no blank line
 - fix(block_me): don't relay the block request #3837
 - fix(delay_deny): add X-Haraka-Fail-Pre header #3839
 - fix(smtp_client): apply connect_timeout #3840
