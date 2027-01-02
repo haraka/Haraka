@@ -3,6 +3,7 @@
 // and passes back any errors seen on the ongoing server to the
 // originating server.
 
+import net from 'node:net'
 import url from 'node:url'
 
 import * as net_utils from '@haraka/net-utils'
@@ -526,6 +527,51 @@ export function route(next, hmail, route) {
     )
 }
 
+// outbound ignores this plugin's [tls] section
+function get_plugin_tls_mode(plugin, host, tls) {
+    const { force_tls_hosts = [], no_tls_hosts = [], rejectUnauthorized } = plugin.tls_options ?? {}
+    // the address of a named host isn't known yet, so any could match
+    const may_match = !net.isIP(host) && force_tls_hosts.some((item) => net.isIP(String(item).split('/')[0]))
+    if (may_match || net_utils.ip_in_list(force_tls_hosts, host)) return 'verified'
+    if (net_utils.ip_in_list(no_tls_hosts, host)) return 'none'
+    return rejectUnauthorized && tls !== 'none' ? 'verified' : tls
+}
+
+export function add_route_login(mx, cfg) {
+    if (cfg.forwarding_host_pool) return // outbound doesn't use the pool
+
+    const route = cfg.host ? cfg : { ...this.cfg.main, ...cfg }
+    // enable_tls has a default in [main], so it doesn't show intent
+    const tls = mx.tls ?? tls_socket.get_tls_mode({ tls: route.tls })
+    const is_plaintext = tls === 'none' && String(route.tls).toLowerCase() === 'none'
+    const is_mandatory = tls_socket.is_tls_mandatory(tls)
+    const plugin_tls = get_plugin_tls_mode(this, route.host, tls)
+    if (is_mandatory && plugin_tls !== 'none') mx.tls = tls
+
+    // with a login and tls=opportunistic, outbound defers mail to a host without STARTTLS
+    if (plugin_tls !== tls || !(is_plaintext || is_mandatory)) {
+        if (route.auth_user && route.auth_pass && !(mx.auth_user && mx.auth_pass)) {
+            const modes = plugin_tls === tls ? 'required, verified or none' : plugin_tls
+            this.logwarn(`outbound to ${mx.exchange} won't use the login, set tls to ${modes}`)
+        }
+        return
+    }
+
+    mx.tls = tls
+    for (const o of ['auth_type', 'auth_user', 'auth_pass']) {
+        if (route[o] !== undefined) mx[o] = route[o]
+    }
+}
+
+// another plugin may have set queue.next_hop
+function is_own_next_hop(plugin, cfg, next_hop) {
+    try {
+        return plugin.get_next_hop(cfg) === next_hop
+    } catch {
+        return false // an invalid host
+    }
+}
+
 export function find_mx(next, hmail, domain) {
     const qw = hmail.todo.notes.get('queue.wants')
     if (qw && !['smtp_forward', 'outbound'].includes(qw)) return next()
@@ -535,9 +581,11 @@ export function find_mx(next, hmail, domain) {
     const cfg = this.route_for(dom)
     const tls = cfg && tls_socket.get_tls_mode(cfg)
 
-    if (qw === 'smtp_forward' && hmail.todo.notes.get('queue.next_hop')) {
-        const mx = this.get_mx_next_hop(hmail.todo.notes.get('queue.next_hop'))
+    const next_hop = hmail.todo.notes.get('queue.next_hop')
+    if (qw === 'smtp_forward' && next_hop) {
+        const mx = this.get_mx_next_hop(next_hop)
         if (tls) mx.tls = tls
+        if (cfg && is_own_next_hop(this, cfg, next_hop)) this.add_route_login(mx, cfg)
         return next(OK, mx)
     }
 
@@ -561,6 +609,7 @@ export function find_mx(next, hmail, domain) {
     }
 
     if (tls) mx.tls = tls
+    this.add_route_login(mx, cfg)
 
     next(OK, mx)
 }

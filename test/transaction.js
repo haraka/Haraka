@@ -278,6 +278,31 @@ describe('transaction', () => {
     })
 
     describe('encoding', () => {
+        // connection.js sets binary after HELO
+        for (const encoding of ['utf8', 'binary']) {
+            it(`relays a UTF-8 header unchanged when encoding=${encoding}`, async () => {
+                t.transaction.encoding = encoding
+                const lines = ['Subject: Málaga\r\n', '\r\n', 'Málaga\r\n']
+                addLines(
+                    t.transaction,
+                    lines.map((line) => Buffer.from(line)),
+                )
+                await endData(t.transaction)
+                assert.equal(t.transaction.header.get('Subject'), 'Málaga\n')
+                // rewrites the headers
+                t.transaction.add_leading_header('Received', 'x')
+                const wire = Buffer.from(await relayBytes(t.transaction), 'binary').toString()
+                assert.equal(wire, 'Received: x\r\nSubject: Málaga\r\n\r\nMálaga\r\n.\r\n')
+            })
+        }
+
+        it('reads a header that is not UTF-8 as binary when encoding=binary', async () => {
+            t.transaction.encoding = 'binary'
+            addLines(t.transaction, [Buffer.from('Subject: Málaga\r\n', 'latin1'), Buffer.from('\r\n')])
+            await endData(t.transaction)
+            assert.equal(t.transaction.header.get('Subject'), 'Málaga\n')
+        })
+
         it('correct output when content is non-utf8 (#2176)', async () => {
             // Czech panagram in ISO-8859-2
             const message = Buffer.from([
@@ -696,6 +721,22 @@ describe('transaction', () => {
             assert.ok(str.indexOf('X-Obs : yes') < str.indexOf('\r\n\r\n'), JSON.stringify(str))
         })
 
+        it('sends the body once, filtered', async () => {
+            t.transaction.add_body_filter('text/plain', (ct, enc, buf) => Buffer.from(buf.toString().toUpperCase()))
+            addLines(t.transaction, ['Subject: s\r\n', 'body\r\n'])
+            await endData(t.transaction)
+            assert.equal(await relayBytes(t.transaction), 'Subject: s\r\n\r\nBODY\r\n.\r\n')
+        })
+
+        it('sends the body once, with a banner', async () => {
+            t.transaction.set_banner('banner')
+            addLines(t.transaction, ['Subject: s\r\n', 'body\r\n'])
+            await endData(t.transaction)
+            const wire = await relayBytes(t.transaction)
+            assert.equal(wire.split('body').length - 1, 1, wire)
+            assert.match(wire, /banner/)
+        })
+
         it('late add_header to busted email ends up before body in output', async () => {
             addLines(t.transaction, ['Subject: Test\r\n', 'From: user@example.com\r\n', 'Body line 1\r\n'])
             await endData(t.transaction)
@@ -705,6 +746,100 @@ describe('transaction', () => {
             assert.ok(str.includes('X-Late: true'), 'late header present')
             assert.ok(str.indexOf('X-Late: true') < str.indexOf('Body line 1'), 'late header before body')
         })
+    })
+
+    describe('body text before the first blank line', () => {
+        const parse = async (lines) => {
+            t.transaction.parse_body = true
+            addLines(t.transaction, lines)
+            await endData(t.transaction)
+            return relayBytes(t.transaction)
+        }
+
+        it('is body, for plugins and for the recipient', async () => {
+            const text = [
+                'see http://example.com/\r\n',
+                'Note: http://example.net/\r\n',
+                '..dot\r\n',
+                '\r\n',
+                'more\r\n',
+            ]
+            const wire = await parse(['Subject: s\r\n', 'X-A: b\r\n', ...text])
+            assert.equal(
+                t.transaction.body.bodytext,
+                'see http://example.com/\nNote: http://example.net/\n.dot\n\nmore\n',
+            )
+            assert.deepEqual(t.transaction.header.header_list, ['Subject: s\n', 'X-A: b\n'])
+            assert.equal(wire, `Subject: s\r\nX-A: b\r\n\r\n${text.join('')}.\r\n`)
+        })
+
+        for (const encoding of ['utf8', 'binary']) {
+            for (const end of ['\r\n', '']) {
+                it(`keeps its bytes: ${encoding}, ${end ? 'with' : 'without'} a blank line after it`, async () => {
+                    t.transaction.encoding = encoding
+                    const text = ['latin1 \xe9\r\n', 'utf-8 \xc3\xa9\r\n']
+                    const wire = await parse(
+                        ['Subject: s\r\n', ...text.map((l) => Buffer.from(l, 'latin1')), end].filter(Boolean),
+                    )
+                    assert.equal(wire, `Subject: s\r\n\r\n${text.join('')}${end}.\r\n`)
+                })
+            }
+        }
+
+        for (const end of [['\r\n', 'more\r\n'], []]) {
+            it(`can start with a URL, ${end.length ? 'with' : 'without'} a blank line after it`, async () => {
+                const wire = await parse(['Subject: s\r\n', 'https://example.com/\r\n', ...end])
+                assert.match(t.transaction.body.bodytext, /^https:\/\/example\.com\/\n/)
+                assert.equal(wire, `Subject: s\r\n\r\nhttps://example.com/\r\n${end.join('')}.\r\n`)
+            })
+        }
+
+        for (const end of [['\r\n', 'more\r\n'], []]) {
+            it(`is sent once without any headers, ${end.length ? 'with' : 'without'} a blank line after it`, async () => {
+                const wire = await parse(['text\r\n', ...end])
+                assert.equal(t.transaction.body.bodytext, ['text\n', ...end].join('').replaceAll('\r\n', '\n'))
+                assert.equal(wire, `\r\ntext\r\n${end.join('')}.\r\n`)
+            })
+
+            it(`is kept past max_lines, ${end.length ? 'with' : 'without'} a blank line after it`, async () => {
+                t.transaction.cfg = { ...t.transaction.cfg, headers: { max_lines: 2 } }
+                const text = ['one\r\n', 'two\r\n', 'three\r\n', ...end].join('')
+                const wire = await parse(['Subject: s\r\n', 'one\r\n', 'two\r\n', 'three\r\n', ...end])
+                assert.equal(t.transaction.body.bodytext, text.replaceAll('\r\n', '\n'))
+                assert.equal(wire, `Subject: s\r\n\r\n${text}.\r\n`)
+            })
+        }
+
+        it('stays in the headers if more than max_lines headers precede it', async () => {
+            t.transaction.cfg = { ...t.transaction.cfg, headers: { max_lines: 2 } }
+            const wire = await parse(['A: 1\r\n', 'B: 2\r\n', 'C: 3\r\n', 'text\r\n', '\r\n', 'more\r\n'])
+            assert.equal(wire, 'A: 1\r\nB: 2\r\n\r\nmore\r\n.\r\n')
+        })
+
+        it('goes through body filters once', async () => {
+            t.transaction.add_body_filter('text/plain', (ct, enc, buf) => Buffer.from(buf.toString().toUpperCase()))
+            const wire = await parse(['Subject: s\r\n', 'text\r\n', '\r\n', 'more\r\n'])
+            assert.equal(wire, 'Subject: s\r\n\r\nTEXT\r\n\r\nMORE\r\n.\r\n')
+        })
+
+        for (const [name, lines] of Object.entries({
+            'a stray line between headers': ['Subject: s\r\n', 'stray\r\n', 'Content-Type: text/html\r\n'],
+            'a stray line before Authentication-Results': ['stray\r\n', 'Authentication-Results: x; spf=pass\r\n'],
+            'a stray line before auto-submitted': ['stray\r\n', 'auto-submitted: auto-replied\r\n'],
+            'a stray line before Archived-At': ['stray\r\n', 'Archived-At: <https://example.com/>\r\n'],
+            'a stray line before a base64 body, its encoding folded': [
+                'Content-Transfer-Encoding:\r\n',
+                '\tbase64\r\n',
+                'stray\r\n',
+            ],
+            'a stray line before a base64 body': ['Content-Transfer-Encoding: base64\r\n', 'stray\r\n'],
+        })) {
+            it(`leaves ${name} in the headers`, async () => {
+                const wire = await parse([...lines, '\r\n', 'aGk=\r\n'])
+                assert.equal(t.transaction.header.header_list.join(''), lines.join('').replaceAll('\r\n', '\n'))
+                assert.equal(wire, [...lines, '\r\n', 'aGk=\r\n', '.\r\n'].join(''))
+            })
+        }
     })
 
     describe('header/body separator with doubled CRs', () => {

@@ -134,3 +134,7 @@ Recipients of relaying clients aren't deferred, nor are the targets of an alias 
 A plugin that overrides denials, such as [karma](https://github.com/haraka/haraka-plugin-karma), can override the deferral too. Each route then gets its own session. Add `queue/smtp_forward` to the `plugins` in karma's `[deny_excludes]`.
 
 A domain section without a `host` or `forwarding_host_pool` uses the main destination, and the main `auth_*` and TLS settings it doesn't set itself. A section without a `port` uses the main port, or 25.
+
+With `enable_outbound=false`, outbound delivers the mail. If `tls` is unset or `opportunistic`, it does so without the main login and logs a warning. With `required` or `verified`, mail to a host without STARTTLS is deferred.
+
+Outbound ignores the `[tls]` section above, so where `rejectUnauthorized` or `force_tls_hosts` applies, the main login needs `tls=verified`. An IP address in `force_tls_hosts` applies to every `host` set by name.

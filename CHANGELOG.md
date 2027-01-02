@@ -22,6 +22,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 #### Fixed
 
+- fix(txn): scan text before the first blank line
+- fix(txn): don't send a body twice if no blank line
 - fix(block_me): don't relay the block request #3837
 - fix(delay_deny): add X-Haraka-Fail-Pre header #3839
 - fix(smtp_client): apply connect_timeout #3840
@@ -59,6 +61,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix(connection): self-alias skips only one hook #3867
 - fix(queue/lmtp): send remote alias targets by MX #3869
 - fix(tls): match mutual_auth_hosts by MX hostname #3865
+- fix(transaction): keep UTF-8 headers after HELO #3864
+- fix(status): list ids in QUEUE INSPECT #3862
+- fix(status): QUEUE INSPECT lists mail in delivery #3871
+- fix(smtp_forward): route with main AUTH and TLS #3850
+- doc(logging): credentials appear in debug logs #3872
+- change(auth_vpopmaild): log replies at protocol #3872
 
 ### [3.6.1] - 2026-12-28
 
