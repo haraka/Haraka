@@ -14,7 +14,7 @@
     "#suite/*": "./packages/kernel/suite/src/*.ts"
   },
   "scripts": {
-    "test": "node --import ./tools/coverage/blocking-stdio.ts --test --test-global-setup=./tools/test-setup.ts --test-timeout=300000 'packages/*/*/test/**/*.test.ts' 'test/**/*.test.ts'",
+    "test": "node --import ./tools/coverage/blocking-stdio.ts --test --test-global-setup=./tools/test-setup.ts --test-timeout=300000 'packages/*/*/test/**/*.test.ts' 'test/**/*.test.ts' 'tools/jepsen/test/**/*.test.ts'",
     "test:file": "node --import ./tools/coverage/blocking-stdio.ts --test --test-global-setup=./tools/test-setup.ts --test-timeout=60000 --test-force-exit",
     "test:upgrade": "node --import ./tools/coverage/blocking-stdio.ts --test --test-global-setup=./tools/test-setup.ts --test-timeout=180000 'test/upgrade/*.upgrade.ts'",
     "test:coverage": "node tools/coverage/run.ts",
@@ -52,6 +52,7 @@
     "e2e:webmail": "npm run webmail:e2e -w haraka-suite",
     "quickstart": "node packages/kernel/suite/src/bundle/cli.ts quickstart",
     "e2e:admin": "npm run admin-ui:e2e -w haraka-suite",
+    "jepsen:local": "node tools/jepsen/cli.ts",
     "conformance:milter": "node conformance/external/milter-blackbox.ts",
     "conformance:caldavtester": "node conformance/dav/caldavtester.ts",
     "conformance:radicale": "node conformance/dav/radicale.ts",
