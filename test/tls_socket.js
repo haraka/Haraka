@@ -434,6 +434,70 @@ test('tls_socket', async (t) => {
         }
     })
 
+    await t.test('connect upgrade picks the client cert by hostname', async (t) => {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'haraka-tls-'))
+        fs.mkdirSync(path.join(root, 'config'))
+        const ini = `
+[mutual_auth_hosts]
+mx.example.com=client-cert.example
+default.example.com
+Listed.Example.com=client-cert.example
+192.0.2.3=client-cert.example
+[mutual_auth_hosts_exclude]
+excluded.example.com
+NoCert.Example.com
+`
+        fs.writeFileSync(path.join(root, 'config', 'tls.ini'), ini)
+        const { config: saved_config, cfg: saved_cfg, tls_valid, certsByHost } = tls_socket
+        const saved_default = certsByHost['*']
+        t.after(() => {
+            Object.assign(tls_socket, { config: saved_config, cfg: saved_cfg, tls_valid })
+            certsByHost['*'] = saved_default
+            delete certsByHost['client-cert.example']
+            fs.rmSync(root, { recursive: true })
+        })
+        tls_socket.config = config.module_config(root)
+        const cfg = tls_socket.load_tls_ini({ role: 'client' })
+        tls_socket.tls_valid = true
+        const default_cert = Buffer.from(TEST_CERT)
+        const client_cert = Buffer.from(TEST_CERT)
+        certsByHost['*'] = { key: TEST_KEY, cert: default_cert }
+        certsByHost['client-cert.example'] = { key: TEST_KEY, cert: client_cert }
+
+        for (const [mutual_tls, host, servername, cert] of [
+            // outbound: an IP, with the MX hostname as servername
+            [false, '192.0.2.1', 'mx.example.com', client_cert],
+            [false, '192.0.2.1', 'default.example.com', default_cert],
+            [false, '192.0.2.1', 'mx2.example.com', undefined],
+            [true, '192.0.2.1', 'mx2.example.com', default_cert],
+            [true, '192.0.2.1', 'excluded.example.com', undefined],
+            // hostnames match in any case
+            [false, '192.0.2.1', 'MX.Example.com', client_cert],
+            [false, '192.0.2.1', 'listed.example.com', client_cert],
+            [true, '192.0.2.1', 'Excluded.Example.COM', undefined],
+            [true, '192.0.2.1', 'nocert.example.com', undefined],
+            [false, 'MX.example.com', undefined, client_cert],
+            [false, 'mx.example.com', undefined, client_cert],
+            [false, '192.0.2.3', undefined, client_cert],
+        ]) {
+            const name = `${host}, servername ${servername}, mutual_tls=${mutual_tls}`
+            await t.test(name, async (t) => {
+                cfg.main.mutual_tls = mutual_tls
+                const fake = new EventEmitter()
+                Object.assign(fake, { writable: true, setTimeout() {}, setKeepAlive() {} })
+                t.mock.method(net, 'connect', () => fake)
+                const upgraded = new Promise((resolve) => {
+                    t.mock.method(tls, 'connect', (options) => {
+                        resolve(options)
+                        return Object.assign(new EventEmitter(), { writable: true, setKeepAlive() {} })
+                    })
+                })
+                tls_socket.connect({ host, port: 25 }).upgrade({ servername })
+                assert.equal((await upgraded).cert, cert)
+            })
+        }
+    })
+
     await t.test('connect upgrade does not resolve a mutual auth cert name to an inherited member', async () => {
         const originalNetConnect = net.connect
         const originalTlsConnect = tls.connect
