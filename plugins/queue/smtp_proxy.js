@@ -47,7 +47,7 @@ export function is_for_outbound(connection) {
     return Boolean(connection.relaying && !this.cfg.main.enable_outbound)
 }
 
-export function hook_mail(next, connection) {
+export function hook_mail(next, connection, params) {
     const c = this.cfg.main
     if (this.is_for_outbound(connection)) return next()
 
@@ -58,6 +58,8 @@ export function hook_mail(next, connection) {
     smtp_client_mod.get_client_plugin(this, connection, c, (err, smtp_client) => {
         connection.notes.smtp_client = smtp_client
         smtp_client.next = next
+        // the recipients aren't known yet
+        smtp_client.declare_smtputf8 = 'SMTPUTF8' in (params?.[1] ?? {})
 
         smtp_client.on('mail', smtp_client.call_next)
         smtp_client.on('rcpt', smtp_client.call_next)

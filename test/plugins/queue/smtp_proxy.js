@@ -383,6 +383,18 @@ describe('queue/smtp_proxy', () => {
             })
         }
 
+        for (const [EHLO, params, mail] of [
+            ['250-backend\r\n250 SMTPUTF8', { SMTPUTF8: null }, 'MAIL FROM:<sender@example.com> SMTPUTF8'],
+            ['250-backend\r\n250 SMTPUTF8', {}, 'MAIL FROM:<sender@example.com>'],
+            ['250 backend', { SMTPUTF8: null }, 'MAIL FROM:<sender@example.com>'],
+        ]) {
+            it(`${mail} after EHLO ${EHLO.slice(4)}, params ${Object.keys(params)}`, async () => {
+                await connectBackend({ EHLO })
+                await callHook(plugin, 'hook_mail', conn, [conn.transaction.mail_from, params])
+                assert.equal(backend.lines[1], mail)
+            })
+        }
+
         it('releases the client when the transaction is gone before the queued reply', async () => {
             await connectBackend()
             for (const step of ['hook_mail', 'hook_rcpt_ok', 'hook_data']) await callHook(plugin, step, conn, rcpt)

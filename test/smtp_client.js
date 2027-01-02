@@ -1100,6 +1100,26 @@ describe('smtp_client.onCapabilitiesOutbound', () => {
     })
 })
 
+// ─── get_reverse_path ─────────────────────────────────────────────────────────
+
+describe('smtp_client.get_reverse_path', () => {
+    const ascii = '<user@example.com>'
+    const utf8 = '<user@münchen.example>'
+
+    for (const [smtputf8, from, to, expected] of [
+        [true, ascii, ascii, `FROM:${ascii}`],
+        [true, utf8, ascii, `FROM:${utf8} SMTPUTF8`],
+        [true, ascii, utf8, `FROM:${ascii} SMTPUTF8`],
+        [false, utf8, ascii, 'FROM:<user@xn--mnchen-3ya.example>'],
+        [false, ascii, utf8, `FROM:${ascii}`],
+    ]) {
+        it(`${expected} for a mail to ${to}, smtputf8=${smtputf8}`, () => {
+            const txn = { mail_from: new Address(from), rcpt_to: [new Address(to)] }
+            assert.equal(smtp_client_module.get_reverse_path({ smtputf8 }, txn), expected)
+        })
+    }
+})
+
 // ─── get_client_plugin ────────────────────────────────────────────────────────
 
 describe('smtp_client.get_client_plugin', () => {
