@@ -1542,6 +1542,192 @@ describe('smtp_forward find_mx', () => {
             'test.com',
         )
     })
+
+    describe('the login and TLS mode of the destination', () => {
+        const login = { auth_type: 'plain', auth_user: 'main', auth_pass: 'secret' }
+        const on_master = { priority: 0, exchange: 'm', port: 25 }
+        let warnings
+
+        beforeEach(() => {
+            plugin.tls_options = tls_socket.load_plugin_tls_options()
+        })
+
+        const find_mx = (main, section, next_hop) => {
+            plugin.cfg = { main: { host: 'm', enable_tls: false, ...main }, 'd.com': section }
+            warnings = []
+            plugin.logwarn = (msg) => warnings.push(msg)
+            hmail.todo.notes = new Notes()
+            if (next_hop) {
+                hmail.todo.notes.set('queue.wants', 'smtp_forward')
+                hmail.todo.notes.set('queue.next_hop', next_hop)
+            }
+            let route
+            plugin.find_mx((rc, mx) => (route = mx), hmail, 'd.com')
+            return route
+        }
+
+        for (const tls of ['required', 'verified', 'none']) {
+            it(`come from [main] with tls=${tls}`, () => {
+                assert.deepEqual(find_mx({ ...login, tls }, {}), { ...on_master, ...login, tls })
+                assert.deepEqual(warnings, [])
+            })
+        }
+
+        it('leave the route alone, with a warning, when no TLS mode is chosen', () => {
+            for (const main of [{}, { tls: 'opportunistic' }, { enable_tls: true }, { tls: 'typo' }]) {
+                assert.deepEqual(find_mx({ ...login, ...main }, {}), on_master)
+                assert.equal(warnings.length, 1)
+                assert.ok(!warnings[0].includes('secret'))
+            }
+        })
+
+        it('prefer the TLS mode of the section', () => {
+            assert.equal(find_mx({ ...login, tls: 'none' }, { tls: 'verified' }).tls, 'verified')
+            assert.deepEqual(find_mx({ ...login, tls: 'none' }, { enable_tls: true }), {
+                ...on_master,
+                tls: 'opportunistic',
+            })
+            // no plaintext login where [main] wants TLS
+            assert.deepEqual(find_mx({ ...login, tls: 'verified' }, { enable_tls: false }), {
+                ...on_master,
+                tls: 'none',
+            })
+        })
+
+        it('prefer the login of the section, or the part it has', () => {
+            const own = { auth_user: 'own', auth_pass: 'other' }
+            assert.deepEqual(find_mx(login, own), { ...on_master, ...own })
+            assert.deepEqual(warnings, [])
+            assert.deepEqual(find_mx({ ...login, tls: 'required' }, { auth_user: 'own' }), {
+                ...on_master,
+                ...login,
+                auth_user: 'own',
+                tls: 'required',
+            })
+        })
+
+        it('use the TLS mode of [main] without a login too', () => {
+            assert.deepEqual(find_mx({ tls: 'verified' }, {}), { ...on_master, tls: 'verified' })
+            assert.deepEqual(find_mx({}, {}), on_master)
+            assert.deepEqual(warnings, [])
+        })
+
+        it('leave using_lmtp, bind and bind_helo in [main]', () => {
+            const main = { using_lmtp: true, bind: '10.0.0.9', bind_helo: 'relay.test', tls: 'required' }
+            assert.deepEqual(find_mx({ ...login, ...main }, {}), { ...on_master, ...login, tls: 'required' })
+        })
+
+        it('never send the login of [main] to another host', () => {
+            const main = { ...login, tls: 'required' }
+            assert.deepEqual(find_mx(main, { host: 'other' }), { ...on_master, exchange: 'other' })
+            assert.deepEqual(find_mx(main, { forwarding_host_pool: 'a:25,b:25' }), on_master)
+            assert.deepEqual(find_mx(main, {}, 'lmtp://10.0.0.2'), {
+                priority: 0,
+                exchange: '10.0.0.2',
+                port: 24,
+                using_lmtp: true,
+            })
+            assert.deepEqual(find_mx({ ...main, host: 'm:x' }, {}, 'smtp://m:25'), on_master)
+        })
+
+        describe('with a [tls] section that outbound does not use', () => {
+            const verified = { ...on_master, ...login, tls: 'verified' }
+
+            const only_verified = (host = 'm') => {
+                const main = { ...login, host }
+                const no_login = { ...on_master, exchange: host }
+                assert.deepEqual(find_mx({ ...main, tls: 'verified' }, {}), { ...verified, exchange: host })
+                assert.deepEqual(warnings, [])
+                assert.deepEqual(find_mx({ ...main, tls: 'required' }, {}), { ...no_login, tls: 'required' })
+                assert.deepEqual(warnings, [`outbound to ${host} won't use the login, set tls to verified`])
+                assert.deepEqual(find_mx({ ...main, tls: 'required' }, {}, `smtp://${host}:25`), {
+                    ...no_login,
+                    tls: 'required',
+                })
+                assert.equal(warnings.length, 1)
+            }
+
+            it('rejectUnauthorized=true needs tls=verified for the login', () => {
+                plugin.tls_options.rejectUnauthorized = true
+                only_verified()
+                // queue_forward doesn't check a certificate with tls=none either
+                assert.deepEqual(find_mx({ ...login, tls: 'none' }, {}), { ...on_master, ...login, tls: 'none' })
+            })
+
+            it('force_tls_hosts with the host needs tls=verified for the login', () => {
+                plugin.tls_options.force_tls_hosts = ['m', '10.0.0.0/8']
+                only_verified()
+                only_verified('10.0.0.5')
+                for (const main of [{}, { tls: 'none' }, { tls: 'opportunistic' }]) {
+                    assert.deepEqual(find_mx({ ...login, ...main }, {}), on_master)
+                    assert.deepEqual(warnings, ["outbound to m won't use the login, set tls to verified"])
+                }
+            })
+
+            it('force_tls_hosts matches the host as configured, though queue.next_hop is in lower case', () => {
+                plugin.tls_options.force_tls_hosts = ['Relay.Example']
+                const main = { ...login, host: 'Relay.Example', tls: 'required' }
+                const next_hop = plugin.get_next_hop.call({ cfg: { main } }, {})
+                assert.equal(next_hop, 'smtp://relay.example:25')
+                assert.deepEqual(find_mx(main, {}, next_hop), {
+                    ...on_master,
+                    exchange: 'relay.example',
+                    tls: 'required',
+                })
+                assert.equal(warnings.length, 1)
+            })
+
+            it('force_tls_hosts with an address needs it for every host name', () => {
+                plugin.tls_options.force_tls_hosts = ['10.0.0.5']
+                only_verified()
+            })
+
+            it('force_tls_hosts with other hosts does not', () => {
+                plugin.tls_options.force_tls_hosts = ['other', '10.0.0.5']
+                const main = { ...login, host: '10.0.0.6', tls: 'required' }
+                assert.deepEqual(find_mx(main, {}), { ...on_master, ...login, exchange: '10.0.0.6', tls: 'required' })
+                plugin.tls_options.force_tls_hosts = ['other']
+                assert.deepEqual(find_mx({ ...login, tls: 'required' }, {}), {
+                    ...on_master,
+                    ...login,
+                    tls: 'required',
+                })
+                assert.deepEqual(warnings, [])
+            })
+
+            it('no_tls_hosts with the host leaves the route alone', () => {
+                plugin.tls_options.no_tls_hosts = ['m']
+                assert.deepEqual(find_mx({ ...login, tls: 'required' }, {}), on_master)
+                assert.deepEqual(warnings, ["outbound to m won't use the login, set tls to none"])
+                assert.deepEqual(find_mx({ ...login, tls: 'none' }, {}), { ...on_master, ...login, tls: 'none' })
+            })
+
+            it('keeps a login that is in the section, as before', () => {
+                plugin.tls_options.rejectUnauthorized = true
+                const own = { host: 'own', auth_user: 'u', auth_pass: 'p', tls: 'required' }
+                const { host, ...rest } = own
+                assert.deepEqual(find_mx({}, own), { ...on_master, exchange: host, ...rest })
+            })
+        })
+
+        it('go with the queue.next_hop that check_recipient sets', () => {
+            assert.deepEqual(find_mx({ ...login, tls: 'required' }, {}, 'smtp://m:25'), {
+                ...on_master,
+                ...login,
+                tls: 'required',
+            })
+            const own = { host: 'own', auth_user: 'u', auth_pass: 'p' }
+            assert.deepEqual(find_mx({}, { ...own, tls: 'verified' }, 'smtp://own:25'), {
+                ...on_master,
+                exchange: 'own',
+                auth_user: 'u',
+                auth_pass: 'p',
+                tls: 'verified',
+            })
+            assert.deepEqual(find_mx({}, own, 'smtp://own:25'), { ...on_master, exchange: 'own' })
+            assert.equal(warnings.length, 1)
+        })
+    })
 })
 
 // ─── route ────────────────────────────────────────────────────────────────────
