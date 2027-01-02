@@ -17,6 +17,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - change(smtp_client): move is_* to smtp_reply.js #3853
 - change(outbound): deferral says Remote #3131, #3860
 - dep: aliases 3, lists accept all targets or none #3867
+- change: pass a logger to the message parser
+- dep: @haraka/email-message 2.3.1
 
 #### Fixed
 

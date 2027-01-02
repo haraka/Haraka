@@ -6,6 +6,7 @@ import { Writable } from 'node:stream'
 
 import config from '@haraka/config'
 import ResultStore from '@haraka/results'
+import logger from '../logger.js'
 import transaction from '../transaction.js'
 
 const t = {}
@@ -119,6 +120,19 @@ describe('transaction', () => {
         it('initialises found_hb_sep to false', () => {
             assert.equal(t.transaction.found_hb_sep, false)
         })
+    })
+
+    it("logs the parser's messages with the transaction's uuid", (ctx) => {
+        ctx.mock.property(logger, 'loglevel', logger.levels.NOTICE)
+        const log = ctx.mock.method(logger, 'log', () => {})
+        const txn = transaction.createTransaction('ABC.1', config.get('smtp.ini'))
+        txn.parse_body = true
+        addLines(txn, ['not a header\n', 'X: y\n', 'Content-Type: multipart/mixed\n', '\n', 'text\n'])
+        endData(txn)
+        const lines = log.mock.calls.map((call) => call.arguments[1])
+        assert.equal(lines.length, 2)
+        assert.match(lines[0], /\[ABC\.1\] \[email-message\] Header did not look right/)
+        assert.match(lines[1], /\[ABC\.1\] \[email-message\] Multipart message without boundary/)
     })
 
     describe('add_body_filter', () => {

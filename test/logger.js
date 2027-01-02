@@ -334,4 +334,17 @@ describe('logger', () => {
             }
         })
     })
+
+    describe('module_logger', () => {
+        it("logs with the module's name and the message's uuid", (ctx) => {
+            ctx.mock.property(t.logger, 'loglevel', t.logger.levels.NOTICE)
+            ctx.mock.property(t.logger, 'format', t.logger.formats.DEFAULT)
+            const log = ctx.mock.method(t.logger, 'log', () => {})
+            t.logger.module_logger('email-message', 'ABC.1').lognotice('odd header')
+            assert.deepEqual(
+                log.mock.calls.map((call) => call.arguments),
+                [['NOTICE', '[NOTICE] [ABC.1] [email-message] odd header']],
+            )
+        })
+    })
 })
