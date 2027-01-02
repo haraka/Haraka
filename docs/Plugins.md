@@ -28,7 +28,7 @@ To enable a plugin, add its name to `config/plugins`. For npm packaged plugins, 
 
 ### Register
 
-Register is the only plugin function that is syncronous and receives no arguments. Its primary purpose is enabling your plugin to register SMTP hooks. It is also used for syncronous initialization tasks such as [loading a config file](https://github.com/haraka/haraka-config). For heavier initialization tasks such as establishing database connections, look to `init_master` and `init_child` instead.
+Register is the only plugin function that is synchronous and receives no arguments. Its primary purpose is enabling your plugin to register SMTP hooks. It is also used for synchronous initialization tasks such as [loading a config file](https://github.com/haraka/haraka-config). For heavier initialization tasks such as establishing database connections, look to `init_master` and `init_child` instead.
 
 ### Register a Hook
 
