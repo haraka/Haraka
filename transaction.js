@@ -39,6 +39,9 @@ function isBlankLine(line) {
 }
 
 class Transaction {
+    // as received: decoding can lose what a line of the body needs kept
+    #raw_header_lines = []
+
     constructor(uuid, cfg = {}) {
         this.uuid = uuid || utils.uuid()
         this.cfg = cfg
@@ -165,19 +168,19 @@ class Transaction {
         return output.slice(0, output_pos)
     }
 
-    // message_stream skips everything before the separator. body_lines were
-    // taken for headers, so they are not dot-stuffed.
-    #end_headers(body_lines, separator = Buffer.from('\r\n')) {
+    // message_stream skips everything before the separator
+    #end_headers(separator = Buffer.from('\r\n')) {
+        // the lines after those left in header_lines were body, taken for headers
+        const body_lines = this.#raw_header_lines.slice(this.header_lines.length)
+        this.#raw_header_lines = []
         this.header.parse(this.header_lines)
         // 0 would take the lines of a message without headers for more of them
         this.header_pos = this.header.header_list?.length || -1
         this.found_hb_sep = true
         if (this.parse_body) this.ensure_body()
         if (!this.discard_data) this.message_stream.add_line(separator)
-        for (const body_line of body_lines) {
-            const bytes = Buffer.from(body_line.replace(/\n?$/, '\n'), this.encoding)
-            this.add_data(this.add_dot_stuffing_and_ensure_crlf_newlines(bytes))
-        }
+        // copies, as message_stream has these buffers and remove_final_cr() changes its argument
+        for (const body_line of body_lines) this.add_data(Buffer.from(body_line))
     }
 
     add_data(line) {
@@ -190,8 +193,9 @@ class Transaction {
             // only recognizes \r\n as EOH, so normalize or it will skip body text.
             if (line.length > 2) line = Buffer.from('\r\n')
             const body_start = misplacedBodyStart(this.header_lines)
-            if (body_start === -1) return this.#end_headers([], line)
-            this.#end_headers(this.header_lines.splice(body_start))
+            if (body_start === -1) return this.#end_headers(line)
+            this.header_lines.length = body_start
+            this.#end_headers()
             return this.add_data(line)
         } else if (this.header_pos === 0) {
             // Build up headers
@@ -202,6 +206,7 @@ class Transaction {
                 // message_stream writes the headers as UTF-8: read as binary, as in a HELO
                 // session, each byte of a UTF-8 character would become a character
                 const encoding = isUtf8(header_line) ? 'utf8' : this.encoding
+                this.#raw_header_lines.push(line)
                 this.header_lines.push(header_line.toString(encoding).replace(/\r\n$/, '\n'))
             }
         } else if (this.parse_body) {
@@ -232,7 +237,8 @@ class Transaction {
                 }
                 header_pos = i
             }
-            this.#end_headers(this.header_lines.splice(header_pos + 1))
+            this.header_lines.length = header_pos + 1
+            this.#end_headers()
         }
         if (this.header_pos && this.parse_body) {
             const line = this.add_dot_stuffing_and_ensure_crlf_newlines(this.body.parse_end())

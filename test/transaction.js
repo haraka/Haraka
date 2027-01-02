@@ -737,13 +737,6 @@ describe('transaction', () => {
             assert.match(wire, /banner/)
         })
 
-        it('keeps the bytes of the body after HELO', async () => {
-            t.transaction.encoding = 'binary'
-            addLines(t.transaction, ['Subject: s\r\n', Buffer.from('caf\xe9\r\n', 'latin1')])
-            await endData(t.transaction)
-            assert.equal(await relayBytes(t.transaction), 'Subject: s\r\n\r\ncaf\xe9\r\n.\r\n')
-        })
-
         it('late add_header to busted email ends up before body in output', async () => {
             addLines(t.transaction, ['Subject: Test\r\n', 'From: user@example.com\r\n', 'Body line 1\r\n'])
             await endData(t.transaction)
@@ -780,13 +773,18 @@ describe('transaction', () => {
             assert.equal(wire, `Subject: s\r\nX-A: b\r\n\r\n${text.join('')}.\r\n`)
         })
 
-        it('keeps its bytes after HELO', async () => {
-            t.transaction.encoding = 'binary'
-            t.transaction.parse_body = true
-            addLines(t.transaction, ['Subject: s\r\n', Buffer.from('caf\xe9\r\n', 'latin1'), '\r\n'])
-            await endData(t.transaction)
-            assert.equal(await relayBytes(t.transaction), 'Subject: s\r\n\r\ncaf\xe9\r\n\r\n.\r\n')
-        })
+        for (const encoding of ['utf8', 'binary']) {
+            for (const end of ['\r\n', '']) {
+                it(`keeps its bytes: ${encoding}, ${end ? 'with' : 'without'} a blank line after it`, async () => {
+                    t.transaction.encoding = encoding
+                    const text = ['latin1 \xe9\r\n', 'utf-8 \xc3\xa9\r\n']
+                    const wire = await parse(
+                        ['Subject: s\r\n', ...text.map((l) => Buffer.from(l, 'latin1')), end].filter(Boolean),
+                    )
+                    assert.equal(wire, `Subject: s\r\n\r\n${text.join('')}${end}.\r\n`)
+                })
+            }
+        }
 
         for (const end of [['\r\n', 'more\r\n'], []]) {
             it(`can start with a URL, ${end.length ? 'with' : 'without'} a blank line after it`, async () => {
