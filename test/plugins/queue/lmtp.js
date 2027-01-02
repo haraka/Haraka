@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module'
 import * as constants from '@haraka/constants'
+import { Address } from '@haraka/email-address'
 import assert from 'node:assert'
 import { describe, it, beforeEach, before } from 'node:test'
 
@@ -27,11 +28,12 @@ describe('queue/lmtp', () => {
     describe('hook_route', () => {
         let plugin
 
-        const route = (domain, notes = {}) =>
+        const route = (domain, notes = {}, users = ['a']) =>
             new Promise((resolve) => {
+                const rcpt_to = users.map((user) => new Address(`<${user}@${domain}>`))
                 plugin.hook_route(
                     (rc, changes) => resolve({ rc, changes }),
-                    { todo: { notes: new Notes(notes) } },
+                    { todo: { notes: new Notes(notes), rcpt_to } },
                     Object.freeze({ domain, transport: 'smtp', relay: null }),
                 )
             })
@@ -74,6 +76,26 @@ describe('queue/lmtp', () => {
             plugin.cfg = { main: {} }
             const { changes } = await route('example.com', { using_lmtp: true })
             assert.deepEqual(changes.relay, { host: '127.0.0.1', port: 24 })
+        })
+
+        describe('remote_rcpts', () => {
+            const notes = { using_lmtp: true, remote_rcpts: ['a@example.com', 'b@example.com', 'a@haraka.local'] }
+
+            it('leaves mail for only remote recipients to get_mx and DNS', async () => {
+                plugin.cfg = { main: {} }
+                assert.equal((await route('example.com', notes, ['a', 'b'])).rc, undefined)
+            })
+
+            it('relays mail that has another recipient at the domain', async () => {
+                plugin.cfg = { main: {} }
+                assert.equal((await route('example.com', notes, ['a', 'c'])).changes.transport, 'lmtp')
+            })
+
+            it('relays a local domain, or one with a section', async () => {
+                plugin.cfg = { main: {}, 'example.com': { host: '10.0.0.9' } }
+                assert.equal((await route('haraka.local', notes)).changes.transport, 'lmtp')
+                assert.equal((await route('example.com', notes)).changes.relay.host, '10.0.0.9')
+            })
         })
 
         it('leaves mail another queue plugin wants to that plugin', async () => {

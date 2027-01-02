@@ -55,6 +55,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix(connection): don't crash on an overlong line #3854
 - fix(auth_vpopmaild): allow : in sysadmin password #3863
 - fix(connection): self-alias skips only one hook #3867
+- fix(queue/lmtp): send remote alias targets by MX #3869
 
 ### [3.6.1] - 2026-12-28
 
