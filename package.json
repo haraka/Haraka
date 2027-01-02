@@ -67,7 +67,7 @@
   "optionalDependencies": {
     "@haraka/ocsp": "^2.0.0",
     "haraka-plugin-access": "~2.0.0",
-    "haraka-plugin-aliases": "~2.0.0",
+    "haraka-plugin-aliases": "~3.0.0",
     "haraka-plugin-asn": "~2.2.0",
     "haraka-plugin-attachment": "~2.0.1",
     "haraka-plugin-bounce": "~3.0.0",

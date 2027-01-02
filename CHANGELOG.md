@@ -6,93 +6,95 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 #### Changed
 
-- change(outbound): a split message no longer keeps its parent in memory
-- change: simplify code added in 3.6.1
-- change(outbound): hold each SMTP conversation in awaited steps, apart from the queue
-- change(outbound): sockets no longer have send_command
-- change(connection): track what a session is doing apart from whether it is paused
-- change(connection): one place answers when a hook refuses
-- change: smtp_client, auth_proxy and outbound read replies with smtp_reply.js
-- change(smtp_client): `response` is set when a reply is complete
-- change(smtp_client): is_accepted and is_oversized_reply move to smtp_reply.js
-- change(outbound): a deferral error says Remote, not Upstream #3131
+- change(outbound): split mail frees its parent #3836
+- change: simplify code added in 3.6.1 #3836
+- change(outbound): await each SMTP step #3852
+- change(outbound): drop send_command from sockets #3852
+- change(connection): track pause apart from state #3854
+- change(connection): refuse in one place #3854
+- change: read SMTP replies with smtp_reply.js #3853
+- change(smtp_client): set response once complete #3853
+- change(smtp_client): move is_* to smtp_reply.js #3853
+- change(outbound): deferral says Remote #3131, #3860
+- dep: aliases 3, lists accept all targets or none #3867
 - change: pass a logger to the message parser
 - dep: @haraka/email-message 2.3.1
 
 #### Fixed
 
-- fix(block_me): don't relay the block request after acting on it
-- fix(delay_deny): add the X-Haraka-Fail-Pre header, naming the plugins whose rejections were bypassed
-- fix(smtp_client): apply connect_timeout from smtp_forward.ini and smtp_proxy.ini
-- fix(outbound): send_email keeps headers without a body, and a body without headers
-- fix(outbound): a bounce for some recipients says why each failed
-- fix(delay_deny): refuse only the recipient that was denied
-- fix(delay_deny): a recipient the smtp_proxy backend refused is refused, not lost
-- fix(smtp_forward): one_message_per_rcpt checks up to 8 recipients before sending a copy
-- fix(smtp_forward): one_message_per_rcpt downgrades the sender in each MAIL FROM
-- fix(outbound): keep a message when its bounce can't be queued
-- fix(outbound): a bounce reports the last attempt, not an earlier reply
-- fix(smtp_proxy): enable_outbound=false leaves relayed mail to outbound
-- fix(outbound): replace an empty Message-Id
-- fix(smtp_proxy): support auth_type=login
-- fix(smtp_client): prefix IPv6 in XCLIENT ADDR
-- fix(outbound): split mail keeps its retry count
-- fix(outbound): send_email works without a callback
-- fix(outbound): queue filename no longer grows on each temp-fail retry
-- fix(outbound): two replies at once no longer shift the replies after them
-- fix(outbound): report a refusal that comes before the end of the message as it was sent
-- fix(outbound): answer a repeated AUTH prompt once
-- fix(outbound): AUTH LOGIN with an all-digit user or password
-- fix(outbound): keep relay login off plaintext
-- fix(smtp_client): two replies at once no longer shift the replies after them
-- fix(smtp_client): an acceptance sent before the end of the message doesn't count as delivery
-- fix(smtp_client): on Node 26, STARTTLS with a backend at an IP address no longer crashes
-- fix(auth_proxy): a 235 sent along with an earlier reply doesn't accept a password
-- fix(auth_proxy): stop reading after a reply that is garbled or too long
-- fix(auth_proxy): accept replies without text
-- fix(connection): a message sent in the same packet as DATA keeps its long lines
-- fix(connection): a message sent before the reply to DATA marks an early talker, however long its lines
-- fix(connection): a late answer to DATA can't revive a session that has disconnected
-- fix(connection): an overlong line no longer crashes a session that a plugin paused before MAIL
-- fix(auth_vpopmaild): allow : in sysadmin password
+- fix(block_me): don't relay the block request #3837
+- fix(delay_deny): add X-Haraka-Fail-Pre header #3839
+- fix(smtp_client): apply connect_timeout #3840
+- fix(outbound): send only headers or only a body #3841, #3844
+- fix(outbound): bounce says why each rcpt failed #3842
+- fix(delay_deny): refuse only the denied recipient #3838
+- fix(delay_deny): keep smtp_proxy rcpt refusals #3844
+- fix(smtp_forward): check rcpts before copies #3844
+- fix(smtp_forward): downgrade sender in each MAIL #3844
+- fix(outbound): keep mail whose bounce can't queue #3844
+- fix(outbound): bounce reports the last attempt #3844
+- fix(smtp_proxy): honor enable_outbound=false #3844
+- fix(outbound): replace an empty Message-Id #3849
+- fix(smtp_proxy): support auth_type=login #3848
+- fix(smtp_client): prefix IPv6 in XCLIENT ADDR #3847
+- fix(outbound): split mail keeps its retry count #3846
+- fix(outbound): send_email callback is optional #3845
+- fix(outbound): stop queue filename growth #3851
+- fix(outbound): pair each reply with its command #3852
+- fix(outbound): report an early refusal as sent #3852
+- fix(outbound): answer a repeated AUTH prompt once #3852
+- fix(outbound): allow all-digit AUTH LOGIN #3852
+- fix(outbound): keep relay login off plaintext #3859
+- fix(smtp_client): pair replies with commands #3853
+- fix(smtp_client): ignore an early acceptance #3853
+- fix(smtp_client): STARTTLS to an IP on Node 26 #3853
+- fix(auth_proxy): ignore an early 235 #3853
+- fix(auth_proxy): stop reading after a bad reply #3853
+- fix(auth_proxy): accept replies without text #3853
+- fix(connection): keep long lines sent with DATA #3854
+- fix(connection): detect all early talkers at DATA #3854
+- fix(connection): late DATA can't revive a session #3854
+- fix(connection): don't crash on an overlong line #3854
+- fix(auth_vpopmaild): allow : in sysadmin password #3863
+- fix(connection): self-alias skips only one hook #3867
 
 ### [3.6.1] - 2026-12-28
 
 #### Fixed
 
-- fix(auth): AUTH exchanges start, cancel and end per RFC 4954 #3767, #3783
+- fix(auth): AUTH exchanges follow RFC 4954 #3767, #3783
 - fix(auth): 504 to an unknown AUTH mechanism #3784
-- fix(auth): 454 when an AUTH hook times out, and ignore its late result #3770
-- fix(plugins): late cancelled callback keeps current hook #3779
-- fix(tls): a config/tls reload drops removed certs, keeps working ones #3778
-- fix(tls): read certs in config/tls without openssl
-- fix(tls): load certs that have SANs and no CN
+- fix(auth): 454 when an AUTH hook times out #3770
+- fix(plugins): late callback keeps current hook #3779
+- fix(tls): config/tls reload drops removed certs #3778
+- fix(tls): read config/tls certs without openssl #3832
+- fix(tls): load certs that have SANs and no CN #3832
 - fix(auth_proxy): 454 when backend is down #3802
 - fix(outbound): add the missing Status to bounces #3773
 - fix(outbound): make queue stats idempotent #3796
 - fix: reject STARTTLS with parameters #3785
-- fix(outbound): an unloadable queue file holds no slot #3769
+- fix(outbound): unloadable file holds no slot #3769
 - fix(smtp_client): ignore extensions in a 4xx EHLO #3776
 - fix(outbound): flush delivers each message once #3777
-- fix(outbound): close multipart/related in a bounce without an image #3790
+- fix(outbound): close MIME in imageless bounces #3790
 - fix(outbound): drop Message-Id from envelope ID #3789
-- fix: a disconnect finishes and cleans up despite slow or denying hooks #3795
-- fix(outbound): bounce refused rcpts on a 4xx to DATA
+- fix: hooks can't block disconnect cleanup #3795
+- fix(outbound): bounce refused rcpts on DATA 4xx #3810
 - fix(outbound): declare SMTPUTF8 for recipients #3787
-- fix(smtp_client): discard clear-text capabilities after TLS upgrade #3788
-- fix(tls): drop a server that sends plaintext after its STARTTLS reply
-- fix(tls): start TLS only after a 220 reply to STARTTLS
-- fix(smtp_client): defer when a required STARTTLS fails
-- fix(outbound): try the next MX when a server answers EHLO twice
+- fix(smtp_client): STARTTLS resets capabilities #3788
+- fix(tls): refuse plaintext after STARTTLS reply #3834
+- fix(tls): start TLS only after a 220 reply #3834
+- fix(smtp_client): defer if required TLS fails #3834
+- fix(outbound): try next MX on a double EHLO reply #3834
 - fix(outbound): log a failed queue file removal #3772
-- fix(outbound): defer when a queue file rename fails #3801
-- fix(xclient): keep case, decode xtext, forget the relay's AUTH #3786
-- fix: don't exit when queueing fails after the client disconnects
-- fix: HELO ends the ESMTP extensions, and EHLO restores UTF-8
-- fix: a denied VRFY keeps the transaction
-- fix: a plugin's pause and resume after end-of-DATA doesn't reopen the message
-- fix(outbound): a split survives a failed read of its queue file
-- fix(outbound): send the bounce after a hook timeout or a failed header read #3781
+- fix(outbound): defer if queue file rename fails #3801
+- fix(xclient): keep case, decode xtext, reset AUTH #3786
+- fix: survive queue failure after disconnect #3831
+- fix: HELO ends ESMTP, EHLO restores UTF-8 #3831
+- fix: a denied VRFY keeps the transaction #3831
+- fix: resume after DATA can't reopen the message #3833
+- fix(outbound): split survives a failed file read #3829
+- fix(outbound): bounce after hook or read failure #3781
 
 ### [3.6.0] - 2026-12-26
 
