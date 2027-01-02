@@ -639,7 +639,7 @@ class HMailItem extends events.EventEmitter {
         const decoder = new StringDecoder('utf8')
         const original_header_lines = []
         let headers_done = false
-        const header = new message.Header()
+        const header = new message.Header({ logger: logger.module_logger('email-message', this.todo.uuid) })
 
         let data_stream
         try {

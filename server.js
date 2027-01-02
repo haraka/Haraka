@@ -13,7 +13,6 @@ import tls from 'node:tls'
 
 import config from '@haraka/config'
 import * as constants from '@haraka/constants'
-import { set_logger } from '@haraka/email-message'
 import * as net_utils from '@haraka/net-utils'
 import { endpoint, Endpoint } from '@haraka/net-utils'
 
@@ -34,10 +33,6 @@ Server.notes = {}
 
 // Need these here so we can run hooks
 logger.add_log_methods(Server, 'server')
-
-const parser_logger = {}
-logger.add_log_methods(parser_logger, 'email-message')
-set_logger(parser_logger)
 
 Server.listeners = []
 

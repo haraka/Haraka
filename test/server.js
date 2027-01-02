@@ -194,16 +194,6 @@ const withTimeout = (promise, ms, msg) =>
 
 // ─── Tests ────────────────────────────────────────────────────────────────────
 
-describe('message parser', () => {
-    it("writes its messages to Haraka's log", (t) => {
-        t.mock.property(Server.logger, 'loglevel', Server.logger.levels.NOTICE)
-        const log = t.mock.method(Server.logger, 'log', () => {})
-        new message.Header().parse(['not a header\n'])
-        assert.equal(log.mock.callCount(), 1)
-        assert.match(log.mock.calls[0].arguments[1], /^\[NOTICE\] \[-\] \[email-message\] Header did not look right/)
-    })
-})
-
 describe('server', () => {
     // ── get_listen_addrs ──────────────────────────────────────────────────────
     describe('get_listen_addrs', () => {

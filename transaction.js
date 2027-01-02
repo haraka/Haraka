@@ -6,6 +6,8 @@ import Notes from '@haraka/notes'
 import * as utils from '@haraka/utils'
 import * as message from '@haraka/email-message'
 
+import logger from './logger.js'
+
 const transaction = {}
 
 const HEADER_OR_CONTINUATION = /^(?:[^\s:]*:|[ \t])/
@@ -36,7 +38,8 @@ class Transaction {
         this.parse_body = false
         this.notes = new Notes()
         this.notes.skip_plugins = []
-        this.header = new message.Header()
+        this.parser_logger = logger.module_logger('email-message', this.uuid)
+        this.header = new message.Header({ logger: this.parser_logger })
         this.message_stream = new message.stream(this.cfg, this.uuid, this.header.header_list)
         this.discard_data = false
         this.resetting = false
@@ -55,7 +58,7 @@ class Transaction {
     ensure_body() {
         if (this.body) return
 
-        this.body = new message.Body(this.header)
+        this.body = new message.Body(this.header, { logger: this.parser_logger })
         this.body.on('mime_boundary', () => this.incr_mime_count())
         this.body.on('mime_defect', (defect) => {
             // every MIME part can emit the same defect; record each once

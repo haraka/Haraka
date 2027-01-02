@@ -354,6 +354,17 @@ logger.add_log_methods = (object, logName) => {
 
 logger.add_log_methods(logger)
 
+class ModuleLogger {
+    constructor(name, uuid) {
+        this.name = name
+        this.uuid = uuid
+    }
+}
+logger.add_log_methods(ModuleLogger)
+
+// for a module's `logger` option: its lines carry the module's name and the message's uuid
+logger.module_logger = (name, uuid) => new ModuleLogger(name, uuid)
+
 // plugins.js imports this module, so it hands itself over instead of being imported here
 logger.use_plugins = (p) => {
     plugins = p
