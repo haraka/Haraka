@@ -17,7 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - change(smtp_client): is_accepted and is_oversized_reply move to smtp_reply.js
 - change(outbound): a deferral error says Remote, not Upstream #3131
 - change: pass a logger to the message parser
-- dep: @haraka/email-message 2.3.0
+- dep: @haraka/email-message 2.3.1
 
 #### Fixed
 
