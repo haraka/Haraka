@@ -106,6 +106,7 @@ A comprehensive list of known plugins. Create a PR to add yours to these lists.
 | Name                               | Description                                           | Published |
 | ---------------------------------- | ----------------------------------------------------- | --------- |
 | [dovecot][url-dovecot]             | Recipient validation & SMTP AUTH against dovecot      | 2025      |
+| [email-validation][url-emailval]   | Check outbound recipients (email-validation.org API)  | 2026      |
 | [LDAP][url-ldap]                   | Aliases, Auth, and Recipient validation from LDAP     | 2024      |
 | [recipient-routes][url-rroutes]    | Route emails based on their recipient(s)              | 2025      |
 | [rcpt_to.in_host_list][url-rhost]  | Define local email domains in a file                  | 2026      |
@@ -163,6 +164,7 @@ A comprehensive list of known plugins. Create a PR to add yours to these lists.
 [url-bounce]: https://www.npmjs.com/package/haraka-plugin-bounce
 [url-clamd]: https://github.com/haraka/haraka-plugin-clamd
 [url-dovecot]: https://github.com/haraka/haraka-plugin-dovecot
+[url-emailval]: https://github.com/email-validation-dev/email-validation-haraka
 [url-fcrdns]: https://github.com/haraka/haraka-plugin-fcrdns
 [url-p0f]: https://github.com/haraka/haraka-plugin-p0f
 [url-headers]: https://github.com/haraka/haraka-plugin-headers
