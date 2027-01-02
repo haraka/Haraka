@@ -278,6 +278,31 @@ describe('transaction', () => {
     })
 
     describe('encoding', () => {
+        // connection.js sets binary after HELO
+        for (const encoding of ['utf8', 'binary']) {
+            it(`relays a UTF-8 header unchanged when encoding=${encoding}`, async () => {
+                t.transaction.encoding = encoding
+                const lines = ['Subject: Málaga\r\n', '\r\n', 'Málaga\r\n']
+                addLines(
+                    t.transaction,
+                    lines.map((line) => Buffer.from(line)),
+                )
+                await endData(t.transaction)
+                assert.equal(t.transaction.header.get('Subject'), 'Málaga\n')
+                // rewrites the headers
+                t.transaction.add_leading_header('Received', 'x')
+                const wire = Buffer.from(await relayBytes(t.transaction), 'binary').toString()
+                assert.equal(wire, 'Received: x\r\nSubject: Málaga\r\n\r\nMálaga\r\n.\r\n')
+            })
+        }
+
+        it('reads a header that is not UTF-8 as binary when encoding=binary', async () => {
+            t.transaction.encoding = 'binary'
+            addLines(t.transaction, [Buffer.from('Subject: Málaga\r\n', 'latin1'), Buffer.from('\r\n')])
+            await endData(t.transaction)
+            assert.equal(t.transaction.header.get('Subject'), 'Málaga\n')
+        })
+
         it('correct output when content is non-utf8 (#2176)', async () => {
             // Czech panagram in ISO-8859-2
             const message = Buffer.from([
@@ -763,6 +788,14 @@ describe('transaction', () => {
             assert.equal(await relayBytes(t.transaction), 'Subject: s\r\n\r\ncaf\xe9\r\n\r\n.\r\n')
         })
 
+        for (const end of [['\r\n', 'more\r\n'], []]) {
+            it(`can start with a URL, ${end.length ? 'with' : 'without'} a blank line after it`, async () => {
+                const wire = await parse(['Subject: s\r\n', 'https://example.com/\r\n', ...end])
+                assert.match(t.transaction.body.bodytext, /^https:\/\/example\.com\/\n/)
+                assert.equal(wire, `Subject: s\r\n\r\nhttps://example.com/\r\n${end.join('')}.\r\n`)
+            })
+        }
+
         it('goes through body filters once', async () => {
             t.transaction.add_body_filter('text/plain', (ct, enc, buf) => Buffer.from(buf.toString().toUpperCase()))
             const wire = await parse(['Subject: s\r\n', 'text\r\n', '\r\n', 'more\r\n'])
@@ -771,11 +804,22 @@ describe('transaction', () => {
 
         for (const [name, lines] of Object.entries({
             'a stray line between headers': ['Subject: s\r\n', 'stray\r\n', 'Content-Type: text/html\r\n'],
+            'a stray line before a less common header': [
+                'Subject: s\r\n',
+                'stray\r\n',
+                'Authentication-Results: x; spf=pass\r\n',
+                'Auto-Submitted: auto-replied\r\n',
+            ],
+            'a stray line before a base64 body, its encoding folded': [
+                'Content-Transfer-Encoding:\r\n',
+                '\tbase64\r\n',
+                'stray\r\n',
+            ],
             'a stray line before a base64 body': ['Content-Transfer-Encoding: base64\r\n', 'stray\r\n'],
         })) {
             it(`leaves ${name} in the headers`, async () => {
                 const wire = await parse([...lines, '\r\n', 'aGk=\r\n'])
-                assert.equal(t.transaction.header.header_list.length, lines.length)
+                assert.equal(t.transaction.header.header_list.join(''), lines.join('').replaceAll('\r\n', '\n'))
                 assert.equal(wire, [...lines, '\r\n', 'aGk=\r\n', '.\r\n'].join(''))
             })
         }

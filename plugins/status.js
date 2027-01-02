@@ -137,7 +137,7 @@ export function queue_inspect(cb) {
 
     cb(null, {
         delivery_queue: delivery_queue_items.map((hmail) => ({
-            id: hmail.file,
+            id: hmail.filename,
         })),
         temp_fail_queue: fail_queue_items.map((tqtimer) => ({
             id: tqtimer.id,

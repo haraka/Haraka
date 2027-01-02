@@ -1,5 +1,6 @@
 // An SMTP Transaction
 
+import { isUtf8 } from 'node:buffer'
 import util from 'node:util'
 
 import Notes from '@haraka/notes'
@@ -10,14 +11,16 @@ import logger from './logger.js'
 
 const transaction = {}
 
-const HEADER_OR_CONTINUATION = /^(?:[^\s:]*:|[ \t])/
+// a URL at the start of a line is text, not a header named http
+const HEADER_OR_CONTINUATION = /^(?!(?:https?|ftp):\/\/)(?:[^\s:]*:|[ \t])/i
 // RFC 5322 §4.5 obs-optional permits WSP between the field name and colon
-const HEADER_OR_CONTINUATION_POSTEL = /^(?:[^\s:]*[ \t]*:|[ \t])/
+const HEADER_OR_CONTINUATION_POSTEL = /^(?!(?:https?|ftp):\/\/)(?:[^\s:]*[ \t]*:|[ \t])/i
 
-// not /^[^\s:]+:/, as text can start a line with `http:` or `Note:`
+// not every name, as text can start a line with `Note:`
 const KNOWN_HEADER =
-    /^(?:(?:x|content|list|resent)-[^\s:]+|received|return-path|from|sender|reply-to|to|cc|bcc|subject|date|message-id|in-reply-to|references|mime-version|dkim-signature|user-agent|importance)[ \t]*:/i
-const BASE64_BODY = /^content-transfer-encoding[ \t]*:\s*base64/i
+    /^(?:(?:x|content|list|resent|arc)-[^\s:]+|received(?:-spf)?|return-path|delivered-to|from|sender|reply-to|to|cc|bcc|subject|date|message-id|in-reply-to|references|comments|keywords|mime-version|dkim-signature|domainkey-signature|authentication-results|auto-submitted|precedence|disposition-notification-to|errors-to|feedback-id|user-agent|importance)[ \t]*:/i
+// the value can be on a continuation line
+const BASE64_BODY = /^content-transfer-encoding[ \t]*:\s*base64/im
 
 // Postfix, among others, ends the headers at a line that can't be one, so text
 // from there to the first blank line is body. A stray line between headers is
@@ -26,7 +29,7 @@ function misplacedBodyStart(lines) {
     const last_header = lines.findLastIndex((line) => KNOWN_HEADER.test(line))
     const start = lines.findIndex((line, i) => i > last_header && !HEADER_OR_CONTINUATION_POSTEL.test(line))
     // text in front of base64 garbles it
-    return lines.some((line) => BASE64_BODY.test(line)) ? -1 : start
+    return BASE64_BODY.test(lines.join('')) ? -1 : start
 }
 
 function isBlankLine(line) {
@@ -196,7 +199,10 @@ class Transaction {
                 // De-stuff one leading dot for the parsed header value (RFC 5321
                 // §4.5.2), but keep the original dot-stuffed `line` for message_stream
                 const header_line = line[0] === 0x2e ? line.slice(1) : line
-                this.header_lines.push(header_line.toString(this.encoding).replace(/\r\n$/, '\n'))
+                // message_stream writes the headers as UTF-8: read as binary, as in a HELO
+                // session, each byte of a UTF-8 character would become a character
+                const encoding = isUtf8(header_line) ? 'utf8' : this.encoding
+                this.header_lines.push(header_line.toString(encoding).replace(/\r\n$/, '\n'))
             }
         } else if (this.parse_body) {
             this.ensure_body()
