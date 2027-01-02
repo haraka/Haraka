@@ -11,9 +11,28 @@ import logger from './logger.js'
 
 const transaction = {}
 
-const HEADER_OR_CONTINUATION = /^(?:[^\s:]*:|[ \t])/
+// a URL at the start of a line is text, not a header named http
+const HEADER_OR_CONTINUATION = /^(?!(?:https?|ftp):\/\/)(?:[^\s:]*:|[ \t])/i
 // RFC 5322 §4.5 obs-optional permits WSP between the field name and colon
-const HEADER_OR_CONTINUATION_POSTEL = /^(?:[^\s:]*[ \t]*:|[ \t])/
+const HEADER_OR_CONTINUATION_POSTEL = /^(?!(?:https?|ftp):\/\/)(?:[^\s:]*[ \t]*:|[ \t])/i
+
+// not every name, as text can start a line with `Note:`
+const KNOWN_HEADER =
+    /^(?:(?:x|content|list|resent|arc)-[^\s:]+|received(?:-spf)?|return-path|delivered-to|from|sender|reply-to|to|cc|bcc|subject|date|message-id|in-reply-to|references|comments|keywords|mime-version|dkim-signature|domainkey-signature|authentication-results|auto-submitted|precedence|disposition-notification-to|errors-to|feedback-id|user-agent|importance)[ \t]*:/i
+// the usual form of the rest, unlike `E-mail:` or the `text-align:` of a style
+const HYPHENATED_HEADER = /^[A-Z][A-Za-z]+(?:-[A-Z][A-Za-z]*)+[ \t]*:/
+// the value can be on a continuation line
+const BASE64_BODY = /^content-transfer-encoding[ \t]*:\s*base64/im
+
+// Postfix, among others, ends the headers at a line that can't be one, so text
+// from there to the first blank line is body. A stray line between headers is
+// not: with the headers after it in the body, no attachment would be found.
+function misplacedBodyStart(lines) {
+    const last_header = lines.findLastIndex((line) => KNOWN_HEADER.test(line) || HYPHENATED_HEADER.test(line))
+    const start = lines.findIndex((line, i) => i > last_header && !HEADER_OR_CONTINUATION_POSTEL.test(line))
+    // text in front of base64 garbles it
+    return BASE64_BODY.test(lines.join('')) ? -1 : start
+}
 
 function isBlankLine(line) {
     let i = 0
@@ -22,6 +41,9 @@ function isBlankLine(line) {
 }
 
 class Transaction {
+    // as received, and kept out of message_stream until it's known which are body
+    #raw_header_lines = []
+
     constructor(uuid, cfg = {}) {
         this.uuid = uuid || utils.uuid()
         this.cfg = cfg
@@ -148,6 +170,27 @@ class Transaction {
         return output.slice(0, output_pos)
     }
 
+    // header_lines has been cut to the headers; the raw lines after those are body
+    #end_headers(separator = Buffer.from('\r\n')) {
+        const body_lines = this.#raw_header_lines.splice(this.header_lines.length)
+        this.#stream_header_lines()
+        this.header.parse(this.header_lines)
+        // 0 would take the lines of a message without headers for more of them
+        this.header_pos = this.header.header_list?.length || -1
+        this.found_hb_sep = true
+        if (this.parse_body) this.ensure_body()
+        // without it, message_stream takes the body for headers, and skips it
+        if (!this.discard_data) this.message_stream.add_line(separator)
+        for (const body_line of body_lines) this.add_data(body_line)
+    }
+
+    #stream_header_lines() {
+        for (const line of this.#raw_header_lines) {
+            if (!this.discard_data) this.message_stream.add_line(line)
+        }
+        this.#raw_header_lines = []
+    }
+
     add_data(line) {
         if (typeof line === 'string') {
             // This shouldn't ever happen.
@@ -157,11 +200,11 @@ class Transaction {
             // Clients that double CRs (sSMTP + PHP 8 mail()) send \r\r\n. message_stream
             // only recognizes \r\n as EOH, so normalize or it will skip body text.
             if (line.length > 2) line = Buffer.from('\r\n')
-            this.header.parse(this.header_lines)
-            // 0 would take the lines of a message without headers for more of them
-            this.header_pos = this.header.header_list?.length || -1
-            this.found_hb_sep = true
-            if (this.parse_body) this.ensure_body()
+            const body_start = misplacedBodyStart(this.header_lines)
+            if (body_start === -1) return this.#end_headers(line)
+            this.header_lines.length = body_start
+            this.#end_headers()
+            return this.add_data(line)
         } else if (this.header_pos === 0) {
             // Build up headers
             if (this.header_lines.length < (this.cfg?.headers?.max_lines || 1000)) {
@@ -171,7 +214,19 @@ class Transaction {
                 // message_stream writes the headers as UTF-8: read as binary, as in a HELO
                 // session, each byte of a UTF-8 character would become a character
                 const encoding = isUtf8(header_line) ? 'utf8' : this.encoding
+                this.#raw_header_lines.push(line)
                 this.header_lines.push(header_line.toString(encoding).replace(/\r\n$/, '\n'))
+                return
+            }
+            // at the limit, so this can't wait for a blank line
+            if (this.#raw_header_lines.length) {
+                const body_start = misplacedBodyStart(this.header_lines)
+                if (body_start !== -1) {
+                    this.header_lines.length = body_start
+                    this.#end_headers()
+                    return this.add_data(line)
+                }
+                this.#stream_header_lines()
             }
         } else if (this.parse_body) {
             this.ensure_body()
@@ -194,36 +249,10 @@ class Transaction {
             // Strategy: Find the first line that doesn't look like a header.
             // Treat anything before that as headers, anything after as body.
             const looksLikeHeader = this.cfg?.main?.postel ? HEADER_OR_CONTINUATION_POSTEL : HEADER_OR_CONTINUATION
-            let header_pos = 0
-            for (let i = 0; i < this.header_lines.length; i++) {
-                if (!looksLikeHeader.test(this.header_lines[i])) {
-                    break
-                }
-                header_pos = i
-            }
-            const body_lines = this.header_lines.splice(header_pos + 1)
-            this.header.parse(this.header_lines)
-            this.header_pos = this.header.header_list ? this.header.header_list.length : -1
-            this.found_hb_sep = true
-
-            // We MUST add an empty line to the message_stream so that it knows
-            // where the headers end. Otherwise it skips everything.
-            if (!this.discard_data) this.message_stream.add_line(Buffer.from('\r\n'))
-
-            if (this.parse_body) {
-                this.ensure_body()
-                for (const bodyLine of body_lines) {
-                    this.body.parse_more(bodyLine)
-                }
-            }
-
-            // header_lines holds de-stuffed values for the header parser; a line
-            // reclassified as body must go back to wire form
-            for (const bodyLine of body_lines) {
-                if (this.discard_data) continue
-                const wire = this.add_dot_stuffing_and_ensure_crlf_newlines(bodyLine.replace(/\r?\n?$/, '\n'))
-                this.message_stream.add_line(wire)
-            }
+            const body_start = this.header_lines.findIndex((line) => !looksLikeHeader.test(line))
+            // past the limit, message_stream already has them as headers
+            if (body_start !== -1 && this.#raw_header_lines.length) this.header_lines.length = body_start
+            this.#end_headers()
         }
         if (this.header_pos && this.parse_body) {
             const line = this.add_dot_stuffing_and_ensure_crlf_newlines(this.body.parse_end())
