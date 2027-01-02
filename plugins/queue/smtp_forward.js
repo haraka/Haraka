@@ -527,31 +527,28 @@ export function route(next, hmail, route) {
     )
 }
 
-// The mode that queue_forward uses with `host`, after the plugin's [tls] section. Outbound doesn't apply that section.
+// outbound ignores this plugin's [tls] section
 function get_plugin_tls_mode(plugin, host, tls) {
     const { force_tls_hosts = [], no_tls_hosts = [], rejectUnauthorized } = plugin.tls_options ?? {}
-    // queue_forward also matches the address it connects to. For a host name it isn't known here, so any could match.
+    // the address of a named host isn't known yet, so any could match
     const may_match = !net.isIP(host) && force_tls_hosts.some((item) => net.isIP(String(item).split('/')[0]))
     if (may_match || net_utils.ip_in_list(force_tls_hosts, host)) return 'verified'
     if (net_utils.ip_in_list(no_tls_hosts, host)) return 'none'
     return rejectUnauthorized && tls !== 'none' ? 'verified' : tls
 }
 
-// Adds the login and TLS mode that go with the destination of a domain section, when `mx` lacks them.
-// Outbound holds a login back until the session is encrypted, unless the mode is `none`. So the login needs a mode
-// that says which: with any other, mail to a host without STARTTLS would wait for it and bounce.
-// It also needs the mode that queue_forward would use, or a login for a verified host could go to an impostor.
 export function add_route_login(mx, cfg) {
     if (cfg.forwarding_host_pool) return // outbound doesn't use the pool
 
     const route = cfg.host ? cfg : { ...this.cfg.main, ...cfg }
-    // enable_tls is always set in [main], so only `tls` tells what the operator chose
+    // enable_tls has a default in [main], so it doesn't show intent
     const tls = mx.tls ?? tls_socket.get_tls_mode({ tls: route.tls })
     const is_plaintext = tls === 'none' && String(route.tls).toLowerCase() === 'none'
     const is_mandatory = tls_socket.is_tls_mandatory(tls)
     const plugin_tls = get_plugin_tls_mode(this, route.host, tls)
     if (is_mandatory && plugin_tls !== 'none') mx.tls = tls
 
+    // with a login and tls=opportunistic, outbound defers mail to a host without STARTTLS
     if (plugin_tls !== tls || !(is_plaintext || is_mandatory)) {
         if (route.auth_user && route.auth_pass && !(mx.auth_user && mx.auth_pass)) {
             const modes = plugin_tls === tls ? 'required, verified or none' : plugin_tls
@@ -566,7 +563,7 @@ export function add_route_login(mx, cfg) {
     }
 }
 
-// queue.next_hop can come from another plugin
+// another plugin may have set queue.next_hop
 function is_own_next_hop(plugin, cfg, next_hop) {
     try {
         return plugin.get_next_hop(cfg) === next_hop

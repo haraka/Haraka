@@ -1552,7 +1552,6 @@ describe('smtp_forward find_mx', () => {
             plugin.tls_options = tls_socket.load_plugin_tls_options()
         })
 
-        // the [d.com] route, with these settings in [main] and [d.com]
         const find_mx = (main, section, next_hop) => {
             plugin.cfg = { main: { host: 'm', enable_tls: false, ...main }, 'd.com': section }
             warnings = []
