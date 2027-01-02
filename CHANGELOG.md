@@ -67,6 +67,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - doc(logging): credentials appear in debug logs #3872
 - change(auth_vpopmaild): log replies at protocol #3872
 - fix(smtp_forward): decode next_hop credentials
+- fix(smtp_client): declare SMTPUTF8 in MAIL FROM
 
 ### [3.6.1] - 2026-12-28
 

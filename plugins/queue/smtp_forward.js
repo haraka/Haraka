@@ -482,7 +482,7 @@ export function forward_session(next, connection, txn, cfg, rcpts) {
                 checking = false
                 rcpt = 0
             }
-            smtp_client.send_command('MAIL', `FROM:${txn.mail_from.format(!smtp_client.smtputf8)}`)
+            smtp_client.send_command('MAIL', smtp_client_mod.get_reverse_path(smtp_client, txn))
         })
 
         smtp_client.on('bad_code', (code, msg) => {

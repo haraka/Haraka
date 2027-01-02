@@ -1231,6 +1231,19 @@ describe('smtp_forward queue_forward', () => {
         done()
     })
 
+    it('the MAIL FROM after rset declares SMTPUTF8, like the first', () => {
+        const client = new MockSMTPClient()
+        restore = stubGetClientPlugin((plug, conn, cfg, cb) => cb(null, client))
+        connection.transaction.mail_from = new Address('<user@münchen.example>')
+
+        plugin.queue_forward(() => {}, connection)
+        client.commands = []
+        client.smtputf8 = true
+        client.emit('rset')
+
+        assert.deepEqual(client.commands, ['MAIL FROM:<user@münchen.example> SMTPUTF8'])
+    })
+
     it('bad_code 5xx emits DENY and releases', (t, done) => {
         const client = new MockSMTPClient()
         restore = stubGetClientPlugin((plug, conn, cfg, cb) => cb(null, client))

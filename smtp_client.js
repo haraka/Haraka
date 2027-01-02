@@ -433,6 +433,15 @@ client_lib.onCapabilitiesOutbound = (smtp_client, secured, connection, config, o
     }
 }
 
+// the parameters of MAIL, after EHLO has set smtputf8
+client_lib.get_reverse_path = (smtp_client, { mail_from, rcpt_to = [] }) => {
+    const { smtputf8, declare_smtputf8 } = smtp_client
+    // RFC 6531 §3.4: a non-ASCII address in MAIL or RCPT needs the parameter
+    const needs_smtputf8 =
+        smtputf8 && (declare_smtputf8 || [mail_from, ...rcpt_to].some((addr) => /\P{ASCII}/u.test(addr.format(false))))
+    return `FROM:${mail_from.format(!smtputf8)}${needs_smtputf8 ? ' SMTPUTF8' : ''}`
+}
+
 client_lib.may_send_auth = (smtp_client, config) =>
     smtp_client.secured === true || client_lib.get_tls_mode(smtp_client, config) === 'none'
 
@@ -518,7 +527,7 @@ client_lib.get_client_plugin = (plugin, connection, c, callback) => {
         if (!c.auth || smtp_client.authenticated) {
             if (smtp_client.is_dead_sender(plugin, connection)) return
 
-            smtp_client.send_command('MAIL', `FROM:${connection.transaction.mail_from.format(!smtp_client.smtputf8)}`)
+            smtp_client.send_command('MAIL', client_lib.get_reverse_path(smtp_client, connection.transaction))
             return
         }
 
@@ -572,7 +581,7 @@ client_lib.get_client_plugin = (plugin, connection, c, callback) => {
         if (smtp_client.is_dead_sender(plugin, connection)) return
 
         smtp_client.authenticated = true
-        smtp_client.send_command('MAIL', `FROM:${connection.transaction.mail_from.format(!smtp_client.smtputf8)}`)
+        smtp_client.send_command('MAIL', client_lib.get_reverse_path(smtp_client, connection.transaction))
     })
 
     // without a verdict, the queue hook may hand the message to outbound, under its own TLS policy
