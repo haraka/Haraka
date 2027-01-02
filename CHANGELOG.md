@@ -16,6 +16,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - change(smtp_client): `response` is set when a reply is complete
 - change(smtp_client): is_accepted and is_oversized_reply move to smtp_reply.js
 - change(outbound): a deferral error says Remote, not Upstream #3131
+- change: the message parser logs to Haraka's log, not the console
+- dep: @haraka/email-message 2.3.0
 
 #### Fixed
 
