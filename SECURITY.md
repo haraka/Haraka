@@ -174,5 +174,7 @@ Issues that require control of a trusted element are out of scope, including:
 - Pure misconfiguration of listeners, relay policy, TLS, proxying, or
   outbound destinations unless Haraka's documented defaults create the
   insecure state
+- Credentials or message content in logs at level `debug`, `protocol` or
+  `data`, which the operator enables for debugging
 
 Issues in third-party plugins maintained outside this repository should be reported to their respective maintainers.

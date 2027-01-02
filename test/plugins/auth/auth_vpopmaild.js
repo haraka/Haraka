@@ -310,6 +310,27 @@ describe('get_plain_passwd reply parsing', () => {
     }
 })
 
+describe('get_plain_passwd logging', () => {
+    beforeEach(_set_up)
+    afterEach(() => t.server?.close())
+
+    it('logs the stored password at protocol only', async () => {
+        t.server = await vpopmaild((line) =>
+            line.startsWith('slogin') ? '+OK\r\n' : '+OK\r\nclear_text_password s3cret\r\n.\r\n',
+        )
+        t.plugin.cfg.main.sysadmin = 'admin:secret'
+        const levels = new Set()
+        for (const level of ['protocol', 'debug', 'info', 'notice', 'warn', 'error']) {
+            t.plugin[`log${level}`] = (...args) => {
+                if (args.join().includes('s3cret')) levels.add(level)
+            }
+        }
+        const pw = await new Promise((resolve) => t.plugin.get_plain_passwd('matt@example.com', t.connection, resolve))
+        assert.equal(pw, 's3cret')
+        assert.deepEqual([...levels], ['protocol'])
+    })
+})
+
 describe('vpopmaild unreachable', () => {
     beforeEach(_set_up)
 
