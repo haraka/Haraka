@@ -431,7 +431,7 @@ plugins.run_hooks = (hook, object, params, select) => {
 
     if (plugins.registered_hooks[hook]) {
         for (const item of plugins.registered_hooks[hook]) {
-            if (select && !select(item.plugin)) continue
+            if (select && !select(item.plugin, item.method)) continue
             const plugin = plugins.registered_plugins[item.plugin]
             object.hooks_to_run.push([plugin, item.method])
         }
@@ -490,7 +490,7 @@ plugins.run_next_hook = (hook, object, params) => {
             plugins.run_hooks('deny', object, [retval, msg, item[0].name, item[1], params, hook])
         } else {
             object.hooks_to_run = []
-            object[respond_method](retval, msg, params, item?.[0])
+            object[respond_method](retval, msg, params, item?.[0], item?.[1])
         }
     }
 
