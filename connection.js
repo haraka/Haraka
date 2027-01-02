@@ -1218,7 +1218,7 @@ class Connection {
         const key = address_key(rcpt_to.at(-1))
         if (rcpt_to.slice(0, -1).some((r) => address_key(r) === key)) rcpt_to.pop()
     }
-    rcpt_respond(retval, msg, params, plugin) {
+    rcpt_respond(retval, msg, params, plugin, method) {
         const targets = retval === constants.ok ? as_targets(msg) : undefined
         // RFC 5321 §4.5.1: MUST accept <Postmaster> with no domain, even when no plugin vouches for it
         if (retval === constants.cont && (this.relaying || this.#postmaster_rcpt)) {
@@ -1236,7 +1236,7 @@ class Connection {
         if (dropped && !refusals.has(retval)) return this.rcpt_dropped(params[0])
         const hook_rcpt = dropped ? params[0] : this.transaction.rcpt_to.at(-1)
 
-        if (targets) return this.rcpt_expand(targets, plugin)
+        if (targets) return this.rcpt_expand(targets, plugin, method)
 
         let reply = msg
         let target
@@ -1267,7 +1267,7 @@ class Connection {
         if (this.#refuse_rcpt(retval, reply || `${dmsg} denied`, rcpt, msg, target)) return
         this.rcpt_accepted(reply)
     }
-    rcpt_expand(targets, plugin) {
+    rcpt_expand(targets, plugin, method) {
         const rcpt_to = this.transaction.rcpt_to
         const expanded = rcpt_to.pop()
         this.rcpt_group ??= {
@@ -1292,9 +1292,9 @@ class Connection {
             if (group.accepted.has(k)) {
                 group.covered = true
             } else if (k === key && !next.some((n) => n.skip)) {
-                // an alias that includes itself keeps the mailbox: the plugins that
+                // an alias that includes itself keeps the mailbox: the hooks that
                 // expanded it don't see it again, and the rest check it as usual
-                next.push({ target, skip: new Set([...(group.current?.skip ?? []), plugin?.name]) })
+                next.push({ target, skip: new Set([...(group.current?.skip ?? []), `${plugin?.name}.${method}`]) })
             } else if (!group.seen.has(k)) {
                 group.seen.add(k)
                 next.push({ target })
@@ -1320,7 +1320,7 @@ class Connection {
         if (item) {
             group.current = item
             this.rcpt_slot = this.transaction.rcpt_to.push(item.target) - 1
-            const select = item.skip ? (name) => !item.skip.has(name) : undefined
+            const select = item.skip ? (name, method) => !item.skip.has(`${name}.${method}`) : undefined
             return plugins.run_hooks('rcpt', this, [item.target, group.params], select)
         }
         if (this.transaction.rcpt_to.length > group.start || group.covered) return this.rcpt_accepted()

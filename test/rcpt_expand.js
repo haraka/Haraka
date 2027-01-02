@@ -166,6 +166,16 @@ describe('rcpt answered OK with targets', () => {
         assert.deepEqual(rcpt_to(), [])
     })
 
+    it('runs the other hooks of the plugin that expanded an alias that includes itself', () => {
+        plugins.registered_plugins.test_aliases.vouch = (next, _conn, [r]) =>
+            next(r.host === 'example.net' ? constants.ok : undefined)
+        plugins.registered_hooks.rcpt.push({ plugin: 'test_aliases', method: 'vouch' })
+        aliases['a@example.net'] = ['a@example.net', 'b@example.com']
+        aliases['list@example.com'] = ['a@example.net']
+        assert.equal(rcpt('list@example.com').code, 250)
+        assert.deepEqual(rcpt_to(), ['a@example.net', 'b@example.com'])
+    })
+
     it('skips an address seen before, so a loop ends', () => {
         aliases['a@example.com'] = ['b@example.com', 'c@example.com']
         aliases['b@example.com'] = ['a@example.com', 'c@example.com']
